@@ -358,3 +358,40 @@ def test_the_sweep_fails_a_household_job_only_while_it_is_as_listed(
     assert row["completed_at"] == CUTOFF
     assert row["updated_at"] == CUTOFF
     assert _result_is_null(seeder, job_id)
+
+
+def test_the_sweep_deletes_inline_jobs_a_day_after_they_finish(
+    store, seeder, seeded_household_job: SeededHouseholdJob
+) -> None:
+    """Only a finished job of a household given in the request goes, once old enough."""
+    retention_cutoff = NOW - timedelta(days=1)
+    long_ago = retention_cutoff - timedelta(hours=1)
+    stored_job_id = seeded_household_job.job_id
+    _set_job(seeder, stored_job_id, status="succeeded", completed_at=long_ago)
+    succeeded_long_ago = seeder.add_inline_household_job(
+        seeded_household_job, status="succeeded", completed_at=long_ago
+    )
+    failed_long_ago = seeder.add_inline_household_job(
+        seeded_household_job, status="failed", completed_at=long_ago
+    )
+    succeeded_recently = seeder.add_inline_household_job(
+        seeded_household_job,
+        status="succeeded",
+        completed_at=retention_cutoff + timedelta(minutes=1),
+    )
+    still_running = seeder.add_inline_household_job(
+        seeded_household_job, status="running", completed_at=None
+    )
+
+    deleted = store.delete_finished_inline_household_jobs(
+        completed_before=retention_cutoff
+    )
+    again = store.delete_finished_inline_household_jobs(
+        completed_before=retention_cutoff
+    )
+
+    remaining = {row["id"] for row in seeder.rows("household_jobs")}
+    assert deleted == 2
+    assert again == 0
+    assert {succeeded_long_ago, failed_long_ago} & remaining == set()
+    assert {stored_job_id, succeeded_recently, still_running} <= remaining

@@ -204,6 +204,52 @@ def test_a_job_is_created_pending_with_no_call(public_api_database_url) -> None:
     )
 
 
+def _row_count(connection: Connection, table_name: str) -> int:
+    return connection.execute(
+        text(f"SELECT count(*) FROM public.{table_name}")  # noqa: S608  # the test's own table names
+    ).scalar_one()
+
+
+def test_an_inline_job_names_no_household_and_keeps_its_situation(
+    public_api_database_url,
+) -> None:
+    """A job of a household given in the request writes no household or policy."""
+    situation = {
+        "people": {"you": {"age": {"2026": 40}}},
+        "households": {"your household": {"members": ["you"]}},
+    }
+    parameter_values = {
+        "gov.irs.credits.ctc.amount.base[0].amount": {"2026-01-01.2100-12-31": 3_000}
+    }
+    request_data = {
+        "country": "us",
+        "household": situation,
+        "policy": parameter_values,
+        "year": 2026,
+    }
+    with rolled_back_transaction(public_api_database_url) as connection:
+        catalog = _catalog(connection)
+        rows_before = {
+            name: _row_count(connection, name) for name in ("households", "policies")
+        }
+        new_job = replace(
+            _new_job(catalog, uuid4()), household_id=None, request_data=request_data
+        )
+        act_as_the_service(connection)
+
+        in_session(connection, insert_household_job, new_job)
+        job = in_session(connection, read_household_job, new_job.id)
+        rows_after = {
+            name: _row_count(connection, name) for name in ("households", "policies")
+        }
+
+    assert job is not None
+    assert (job.household_id, job.policy_id, job.dynamic_id) == (None, None, None)
+    assert job.status is HouseholdJobStatus.PENDING
+    assert job.request_data == request_data
+    assert rows_after == rows_before
+
+
 def test_an_unknown_job_reads_as_none(public_api_database_url) -> None:
     with rolled_back_transaction(public_api_database_url) as connection:
         act_as_the_service(connection)

@@ -303,6 +303,28 @@ def test_each_missing_input_is_named(public_api_database_url) -> None:
     assert str(no_policy.value) == f"us has no policy {missing_id}"
 
 
+def test_the_catalog_version_is_read_on_its_own(public_api_database_url) -> None:
+    """A household given in the request needs only the catalog version."""
+    with rolled_back_transaction(public_api_database_url) as connection:
+        catalog = insert_catalog_version(
+            connection,
+            country="us",
+            model_id=insert_model(connection, "us"),
+            policyengine_version=POLICYENGINE_VERSION,
+        )
+        act_as_the_service(connection)
+        store = _store_on(connection)
+
+        found = store.read_catalog_version(
+            country="us", policyengine_version=POLICYENGINE_VERSION
+        )
+        with pytest.raises(UnknownCatalogVersionError) as missing:
+            store.read_catalog_version(country="uk", policyengine_version="6.16.1")
+
+    assert found == catalog.version_id
+    assert str(missing.value) == "uk has no catalog version for .py 6.16.1"
+
+
 def test_a_job_is_created_recorded_and_read_back(public_api_database_url) -> None:
     with rolled_back_transaction(public_api_database_url) as connection:
         catalog = insert_catalog_version(

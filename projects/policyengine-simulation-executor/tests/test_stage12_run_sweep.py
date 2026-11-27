@@ -489,3 +489,57 @@ def test_the_age_limit_is_checked_first_with_its_own_cutoff() -> None:
             ],
         )
     ]
+
+
+class FakeInlineHouseholdJobs:
+    """Deletes a household given in the request's finished jobs, as told."""
+
+    def __init__(self, deleted: int) -> None:
+        self.deleted = deleted
+        self.cutoffs = []
+
+    def delete_finished_inline_household_jobs(self, *, completed_before):
+        self.cutoffs.append(completed_before)
+        return self.deleted
+
+
+def test_inline_household_jobs_are_deleted_a_day_after_they_finish() -> None:
+    store = FakeSweepStore([])
+    inline_jobs = FakeInlineHouseholdJobs(deleted=3)
+
+    summary = sweep_stuck_runs(
+        store, inline_household_jobs=inline_jobs, call_state=lambda _: None, now=NOW
+    )
+
+    assert inline_jobs.cutoffs == [NOW - timedelta(days=1)]
+    assert summary.inline_household_jobs_deleted == 3
+
+
+def test_the_sweep_deletes_inline_jobs_after_judging_the_runs() -> None:
+    """The deletion comes last, once the runs are judged and the windows settled."""
+    events = []
+    store = FakeSweepStore([_run(None, RunKind.HOUSEHOLD_JOB, RunStatus.PENDING)])
+    store.events = events
+
+    class RecordingInlineJobs(FakeInlineHouseholdJobs):
+        def delete_finished_inline_household_jobs(self, *, completed_before):
+            events.append("delete-inline-jobs")
+            return super().delete_finished_inline_household_jobs(
+                completed_before=completed_before
+            )
+
+    sweep_stuck_runs(
+        store,
+        inline_household_jobs=RecordingInlineJobs(deleted=0),
+        call_state=lambda _: None,
+        now=NOW,
+    )
+
+    assert events[-1] == "delete-inline-jobs"
+    assert "fail:household_job" in events
+
+
+def test_without_an_inline_job_store_nothing_is_deleted() -> None:
+    summary = sweep_stuck_runs(FakeSweepStore([]), call_state=lambda _: None, now=NOW)
+
+    assert summary.inline_household_jobs_deleted == 0

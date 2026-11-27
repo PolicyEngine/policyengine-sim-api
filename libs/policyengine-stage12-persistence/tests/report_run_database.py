@@ -196,8 +196,47 @@ class ReportRunSeeder:
             job_id=job_id, household_id=household_id, model_id=model_id
         )
 
+    def add_inline_household_job(
+        self,
+        seeded: SeededHouseholdJob,
+        *,
+        status: str,
+        completed_at: datetime | None,
+    ) -> UUID:
+        """Insert a job of a household given in the request, on the seeded catalog.
+
+        It names no household; its request keeps the situation, as the
+        simulation service writes it. ``remove_household_job`` removes it too.
+        """
+        jobs = self.table("household_jobs")
+        job_id = uuid4()
+        with self.engine.begin() as connection:
+            version_id = connection.execute(
+                select(jobs.c.tax_benefit_model_version_id).where(
+                    jobs.c.id == seeded.job_id
+                )
+            ).scalar_one()
+            connection.execute(
+                insert(jobs).values(
+                    id=job_id,
+                    country="us",
+                    household_id=None,
+                    year=2026,
+                    request_data={
+                        "country": "us",
+                        "household": {"people": {"you": {"age": {"2026": 40}}}},
+                        "year": 2026,
+                    },
+                    tax_benefit_model_version_id=version_id,
+                    status=status,
+                    completed_at=completed_at,
+                    **VERSIONS,
+                )
+            )
+        return job_id
+
     def remove_household_job(self, seeded: SeededHouseholdJob) -> None:
-        """Delete the seeded job, its household and its catalog rows."""
+        """Delete the seeded job and the jobs added to it, its household and catalog."""
         jobs = self.table("household_jobs")
         households = self.table("households")
         datasets = self.table("datasets")
@@ -207,7 +246,9 @@ class ReportRunSeeder:
             versions.c.model_id == seeded.model_id
         )
         with self.engine.begin() as connection:
-            connection.execute(delete(jobs).where(jobs.c.id == seeded.job_id))
+            connection.execute(
+                delete(jobs).where(jobs.c.tax_benefit_model_version_id.in_(version_ids))
+            )
             connection.execute(
                 delete(households).where(households.c.id == seeded.household_id)
             )

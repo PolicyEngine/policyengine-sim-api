@@ -130,8 +130,8 @@ def test_the_scheduled_function_sweeps_with_the_report_run_store(monkeypatch) ->
         report_run_access_module, "budget_window_store", lambda: window_store
     )
 
-    def recording_sweep(received_store, *, windows):
-        swept.append((received_store, windows))
+    def recording_sweep(received_store, *, windows, inline_household_jobs):
+        swept.append((received_store, windows, inline_household_jobs))
         return run_sweep.SweepSummary(
             checked=3,
             failed=1,
@@ -142,6 +142,7 @@ def test_the_scheduled_function_sweeps_with_the_report_run_store(monkeypatch) ->
             failed_without_call=4,
             windows_failed=5,
             windows_succeeded=6,
+            inline_household_jobs_deleted=7,
         )
 
     monkeypatch.setattr(run_sweep, "sweep_stuck_runs", recording_sweep)
@@ -156,5 +157,8 @@ def test_the_scheduled_function_sweeps_with_the_report_run_store(monkeypatch) ->
         "failed_without_call": 4,
         "windows_failed": 5,
         "windows_succeeded": 6,
+        "inline_household_jobs_deleted": 7,
     }
-    assert swept == [(store, window_store)]
+    # The report run store also deletes a household given in the request's
+    # finished jobs.
+    assert swept == [(store, window_store, store)]

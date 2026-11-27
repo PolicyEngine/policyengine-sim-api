@@ -374,6 +374,38 @@ def test_a_household_calculation_request_names_its_fields_only():
     ]
 
 
+def test_a_household_calculation_takes_a_stored_or_an_inline_household():
+    spec = create_app().openapi()
+    body = spec["paths"]["/household-calculations"]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["schema"]
+    schemas = spec["components"]["schemas"]
+    inline = schemas["InlineHouseholdCalculationRequest"]
+
+    assert body["oneOf"] == [
+        {"$ref": "#/components/schemas/HouseholdCalculationRequest"},
+        {"$ref": "#/components/schemas/InlineHouseholdCalculationRequest"},
+    ]
+    assert set(inline["properties"]) == {
+        "country",
+        "household",
+        "policy",
+        "year",
+        "add_missing_variables",
+        "axes",
+        "spm",
+    }
+    assert set(inline["required"]) == {"country", "household", "year"}
+    assert inline["additionalProperties"] is False
+    assert inline["properties"]["household"]["type"] == "object"
+    year = inline["properties"]["year"]
+    assert (year["minimum"], year["maximum"]) == (1900, 2200)
+    # A job of an inline household names no stored household.
+    state = schemas["HouseholdCalculationState"]
+    assert "household_id" in state["required"]
+    assert {"type": "null"} in state["properties"]["household_id"]["anyOf"]
+
+
 def test_economy_routes_declare_every_answer():
     spec = create_app().openapi()
     error = {"$ref": "#/components/schemas/EconomyError"}

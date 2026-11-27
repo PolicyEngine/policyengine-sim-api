@@ -18,6 +18,7 @@ from policyengine_simulation_entry.app import create_app
 from policyengine_simulation_entry.household_api_models import (
     HouseholdCalculationAccepted,
     HouseholdCalculationRequest,
+    InlineHouseholdCalculationRequest,
 )
 from policyengine_simulation_entry.household_calculations import (
     HouseholdCalculationInternalError,
@@ -41,6 +42,15 @@ DYNAMIC_ID = UUID("00000000-0000-4000-8000-0000000000ce")
 CATALOG_VERSION_ID = UUID("00000000-0000-4000-8000-0000000000dd")
 OBSERVABILITY_ID = "00000000-0000-4000-8000-000000000001"
 SUBMISSION = {"country": "us", "household_id": str(HOUSEHOLD_ID)}
+# A household given in the request, as API v1's /calculate takes it.
+INLINE_SITUATION = {
+    "people": {"you": {"age": {"2026": 40}}},
+    "households": {
+        "your household": {"members": ["you"], "household_net_income": {"2026": None}}
+    },
+}
+INLINE_SUBMISSION = {"country": "us", "household": INLINE_SITUATION, "year": 2026}
+CTC_AMOUNT = "gov.irs.credits.ctc.amount.base[0].amount"
 RESULT_DOCUMENT = {
     "status": "succeeded",
     "schema_version": 1,
@@ -220,6 +230,123 @@ def test_a_malformed_submission_is_refused_with_its_reasons(client_for, body):
         {"loc", "msg", "type"} <= set(reason) for reason in result.json()["detail"]
     )
     assert calculations.submissions == []
+
+
+def test_an_inline_household_is_submitted_on_the_same_route(client_for):
+    calculations = FakeHouseholdCalculations()
+    policy = {CTC_AMOUNT: {"2026-01-01.2100-12-31": 3_000}}
+    axes = [[{"name": "employment_income", "count": 3, "min": 0, "max": 60_000}]]
+
+    with client_for(calculations) as client:
+        result = client.post(
+            "/household-calculations",
+            json={
+                **INLINE_SUBMISSION,
+                "policy": policy,
+                "axes": axes,
+                "add_missing_variables": True,
+                "spm": {"scenario": "zero_real"},
+            },
+        )
+
+    assert result.status_code == 202
+    assert result.json() == {"job_id": str(JOB_ID), "status": "pending"}
+    ((request, _),) = calculations.submissions
+    assert isinstance(request, InlineHouseholdCalculationRequest)
+    assert request.household == INLINE_SITUATION
+    assert request.policy == policy
+    assert request.year == 2026
+    assert request.add_missing_variables is True
+    assert request.spm_requested is True
+    assert request.model_dump(mode="json")["axes"] == axes
+
+
+def test_a_body_naming_a_stored_household_is_read_as_before(client_for):
+    calculations = FakeHouseholdCalculations()
+
+    with client_for(calculations) as client:
+        result = client.post("/household-calculations", json=SUBMISSION)
+
+    assert result.status_code == 202
+    ((request, _),) = calculations.submissions
+    assert isinstance(request, HouseholdCalculationRequest)
+
+
+@pytest.mark.parametrize(
+    ("body", "reason"),
+    [
+        # Neither household_id nor household: refused as a stored body
+        # without its household was.
+        (
+            {"country": "us"},
+            {
+                "type": "missing",
+                "loc": ["body", "household_id"],
+                "msg": "Field required",
+            },
+        ),
+        (
+            {**SUBMISSION, "household": INLINE_SITUATION, "year": 2026},
+            {
+                "type": "household_given_twice",
+                "loc": ["body"],
+                "msg": (
+                    "Name a stored household with household_id or give one in "
+                    "household, not both"
+                ),
+            },
+        ),
+        # Each body's own fields are located without the body's kind.
+        (
+            {"country": "us", "household": INLINE_SITUATION},
+            {"type": "missing", "loc": ["body", "year"], "msg": "Field required"},
+        ),
+        (
+            {**INLINE_SUBMISSION, "year": 1899},
+            {"type": "greater_than_equal", "loc": ["body", "year"]},
+        ),
+        (
+            {**INLINE_SUBMISSION, "dynamic_id": str(DYNAMIC_ID)},
+            {"type": "extra_forbidden", "loc": ["body", "dynamic_id"]},
+        ),
+        (
+            {**INLINE_SUBMISSION, "household": ["you"]},
+            {"type": "dict_type", "loc": ["body", "household"]},
+        ),
+        (
+            {**INLINE_SUBMISSION, "spm": None},
+            {"type": "value_error", "loc": ["body", "spm"]},
+        ),
+        (
+            {**SUBMISSION, "household_id": "not-a-uuid"},
+            {"type": "uuid_parsing", "loc": ["body", "household_id"]},
+        ),
+    ],
+)
+def test_a_refused_body_is_located_at_its_own_fields(client_for, body, reason):
+    calculations = FakeHouseholdCalculations()
+
+    with client_for(calculations) as client:
+        result = client.post("/household-calculations", json=body)
+
+    assert result.status_code == 422
+    assert [
+        {name: refusal[name] for name in reason} for refusal in result.json()["detail"]
+    ] == [reason]
+    assert calculations.submissions == []
+
+
+def test_an_inline_job_is_read_without_a_household(client_for):
+    calculations = FakeHouseholdCalculations(
+        stored=_record(household_id=None, request_data=INLINE_SUBMISSION)
+    )
+
+    with client_for(calculations) as client:
+        result = client.get(STATE_PATH)
+
+    assert result.status_code == 200
+    assert result.json()["household_id"] is None
+    assert result.json()["policy_id"] is None
 
 
 @pytest.mark.parametrize(
