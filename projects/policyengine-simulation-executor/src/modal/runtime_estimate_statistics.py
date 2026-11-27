@@ -177,12 +177,15 @@ def _seconds(value: float | None) -> float:
 
 
 def _duration_estimate(values: Sequence[float]) -> DurationEstimate:
+    median = round(statistics.median(values), _SECONDS_DECIMALS)
     ninetieth_percentile = statistics.quantiles(values, n=_DECILES, method="inclusive")[
         _NINTH_DECILE_INDEX
     ]
     return DurationEstimate(
-        median_seconds=round(statistics.median(values), _SECONDS_DECIMALS),
-        p90_seconds=round(ninetieth_percentile, _SECONDS_DECIMALS),
+        median_seconds=median,
+        # Interpolating between equal values can give a result just below
+        # them, which rounding can then take below the median.
+        p90_seconds=max(round(ninetieth_percentile, _SECONDS_DECIMALS), median),
         sample_count=len(values),
     )
 

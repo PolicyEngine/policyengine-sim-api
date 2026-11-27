@@ -47,6 +47,7 @@ MODAL_IDENTITY_TOKEN_ENV = "MODAL_IDENTITY_TOKEN"  # noqa: S105  # the variable'
 _JWT_SUBJECT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt"  # noqa: S105  # a token type name
 _STS_TOKEN_URL = "https://sts.googleapis.com/v1/token"  # noqa: S105  # Google's token service address
 _CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+_AUDIENCE_PREFIX = "//iam.googleapis.com/"
 
 # Every stage a worker can end; ``queued`` comes from ``job_queue_seconds``.
 _MEASURED_STAGES = tuple(stage for stage in JobStage if stage is not JobStage.QUEUED)
@@ -120,11 +121,13 @@ def workload_identity_credentials(
     """Return credentials that act as ``service_account_email`` through Modal.
 
     ``workload_identity_provider`` is the provider's resource name,
-    ``projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>``.
+    ``projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>``,
+    with or without the ``//iam.googleapis.com/`` prefix of its audience.
     Nothing is requested until the credentials are first used.
     """
+    provider = workload_identity_provider.strip().removeprefix(_AUDIENCE_PREFIX)
     return identity_pool.Credentials(
-        audience=f"//iam.googleapis.com/{workload_identity_provider}",
+        audience=f"{_AUDIENCE_PREFIX}{provider}",
         subject_token_type=_JWT_SUBJECT_TOKEN_TYPE,
         token_url=_STS_TOKEN_URL,
         subject_token_supplier=_ModalIdentityTokenSupplier(),
