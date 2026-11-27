@@ -20,6 +20,8 @@ REUSABLE_DEPLOY_WORKFLOW = (
     PROJECT_ROOT.parents[1] / ".github" / "workflows" / "simulation-deploy.reusable.yml"
 )
 APP_MODULE = "src.modal.runtime_estimates_app"
+# Imported again with each test's fake modal, which it builds the image with.
+IMAGE_MODULE = "src.modal.runtime_estimates_image"
 APP_PATH = "src/modal/runtime_estimates_app.py"
 SERVICE_ACCOUNT_ENV = "RUNTIME_ESTIMATES_GOOGLE_SERVICE_ACCOUNT_EMAIL"
 PROVIDER_ENV = "RUNTIME_ESTIMATES_GOOGLE_WORKLOAD_IDENTITY_PROVIDER"
@@ -37,7 +39,8 @@ def _load(monkeypatch):
     install_fake_modal(monkeypatch)
     monkeypatch.setenv(SERVICE_ACCOUNT_ENV, SERVICE_ACCOUNT)
     monkeypatch.setenv(PROVIDER_ENV, PROVIDER)
-    sys.modules.pop(APP_MODULE, None)
+    for module_name in (APP_MODULE, IMAGE_MODULE):
+        sys.modules.pop(module_name, None)
     return importlib.import_module(APP_MODULE)
 
 
@@ -82,7 +85,8 @@ def test_deploying_without_the_estimates_account_or_provider_fails(
     monkeypatch.setenv(SERVICE_ACCOUNT_ENV, SERVICE_ACCOUNT)
     monkeypatch.setenv(PROVIDER_ENV, PROVIDER)
     monkeypatch.setenv(missing_name, " ")
-    sys.modules.pop(APP_MODULE, None)
+    for module_name in (APP_MODULE, IMAGE_MODULE):
+        sys.modules.pop(module_name, None)
 
     with pytest.raises(RuntimeError, match=missing_name):
         importlib.import_module(APP_MODULE)
@@ -201,3 +205,4 @@ def test_the_app_deploys_from_main_after_every_check_with_its_variables() -> Non
         SERVICE_ACCOUNT_ENV: f"${{{{ vars.{SERVICE_ACCOUNT_ENV} }}}}",
         PROVIDER_ENV: f"${{{{ vars.{PROVIDER_ENV} }}}}",
     }
+
