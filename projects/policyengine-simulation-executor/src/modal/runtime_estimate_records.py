@@ -16,6 +16,7 @@ the Storage Read API would need a role it doesn't have.
 
 from __future__ import annotations
 
+import math
 import os
 from typing import TYPE_CHECKING, Protocol
 
@@ -188,13 +189,16 @@ def read_production_runs_with_workload_identity(
 
 
 def production_run_from_row(row: QueryRow) -> ProductionRun:
-    """Return the run one query row describes, its durations in seconds."""
+    """Return the run one query row describes, its durations in seconds.
+
+    A duration that isn't a finite, non-negative number counts as absent.
+    """
     duration_ms = _optional_duration(row.get("duration_ms"))
     country = row.get("country")
     stage_seconds: dict[JobStage, float] = {}
     for stage in _MEASURED_STAGES:
         seconds = _optional_duration(row.get(f"job_stage_seconds_{stage.value}"))
-        if seconds is not None and seconds >= 0:
+        if seconds is not None:
             stage_seconds[stage] = seconds
     return ProductionRun(
         country=country.strip().lower() if isinstance(country, str) else None,
@@ -208,6 +212,8 @@ def production_run_from_row(row: QueryRow) -> ProductionRun:
 
 def _optional_duration(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if not math.isfinite(value) or value < 0:
         return None
     return float(value)
 

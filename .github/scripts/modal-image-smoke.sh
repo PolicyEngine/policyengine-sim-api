@@ -55,4 +55,11 @@ echo "=== v2 image smoke: every v2 image and its entry points (env: $MODAL_ENV) 
     uv run --frozen modal run --env="$MODAL_ENV" src/modal/v2_image_smoke.py
 )
 
+echo "=== Runtime estimates image smoke (env: $MODAL_ENV) ==="
+(
+    cd "$REPO_ROOT/projects/policyengine-simulation-executor"
+    uv run --frozen modal run --env="$MODAL_ENV" \
+        src/modal/runtime_estimates_image_smoke.py
+)
+
 echo "=== Image smokes passed ==="
