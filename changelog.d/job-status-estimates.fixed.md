@@ -1,0 +1,1 @@
+A queued annual job's `progress_max` now comes from the run type the gateway predicts from the request at submission, with the executor's own rule, instead of the highest limit of either run type, so a US national job's progress bar no longer climbs to 24% while queued and then drops to 4% once the worker starts it. Jobs submitted before this change keep the old limit.

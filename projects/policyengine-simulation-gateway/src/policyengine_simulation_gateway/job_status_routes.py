@@ -1,5 +1,7 @@
 """The routes that report a simulation or budget-window job's status."""
 
+from datetime import UTC, datetime
+
 import modal
 from fastapi import Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -17,12 +19,14 @@ from policyengine_simulation_contract.gateway_models import (
 )
 from policyengine_simulation_contract.job_progress import (
     JOB_PROGRESS_CAPABILITY_KEY,
+    JobProgressRecord,
     JobStatus,
     job_progress_fields,
     supported_job_progress_capability,
 )
 from policyengine_simulation_contract.job_progress_state import get_job_progress
 from policyengine_simulation_contract.job_run_kind import JOB_RUN_KIND_KEY, JobRunKind
+from policyengine_simulation_contract.job_status_estimates import job_estimate_fields
 from policyengine_simulation_contract.spm import spm_error_detail
 from policyengine_simulation_observability.errors import log_and_redact_exception
 from policyengine_simulation_observability.identifiers import OBSERVABILITY_ID_HEADER
@@ -33,6 +37,7 @@ from policyengine_simulation_observability.stages import (
 )
 from pydantic import ValidationError
 
+from policyengine_simulation_gateway import runtime_estimates_copy
 from policyengine_simulation_gateway.auth import require_auth
 from policyengine_simulation_gateway.modal_routing import (
     is_modal_job_not_found,
@@ -87,6 +92,45 @@ def _stored_run_kind(job_metadata: dict) -> JobRunKind | None:
         return None
 
 
+def current_utc_time() -> datetime:
+    """Return the time a status answer measures elapsed durations at."""
+    return datetime.now(UTC)
+
+
+def _estimate_payload(
+    runtime: ObservabilityRuntime,
+    job_metadata: dict,
+    record: JobProgressRecord | None,
+    run_kind: JobRunKind,
+) -> dict:
+    """Return a running job's estimate fields, or none without an estimate."""
+    answered_at = current_utc_time()
+    table = runtime_estimates_copy.RUNTIME_ESTIMATE_TABLE.current(
+        now=answered_at, runtime=runtime
+    )
+    if table is None:
+        return {}
+    # The worker's run type wins once it is recorded.
+    execution = (
+        record.execution
+        if record is not None and record.execution is not None
+        else run_kind.execution
+    )
+    estimate = table.estimate_for(
+        country=run_kind.country,
+        region_type=run_kind.region_type,
+        run_type=execution,
+    )
+    if estimate is None:
+        return {}
+    return job_estimate_fields(
+        record=record,
+        submitted_at=job_metadata.get("submitted_at"),
+        estimate=estimate,
+        answered_at=answered_at,
+    )
+
+
 def _job_progress_payload(
     runtime: ObservabilityRuntime,
     job_id: str,
@@ -113,13 +157,16 @@ def _job_progress_payload(
             )
             reports_stages = False
     run_kind = _stored_run_kind(job_metadata)
-    return job_progress_fields(
+    fields = job_progress_fields(
         status=status,
         submitted_at=job_metadata.get("submitted_at"),
         record=record,
         reports_stages=reports_stages,
         predicted_execution=None if run_kind is None else run_kind.execution,
     )
+    if status == "running" and reports_stages and run_kind is not None:
+        fields.update(_estimate_payload(runtime, job_metadata, record, run_kind))
+    return fields
 
 
 @router.get(

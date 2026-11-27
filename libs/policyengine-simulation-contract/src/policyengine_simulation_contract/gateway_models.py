@@ -265,9 +265,12 @@ class JobStatusResponse(BaseModel):
         ge=0,
         le=100,
         description=(
-            "Coarse completion percent at the start of the current stage. It "
-            "changes only at stage boundaries, stays below 100 while running, "
-            "and is 100 when complete."
+            "Coarse completion percent at the start of the current stage: the "
+            "share of a typical run's time that has passed when the stage "
+            "starts, measured for the job's kind of run where an estimate "
+            "exists, else a fixed value per run type. It changes at stage "
+            "boundaries and when the daily estimates change, stays below 100 "
+            "while running, and is 100 when complete."
         ),
     )
     progress_max: int | None = Field(
@@ -299,6 +302,54 @@ class JobStatusResponse(BaseModel):
     stage_durations: dict[JobStage, float] | None = Field(
         default=None,
         description="Seconds spent in each stage that has ended.",
+    )
+    # Runtime estimates. Present only on a running job with stage reporting
+    # whose kind of run has an estimate; see
+    # policyengine_simulation_contract.job_status_estimates.
+    expected_duration_seconds: float | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Median duration of recent successful production runs of the same "
+            "kind (country, region type and run type), from submission to "
+            "completion. While too few of those runs recorded their queue "
+            "time, it runs from the worker's start instead."
+        ),
+    )
+    expected_duration_p90_seconds: float | None = Field(
+        default=None,
+        ge=0,
+        description="The 90th percentile of the same durations.",
+    )
+    stage_expected_seconds: float | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Median duration of the current stage in the same runs. Absent "
+            "when the stage was not measured."
+        ),
+    )
+    elapsed_seconds: float | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Seconds since the gateway accepted the job, measured by the "
+            "server when it answered. Add the time since the response arrived "
+            "rather than comparing clocks."
+        ),
+    )
+    stage_elapsed_seconds: float | None = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Seconds since the current stage started, measured by the server "
+            "when it answered."
+        ),
+    )
+    estimate_sample_count: int | None = Field(
+        default=None,
+        ge=1,
+        description="How many production runs the expected durations come from.",
     )
 
 
