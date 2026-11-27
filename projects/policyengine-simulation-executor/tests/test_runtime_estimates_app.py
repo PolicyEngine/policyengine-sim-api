@@ -22,6 +22,7 @@ REUSABLE_DEPLOY_WORKFLOW = (
 APP_MODULE = "src.modal.runtime_estimates_app"
 # Imported again with each test's fake modal, which it builds the image with.
 IMAGE_MODULE = "src.modal.runtime_estimates_image"
+SMOKE_MODULE = "src.modal.runtime_estimates_image_smoke"
 APP_PATH = "src/modal/runtime_estimates_app.py"
 SERVICE_ACCOUNT_ENV = "RUNTIME_ESTIMATES_GOOGLE_SERVICE_ACCOUNT_EMAIL"
 PROVIDER_ENV = "RUNTIME_ESTIMATES_GOOGLE_WORKLOAD_IDENTITY_PROVIDER"
@@ -206,3 +207,32 @@ def test_the_app_deploys_from_main_after_every_check_with_its_variables() -> Non
         PROVIDER_ENV: f"${{{{ vars.{PROVIDER_ENV} }}}}",
     }
 
+
+def test_the_image_smoke_builds_the_deployed_image_without_its_variables(
+    monkeypatch,
+) -> None:
+    """The smoke has no estimates variables, so it stops before that last layer."""
+    module = _load(monkeypatch)
+    sys.modules.pop(SMOKE_MODULE, None)
+    smoke = importlib.import_module(SMOKE_MODULE)
+
+    assert smoke.app.name == "policyengine-simulation-runtime-estimates-smoke"
+    assert module.estimates_image.calls[-1][0] == "env"
+    assert smoke.smoke_image.calls == module.estimates_image.calls[:-1]
+
+
+def test_the_image_smoke_imports_what_the_scheduled_function_imports(
+    monkeypatch,
+) -> None:
+    _load(monkeypatch)
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+    sys.modules.pop(SMOKE_MODULE, None)
+    smoke = importlib.import_module(SMOKE_MODULE)
+
+    assert smoke.import_estimates_modules() == [
+        "google.cloud.bigquery",
+        "policyengine_simulation_contract.runtime_estimates_state",
+        "policyengine_simulation_observability.observability",
+        "src.modal.runtime_estimate_records",
+        "src.modal.runtime_estimates_job",
+    ]
