@@ -27,6 +27,7 @@ class RunConfiguration(StrEnum):
     STAGE12_SIMULATION = "stage12_simulation"
     STAGE12_SEGMENT = "stage12_segment"
     V2_HOUSEHOLD = "v2_household"
+    RUNTIME_ESTIMATES = "runtime_estimates"
 
 
 class Stage(StrEnum):
@@ -116,6 +117,7 @@ class Stage(StrEnum):
     V2_HOUSEHOLD_COUNTRY_MODEL_LOAD = "v2_household_country_model_load"
     V2_HOUSEHOLD_INPUT_NORMALIZATION = "v2_household_input_normalization"
     V2_HOUSEHOLD_CALCULATION = "v2_household_calculation"
+    RUNTIME_ESTIMATES_COMPUTATION = "runtime_estimates_computation"
 
 
 @dataclass(frozen=True)
@@ -287,6 +289,12 @@ RUN_STAGE_REGISTRY: Mapping[RunConfiguration, StagePlan] = MappingProxyType(
                 Stage.V2_HOUSEHOLD_CALCULATION,
             ),
         ),
+        # One scheduled run of the runtime estimates app: reading production
+        # run records, computing the table and storing it.
+        RunConfiguration.RUNTIME_ESTIMATES: StagePlan(
+            RunConfiguration.RUNTIME_ESTIMATES,
+            (Stage.RUNTIME_ESTIMATES_COMPUTATION,),
+        ),
     }
 )
 
@@ -302,3 +310,4 @@ STAGE12_CANONICAL_REPORT_STAGES = RUN_STAGE_REGISTRY[
 STAGE12_SIMULATION_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.STAGE12_SIMULATION]
 STAGE12_SEGMENT_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.STAGE12_SEGMENT]
 V2_HOUSEHOLD_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.V2_HOUSEHOLD]
+RUNTIME_ESTIMATES_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.RUNTIME_ESTIMATES]

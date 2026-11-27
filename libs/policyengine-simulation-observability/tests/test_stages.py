@@ -66,3 +66,14 @@ def test_v2_household_plan_measures_model_load_inputs_and_each_policy() -> None:
         Stage.V2_HOUSEHOLD_CALCULATION,
     )
     assert household.name(Stage.V2_HOUSEHOLD_CALCULATION) == "v2_household_calculation"
+
+
+def test_runtime_estimates_plan_names_its_one_operation() -> None:
+    """The scheduled estimates app records one operation per run, nothing nested."""
+    estimates = RUN_STAGE_REGISTRY[RunConfiguration.RUNTIME_ESTIMATES]
+
+    assert estimates.stages == (Stage.RUNTIME_ESTIMATES_COMPUTATION,)
+    assert (
+        estimates.name(Stage.RUNTIME_ESTIMATES_COMPUTATION)
+        == "runtime_estimates_computation"
+    )

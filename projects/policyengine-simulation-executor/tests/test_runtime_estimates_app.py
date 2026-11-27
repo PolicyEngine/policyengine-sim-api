@@ -1,0 +1,208 @@
+"""Declaration tests for the scheduled Modal app that computes runtime estimates."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+import yaml
+from fixtures.fake_modal import install_fake_modal
+from packaging.requirements import Requirement
+from policyengine_simulation_contract import runtime_estimates_state
+from src.modal import runtime_estimate_records
+from src.modal.runtime_estimate_statistics import ProductionRun
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+REUSABLE_DEPLOY_WORKFLOW = (
+    PROJECT_ROOT.parents[1] / ".github" / "workflows" / "simulation-deploy.reusable.yml"
+)
+APP_MODULE = "src.modal.runtime_estimates_app"
+# Imported again with each test's fake modal, which it builds the image with.
+IMAGE_MODULE = "src.modal.runtime_estimates_image"
+APP_PATH = "src/modal/runtime_estimates_app.py"
+SERVICE_ACCOUNT_ENV = "RUNTIME_ESTIMATES_GOOGLE_SERVICE_ACCOUNT_EMAIL"
+PROVIDER_ENV = "RUNTIME_ESTIMATES_GOOGLE_WORKLOAD_IDENTITY_PROVIDER"
+SERVICE_ACCOUNT = (
+    "simulation-runtime-estimates@policyengine-observability.iam.gserviceaccount.com"
+)
+PROVIDER = (
+    "projects/123456/locations/global/workloadIdentityPools/"
+    "modal-runtime-estimates/providers/modal-runtime-estimates"
+)
+
+
+def _load(monkeypatch):
+    """Import the app module as ``modal deploy`` does, with the deploy's variables."""
+    install_fake_modal(monkeypatch)
+    monkeypatch.setenv(SERVICE_ACCOUNT_ENV, SERVICE_ACCOUNT)
+    monkeypatch.setenv(PROVIDER_ENV, PROVIDER)
+    for module_name in (APP_MODULE, IMAGE_MODULE):
+        sys.modules.pop(module_name, None)
+    return importlib.import_module(APP_MODULE)
+
+
+def _estimates_deploy_steps(job: dict) -> list[dict]:
+    return [step for step in job.get("steps", []) if APP_PATH in step.get("run", "")]
+
+
+def test_the_app_has_the_name_its_identity_binding_admits(monkeypatch) -> None:
+    module = _load(monkeypatch)
+
+    assert module.app.name == "policyengine-simulation-runtime-estimates"
+
+
+def test_the_estimates_run_once_a_day_one_at_a_time_without_a_secret(
+    monkeypatch,
+) -> None:
+    """Google credentials come from Modal's identity token, not a stored secret."""
+    module = _load(monkeypatch)
+    ((name, options),) = module.app.function_calls
+
+    assert name == "refresh_runtime_estimates"
+    assert options["schedule"] == {"schedule": "20 4 * * *"}
+    assert options["max_containers"] == 1
+    assert "secrets" not in options
+    assert options["image"] is module.estimates_image
+
+
+def test_the_image_bakes_in_the_estimates_account_and_provider(monkeypatch) -> None:
+    module = _load(monkeypatch)
+    calls = {call[0]: call[1:] for call in module.estimates_image.calls}
+
+    assert calls["env"] == (
+        {SERVICE_ACCOUNT_ENV: SERVICE_ACCOUNT, PROVIDER_ENV: PROVIDER},
+    )
+
+
+@pytest.mark.parametrize("missing_name", [SERVICE_ACCOUNT_ENV, PROVIDER_ENV])
+def test_deploying_without_the_estimates_account_or_provider_fails(
+    monkeypatch, missing_name
+) -> None:
+    install_fake_modal(monkeypatch)
+    monkeypatch.setenv(SERVICE_ACCOUNT_ENV, SERVICE_ACCOUNT)
+    monkeypatch.setenv(PROVIDER_ENV, PROVIDER)
+    monkeypatch.setenv(missing_name, " ")
+    for module_name in (APP_MODULE, IMAGE_MODULE):
+        sys.modules.pop(module_name, None)
+
+    with pytest.raises(RuntimeError, match=missing_name):
+        importlib.import_module(APP_MODULE)
+
+
+def test_the_image_installs_only_the_estimates_group_and_the_sources_it_imports(
+    monkeypatch,
+) -> None:
+    module = _load(monkeypatch)
+    calls = {call[0]: call[1:] for call in module.estimates_image.calls}
+    project = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text("utf-8"))
+    group = project["dependency-groups"]["modal-runtime-estimates-image"]
+
+    assert calls["uv_sync"][1] == {
+        "frozen": True,
+        "extra_options": "--only-group modal-runtime-estimates-image",
+        "uv_version": "0.13.6",
+    }
+    assert {Requirement(requirement).name for requirement in group} >= {
+        "google-cloud-bigquery",
+        "policyengine-observability",
+        "pydantic",
+    }
+    assert calls["add_local_python_source"] == (
+        (
+            "src.modal",
+            "policyengine_simulation_contract",
+            "policyengine_simulation_observability",
+        ),
+        {"copy": True},
+    )
+
+
+def test_the_scheduled_function_reads_as_the_estimates_account_and_writes_the_dict(
+    monkeypatch,
+) -> None:
+    module = _load(monkeypatch)
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+    reads = []
+
+    def recording_read(
+        *, workload_identity_provider, service_account_email, window_start, window_end
+    ) -> list[ProductionRun]:
+        reads.append((workload_identity_provider, service_account_email))
+        return [
+            ProductionRun(
+                country="uk",
+                region="uk",
+                national_execution=None,
+                duration_seconds=70.0,
+                queue_seconds=None,
+                stage_seconds={},
+            )
+        ] * 20
+
+    written_tables = []
+    monkeypatch.setattr(
+        runtime_estimate_records,
+        "read_production_runs_with_workload_identity",
+        recording_read,
+    )
+    monkeypatch.setattr(
+        runtime_estimates_state, "put_runtime_estimate_table", written_tables.append
+    )
+
+    summary = module.refresh_runtime_estimates()
+
+    assert reads == [(PROVIDER, SERVICE_ACCOUNT)]
+    (table,) = written_tables
+    assert [
+        (estimate.country, estimate.region_type) for estimate in table.estimates
+    ] == [("uk", None), ("uk", "national")]
+    assert summary["estimate_count"] == 2
+
+
+def test_the_app_deploys_from_main_after_every_check_with_its_variables() -> None:
+    """Both callers run this job: beta for Modal staging, prod for Modal main.
+
+    Its own job, so a failed estimates deploy puts back no routing or Stage 12
+    default. Only from main: a dispatch from another branch, which may be
+    behind main, leaves the environment's schedule as it is.
+    """
+    workflow = yaml.safe_load(REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8"))
+    jobs = workflow["jobs"]
+    deploying_jobs = [
+        name for name, job in jobs.items() if _estimates_deploy_steps(job)
+    ]
+    job = jobs["deploy_runtime_estimates"]
+    (deploy_step,) = _estimates_deploy_steps(job)
+
+    assert deploying_jobs == ["deploy_runtime_estimates"]
+    assert set(job["needs"]) == {
+        "integration",
+        "authenticated_test",
+        "promote_entrypoint",
+    }
+    assert " ".join(job["if"].split()) == (
+        "${{ !cancelled() && github.ref == 'refs/heads/main' && "
+        "needs.integration.result == 'success' && "
+        "needs.authenticated_test.result == 'success' && "
+        "(!inputs.promote_entrypoint || "
+        "needs.promote_entrypoint.result == 'success') }}"
+    )
+    assert job["environment"] == "${{ inputs.release_environment }}"
+    assert deploy_step["run"] == (
+        'uv run --frozen modal deploy --env="${{ inputs.modal_environment }}" '
+        f"{APP_PATH}"
+    )
+    assert deploy_step["working-directory"] == (
+        "projects/policyengine-simulation-executor"
+    )
+    # Not the OBSERVABILITY_* names: the log writer reads those.
+    assert deploy_step["env"] == {
+        "MODAL_TOKEN_ID": "${{ secrets.MODAL_TOKEN_ID }}",
+        "MODAL_TOKEN_SECRET": "${{ secrets.MODAL_TOKEN_SECRET }}",
+        SERVICE_ACCOUNT_ENV: f"${{{{ vars.{SERVICE_ACCOUNT_ENV} }}}}",
+        PROVIDER_ENV: f"${{{{ vars.{PROVIDER_ENV} }}}}",
+    }
+
