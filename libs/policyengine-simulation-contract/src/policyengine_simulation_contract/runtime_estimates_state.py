@@ -18,8 +18,10 @@ def _runtime_estimates_store() -> modal.Dict:
 def get_runtime_estimate_table() -> RuntimeEstimateTable | None:
     """Return the stored table, or None if none has been stored.
 
-    Raise pydantic.ValidationError if the stored entry is not a valid table,
-    such as one of another schema version.
+    The table is returned whatever its age: a reader that keeps it for a
+    while checks ``is_current`` each time it uses it. Raise
+    pydantic.ValidationError if the stored entry is not a valid table, such
+    as one of another schema version.
     """
     payload = _runtime_estimates_store().get(RUNTIME_ESTIMATE_TABLE_KEY)
     if payload is None:
