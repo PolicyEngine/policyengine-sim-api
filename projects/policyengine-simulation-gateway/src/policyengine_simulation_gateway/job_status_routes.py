@@ -22,6 +22,7 @@ from policyengine_simulation_contract.job_progress import (
     supported_job_progress_capability,
 )
 from policyengine_simulation_contract.job_progress_state import get_job_progress
+from policyengine_simulation_contract.job_run_kind import JOB_RUN_KIND_KEY, JobRunKind
 from policyengine_simulation_contract.spm import spm_error_detail
 from policyengine_simulation_observability.errors import log_and_redact_exception
 from policyengine_simulation_observability.identifiers import OBSERVABILITY_ID_HEADER
@@ -30,6 +31,7 @@ from policyengine_simulation_observability.stages import (
     BUDGET_WINDOW_STAGES,
     Stage,
 )
+from pydantic import ValidationError
 
 from policyengine_simulation_gateway.auth import require_auth
 from policyengine_simulation_gateway.modal_routing import (
@@ -51,7 +53,12 @@ from policyengine_simulation_gateway.routes_common import (
 
 # Job metadata keys that the status response never echoes directly.
 _INTERNAL_JOB_METADATA_KEYS = frozenset(
-    {"observability_id", "submitted_at", JOB_PROGRESS_CAPABILITY_KEY}
+    {
+        "observability_id",
+        "submitted_at",
+        JOB_PROGRESS_CAPABILITY_KEY,
+        JOB_RUN_KIND_KEY,
+    }
 )
 
 
@@ -63,6 +70,21 @@ def _public_job_metadata(job_metadata: dict | None) -> dict:
         for key, value in job_metadata.items()
         if key not in _INTERNAL_JOB_METADATA_KEYS
     }
+
+
+def _stored_run_kind(job_metadata: dict) -> JobRunKind | None:
+    """Return the job's recorded kind of run, or None.
+
+    Jobs submitted before the kind was recorded have none; an unreadable
+    value counts as none, so it never fails a poll.
+    """
+    stored = job_metadata.get(JOB_RUN_KIND_KEY)
+    if stored is None:
+        return None
+    try:
+        return JobRunKind.model_validate(stored)
+    except ValidationError:
+        return None
 
 
 def _job_progress_payload(
@@ -90,11 +112,13 @@ def _job_progress_payload(
                 "Job progress unavailable for %s: %s", job_id, type(exc).__name__
             )
             reports_stages = False
+    run_kind = _stored_run_kind(job_metadata)
     return job_progress_fields(
         status=status,
         submitted_at=job_metadata.get("submitted_at"),
         record=record,
         reports_stages=reports_stages,
+        predicted_execution=None if run_kind is None else run_kind.execution,
     )
 
 

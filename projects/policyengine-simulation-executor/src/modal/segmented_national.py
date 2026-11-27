@@ -30,6 +30,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from policyengine_simulation_contract.job_progress import JobExecution, JobStage
+from policyengine_simulation_contract.job_run_kind import (
+    is_plain_national_macro,
+    should_run_segmented_national,
+)
 from policyengine_simulation_contract.simulation_workers import (
     SEGMENT_WORKER_CLASS,
     SEGMENT_WORKER_METHOD,
@@ -134,66 +138,6 @@ class SegmentedRunReporting:
 # `region` is stripped because v1-style national parents carry
 # region:"us", and a child must scope by its region_group alone.
 CHILD_STRIP_FIELDS = frozenset({"segmented", "_metadata", "region"})
-
-# Reforms under this prefix activate labor-supply behavioral responses.
-# policyengine decides LSR activity from simulation.policy — which the
-# reduce's stand-in simulations do not carry — so an LSR reform through the
-# reduce would silently report labor_supply_response as all zeros. Worse,
-# the naive fix (attaching the policy to the stand-ins) mislabels the LSR
-# decile splits: the transported household_income_decile column is computed
-# per region group, not nationally. Until the reduce recomputes national
-# deciles and is validated for LSR, these reforms run monolithic.
-LSR_PARAMETER_PREFIX = "gov.simulation.labor_supply_responses"
-
-
-def _activates_labor_supply_response(params: dict[str, Any]) -> bool:
-    for policy_key in ("reform", "baseline"):
-        policy = params.get(policy_key)
-        if isinstance(policy, dict) and any(
-            str(name).startswith(LSR_PARAMETER_PREFIX) for name in policy
-        ):
-            return True
-    return False
-
-
-def is_plain_national_macro(params: dict[str, Any]) -> bool:
-    """Return whether ``params`` has the request SHAPE of a plain US national macro run.
-
-    Ignores the eligibility knobs (see ``should_run_segmented_national``).
-    National is spelled two ways in the wild: region omitted (the sim API's
-    own convention) and ``region: "us"`` (what API v1 sends on every
-    national run). Both must match, mirroring the worker's normalisation
-    (``_normalise_region_code``: None/empty/"us" -> country).
-    """
-    country = str(params.get("country") or "us").lower()
-    if country != "us":
-        return False
-    if str(params.get("scope") or "").lower() != "macro":
-        return False
-    if params.get("region_group"):
-        return False
-    region = str(params.get("region") or "").strip().lower()
-    return region in ("", country)
-
-
-def should_run_segmented_national(params: dict[str, Any]) -> bool:
-    """Return True when a request should fan out across the national partition.
-
-    Eligible: a plain US national macro shape, not opted out via
-    ``segmented: false``. Falls back to monolithic for ``include_cliffs``
-    (cliff-variable reconstruction through the reduce is not yet validated)
-    and for labor-supply-response reforms (see ``LSR_PARAMETER_PREFIX``).
-    """
-    if not is_plain_national_macro(params):
-        return False
-    if params.get("segmented") is False:
-        return False
-    if params.get("include_cliffs"):
-        return False
-    if _activates_labor_supply_response(params):
-        return False
-    country = str(params.get("country") or "us").lower()
-    return national_region_groups(country) is not None
 
 
 def build_group_child_payload(

@@ -13,6 +13,7 @@ record would be indistinguishable from a job that has not started.
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from enum import StrEnum
 from types import MappingProxyType
@@ -135,6 +136,9 @@ STAGE_PROGRESS_FLOOR: Mapping[JobExecution, Mapping[JobStage, int]] = MappingPro
 )
 # A running job never reports 100: only a complete result does.
 RUNNING_PROGRESS_CAP = 99
+# Added before rounding a share down, so a share such as 30% computed as
+# 29.999999999999996 still starts its stage at 30.
+_SHARE_ROUNDING_TOLERANCE = 1e-9
 
 JobStatus = Literal["running", "complete", "failed"]
 
@@ -225,12 +229,75 @@ def stage_progress_max(execution: JobExecution | None, stage: JobStage) -> int:
     return min(max([floor, *limits]), RUNNING_PROGRESS_CAP)
 
 
+def measured_stage_progress_floors(
+    execution: JobExecution,
+    stage_median_seconds: Mapping[JobStage, float],
+) -> Mapping[JobStage, int] | None:
+    """Return each stage's starting percent from measured stage medians.
+
+    A stage starts at the share of typical run time that has passed before
+    it, summed from the median of each stage of ``execution``, queue
+    included, and rounded down. Every stage gets at least one percent, and
+    no stage starts above ``RUNNING_PROGRESS_CAP``. Medians of stages
+    outside ``execution`` are ignored.
+
+    Without a queue median, which runs recorded before queue time was logged
+    lack, the queue keeps its range in ``STAGE_PROGRESS_FLOOR`` and the
+    worker's stages share the rest. Returns None when a worker stage has no
+    median, a median is not a duration, or no time passes in any stage.
+    """
+    stages = list(STAGE_PROGRESS_FLOOR[execution])
+    queue_stage, first_worker_stage = stages[0], stages[1]
+    medians: dict[JobStage, float] = {}
+    for stage in stages:
+        seconds = stage_median_seconds.get(stage)
+        if seconds is None:
+            continue
+        if not math.isfinite(seconds) or seconds < 0:
+            return None
+        medians[stage] = seconds
+    if any(stage not in medians for stage in stages[1:]):
+        return None
+    if queue_stage in medians:
+        shared_percent_start = 0
+    else:
+        shared_percent_start = STAGE_PROGRESS_FLOOR[execution][first_worker_stage]
+    shared_seconds = sum(medians.values())
+    if shared_seconds <= 0:
+        return None
+
+    floors: dict[JobStage, int] = {queue_stage: 0}
+    passed_seconds = medians.get(queue_stage, 0.0)
+    for index, stage in enumerate(stages[1:], start=1):
+        share_percent = (
+            shared_percent_start
+            + (100 - shared_percent_start) * passed_seconds / shared_seconds
+        )
+        lowest = floors[stages[index - 1]] + 1
+        highest = RUNNING_PROGRESS_CAP - (len(stages) - 1 - index)
+        floors[stage] = min(
+            max(math.floor(share_percent + _SHARE_ROUNDING_TOLERANCE), lowest),
+            highest,
+        )
+        passed_seconds += medians[stage]
+    return MappingProxyType(floors)
+
+
+def _progress_range(execution: JobExecution | None, stage: JobStage) -> tuple[int, int]:
+    """Return a running job's ``progress`` and ``progress_max`` in ``stage``."""
+    return (
+        min(stage_progress_floor(execution, stage), RUNNING_PROGRESS_CAP),
+        stage_progress_max(execution, stage),
+    )
+
+
 def job_progress_fields(
     *,
     status: JobStatus,
     submitted_at: object,
     record: JobProgressRecord | None,
     reports_stages: bool,
+    predicted_execution: JobExecution | None = None,
 ) -> dict[str, Any]:
     """Build the optional stage fields of a job status response.
 
@@ -240,6 +307,11 @@ def job_progress_fields(
     ``reports_stages`` is true only when the job's worker declares the stage
     capability and the gateway read its record (or found none) without an
     error. Then a running job without a record is ``queued``.
+
+    ``predicted_execution`` is the run type the gateway predicted from the
+    job's request. It sets the percents until the worker records its own
+    run type, which then wins. Without either, the percents are the widest
+    of any run type.
     """
     fields: dict[str, Any] = {
         "submitted_at": _json_datetime(_parse_datetime(submitted_at))
@@ -250,8 +322,9 @@ def job_progress_fields(
         if record is None:
             if status == "running":
                 fields["stage"] = JobStage.QUEUED.value
-                fields["progress"] = stage_progress_floor(None, JobStage.QUEUED)
-                fields["progress_max"] = stage_progress_max(None, JobStage.QUEUED)
+                fields["progress"], fields["progress_max"] = _progress_range(
+                    predicted_execution, JobStage.QUEUED
+                )
         else:
             fields["started_at"] = _json_datetime(record.started_at)
             fields["finished_at"] = _json_datetime(record.finished_at)
@@ -259,12 +332,9 @@ def job_progress_fields(
                 fields["stage"] = record.stage.value
                 fields["stage_started_at"] = _json_datetime(record.stage_started_at)
             if status == "running":
-                fields["progress"] = min(
-                    stage_progress_floor(record.execution, record.stage),
-                    RUNNING_PROGRESS_CAP,
-                )
-                fields["progress_max"] = stage_progress_max(
-                    record.execution, record.stage
+                execution = record.execution or predicted_execution
+                fields["progress"], fields["progress_max"] = _progress_range(
+                    execution, record.stage
                 )
             if record.segments is not None:
                 fields["segments"] = record.segments.model_dump(mode="json")

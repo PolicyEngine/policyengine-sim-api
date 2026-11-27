@@ -26,6 +26,11 @@ from policyengine_simulation_contract.job_progress import (
     JOB_SUBMITTED_AT_PARAM,
     supported_job_progress_capability,
 )
+from policyengine_simulation_contract.job_run_kind import (
+    JOB_RUN_KIND_KEY,
+    JobRunKind,
+    job_run_kind,
+)
 from policyengine_simulation_contract.json_types import JsonObject
 from policyengine_simulation_contract.local_area_breakdown import (
     LOCAL_AREA_BREAKDOWN_CAPABILITY_KEY,
@@ -110,19 +115,24 @@ def _resolve_request_spm(
 
 
 def _serialize_job_metadata(
-    resolved_app_name: str,
+    route: RouteResolution,
     bundle: PolicyEngineBundle,
     observability_id: str | None = None,
     *,
     submitted_at: datetime | None = None,
-    job_progress: int | None = None,
+    run_kind: JobRunKind | None = None,
 ) -> dict:
     return {
-        "resolved_app_name": resolved_app_name,
+        "resolved_app_name": route.app_name,
         "policyengine_bundle": bundle_payload(bundle),
         "observability_id": observability_id,
         "submitted_at": None if submitted_at is None else submitted_at.isoformat(),
-        JOB_PROGRESS_CAPABILITY_KEY: job_progress,
+        JOB_PROGRESS_CAPABILITY_KEY: _route_job_progress_capability(route),
+        # The status route reads it to choose the job's stage percents and
+        # runtime estimate: at poll time it has no request.
+        JOB_RUN_KIND_KEY: None
+        if run_kind is None
+        else run_kind.model_dump(mode="json"),
     }
 
 
@@ -325,11 +335,11 @@ async def submit_simulation(
     runtime.set_context(job_id=call.object_id)
 
     job_metadata = _serialize_job_metadata(
-        route.app_name,
+        route,
         bundle,
         observability_id,
         submitted_at=submitted_at,
-        job_progress=_route_job_progress_capability(route),
+        run_kind=job_run_kind(payload),
     )
     with runtime.span(ANNUAL_IMPACT_STAGES.name(Stage.MODAL_JOB_METADATA_WRITE)):
         job_metadata_store()[call.object_id] = job_metadata

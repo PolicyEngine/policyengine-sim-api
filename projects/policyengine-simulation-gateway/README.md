@@ -78,8 +78,12 @@ Completed segments do not move `progress`: the regional children finish at
 about the same time and California finishes last, so a segment count jumps
 late and then waits. For a smooth bar, a client moves its own time-based
 estimate between `progress` and `progress_max` and never moves the bar
-backwards. While a job is `queued`, its path is unknown, so `progress_max`
-is the highest limit of any path. The values
+backwards. Until the worker records its path, the gateway uses the path it
+predicted at submission from the request, with the executor's own rule
+(`should_run_segmented_national` in
+`policyengine_simulation_contract.job_run_kind`); once the worker records
+its path, that path wins. Jobs submitted before the gateway recorded the
+prediction use the highest `progress_max` of any path while `queued`. The values
 come from one week of production telemetry (6–13 October 2026): queue time
 is about 39% of a UK national run, while the segmented calculation is about
 96% of a US national run. They stay provisional until per-stage runtime
