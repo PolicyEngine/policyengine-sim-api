@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
 import sys
 import tomllib
@@ -76,6 +77,23 @@ def test_the_image_bakes_in_the_estimates_account_and_provider(monkeypatch) -> N
     assert calls["env"] == (
         {SERVICE_ACCOUNT_ENV: SERVICE_ACCOUNT, PROVIDER_ENV: PROVIDER},
     )
+
+
+def test_the_image_turns_off_opentelemetry_which_nothing_receives(monkeypatch) -> None:
+    """Without it, starting the observability runtime writes two ERROR records.
+
+    The image installs no OpenTelemetry SDK and names no collector, so traces
+    and metrics have nowhere to go. The setting comes before the copied
+    sources, so the smoke's image has it too.
+    """
+    module = _load(monkeypatch)
+    layers = [call[0] for call in module.estimates_image.calls]
+    environment_layers = [
+        call[1] for call in module.estimates_image.calls if call[0] == "env"
+    ]
+
+    assert environment_layers[0] == {"OTEL_SDK_DISABLED": "true"}
+    assert layers.index("env") < layers.index("add_local_python_source")
 
 
 @pytest.mark.parametrize("missing_name", [SERVICE_ACCOUNT_ENV, PROVIDER_ENV])
@@ -221,18 +239,52 @@ def test_the_image_smoke_builds_the_deployed_image_without_its_variables(
     assert smoke.smoke_image.calls == module.estimates_image.calls[:-1]
 
 
+def _modules_imported_in_functions(path: Path, function_name: str | None) -> set[str]:
+    """Return the modules imported inside ``function_name``, or any function."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    functions = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef)
+        and (function_name is None or node.name == function_name)
+    ]
+    imported: set[str] = set()
+    for function in functions:
+        for node in ast.walk(function):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                for alias in node.names:
+                    submodule = f"{node.module}.{alias.name}"
+                    try:
+                        importlib.import_module(submodule)
+                    except ModuleNotFoundError:
+                        imported.add(node.module)
+                    else:
+                        imported.add(submodule)
+    return imported
+
+
 def test_the_image_smoke_imports_what_the_scheduled_function_imports(
     monkeypatch,
 ) -> None:
+    """What the function, and the records module when it reads, import later."""
     _load(monkeypatch)
     monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
     sys.modules.pop(SMOKE_MODULE, None)
     smoke = importlib.import_module(SMOKE_MODULE)
+    modal_sources = PROJECT_ROOT / "src" / "modal"
+    imported_later = _modules_imported_in_functions(
+        modal_sources / "runtime_estimates_app.py", "refresh_runtime_estimates"
+    ) | _modules_imported_in_functions(
+        modal_sources / "runtime_estimate_records.py", None
+    )
 
-    assert smoke.import_estimates_modules() == [
+    assert imported_later == {
         "google.cloud.bigquery",
         "policyengine_simulation_contract.runtime_estimates_state",
         "policyengine_simulation_observability.observability",
         "src.modal.runtime_estimate_records",
         "src.modal.runtime_estimates_job",
-    ]
+    }
+    assert smoke.import_estimates_modules() == sorted(imported_later)

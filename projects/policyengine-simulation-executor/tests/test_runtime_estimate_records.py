@@ -212,6 +212,22 @@ def test_credentials_exchange_the_modal_token_and_act_as_the_estimates_account(
     )
 
 
+@pytest.mark.parametrize(
+    "written_provider",
+    [PROVIDER, f"//iam.googleapis.com/{PROVIDER}", f" {PROVIDER}\n"],
+)
+def test_the_provider_may_be_written_with_or_without_its_audience_prefix(
+    written_provider,
+) -> None:
+    """Both forms the observability library's provider variable accepts work."""
+    credentials = workload_identity_credentials(
+        workload_identity_provider=written_provider,
+        service_account_email=SERVICE_ACCOUNT,
+    )
+
+    assert credentials.info["audience"] == f"//iam.googleapis.com/{PROVIDER}"
+
+
 def test_credentials_without_a_modal_token_refuse_to_refresh(monkeypatch) -> None:
     from google.auth.exceptions import RefreshError
 
