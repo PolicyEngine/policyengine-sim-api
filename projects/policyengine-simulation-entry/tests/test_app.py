@@ -709,6 +709,27 @@ def test_job_status_preserves_id_and_status(client, backend):
     assert backend.requests[-1].observability_id is None
 
 
+def test_job_status_passes_the_runtime_estimate_fields_through(client, backend):
+    running_body = {
+        "status": "running",
+        "stage": "simulating",
+        "progress": 10,
+        "progress_max": 94,
+        "expected_duration_seconds": 600.0,
+        "expected_duration_p90_seconds": 900.0,
+        "stage_expected_seconds": 510.0,
+        "elapsed_seconds": 180.0,
+        "stage_elapsed_seconds": 120.0,
+        "estimate_sample_count": 400,
+    }
+    backend.responses[("GET", "/jobs/fc-123")] = response(202, running_body)
+
+    result = client.get("/jobs/fc-123")
+
+    assert result.status_code == 202
+    assert result.json() == running_body
+
+
 def test_polling_and_budget_window_routes_never_dispatch_stage12_comparison(backend):
     class ComparisonBackend:
         def __init__(self):

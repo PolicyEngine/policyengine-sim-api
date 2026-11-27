@@ -212,6 +212,20 @@ def test_readiness_documents_the_simulation_database_check():
     assert set(database["properties"]) == {"reachable", "has_required_privileges"}
 
 
+def test_job_status_documents_the_runtime_estimate_fields():
+    spec = create_app().openapi()
+    properties = spec["components"]["schemas"]["JobStatusResponse"]["properties"]
+
+    assert {
+        "expected_duration_seconds",
+        "expected_duration_p90_seconds",
+        "stage_expected_seconds",
+        "elapsed_seconds",
+        "stage_elapsed_seconds",
+        "estimate_sample_count",
+    } <= set(properties)
+
+
 def test_route_table_is_frozen():
     assert methods(cast("OpenAPIDocument", create_app().openapi())) == EXPECTED_ROUTES
 
