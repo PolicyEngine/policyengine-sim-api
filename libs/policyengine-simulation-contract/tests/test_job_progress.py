@@ -14,6 +14,7 @@ from policyengine_simulation_contract.job_progress import (
     JobStage,
     job_progress_fields,
     job_queue_seconds,
+    measured_stage_progress_floors,
     stage_progress_floor,
     stage_progress_max,
     supported_job_progress_capability,
@@ -236,6 +237,221 @@ class TestJobProgressFieldsWithStageReporting:
             "status": status,
             **fields,
         }
+
+
+class TestJobProgressFieldsWithPredictedExecution:
+    """The gateway predicts a job's run type at submission from its request."""
+
+    @pytest.mark.parametrize(
+        ("predicted_execution", "expected_progress_max"),
+        [(JobExecution.SEGMENTED, 2), (JobExecution.MONOLITHIC, 24)],
+    )
+    def test__a_queued_job_uses_its_predicted_run_types_percents(
+        self, predicted_execution, expected_progress_max
+    ):
+        fields = job_progress_fields(
+            status="running",
+            submitted_at=SUBMITTED,
+            record=None,
+            reports_stages=True,
+            predicted_execution=predicted_execution,
+        )
+
+        assert fields["stage"] == "queued"
+        assert fields["progress"] == 0
+        assert fields["progress_max"] == expected_progress_max
+
+    def test__a_started_job_before_the_worker_chooses_uses_the_prediction(self):
+        record = _record(stage=JobStage.LOADING_DATA, execution=None)
+
+        fields = job_progress_fields(
+            status="running",
+            submitted_at=SUBMITTED,
+            record=record,
+            reports_stages=True,
+            predicted_execution=JobExecution.SEGMENTED,
+        )
+
+        assert fields["progress"] == 3
+        assert fields["progress_max"] == 4
+
+    def test__the_workers_run_type_wins_over_the_prediction(self):
+        record = _record(stage=JobStage.LOADING_DATA, execution=JobExecution.MONOLITHIC)
+
+        fields = job_progress_fields(
+            status="running",
+            submitted_at=SUBMITTED,
+            record=record,
+            reports_stages=True,
+            predicted_execution=JobExecution.SEGMENTED,
+        )
+
+        assert fields["progress"] == 25
+        assert fields["progress_max"] == 54
+
+
+class TestMeasuredStageProgressFloors:
+    """Each stage starts at the share of typical run time passed before it."""
+
+    def test__floors_are_the_summed_shares_of_the_stage_medians(self):
+        floors = measured_stage_progress_floors(
+            JobExecution.MONOLITHIC,
+            {
+                JobStage.QUEUED: 10.0,
+                JobStage.LOADING_DATA: 20.0,
+                JobStage.BASELINE: 30.0,
+                JobStage.REFORM: 30.0,
+                JobStage.OUTPUTS: 10.0,
+            },
+        )
+
+        assert floors == {
+            JobStage.QUEUED: 0,
+            JobStage.LOADING_DATA: 10,
+            JobStage.BASELINE: 30,
+            JobStage.REFORM: 60,
+            JobStage.OUTPUTS: 90,
+        }
+
+    def test__a_segmented_run_uses_its_own_stages(self):
+        floors = measured_stage_progress_floors(
+            JobExecution.SEGMENTED,
+            {
+                JobStage.QUEUED: 6.0,
+                JobStage.LOADING_DATA: 6.0,
+                JobStage.SIMULATING: 102.0,
+                JobStage.OUTPUTS: 6.0,
+                # A stage outside the run type is ignored.
+                JobStage.BASELINE: 600.0,
+            },
+        )
+
+        assert floors == {
+            JobStage.QUEUED: 0,
+            JobStage.LOADING_DATA: 5,
+            JobStage.SIMULATING: 10,
+            JobStage.OUTPUTS: 95,
+        }
+
+    def test__shares_round_down_and_a_running_job_never_starts_a_stage_at_100(self):
+        floors = measured_stage_progress_floors(
+            JobExecution.SEGMENTED,
+            {
+                JobStage.QUEUED: 1.0,
+                JobStage.LOADING_DATA: 1.0,
+                JobStage.SIMULATING: 1.0,
+                JobStage.OUTPUTS: 0.0,
+            },
+        )
+
+        assert floors == {
+            JobStage.QUEUED: 0,
+            JobStage.LOADING_DATA: 33,
+            JobStage.SIMULATING: 66,
+            JobStage.OUTPUTS: RUNNING_PROGRESS_CAP,
+        }
+
+    def test__every_stage_gets_at_least_one_point(self):
+        floors = measured_stage_progress_floors(
+            JobExecution.MONOLITHIC,
+            {
+                JobStage.QUEUED: 0.0,
+                JobStage.LOADING_DATA: 0.0,
+                JobStage.BASELINE: 0.0,
+                JobStage.REFORM: 100.0,
+                JobStage.OUTPUTS: 0.0,
+            },
+        )
+
+        assert floors == {
+            JobStage.QUEUED: 0,
+            JobStage.LOADING_DATA: 1,
+            JobStage.BASELINE: 2,
+            JobStage.REFORM: 3,
+            JobStage.OUTPUTS: 99,
+        }
+
+    def test__a_long_first_stage_leaves_one_point_to_each_later_stage(self):
+        floors = measured_stage_progress_floors(
+            JobExecution.MONOLITHIC,
+            {
+                JobStage.QUEUED: 100.0,
+                JobStage.LOADING_DATA: 0.0,
+                JobStage.BASELINE: 0.0,
+                JobStage.REFORM: 0.0,
+                JobStage.OUTPUTS: 0.0,
+            },
+        )
+
+        assert floors == {
+            JobStage.QUEUED: 0,
+            JobStage.LOADING_DATA: 96,
+            JobStage.BASELINE: 97,
+            JobStage.REFORM: 98,
+            JobStage.OUTPUTS: 99,
+        }
+
+    def test__without_a_queue_median_the_queue_keeps_its_fixed_range(self):
+        # Runs recorded before queue time was logged give no queue median.
+        floors = measured_stage_progress_floors(
+            JobExecution.MONOLITHIC,
+            {
+                JobStage.LOADING_DATA: 25.0,
+                JobStage.BASELINE: 25.0,
+                JobStage.REFORM: 25.0,
+                JobStage.OUTPUTS: 25.0,
+            },
+        )
+
+        fixed_loading_data_floor = STAGE_PROGRESS_FLOOR[JobExecution.MONOLITHIC][
+            JobStage.LOADING_DATA
+        ]
+        assert floors == {
+            JobStage.QUEUED: 0,
+            JobStage.LOADING_DATA: fixed_loading_data_floor,
+            JobStage.BASELINE: 43,
+            JobStage.REFORM: 62,
+            JobStage.OUTPUTS: 81,
+        }
+
+    @pytest.mark.parametrize(
+        "stage_median_seconds",
+        [
+            # A worker stage of the run type has no median.
+            {
+                JobStage.QUEUED: 10.0,
+                JobStage.LOADING_DATA: 20.0,
+                JobStage.BASELINE: 30.0,
+                JobStage.OUTPUTS: 10.0,
+            },
+            # No time passes in any stage.
+            dict.fromkeys(STAGE_PROGRESS_FLOOR[JobExecution.MONOLITHIC], 0.0),
+            # A median that is not a duration.
+            {
+                JobStage.QUEUED: 10.0,
+                JobStage.LOADING_DATA: -20.0,
+                JobStage.BASELINE: 30.0,
+                JobStage.REFORM: 30.0,
+                JobStage.OUTPUTS: 10.0,
+            },
+            {
+                JobStage.QUEUED: 10.0,
+                JobStage.LOADING_DATA: float("nan"),
+                JobStage.BASELINE: 30.0,
+                JobStage.REFORM: 30.0,
+                JobStage.OUTPUTS: 10.0,
+            },
+        ],
+    )
+    def test__medians_that_cannot_place_every_stage_give_none(
+        self, stage_median_seconds
+    ):
+        assert (
+            measured_stage_progress_floors(
+                JobExecution.MONOLITHIC, stage_median_seconds
+            )
+            is None
+        )
 
 
 class TestStageProgressFloor:
