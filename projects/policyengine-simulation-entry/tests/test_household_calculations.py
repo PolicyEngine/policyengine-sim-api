@@ -1106,10 +1106,9 @@ async def test_an_inline_households_spm_settings_come_from_the_request_alone(
 
 
 def _situation_with_people(count: int) -> dict[str, Any]:
-    names = [f"person {number}" for number in range(count)]
+    """Return a situation of ``count`` people and no groups."""
     return {
-        "people": {name: {"age": {"2026": 40}} for name in names},
-        "households": {"one household": {"members": names}},
+        "people": {f"person {number}": {"age": {"2026": 40}} for number in range(count)}
     }
 
 

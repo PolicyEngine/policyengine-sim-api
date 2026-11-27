@@ -123,11 +123,16 @@ def test_the_sweep_image_installs_the_locked_group_and_the_runtime_sources(
 
 def test_the_scheduled_function_sweeps_with_the_report_run_store(monkeypatch) -> None:
     module = _load(monkeypatch)
-    store, window_store = object(), object()
+    store, window_store, inline_job_store = object(), object(), object()
     swept = []
     monkeypatch.setattr(report_run_access_module, "report_run_store", lambda: store)
     monkeypatch.setattr(
         report_run_access_module, "budget_window_store", lambda: window_store
+    )
+    monkeypatch.setattr(
+        report_run_access_module,
+        "inline_household_job_store",
+        lambda: inline_job_store,
     )
 
     def recording_sweep(received_store, *, windows, inline_household_jobs):
@@ -159,6 +164,4 @@ def test_the_scheduled_function_sweeps_with_the_report_run_store(monkeypatch) ->
         "windows_succeeded": 6,
         "inline_household_jobs_deleted": 7,
     }
-    # The report run store also deletes a household given in the request's
-    # finished jobs.
-    assert swept == [(store, window_store, store)]
+    assert swept == [(store, window_store, inline_job_store)]

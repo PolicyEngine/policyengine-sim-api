@@ -25,6 +25,7 @@ from policyengine_simulation_contract.household_execution import (
 )
 from policyengine_stage12_persistence import (
     ActiveRun,
+    InlineHouseholdJobStore,
     ReportRunStore,
     RunKind,
     RunStatus,
@@ -361,9 +362,10 @@ def test_the_sweep_fails_a_household_job_only_while_it_is_as_listed(
 
 
 def test_the_sweep_deletes_inline_jobs_a_day_after_they_finish(
-    store, seeder, seeded_household_job: SeededHouseholdJob
+    seeder, seeded_household_job: SeededHouseholdJob
 ) -> None:
     """Only a finished job of a household given in the request goes, once old enough."""
+    store = InlineHouseholdJobStore(worker_database_url())
     retention_cutoff = NOW - timedelta(days=1)
     long_ago = retention_cutoff - timedelta(hours=1)
     stored_job_id = seeded_household_job.job_id
