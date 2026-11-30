@@ -10,6 +10,8 @@ The gateway reads the same model (see ``runtime_estimates_state``).
 
 A kind of run is its country, its region type (``region_type_of``, the rule
 the gateway classifies a request with) and its run type (``JobExecution``).
+UK local-area breakdown runs are left out: they record the UK as their
+region but load another dataset.
 The table holds an estimate for each kind with at least
 ``MINIMUM_RUNS_PER_ESTIMATE`` runs, and one for each country and run type
 across every region type, its ``region_type`` None. ``estimate_for`` falls
