@@ -7,7 +7,10 @@ default, a finished inline job calculated with other versions is no longer
 needed. Each deploy calls ``delete_inline_household_jobs_of_replaced_versions``
 once the default is verified: it reads the manifest's default worker, takes
 the versions each of its household functions calculates with, and deletes
-every finished inline job on other versions (``InlineHouseholdJobStore``).
+every finished inline job on other versions (``InlineHouseholdJobStore``):
+a country the default has no household function for keeps none of its
+finished inline jobs. When the default has no household function at all,
+nothing is deleted, so an unexpected manifest never empties the table.
 """
 
 from __future__ import annotations

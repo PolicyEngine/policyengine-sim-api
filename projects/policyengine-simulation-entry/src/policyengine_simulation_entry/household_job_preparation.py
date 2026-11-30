@@ -276,15 +276,22 @@ def prepare_inline_household_job(
 ) -> PreparedHouseholdJob:
     """Build the job and the household function's request from the request alone.
 
-    The household function receives the request's situation unchanged, with
+    The household function receives the request's situation as sent, with
     the request's ``axes`` added when they are given beside it, and its
-    parameter values as the job's one policy. Raise
+    parameter values as the job's one policy. The household contract checks
+    the request first, but the payload carries the situation itself, not the
+    contract's copy of it, which writes each axis's keys in its own order. Raise
     HouseholdCalculationUnprocessableError for axes given both in the
     situation and beside it, and for anything the household contract refuses.
     """
     refuse_axes_given_twice(request)
     situation = request.household
     axes_from_request = request.axes is not None
+    household_sent = (
+        {**situation, "axes": request.model_dump(mode="json", include={"axes"})["axes"]}
+        if axes_from_request
+        else situation
+    )
     try:
         contract_request = HouseholdExecutionRequest.model_validate(
             {
@@ -292,11 +299,7 @@ def prepare_inline_household_job(
                 "country": request.country,
                 # The request's year, as a situation's period key.
                 "year": str(request.year),
-                "household": (
-                    {**situation, "axes": request.axes}
-                    if axes_from_request
-                    else situation
-                ),
+                "household": household_sent,
                 **job_policy_fields(reform=request.policy or {}),
                 "add_missing_variables": request.add_missing_variables,
                 "bundle": worker.bundle,
@@ -329,5 +332,8 @@ def prepare_inline_household_job(
             household_situation=request.household,
             policy_parameter_values=request.policy,
         ),
-        payload=contract_request.model_dump(mode="json"),
+        payload={
+            **contract_request.model_dump(mode="json"),
+            "household": household_sent,
+        },
     )

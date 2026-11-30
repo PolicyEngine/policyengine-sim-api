@@ -6,8 +6,8 @@ puts the matched body's tag into every refused field's location
 (``["body", "inline", "year"]``) and refuses a body with both or neither at
 the body itself. API v1 passes the locations to its callers, so the route
 answers them as it did when it took only stored households: without the tag;
-a body with neither as one missing ``household_id``; and a body with both as
-one naming its household twice.
+a body that is not an object as before; a body with neither as one missing
+``household_id``; and a body with both as one naming its household twice.
 """
 
 from __future__ import annotations
@@ -29,6 +29,12 @@ if TYPE_CHECKING:
     from fastapi import Request, Response
 
 _BODY_TAGS: Final = frozenset({STORED_HOUSEHOLD_TAG, INLINE_HOUSEHOLD_TAG})
+# The refusal of a body that is not a JSON object, as Pydantic words it for a
+# model.
+NOT_AN_OBJECT: Final = "model_attributes_type"
+NOT_AN_OBJECT_MESSAGE: Final = (
+    "Input should be a valid dictionary or object to extract fields from"
+)
 # The refusal of a body naming its household both ways.
 HOUSEHOLD_GIVEN_TWICE: Final = "household_given_twice"
 HOUSEHOLD_GIVEN_TWICE_MESSAGE: Final = (
@@ -39,9 +45,10 @@ HOUSEHOLD_GIVEN_TWICE_MESSAGE: Final = (
 def household_request_errors(errors: Sequence[Any]) -> list[dict[str, Any]]:
     """Return the refusals of a household body with the body's tag left out.
 
-    A field's location loses the tag Pydantic matched. A body with neither
-    ``household_id`` nor ``household`` is refused as missing
-    ``household_id``, as before; one with both, as naming its household twice.
+    A field's location loses the tag Pydantic matched. A body that is not an
+    object, and one with neither ``household_id`` nor ``household``, are
+    refused as before: at the body, and as missing ``household_id``. One with
+    both is refused as naming its household twice.
     """
     return [_located(dict(error)) for error in errors]
 
@@ -50,7 +57,14 @@ def _located(error: dict[str, Any]) -> dict[str, Any]:
     location = tuple(error.get("loc", ()))
     if location == ("body",) and error.get("type") == HOUSEHOLD_SOURCE_ERROR:
         body = error.get("input")
-        if isinstance(body, dict) and "household_id" in body and "household" in body:
+        if not isinstance(body, dict):
+            return {
+                "type": NOT_AN_OBJECT,
+                "loc": ("body",),
+                "msg": NOT_AN_OBJECT_MESSAGE,
+                "input": body,
+            }
+        if "household_id" in body and "household" in body:
             return {
                 "type": HOUSEHOLD_GIVEN_TWICE,
                 "loc": ("body",),

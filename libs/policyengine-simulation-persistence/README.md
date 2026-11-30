@@ -60,7 +60,8 @@ every column with its type, nullability and server default, and every
 constraint and index under the chain's name. The models only describe the
 tables; runtime code never creates or changes them. Status and other enum
 columns use the `StrEnum` classes beside them and store each member's value.
-A Python `None` in `simulation_runs.household_result`, `household_jobs.result`
+A Python `None` in `simulation_runs.household_result`, `household_jobs.result`,
+`household_jobs.household_situation`, `household_jobs.policy_parameter_values`
 or `report_runs.spm_provenance` is stored as SQL `NULL`, not JSON `null`, so
 a query for `IS NULL` finds a run with no result.
 
@@ -124,7 +125,9 @@ for a household calculation, one `household_jobs` row. The service finds the
 catalog version by country and .py version (`read_catalog_version_id`) and
 the stored household in its country (`read_stored_household`), creates the
 job `pending` with no Modal call ID, naming its policy and dynamic
-(`insert_household_job`),
+(`insert_household_job`); a job of a household given in the request names no
+household, policy or dynamic and keeps the situation and parameter values in
+`household_situation` and `policy_parameter_values`,
 starts the household function's call, then records the call's ID
 (`record_household_call`), or fails the job at once when Modal refuses the
 call (`fail_unstarted_household_job`). Both updates apply only while the job
@@ -136,7 +139,8 @@ session, so the caller chooses the transactions. `HouseholdJobStore` runs
 them as the Simulation Entrypoint does, each step in a session and
 transaction of its own: `read_inputs` reads the catalog version, the
 household, and the policy's and dynamic's values combined
-(`read_simulation_reform`) together, and `create_job`, `record_call`, `fail_unstarted` and `read` each write or
+(`read_simulation_reform`) together, `read_catalog_version` reads the catalog
+version alone for a household given in the request, and `create_job`, `record_call`, `fail_unstarted` and `read` each write or
 read the job. `insert_household_job` flushes the new row, so its INSERT runs
 before the commit. A `create_job` whose commit fails after that flush raises
 `EconomyRecordOutcomeUnknownError`, as the economy and household report

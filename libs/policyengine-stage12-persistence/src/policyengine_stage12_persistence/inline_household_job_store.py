@@ -7,9 +7,10 @@ request's options and the result. Each deploy of the simulation service
 deletes such a row once it has finished, succeeded or failed, on versions
 other than those its country's household function now runs, so the
 situations callers send are kept only until the versions that calculated
-them are replaced. A pending or running job stays, so a caller polling it
-during a deploy is never answered 404; a later deploy deletes it. A job of a
-stored household is never deleted here.
+them are replaced. A pending or running job stays, so a calculation under
+way during a deploy keeps its job, and a later deploy deletes it; a job that
+finished just before a deploy can be deleted before its caller reads the
+result. A job of a stored household is never deleted here.
 """
 
 from __future__ import annotations

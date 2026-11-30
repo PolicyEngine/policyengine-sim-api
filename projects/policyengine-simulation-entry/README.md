@@ -92,6 +92,24 @@ function's call with `spawn`, answering 202 with the job's `job_id` and
 its `policy_id` and `dynamic_id`, the household function's `result` document
 once it has one, and its `error_message`.
 
+The same route also takes a household given in the request instead of a
+stored one, as API v1's `/{country}/calculate` takes it: `country`,
+`household` (the situation), `policy` (parameter values by period; omit it
+or send null for current law), `year` (required), `add_missing_variables`,
+`axes` (here or inside `household`, not both) and `spm` (omit it to use the
+bundle's defaults). The body's kind is told by which of `household_id` and
+`household` it has; a body with both is refused (`household_given_twice`),
+and one with neither as missing `household_id`, as before. The service reads
+only the catalog version, checks the request against the household
+contract's limits, and creates a `household_jobs` row with no
+`household_id`, `policy_id` or `dynamic_id`: it keeps the situation and
+parameter values as sent in `household_situation` and
+`policy_parameter_values`, and the options in `request_data`. Nothing is
+written to `households` or `policies`. The household function receives the
+situation as sent, with axes given beside it added. Each deployment from
+`main` deletes the finished jobs of households given in the request whose
+versions are not those of the household function the v2 default now runs.
+
 A submission is refused before anything is written: with 400 and a `code`
 when the household, policy, dynamic or catalog version for the default
 worker's .py version is missing (a dynamic of another country is
@@ -100,8 +118,10 @@ worker's .py version is missing (a dynamic of another country is
 for the country; with 422, one reason per field, when the stored household
 has no default year, the policy or dynamic sets parameters that catalog version
 lacks (located at `policy_id` or `dynamic_id`), the dynamic sets a parameter
-the policy also sets (located at `dynamic_id`), or the household contract
-refuses the stored data. A job naming a row deleted
+the policy also sets (located at `dynamic_id`), the household contract
+refuses the stored data or the household and policy given in the request
+(located at `household`, `policy` or `axes`), or axes are given both in
+`household` and beside it (`axes_given_twice`). A job naming a row deleted
 since the reads is refused by the database's foreign keys, also with 400.
 The routes answer 503 with `Retry-After` when the manifest or the database
 can't be read and no job was written. When Modal refuses the call, or doesn't
