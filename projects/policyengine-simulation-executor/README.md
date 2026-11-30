@@ -172,8 +172,10 @@ with its own mechanism, separate from the v1 routing jobs above:
    `modal run`: it deletes each finished job of a household given in the
    request (a `household_jobs` row with no `household_id`) whose country and
    versions are not those of the household function the default now runs,
-   read from the environment's v2 version manifest. Pending and running jobs
-   stay, and a later deployment deletes them. A failed deletion also puts the
+   read from the environment's v2 version manifest, once the job finished
+   more than ten minutes earlier. Pending and running jobs, and those that
+   finished in the last ten minutes, stay, so a caller still reading a job
+   finds its result; a later deployment deletes them. A failed deletion also puts the
    previous default back. A deployment from another branch leaves the sweep,
    and the jobs, as they are.
    `deployment_ready` requires this job to succeed whenever Stage 12 was

@@ -1208,9 +1208,11 @@ jobs:
 
       # Deletes each finished job of a household given in the request whose
       # country and versions are not those of the household function the v2
-      # default now runs, read from the environment's v2 version manifest.
-      # Pending and running jobs stay; a later deploy deletes them. Once per
-      # deploy, from main, after the default moved and a reader resolved it.
+      # default now runs, read from the environment's v2 version manifest, once
+      # it finished more than ten minutes ago. Pending and running jobs, and
+      # those finished in the last ten minutes, stay; a later deploy deletes
+      # them. Once per deploy, from main, after the default moved and a reader
+      # resolved it.
       # The function runs in the sweep's application, with its database URL
       # from the same Modal secret, policyengine-modal-worker-database, as
       # the Modal worker role, which API v1's privilege manifest grants DELETE

@@ -7,10 +7,10 @@ request's options and the result. Each deploy of the simulation service
 deletes such a row once it has finished, succeeded or failed, on versions
 other than those its country's household function now runs, so the
 situations callers send are kept only until the versions that calculated
-them are replaced. A pending or running job stays, so a calculation under
-way during a deploy keeps its job, and a later deploy deletes it; a job that
-finished just before a deploy can be deleted before its caller reads the
-result. A job of a stored household is never deleted here.
+them are replaced. A pending or running job stays, and so does one that
+finished after the deploy's cutoff, so a caller still reading a job that
+just finished finds it; a later deploy deletes them. A job of a stored
+household is never deleted here.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from policyengine_stage12_persistence.report_run_store import RunStatus
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import datetime
 
     from sqlalchemy.orm import Session, sessionmaker
 
@@ -71,14 +72,18 @@ class InlineHouseholdJobStore:
         )
 
     def delete_finished_inline_jobs_of_other_versions(
-        self, deployed_versions: Mapping[str, DeployedHouseholdVersions]
+        self,
+        deployed_versions: Mapping[str, DeployedHouseholdVersions],
+        *,
+        completed_before: datetime,
     ) -> int:
-        """Delete each finished inline job not on its country's deployed versions.
+        """Delete each inline job finished before a time, not on its country's versions.
 
         ``deployed_versions`` maps each country with a deployed household
         function to its versions; a country it leaves out keeps none of its
         finished inline jobs. A job is inline when it names no household.
-        Pending and running jobs, and every job of a stored household, stay.
+        Pending and running jobs, jobs that finished at or after
+        ``completed_before``, and every job of a stored household, stay.
         Return how many were deleted. Raise ValueError for an empty mapping,
         which would delete every finished inline job.
         """
@@ -101,6 +106,7 @@ class InlineHouseholdJobStore:
             .where(
                 HouseholdJob.household_id.is_(None),
                 HouseholdJob.status.in_(FINISHED_STATUSES),
+                HouseholdJob.completed_at < completed_before,
                 not_(on_deployed_versions),
             )
             .returning(HouseholdJob.id)

@@ -107,8 +107,9 @@ parameter values as sent in `household_situation` and
 `policy_parameter_values`, and the options in `request_data`. Nothing is
 written to `households` or `policies`. The household function receives the
 situation as sent, with axes given beside it added. Each deployment from
-`main` deletes the finished jobs of households given in the request whose
-versions are not those of the household function the v2 default now runs.
+`main` deletes the jobs of households given in the request that finished
+more than ten minutes earlier and whose versions are not those of the
+household function the v2 default now runs.
 
 A submission is refused before anything is written: with 400 and a `code`
 when the household, policy, dynamic or catalog version for the default
