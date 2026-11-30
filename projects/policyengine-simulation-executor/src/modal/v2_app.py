@@ -58,6 +58,7 @@ from policyengine_simulation_observability.telemetry import (
 )
 from src.modal.container_calls import ContainerCalls
 from src.modal.country_model_preload import preload_country_models
+from src.modal.interrupted_inputs import stop_fetching_inputs_after_interruption
 from src.modal.v2_images import (
     BUNDLE_VALUES,
     RESOLVED_BUNDLE,
@@ -209,6 +210,7 @@ _UK_SIMULATION_WORKER_OPTIONS: dict[str, Any] = {
 }
 
 
+@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_segment_us(
     payload: dict,
     *,
@@ -253,6 +255,7 @@ def _run_single_simulation_segment_us(
         runtime.shutdown()
 
 
+@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_us(
     payload: dict,
     context: dict,
@@ -321,6 +324,7 @@ def _run_single_simulation_us(
         runtime.shutdown()
 
 
+@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_uk(
     payload: dict,
     context: dict,

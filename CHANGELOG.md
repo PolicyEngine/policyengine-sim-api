@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.28.2] - 2026-11-30
+
+### Fixed
+
+- The v2 simulation workers and segments, which serve API v2's run path and the comparison path, no longer keep taking inputs in a container after an input is cancelled; on 2026-11-21 that left a US segment container failing its later inputs with `module 'policyengine_core.parameters' has no attribute 'ParameterNode'`. After an input ends in Modal's cancellation, or in another `BaseException` that is not an `Exception` apart from a preemption, the worker asks Modal to send that container no further inputs, so the next input starts in a new container.
+
+
 ## [0.28.1] - 2026-11-30
 
 ### Fixed

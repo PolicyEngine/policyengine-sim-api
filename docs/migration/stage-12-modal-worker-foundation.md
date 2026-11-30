@@ -456,6 +456,22 @@ unfinished under the call that ended is failed while it still records that call
 waiting for it stops. Each waiting report run holds a coordinator container
 (25 at most) while it waits, within its own wait window.
 
+**Interrupted worker inputs.** Modal runs a worker container's inputs one after
+another in one Python process, and a cancellation can stop an import partway
+and leave the process unable to run later inputs. A simulation worker or
+segment whose input ends in a `BaseException` that is not an `Exception`, such
+as Modal's `InputCancellation`, therefore asks Modal to send its container no
+further inputs (`modal.experimental.stop_fetching_inputs`, in
+`src/modal/interrupted_inputs.py`), then raises the same exception. This covers
+the whole input, the call's observability setup and shutdown included, since a
+restored container's first input imports the telemetry libraries during that
+setup. The next input starts in a new container, which for a worker class is
+restored from the memory snapshot. A pre-emption's `KeyboardInterrupt` sends no
+request, since Modal shuts that container down itself. A failed request is
+logged to the container's standard error, which Modal's logs attribute to the
+call: by then the call's observability runtime has shut down, or never
+started.
+
 **Pre-emption and cancellation.** Modal runs a pre-empted call again under the
 same call ID, and each claim lets that call resume. A pre-empted coordinator
 records nothing and cancels no worker; the restarted coordinator waits for each
