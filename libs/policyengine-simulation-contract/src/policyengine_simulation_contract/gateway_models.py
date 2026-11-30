@@ -349,7 +349,10 @@ class JobStatusResponse(BaseModel):
     estimate_sample_count: int | None = Field(
         default=None,
         ge=1,
-        description="How many production runs the expected durations come from.",
+        description=(
+            "How many production runs the expected total durations come from. "
+            "A stage's median may come from fewer of them."
+        ),
     )
 
 

@@ -1612,7 +1612,7 @@
               }
             ],
             "title": "Estimate Sample Count",
-            "description": "How many production runs the expected durations come from."
+            "description": "How many production runs the expected total durations come from. A stage's median may come from fewer of them."
           }
         },
         "type": "object",
