@@ -397,6 +397,9 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
     still_running_on_older_versions = seeder.add_inline_household_job(
         seeded_household_job, status="running", country_package_version="0.9.0"
     )
+    still_pending_on_older_versions = seeder.add_inline_household_job(
+        seeded_household_job, status="pending", country_package_version="0.9.0"
+    )
     # A country with no deployed household function keeps none of its jobs.
     of_an_undeployed_country = seeder.add_inline_household_job(
         seeded_household_job, status="succeeded", country="uk"
@@ -417,6 +420,7 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
         stored_job_id,
         on_deployed_versions,
         still_running_on_older_versions,
+        still_pending_on_older_versions,
     } <= remaining
 
 

@@ -321,6 +321,21 @@ def test_a_body_naming_a_stored_household_is_read_as_before(client_for):
             {**SUBMISSION, "household_id": "not-a-uuid"},
             {"type": "uuid_parsing", "loc": ["body", "household_id"]},
         ),
+        # A body that is not an object is refused at the body, as before.
+        *(
+            (
+                not_an_object,
+                {
+                    "type": "model_attributes_type",
+                    "loc": ["body"],
+                    "msg": (
+                        "Input should be a valid dictionary or object to extract "
+                        "fields from"
+                    ),
+                },
+            )
+            for not_an_object in ([], "text", 5)
+        ),
     ],
 )
 def test_a_refused_body_is_located_at_its_own_fields(client_for, body, reason):

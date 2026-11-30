@@ -1002,7 +1002,11 @@ async def test_an_inline_household_is_calculated_without_reading_or_storing_rows
 
 @pytest.mark.asyncio
 async def test_the_household_function_receives_the_inline_situation_unchanged():
-    """Keys keep the caller's order, numbers their types, and axes stay inside."""
+    """Keys keep the caller's order, numbers their types, and axes stay inside.
+
+    An axis's keys keep the order the caller gave them in, here the app's
+    household codec's, which is not the contract model's.
+    """
     situation = {
         "people": {
             "you": {"employment_income": {"2026": 30_000.5}, "age": {"2026": 40}},
@@ -1019,10 +1023,10 @@ async def test_the_household_function_receives_the_inline_situation_unchanged():
             [
                 {
                     "name": "employment_income",
-                    "count": 3,
+                    "period": "2026",
                     "min": 0,
                     "max": 60_000,
-                    "period": "2026",
+                    "count": 3,
                 }
             ]
         ],
