@@ -184,3 +184,32 @@ def test_separate_containers_number_their_calls_separately(monkeypatch):
     first_container_calls.next_call_attributes()
 
     assert second_container_calls.next_call_attributes()["container_call_number"] == 1
+
+
+def test_try_record_snapshot_hook_records_as_record_snapshot_hook_does(monkeypatch):
+    monkeypatch.setenv("MODAL_TASK_ID", SNAPSHOT_TASK_ID)
+    monkeypatch.setenv("MODAL_ENABLE_SNAP_RESTORE", "1")
+    container_calls = ContainerCalls()
+
+    container_calls.try_record_snapshot_hook()
+
+    assert container_calls.container_start() is ContainerStart.TOOK_SNAPSHOT
+
+
+def test_try_record_snapshot_hook_raises_nothing_when_the_record_fails(monkeypatch):
+    # The snapshot hook calls it before loading the models, which a failed
+    # telemetry record must never stop.
+    monkeypatch.setenv("MODAL_ENABLE_SNAP_RESTORE", "1")
+    container_calls = ContainerCalls()
+
+    def fail_to_record_the_snapshot_hook() -> None:
+        msg = "environment unreadable"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(
+        container_calls, "record_snapshot_hook", fail_to_record_the_snapshot_hook
+    )
+
+    container_calls.try_record_snapshot_hook()
+
+    assert container_calls.container_start() is ContainerStart.NO_SNAPSHOT

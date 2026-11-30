@@ -415,7 +415,7 @@ input stays in the artifact bucket. See "Where output files are kept" and
 
 After dispatching both logical simulations, the coordinator checks both Modal
 calls with nonblocking result probes on every polling pass. It does not wait
-for baseline before checking reform. Both simulations share one 3,900-second
+for baseline before checking reform. Both simulations share one 4,800-second
 wait window, the longest simulation worker timeout, that opens when the
 coordinator starts, so coordinator setup comes out of that window. The first
 failed simulation supplies the report's `error_code` and safe `error_summary`.

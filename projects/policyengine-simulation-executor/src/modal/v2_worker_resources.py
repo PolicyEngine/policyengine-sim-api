@@ -11,13 +11,14 @@ from typing import Any
 
 from policyengine_simulation_executor.stage12_timeouts import (
     UK_SIMULATION_TIMEOUT_SECONDS,
+    US_SEGMENT_TIMEOUT_SECONDS,
     US_SIMULATION_TIMEOUT_SECONDS,
 )
 
 SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
     "cpu": 8.0,
     "memory": 32768,
-    "timeout": 3600,
+    "timeout": US_SEGMENT_TIMEOUT_SECONDS,
     "retries": 0,
     # Every segment of every US simulation call that may run at once: a
     # segment queued behind this limit counts against its caller's wait.

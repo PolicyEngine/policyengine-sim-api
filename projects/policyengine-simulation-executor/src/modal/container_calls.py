@@ -61,6 +61,16 @@ class ContainerCalls:
         self._snapshot_task_id = os.environ.get("MODAL_TASK_ID")
         self._snapshot_taken_here = os.environ.get("MODAL_ENABLE_SNAP_RESTORE") == "1"
 
+    def try_record_snapshot_hook(self) -> None:
+        """Run ``record_snapshot_hook``, raising nothing if it fails.
+
+        The snapshot hooks call this before loading the models. Telemetry is
+        non-fatal: a failed record must never stop the preload, and leaves
+        the container reporting ``no_snapshot``.
+        """
+        with contextlib.suppress(Exception):
+            self.record_snapshot_hook()
+
     def container_start(self) -> ContainerStart:
         """Compare this container's task ID with the snapshotting container's."""
         if not self._snapshot_taken_here:
