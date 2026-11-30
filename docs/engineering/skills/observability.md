@@ -296,11 +296,12 @@ How a call tells them apart, in Modal 1.6.4:
   with Modal 1.6.4, every restored container of the versioned app's worker
   classes reported a `MODAL_TASK_ID` different from the one its snapshot hook
   had recorded. After the v2 worker classes were deployed to production on
-  2026-11-27, each restored v2 container's records carried its own task ID in
-  `service.instance.id`, matching its own "Restoring Function from memory
-  snapshot." log line (23 restored calls, 18 containers). Whether the v2
-  workers' `MODAL_ENABLE_SNAP_RESTORE` is `1` in the hook, so that the
-  snapshotting container reports `took_snapshot`, is checked once the
+  2026-11-27, the first production report's 23 restored v2 calls, in 18
+  containers, each carried its own container's task ID in
+  `service.instance.id`, matching that container's "Restoring Function from
+  memory snapshot." log line. Whether `MODAL_ENABLE_SNAP_RESTORE` is `1` in
+  the v2 workers' hook hasn't been checked: if it isn't, their snapshotting
+  and restored containers both report `no_snapshot`. Check it once the
   attribute is deployed.
 - **Never reported:** the recorded ID names the snapshotting container, not
   the one serving the call.
