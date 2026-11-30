@@ -131,16 +131,19 @@ def test__a_failed_read_gives_none_logs_a_warning_and_waits_to_retry(clock, capl
     assert "modal unavailable" not in caplog.text
 
 
-def test__a_failed_refresh_keeps_the_table_read_before(clock):
+def test__a_failed_refresh_leaves_no_table_until_the_next_read(clock):
     table = _table()
-    reader = CountingTableReader(table, ValueError("not a table"))
+    reader = CountingTableReader(table, ValueError("not a table"), table)
     table_copy = RuntimeEstimateTableCopy(read=reader, clock=clock)
 
     table_copy.current(now=NOW, runtime=RUNTIME)
     clock.advance(TABLE_REFRESH_INTERVAL)
+    after_failure = table_copy.current(now=NOW, runtime=RUNTIME)
+    clock.advance(TABLE_REFRESH_INTERVAL)
 
+    assert after_failure is None
     assert table_copy.current(now=NOW, runtime=RUNTIME) == table
-    assert reader.reads == 2
+    assert reader.reads == 3
 
 
 def test__a_table_older_than_three_days_counts_as_missing(clock):
