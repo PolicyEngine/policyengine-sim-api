@@ -64,7 +64,7 @@ from policyengine_simulation_executor.stage12_runtime.output_planning import (
 )
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_bundle import CountryId
+    from policyengine_simulation_contract.stage12_execution import GeographySelection
 
 
 class Stage12ParityReceipt(BaseModel):
@@ -339,12 +339,12 @@ def _run_existing_executor(
 def _validate_existing_provenance(
     existing_result: Mapping[str, Any],
     bundle: BundleProvenance,
-    country: CountryId,
+    geography: GeographySelection,
 ) -> None:
     """Require the existing result's model and data versions to be the bundle's.
 
     The data version must be ``reported_data_version`` of the bundle's
-    dataset.
+    dataset and the report's region.
     """
     if existing_result.get("model_version") != bundle.country_package_version:
         error_code = "country_package_provenance_mismatch"
@@ -353,7 +353,7 @@ def _validate_existing_provenance(
             "report.model_version",
         )
     if existing_result.get("data_version") != reported_data_version(
-        country, bundle.dataset
+        geography.country, bundle.dataset, region=geography.region
     ):
         error_code = "dataset_provenance_mismatch"
         raise ParityMismatchError(
@@ -441,9 +441,7 @@ def qualify_report_parity(
     existing_baseline = _existing_frames(microdata, side="baseline")
     existing_reform = _existing_frames(microdata, side="reform")
     bundle = report.baseline.bundle
-    _validate_existing_provenance(
-        existing_result, bundle, report.baseline.geography.country
-    )
+    _validate_existing_provenance(existing_result, bundle, report.baseline.geography)
 
     baseline_calculation, reform_calculation = _run_v2_simulations(
         runners.single_simulation,
