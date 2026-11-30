@@ -80,6 +80,7 @@ HOUSEHOLD_SCHEMAS = (
     "HouseholdJobStatus",
     "HouseholdRequestReason",
     "HouseholdRequestUnprocessable",
+    "InlineHouseholdCalculationRequest",
 )
 
 
