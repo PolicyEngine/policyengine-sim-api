@@ -764,10 +764,16 @@ def test_gateway_submission_uses_registry_capability_before_spawn(monkeypatch):
         ),
     )
     monkeypatch.setattr(job_creation_routes, "job_metadata_store", dict)
-    # A unit test reads no Modal Dict: record any lookup of the runtime
-    # estimates table that the submission makes.
+    # A unit test reads no Modal Dict: give the submission a table copy that
+    # finds no table, and record any lookup of the real one.
     from policyengine_simulation_contract import runtime_estimates_state
+    from policyengine_simulation_gateway import runtime_estimates_copy
 
+    monkeypatch.setattr(
+        runtime_estimates_copy,
+        "RUNTIME_ESTIMATE_TABLE",
+        runtime_estimates_copy.RuntimeEstimateTableCopy(read=lambda: None),
+    )
     estimates_dict_lookups = []
     monkeypatch.setattr(
         runtime_estimates_state,
