@@ -210,10 +210,28 @@ def _row_count(connection: Connection, table_name: str) -> int:
     ).scalar_one()
 
 
+def _kept_documents(connection: Connection, job_id: UUID) -> tuple[object, ...]:
+    """Return the job's situation and parameter values, and whether each is SQL NULL."""
+    return tuple(
+        connection.execute(
+            text(
+                "SELECT household_situation, policy_parameter_values, "
+                "household_situation IS NULL, policy_parameter_values IS NULL "
+                "FROM public.household_jobs WHERE id = :id"
+            ),
+            {"id": job_id},
+        ).one()
+    )
+
+
 def test_an_inline_job_names_no_household_and_keeps_its_situation(
     public_api_database_url,
 ) -> None:
-    """A job of a household given in the request writes no household or policy."""
+    """A job of a household given in the request writes no household or policy.
+
+    It keeps the situation and parameter values it was sent in their own
+    columns, and its options in ``request_data``.
+    """
     situation = {
         "people": {"you": {"age": {"2026": 40}}},
         "households": {"your household": {"members": ["you"]}},
@@ -221,24 +239,24 @@ def test_an_inline_job_names_no_household_and_keeps_its_situation(
     parameter_values = {
         "gov.irs.credits.ctc.amount.base[0].amount": {"2026-01-01.2100-12-31": 3_000}
     }
-    request_data = {
-        "country": "us",
-        "household": situation,
-        "policy": parameter_values,
-        "year": 2026,
-    }
+    options = {"country": "us", "year": 2026}
     with rolled_back_transaction(public_api_database_url) as connection:
         catalog = _catalog(connection)
         rows_before = {
             name: _row_count(connection, name) for name in ("households", "policies")
         }
         new_job = replace(
-            _new_job(catalog, uuid4()), household_id=None, request_data=request_data
+            _new_job(catalog, uuid4()),
+            household_id=None,
+            request_data=options,
+            household_situation=situation,
+            policy_parameter_values=parameter_values,
         )
         act_as_the_service(connection)
 
         in_session(connection, insert_household_job, new_job)
         job = in_session(connection, read_household_job, new_job.id)
+        kept = _kept_documents(connection, new_job.id)
         rows_after = {
             name: _row_count(connection, name) for name in ("households", "policies")
         }
@@ -246,8 +264,40 @@ def test_an_inline_job_names_no_household_and_keeps_its_situation(
     assert job is not None
     assert (job.household_id, job.policy_id, job.dynamic_id) == (None, None, None)
     assert job.status is HouseholdJobStatus.PENDING
-    assert job.request_data == request_data
+    assert job.request_data == options
+    assert kept == (situation, parameter_values, False, False)
     assert rows_after == rows_before
+
+
+def test_an_inline_job_without_parameter_values_keeps_sql_null(
+    public_api_database_url,
+) -> None:
+    """Current law keeps no parameter values: SQL NULL, never JSON null."""
+    situation = {"people": {"you": {"age": {"2026": 40}}}}
+    with rolled_back_transaction(public_api_database_url) as connection:
+        new_job = replace(
+            _new_job(_catalog(connection), uuid4()),
+            household_id=None,
+            request_data={"country": "us", "year": 2026},
+            household_situation=situation,
+        )
+        act_as_the_service(connection)
+
+        in_session(connection, insert_household_job, new_job)
+        kept = _kept_documents(connection, new_job.id)
+
+    assert kept == (situation, None, False, True)
+
+
+def test_a_stored_households_job_keeps_no_situation(public_api_database_url) -> None:
+    with rolled_back_transaction(public_api_database_url) as connection:
+        new_job = _stored_job(connection)
+        act_as_the_service(connection)
+
+        in_session(connection, insert_household_job, new_job)
+        kept = _kept_documents(connection, new_job.id)
+
+    assert kept == (None, None, True, True)
 
 
 def test_an_unknown_job_reads_as_none(public_api_database_url) -> None:

@@ -25,13 +25,19 @@ from policyengine_simulation_contract.household_execution import (
 )
 from policyengine_stage12_persistence import (
     ActiveRun,
+    DeployedHouseholdVersions,
     InlineHouseholdJobStore,
     ReportRunStore,
     RunKind,
     RunStatus,
     RunWrite,
 )
-from report_run_database import NOW, SeededHouseholdJob, worker_database_url
+from report_run_database import (
+    NOW,
+    VERSIONS,
+    SeededHouseholdJob,
+    worker_database_url,
+)
 from sqlalchemy import select
 
 LATER = NOW + timedelta(minutes=5)
@@ -361,39 +367,62 @@ def test_the_sweep_fails_a_household_job_only_while_it_is_as_listed(
     assert _result_is_null(seeder, job_id)
 
 
-def test_the_sweep_deletes_inline_jobs_a_day_after_they_finish(
+def test_inline_jobs_finished_on_replaced_versions_are_deleted(
     seeder, seeded_household_job: SeededHouseholdJob
 ) -> None:
-    """Only a finished job of a household given in the request goes, once old enough."""
+    """Only finished inline jobs whose versions aren't their country's deployed ones go.
+
+    Pending and running jobs stay, so a caller polling during a deploy is
+    never answered 404, and so does every job of a stored household.
+    """
     store = InlineHouseholdJobStore(worker_database_url())
-    retention_cutoff = NOW - timedelta(days=1)
-    long_ago = retention_cutoff - timedelta(hours=1)
+    deployed = {"us": DeployedHouseholdVersions(**VERSIONS)}
     stored_job_id = seeded_household_job.job_id
-    _set_job(seeder, stored_job_id, status="succeeded", completed_at=long_ago)
-    succeeded_long_ago = seeder.add_inline_household_job(
-        seeded_household_job, status="succeeded", completed_at=long_ago
-    )
-    failed_long_ago = seeder.add_inline_household_job(
-        seeded_household_job, status="failed", completed_at=long_ago
-    )
-    succeeded_recently = seeder.add_inline_household_job(
-        seeded_household_job,
+    _set_job(
+        seeder,
+        stored_job_id,
         status="succeeded",
-        completed_at=retention_cutoff + timedelta(minutes=1),
+        completed_at=NOW,
+        country_package_version="0.9.0",
     )
-    still_running = seeder.add_inline_household_job(
-        seeded_household_job, status="running", completed_at=None
+    on_deployed_versions = seeder.add_inline_household_job(
+        seeded_household_job, status="succeeded"
+    )
+    on_an_older_country_package = seeder.add_inline_household_job(
+        seeded_household_job, status="succeeded", country_package_version="0.9.0"
+    )
+    failed_on_an_older_policyengine = seeder.add_inline_household_job(
+        seeded_household_job, status="failed", policyengine_version="6.11.0"
+    )
+    still_running_on_older_versions = seeder.add_inline_household_job(
+        seeded_household_job, status="running", country_package_version="0.9.0"
+    )
+    # A country with no deployed household function keeps none of its jobs.
+    of_an_undeployed_country = seeder.add_inline_household_job(
+        seeded_household_job, status="succeeded", country="uk"
     )
 
-    deleted = store.delete_finished_inline_household_jobs(
-        completed_before=retention_cutoff
-    )
-    again = store.delete_finished_inline_household_jobs(
-        completed_before=retention_cutoff
-    )
+    deleted = store.delete_finished_inline_jobs_of_other_versions(deployed)
+    again = store.delete_finished_inline_jobs_of_other_versions(deployed)
 
     remaining = {row["id"] for row in seeder.rows("household_jobs")}
-    assert deleted == 2
+    assert deleted == 3
     assert again == 0
-    assert {succeeded_long_ago, failed_long_ago} & remaining == set()
-    assert {stored_job_id, succeeded_recently, still_running} <= remaining
+    assert {
+        on_an_older_country_package,
+        failed_on_an_older_policyengine,
+        of_an_undeployed_country,
+    } & remaining == set()
+    assert {
+        stored_job_id,
+        on_deployed_versions,
+        still_running_on_older_versions,
+    } <= remaining
+
+
+def test_no_deployed_versions_deletes_nothing() -> None:
+    """Without any deployed versions the store refuses, rather than delete every job."""
+    store = InlineHouseholdJobStore(worker_database_url())
+
+    with pytest.raises(ValueError, match="deployed"):
+        store.delete_finished_inline_jobs_of_other_versions({})

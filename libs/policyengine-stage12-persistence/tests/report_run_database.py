@@ -201,15 +201,19 @@ class ReportRunSeeder:
         seeded: SeededHouseholdJob,
         *,
         status: str,
-        completed_at: datetime | None,
+        country: str = "us",
+        country_package_version: str = VERSIONS["country_package_version"],
+        policyengine_version: str = VERSIONS["policyengine_version"],
     ) -> UUID:
         """Insert a job of a household given in the request, on the seeded catalog.
 
-        It names no household; its request keeps the situation, as the
-        simulation service writes it. ``remove_household_job`` removes it too.
+        It names no household and keeps its situation, as the simulation
+        service writes it; a finished one has completed. ``remove_household_job``
+        removes it too.
         """
         jobs = self.table("household_jobs")
         job_id = uuid4()
+        finished = status in {"succeeded", "failed"}
         with self.engine.begin() as connection:
             version_id = connection.execute(
                 select(jobs.c.tax_benefit_model_version_id).where(
@@ -219,18 +223,16 @@ class ReportRunSeeder:
             connection.execute(
                 insert(jobs).values(
                     id=job_id,
-                    country="us",
+                    country=country,
                     household_id=None,
+                    household_situation={"people": {"you": {"age": {"2026": 40}}}},
                     year=2026,
-                    request_data={
-                        "country": "us",
-                        "household": {"people": {"you": {"age": {"2026": 40}}}},
-                        "year": 2026,
-                    },
+                    request_data={"country": country, "year": 2026},
                     tax_benefit_model_version_id=version_id,
                     status=status,
-                    completed_at=completed_at,
-                    **VERSIONS,
+                    completed_at=NOW if finished else None,
+                    country_package_version=country_package_version,
+                    policyengine_version=policyengine_version,
                 )
             )
         return job_id

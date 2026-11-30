@@ -948,7 +948,11 @@ def _inline_request(**fields: Any) -> InlineHouseholdCalculationRequest:
 
 @pytest.mark.asyncio
 async def test_an_inline_household_is_calculated_without_reading_or_storing_rows():
-    """Only the catalog version is read; the job names no household or policy."""
+    """Only the catalog version is read; the job names no household or policy.
+
+    The job keeps the situation and parameter values in their own columns, and
+    the calculation's options in ``request_data``.
+    """
     service, store, workers, caller = _service()
 
     accepted = await service.submit(
@@ -971,16 +975,12 @@ async def test_an_inline_household_is_calculated_without_reading_or_storing_rows
             policy_id=None,
             dynamic_id=None,
             year=2026,
-            request_data={
-                "country": "us",
-                "household": SITUATION,
-                "year": 2026,
-                "policy": REFORM,
-                "add_missing_variables": True,
-            },
+            request_data={"country": "us", "year": 2026, "add_missing_variables": True},
             tax_benefit_model_version_id=CATALOG_VERSION_ID,
             country_package_version="2.2.1",
             policyengine_version="6.17.1",
+            household_situation=SITUATION,
+            policy_parameter_values=REFORM,
         )
     ]
     (call,) = caller.calls
@@ -1043,22 +1043,26 @@ async def test_current_law_is_an_inline_household_without_a_policy():
 
     await service.submit(_inline_request(), observability_context=None)
 
-    assert store.created[0].request_data == {
-        "country": "us",
-        "household": SITUATION,
-        "year": 2026,
-    }
+    (job,) = store.created
+    assert job.request_data == {"country": "us", "year": 2026}
+    assert job.household_situation == SITUATION
+    # No parameter values were sent, so none are kept.
+    assert job.policy_parameter_values is None
     assert caller.calls[0]["payload"]["policy"] == {"parameters": {}}
 
 
 @pytest.mark.asyncio
 async def test_axes_given_on_the_request_join_the_inline_situation():
+    """The job keeps the situation as sent, and the axes with the options."""
     axes = [[{"name": "employment_income", "count": 5, "min": 0, "max": 80_000}]]
-    service, _, _, caller = _service()
+    service, store, _, caller = _service()
 
     await service.submit(_inline_request(axes=axes), observability_context=None)
 
     assert caller.calls[0]["payload"]["household"] == {**SITUATION, "axes": axes}
+    (job,) = store.created
+    assert job.household_situation == SITUATION
+    assert job.request_data["axes"] == axes
 
 
 @pytest.mark.asyncio
