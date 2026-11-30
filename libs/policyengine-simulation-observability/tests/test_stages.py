@@ -56,7 +56,7 @@ def test_annual_status_polls_measure_the_job_progress_read() -> None:
     assert annual.name(Stage.MODAL_JOB_PROGRESS_READ) == "modal_job_progress_read"
 
 
-def test_annual_status_polls_measure_the_runtime_estimates_read() -> None:
+def test_annual_submissions_measure_the_runtime_estimates_read() -> None:
     annual = RUN_STAGE_REGISTRY[RunConfiguration.ANNUAL_IMPACT]
 
     assert (

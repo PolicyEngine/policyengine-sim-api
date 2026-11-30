@@ -191,7 +191,7 @@ class TestJobWithAMeasuredPlan:
         _store_record(stage_reporting_worker, job_id)
         before = client.get(f"/jobs/{job_id}").json()
 
-        # A container whose table read fails answers the same.
+        # Polls never read the table, so one that can't be read changes nothing.
         stage_reporting_worker["dicts"][RUNTIME_ESTIMATES_DICT_NAME] = {
             RUNTIME_ESTIMATE_TABLE_KEY: {"schema_version": 99}
         }

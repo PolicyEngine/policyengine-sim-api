@@ -168,7 +168,7 @@ class TestStageReportingWorker:
         assert body["status"] == "running"
         assert body["stage"] == "queued"
         assert body["progress"] == 0
-        # A plain US national request is predicted to run segmented.
+        # The gateway runs a plain US national request segmented.
         assert body["progress_max"] == 2
         assert body["submitted_at"].endswith("Z")
         assert "job_progress" not in body

@@ -54,7 +54,7 @@ that read only `status` see no change.
 | `expected_duration_seconds`, `expected_duration_p90_seconds` | Median and 90th percentile of the duration, from submission to completion, of recent successful production runs of the same kind. Running jobs whose plan was measured only. |
 | `stage_expected_seconds` | Median duration of the current stage in the same runs. |
 | `estimate_sample_count` | How many runs the expected durations come from. |
-| `elapsed_seconds`, `stage_elapsed_seconds` | Seconds since submission and since the current stage started, measured by the server when it answered, on every running job. A client adds the time since the response arrived instead of comparing its clock with the server's. |
+| `elapsed_seconds`, `stage_elapsed_seconds` | Seconds since submission and since the current stage started, measured by the server when it answered, on every running job whose stage record was read. A client adds the time since the response arrived instead of comparing its clock with the server's. |
 
 A monolithic run moves through `loading_data`, `baseline`, `reform` and
 `outputs`. A segmented US national run computes baseline and reform together

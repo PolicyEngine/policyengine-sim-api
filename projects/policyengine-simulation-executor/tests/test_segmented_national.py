@@ -103,7 +103,7 @@ class TestShouldRunSegmentedNational:
         assert sn.should_run_segmented_national(params) is False
 
     def test__the_executor_uses_the_contract_librarys_rule(self):
-        # The gateway predicts a queued job's run type with the same rule.
+        # The gateway decides each job's run type with the same rule.
         assert (
             sn.should_run_segmented_national
             is job_run_kind.should_run_segmented_national

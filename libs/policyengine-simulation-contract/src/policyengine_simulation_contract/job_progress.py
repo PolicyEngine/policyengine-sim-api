@@ -189,10 +189,11 @@ def job_queue_seconds(submitted_at: object, *, started_at: datetime) -> float | 
 
 
 def stage_progress_floor(execution: JobExecution | None, stage: JobStage) -> int:
-    """Return the progress percent at which ``stage`` starts on ``execution``.
+    """Return the fixed percent at which ``stage`` starts on ``execution``.
 
-    Before the worker chooses its path, use the lowest floor that any path
-    gives the stage, so progress never moves backwards once the path is known.
+    The executor orders a preempted job's stages by it. Without a path, or
+    for a stage outside it, use the lowest floor that any path gives the
+    stage.
     """
     floors = STAGE_PROGRESS_FLOOR.get(execution) if execution is not None else None
     if floors is not None and stage in floors:
