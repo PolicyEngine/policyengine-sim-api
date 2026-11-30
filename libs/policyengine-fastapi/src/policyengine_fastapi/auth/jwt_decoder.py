@@ -63,10 +63,8 @@ class JWTDecoder:
             signing_key = self.jwks_client.get_signing_key_from_jwt(
                 token.credentials
             ).key
-        except jwt.exceptions.PyJWKClientError as error:
-            LOG.error("Unable to get public key for JWT validation: %s", error)  # noqa: TRY400  # callers control the token, so a traceback per bad token would let them flood the logs
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN) from error
-        except jwt.exceptions.DecodeError as error:
+        # Fetching and parsing the JWKS can also raise exceptions outside PyJWT.
+        except Exception as error:
             LOG.error("Unable to get public key for JWT validation: %s", error)  # noqa: TRY400  # callers control the token, so a traceback per bad token would let them flood the logs
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN) from error
 
