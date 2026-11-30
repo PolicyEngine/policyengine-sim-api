@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.30.0] - 2026-11-30
+
+### Added
+
+- `POST /household-calculations` also takes a household given in the request instead of a stored one: `{country, household, policy?, year, axes?, add_missing_variables?, spm?}`, with the household situation and parameter values as API v1's `/{country}/calculate` takes them. Its job names no stored household, policy or dynamic, keeps the situation and parameter values in `household_situation` and `policy_parameter_values`, and stores nothing in `households` or `policies`; the household function receives the situation unchanged. A body with both `household_id` and `household`, or neither, is refused with 422. Reading such a job returns `household_id` as null. Each deployment from `main` deletes the jobs of households given in the request that finished more than ten minutes earlier and whose versions are not those of the household function the v2 default now runs.
+
+
 ## [0.29.0] - 2026-11-30
 
 ### Added
