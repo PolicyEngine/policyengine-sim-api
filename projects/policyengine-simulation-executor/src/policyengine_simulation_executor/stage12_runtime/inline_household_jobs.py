@@ -8,9 +8,9 @@ needed. Each deploy calls ``delete_inline_household_jobs_of_replaced_versions``
 once the default is verified: it reads the manifest's default worker, takes
 the versions each of its household functions calculates with, and deletes
 every inline job on other versions that finished more than
-``INLINE_JOB_MINIMUM_AGE`` ago (``InlineHouseholdJobStore``):
-a country the default has no household function for keeps none of its
-finished inline jobs. When the default has no household function at all,
+``INLINE_JOB_MINIMUM_AGE`` ago (``InlineHouseholdJobStore``): a country the
+default has no household function for keeps none of its inline jobs that
+finished that long ago. When the default has no household function at all,
 nothing is deleted, so an unexpected manifest never empties the table.
 """
 

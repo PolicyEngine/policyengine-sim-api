@@ -187,6 +187,21 @@ def test_inline_jobs_of_other_versions_are_deleted_keeping_the_defaults() -> Non
     ]
 
 
+def test_without_a_given_time_the_cutoff_is_ten_minutes_before_now() -> None:
+    """The deploy's function passes no time: the cutoff is UTC, ten minutes ago."""
+    job_store = FakeInlineJobStore()
+    before = datetime.now(UTC)
+
+    delete_inline_household_jobs_of_replaced_versions(
+        job_store, _manifest_store(_worker("6.12.0"))
+    )
+
+    after = datetime.now(UTC)
+    (cutoff,) = job_store.cutoffs
+    assert cutoff.utcoffset() == timedelta(0)
+    assert before - timedelta(minutes=10) <= cutoff <= after - timedelta(minutes=10)
+
+
 def test_without_a_manifest_nothing_is_deleted() -> None:
     """No default to compare with: the deletion fails rather than guess."""
     job_store = FakeInlineJobStore()

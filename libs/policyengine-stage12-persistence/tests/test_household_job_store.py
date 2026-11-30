@@ -413,6 +413,18 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
         country_package_version="0.9.0",
         completed_at=finished_before + timedelta(minutes=5),
     )
+    finished_at_the_cutoff_on_older_versions = seeder.add_inline_household_job(
+        seeded_household_job,
+        status="succeeded",
+        country_package_version="0.9.0",
+        completed_at=finished_before,
+    )
+    failed_after_the_cutoff_on_older_versions = seeder.add_inline_household_job(
+        seeded_household_job,
+        status="failed",
+        policyengine_version="6.11.0",
+        completed_at=finished_before + timedelta(seconds=1),
+    )
 
     deleted = store.delete_finished_inline_jobs_of_other_versions(
         deployed, completed_before=finished_before
@@ -435,6 +447,8 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
         still_running_on_older_versions,
         still_pending_on_older_versions,
         finished_after_the_cutoff_on_older_versions,
+        finished_at_the_cutoff_on_older_versions,
+        failed_after_the_cutoff_on_older_versions,
     } <= remaining
 
 

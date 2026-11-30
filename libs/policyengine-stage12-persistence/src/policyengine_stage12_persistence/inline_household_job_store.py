@@ -8,8 +8,8 @@ deletes such a row once it has finished, succeeded or failed, on versions
 other than those its country's household function now runs, so the
 situations callers send are kept only until the versions that calculated
 them are replaced. A pending or running job stays, and so does one that
-finished after the deploy's cutoff, so a caller still reading a job that
-just finished finds it; a later deploy deletes them. A job of a stored
+finished at or after the deploy's cutoff, so a caller still reading a job
+that just finished finds it; a later deploy deletes them. A job of a stored
 household is never deleted here.
 """
 
@@ -81,7 +81,8 @@ class InlineHouseholdJobStore:
 
         ``deployed_versions`` maps each country with a deployed household
         function to its versions; a country it leaves out keeps none of its
-        finished inline jobs. A job is inline when it names no household.
+        inline jobs that finished before ``completed_before``. A job is
+        inline when it names no household.
         Pending and running jobs, jobs that finished at or after
         ``completed_before``, and every job of a stored household, stay.
         Return how many were deleted. Raise ValueError for an empty mapping,
