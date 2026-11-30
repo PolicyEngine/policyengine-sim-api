@@ -108,8 +108,14 @@ class QueryRow(Protocol):
         ...
 
 
-class _ModalIdentityTokenSupplier(identity_pool.SubjectTokenSupplier):
-    """Supplies the Modal identity token, which Modal sets in each container."""
+class _ModalIdentityTokenSupplier:
+    """Supplies the Modal identity token, which Modal sets in each container.
+
+    google-auth calls only ``get_subject_token`` and never checks the type.
+    It isn't a ``SubjectTokenSupplier`` subclass: rule
+    ``sim.quality.runtime-evaluated-models-resolve`` keeps every class under
+    ``src/modal`` to standard-library bases.
+    """
 
     def get_subject_token(self, context: object, request: object) -> str:
         """Return the container's Modal identity token, or refuse to refresh."""
