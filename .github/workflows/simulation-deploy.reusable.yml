@@ -1226,6 +1226,10 @@ jobs:
     # main, leaves the environment's schedule as it is. The explicit status
     # function lets it run in a Stage 12-only deployment, whose skipped v1
     # jobs would otherwise skip it.
+    # A failed deploy fails this workflow call, so in the beta deployment it
+    # skips the production deployment and the client publishing, as a failed
+    # stuck-run sweep deploy does. The app refuses to deploy without its two
+    # repository variables, so they must exist before this job first runs.
     if: >-
       ${{
         !cancelled() &&
