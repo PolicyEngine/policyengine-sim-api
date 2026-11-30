@@ -1,7 +1,10 @@
 """Modal timeouts and waits shared by the Stage 12 app and report coordinator.
 
-This module has no imports, so the Modal app declaration can read it without
-loading the Stage 12 runtime.
+It also holds the request timeout and retry deadline of Stage 12's artifact
+writes (``artifact_store.ArtifactStore.upload_bytes``), from which the Modal
+timeouts that must hold those writes are built. This module has no imports,
+so the Modal app declaration can read it without loading the Stage 12
+runtime.
 """
 
 # How long a Stage 12 artifact write (``artifact_store.ArtifactStore.
@@ -37,14 +40,20 @@ US_SEGMENT_TIMEOUT_SECONDS = 3_600
 
 # Time a segmented US worker keeps for its own work: loading, dispatching its
 # region-group calls and merging their results. In production from 2026-11-18
-# to 2026-11-29 it took at most 59 s.
+# to 2026-11-29 it took at most 59 s, outside the region-group wait and the
+# two write spans (which also hold the output file's serialization).
 US_SEGMENTED_WORKER_OWN_WORK_SECONDS = 120
 
 # Modal timeouts of the simulation workers that the report coordinator starts.
 # A segmented US worker (US national) writes its input file, starts 20
 # region-group calls, merges their results and writes its output file:
-# 3,600 s + 120 s + 2 x 540 s = 4,800 s. A UK worker's longest call from
-# 2026-10-29 to 2026-11-27 took 421 s, so 3,000 s holds it and two writes.
+# 3,600 s + 120 s + 2 x 540 s = 4,800 s. That holds the worker's own worst
+# case. In a report the coordinator's child-wait window (below) opens before
+# the worker starts, so the coordinator's setup and the worker's time queued
+# in Modal also come out of it: about 61 s are left for them when the
+# region-group calls and both writes take their longest. A UK worker's
+# longest call from 2026-10-29 to 2026-11-27 took 421 s, so 3,000 s holds it
+# and two writes.
 US_SIMULATION_TIMEOUT_SECONDS = (
     US_SEGMENT_TIMEOUT_SECONDS
     + US_SEGMENTED_WORKER_OWN_WORK_SECONDS
@@ -72,7 +81,12 @@ PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS = 900
 # Time a coordinator keeps after its child wait to read and validate both
 # simulation artifacts, aggregate, compare and record the outcome or failure,
 # besides its waits and artifact writes. In production from 2026-11-18 to
-# 2026-11-29 it took at most 13 s.
+# 2026-11-29 the reading, validating, aggregating and recording took at most
+# 13 s; that figure leaves out the comparison, which runs in the same step as
+# the wait for the production result and is quick. The two artifact reads keep
+# the storage library's defaults (60 s per request, retries until 120 s), so
+# a read whose requests all stall can take about 180 s; this allowance holds
+# one such read, not two.
 REPORT_FINISHING_OWN_WORK_SECONDS = 120
 
 # Time left after both waits to do that work and write the aggregate and

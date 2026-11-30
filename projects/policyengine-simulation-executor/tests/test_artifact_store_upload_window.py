@@ -34,7 +34,10 @@ from google.api_core.retry import retry_base, retry_unary
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import storage
 from policyengine_simulation_executor.artifact_store import ArtifactStore
-from policyengine_simulation_executor.stage12_timeouts import REPORT_FINISHING_SECONDS
+from policyengine_simulation_executor.stage12_timeouts import (
+    ARTIFACT_WRITE_SECONDS,
+    UPLOAD_REQUEST_TIMEOUT_SECONDS,
+)
 from requests.structures import CaseInsensitiveDict
 
 BUCKET_NAME = "stage12-artifacts"
@@ -96,7 +99,9 @@ class SimulatedStorageConnection:
 
     Sending a request body takes ``len(body) / bytes_per_second`` simulated
     seconds. A request started before ``stalled_until`` makes no progress at
-    all, as on a connection that has stopped carrying data. A request whose
+    all, as on a connection that has stopped carrying data, and so does every
+    request sending a resumable upload's file when ``file_requests_stall``
+    is set. A request whose
     body isn't sent when its timeout runs out fails the way a socket write
     timeout does in production. The connection holds one object: an upload
     with ``ifGenerationMatch=0`` once it exists is refused with HTTP 412, and
@@ -109,6 +114,7 @@ class SimulatedStorageConnection:
     clock: SimulatedClock
     bytes_per_second: float
     stalled_until: float = 0.0
+    file_requests_stall: bool = False
     lose_first_response: bool = False
     requests: list[SentRequest] = field(default_factory=list)
     object_exists: bool = False
@@ -124,7 +130,10 @@ class SimulatedStorageConnection:
         send_timeout = timeout[0] if isinstance(timeout, tuple) else timeout
         started_at = self.clock.now
         send_seconds = len(body) / self.bytes_per_second
-        if started_at < self.stalled_until or send_seconds > send_timeout:
+        stalled = started_at < self.stalled_until or (
+            self.file_requests_stall and method == "PUT"
+        )
+        if stalled or send_seconds > send_timeout:
             self.clock.now += send_timeout
             self.requests.append(
                 SentRequest(method, url, send_timeout, started_at, finished=False)
@@ -336,11 +345,17 @@ def test_retry_after_a_lost_response_on_a_resumable_upload_gets_the_stored_file(
     assert _every_upload_is_write_once(connection)
 
 
-def test_upload_on_a_dead_connection_fails_within_the_report_finishing_time(clock):
-    # A coordinator writes its aggregate file in the REPORT_FINISHING_SECONDS
-    # its Modal timeout keeps after the child wait, so an upload whose
-    # requests stall while sending, as in production, must give up inside it
-    # for the failure to be recorded.
+def _every_request_has_the_upload_timeout(
+    connection: SimulatedStorageConnection,
+) -> bool:
+    return all(
+        sent.timeout == UPLOAD_REQUEST_TIMEOUT_SECONDS for sent in connection.requests
+    )
+
+
+def test_upload_on_a_dead_connection_fails_within_the_longest_write_time(clock):
+    # stage12_timeouts budgets a write of up to 8 MiB whose requests all stall
+    # while sending at ARTIFACT_WRITE_SECONDS; the Modal timeouts rest on it.
     connection = SimulatedStorageConnection(
         clock, bytes_per_second=5_000_000, stalled_until=math.inf
     )
@@ -348,4 +363,27 @@ def test_upload_on_a_dead_connection_fails_within_the_report_finishing_time(cloc
     with pytest.raises(RetryError):
         _upload(connection, UK_NATIONAL_OUTPUT_BYTES)
 
-    assert clock.now <= REPORT_FINISHING_SECONDS
+    assert clock.now <= ARTIFACT_WRITE_SECONDS
+    assert len(connection.requests) == 4
+    assert _every_request_has_the_upload_timeout(connection)
+
+
+def test_resumable_upload_whose_file_requests_stall_fails_within_two_write_times(
+    clock,
+):
+    # The request that opens the upload stalls three times and then succeeds;
+    # every request sending the file stalls. Each gets the retry deadline, so
+    # the write takes longer than one write time but no more than two.
+    connection = SimulatedStorageConnection(
+        clock,
+        bytes_per_second=5_000_000,
+        stalled_until=360.0,
+        file_requests_stall=True,
+    )
+
+    with pytest.raises(RetryError):
+        _upload(connection, LARGEST_OUTPUT_BYTES)
+
+    assert ARTIFACT_WRITE_SECONDS < clock.now <= 2 * ARTIFACT_WRITE_SECONDS
+    assert [sent.method for sent in connection.requests] == ["POST"] * 4 + ["PUT"] * 4
+    assert _every_request_has_the_upload_timeout(connection)
