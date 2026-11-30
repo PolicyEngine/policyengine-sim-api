@@ -265,13 +265,13 @@ class JobStatusResponse(BaseModel):
         ge=0,
         le=100,
         description=(
-            "Coarse completion percent at the start of the current stage: the "
-            "share of a typical run's time that has passed when the stage "
-            "starts, measured for the job's kind of run where its estimate has "
-            "a median for every stage of the run type, else a fixed value per "
-            "run type. It changes at stage "
-            "boundaries and when the daily estimates change, stays below 100 "
-            "while running, and is 100 when complete."
+            "Coarse completion percent at the start of the current stage, from "
+            "the progress plan the gateway chose for the job when it submitted "
+            "it: the share of a typical run's time that has passed when the "
+            "stage starts, measured for the job's kind of run when its runtime "
+            "estimate covered every stage, else a fixed value per run type. It "
+            "changes only at stage boundaries, stays below 100 while running, "
+            "and is 100 when complete."
         ),
     )
     progress_max: int | None = Field(
@@ -304,17 +304,16 @@ class JobStatusResponse(BaseModel):
         default=None,
         description="Seconds spent in each stage that has ended.",
     )
-    # Runtime estimates. Present only on a running job with stage reporting
-    # whose kind of run has an estimate; see
-    # policyengine_simulation_contract.job_status_estimates.
+    # From the job's progress plan and the server's clock, on a running job
+    # with stage reporting; see policyengine_simulation_contract.job_progress_plan.
     expected_duration_seconds: float | None = Field(
         default=None,
         ge=0,
         description=(
-            "Median duration of recent successful production runs of the same "
-            "kind (country, region type and run type), from submission to "
-            "completion. While too few of those runs recorded their queue "
-            "time, it runs from the worker's start instead."
+            "Median duration, from submission to completion, of recent "
+            "successful production runs of the same kind (country, region type "
+            "and run type). Present only when the job's progress plan was "
+            "measured from those runs."
         ),
     )
     expected_duration_p90_seconds: float | None = Field(
@@ -326,8 +325,8 @@ class JobStatusResponse(BaseModel):
         default=None,
         ge=0,
         description=(
-            "Median duration of the current stage in the same runs. Absent "
-            "when the stage was not measured."
+            "Median duration of the current stage in the same runs. Present "
+            "only with expected_duration_seconds."
         ),
     )
     elapsed_seconds: float | None = Field(
@@ -335,8 +334,8 @@ class JobStatusResponse(BaseModel):
         ge=0,
         description=(
             "Seconds since the gateway accepted the job, measured by the "
-            "server when it answered. Add the time since the response arrived "
-            "rather than comparing clocks."
+            "server when it answered. A client adds the time since the "
+            "response arrived rather than comparing clocks."
         ),
     )
     stage_elapsed_seconds: float | None = Field(

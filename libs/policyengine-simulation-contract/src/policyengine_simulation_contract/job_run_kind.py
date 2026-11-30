@@ -1,14 +1,15 @@
 """The kind of run an annual economy job's request asks for.
 
 Runtime estimates are grouped by country, region type and run type, so the
-gateway records those three values for each job at submission: at poll
-time it has only the job's metadata, not its request.
+gateway classifies each job's request this way when it chooses the job's
+progress plan at submission (``job_progress_plan``).
 
-The run type rule lives here so the executor, which decides how a job runs,
-and the gateway, which predicts it for a job still queued, read one rule.
-Each worker image ships its own copy of this library, so a worker built
-before a change to the rule keeps the rule it was built with; once the
-worker records its run type, that recorded run type wins.
+The run type rule lives here so the executor, which runs the job, and the
+gateway, which chooses the plan, read one rule. For a plain US national
+request the gateway also sends its decision to the worker as ``segmented``;
+``segmented: false`` makes every worker run in one piece. A worker built
+with an older copy of the rule could still run in one piece where the
+gateway chose segments; the job then reports its stage without percents.
 """
 
 from __future__ import annotations
@@ -25,9 +26,6 @@ from policyengine_simulation_contract.stage12_bundle import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-
-# The job metadata key that holds the job's ``JobRunKind``.
-JOB_RUN_KIND_KEY = "run_kind"
 
 # Reforms under this prefix activate labor-supply behavioral responses.
 # policyengine decides LSR activity from simulation.policy — which the

@@ -46,15 +46,15 @@ that read only `status` see no change.
 | Field | Meaning |
 |---|---|
 | `stage` | `queued`, `loading_data`, `baseline`, `reform`, `simulating` or `outputs`. Running jobs report their current stage; failed jobs report the stage they stopped in; complete jobs omit it. Later versions may add stages, so clients must accept a value they do not know. |
-| `progress` | Coarse percent, 0–100, at the start of the current stage. It changes at stage boundaries and when the daily runtime estimates change, stays below 100 while running, and is 100 when complete. |
+| `progress` | Coarse percent, 0–100, at the start of the current stage, from the job's progress plan (below). It changes only at stage boundaries, stays below 100 while running, and is 100 when complete. |
 | `progress_max` | The highest percent a running job reaches before its next stage starts. |
 | `submitted_at`, `started_at`, `stage_started_at`, `finished_at` | UTC timestamps. `started_at - submitted_at` is the queue time. |
 | `segments` | `{completed, total}` region segments of a segmented US national run, for captions. |
 | `stage_durations` | Seconds spent in each stage that has ended. |
-| `expected_duration_seconds`, `expected_duration_p90_seconds` | Median and 90th percentile of the total duration of recent successful production runs of the same kind, from submission (from the worker's start while too few of them recorded their queue time). Running jobs only, see "Runtime estimates" below. |
-| `stage_expected_seconds` | Median duration of the current stage in the same runs, when it was measured. |
-| `elapsed_seconds`, `stage_elapsed_seconds` | Seconds since submission and since the current stage started, measured by the server when it answered. A client adds the time since the response arrived instead of comparing its clock with the server's. |
+| `expected_duration_seconds`, `expected_duration_p90_seconds` | Median and 90th percentile of the duration, from submission to completion, of recent successful production runs of the same kind. Running jobs whose plan was measured only. |
+| `stage_expected_seconds` | Median duration of the current stage in the same runs. |
 | `estimate_sample_count` | How many runs the expected durations come from. |
+| `elapsed_seconds`, `stage_elapsed_seconds` | Seconds since submission and since the current stage started, measured by the server when it answered, on every running job. A client adds the time since the response arrived instead of comparing its clock with the server's. |
 
 A monolithic run moves through `loading_data`, `baseline`, `reform` and
 `outputs`. A segmented US national run computes baseline and reform together
@@ -75,54 +75,57 @@ write a record, so their jobs get no stage fields. A failed read or a
 malformed record drops the stage fields; it never changes the status, the
 result or the HTTP status code.
 
-The `progress` value at each stage start (`STAGE_PROGRESS_FLOOR` in
-`policyengine_simulation_contract.job_progress`) depends on the execution
-path, which the worker records as `monolithic` or `segmented`.
+### Progress plans
+
+When the gateway submits an annual job, it chooses the job's progress plan
+(`policyengine_simulation_contract.job_progress_plan`) and stores it in the
+job's metadata (`progress_plan`, never echoed). Every poll of a running job
+takes `progress`, `progress_max` and the expected durations from that plan
+alone, so every gateway container gives the job the same answer, and a
+later update of the runtime estimates never changes a running job.
+
+A plan lists every stage of the job's run type with the percent at which it
+starts; `progress_max` is the next stage's start minus one, or 99 for the
+last stage. The gateway decides the run type with the executor's own rule
+(`should_run_segmented_national` in
+`policyengine_simulation_contract.job_run_kind`) and, for a plain US
+national request, sends it to the worker as `segmented`. The plan is one of:
+
+- **Measured,** when the runtime estimates table (below) has an estimate
+  for the job's own country, region type (`region_type_of`) and run type,
+  with a median for every stage of the run type, queue included. Each stage
+  starts at the share of typical run time passed before it, summed from the
+  stage medians and rounded down; every stage gets at least one point, and
+  no stage starts at 100. The plan also carries each stage's median and the
+  total's median and 90th percentile.
+- **The default for the run type** otherwise: the fixed percents in
+  `STAGE_PROGRESS_FLOOR` (`policyengine_simulation_contract.job_progress`),
+  with no durations. They come from one week of production telemetry (6–13
+  October 2026): queue time is about 39% of a UK national run, while the
+  segmented calculation is about 96% of a US national run.
+
 Completed segments do not move `progress`: the regional children finish at
 about the same time and California finishes last, so a segment count jumps
 late and then waits. For a smooth bar, a client moves its own time-based
 estimate between `progress` and `progress_max` and never moves the bar
-backwards. Until the worker records its path, the gateway uses the path it
-predicted at submission from the request, with the executor's own rule
-(`should_run_segmented_national` in
-`policyengine_simulation_contract.job_run_kind`); once the worker records
-its path, that path wins. Jobs submitted before the gateway recorded the
-prediction use the highest `progress_max` of any path while `queued`. The
-fixed values come from one week of production telemetry (6–13 October
-2026): queue time is about 39% of a UK national run, while the segmented
-calculation is about 96% of a US national run. They apply wherever no
-runtime estimate places every stage (below).
+backwards.
+
+A running job reports no percents when it has no plan (it was submitted
+before plans were stored) or when its worker recorded another run type
+than its plan's (possible only for a worker built with an older copy of
+the rule). It still reports its stage and elapsed times.
 
 ### Runtime estimates
 
 The scheduled app `policyengine-simulation-runtime-estimates` stores typical
-durations per kind of run (country, region type and run type) once a day in
-the Modal Dict `simulation-api-runtime-estimates`
-(`policyengine_simulation_contract.runtime_estimates`). At submission the
-gateway records the job's kind in its metadata (`run_kind`, never echoed):
-its country, its region type (`region_type_of`) and its predicted run type.
-A request of another scope, a local-area breakdown or a run of chosen region
-groups records none, and neither do jobs submitted before this change, so
-they get no estimate.
-
-On a poll of a running job with stage reporting, the gateway looks up the
-estimate for the job's kind, with the worker's recorded run type once there
-is one, and falls back to the country's estimate across region types. With
-an estimate it adds the expected durations and elapsed times above. Where
-the estimate has a median for every stage of the run type, each stage then
-starts at the share of typical run time passed before it, summed from the
-stage medians, queue included, and rounded down; `progress_max` is the next
-stage's start minus one, every stage gets at least one point, and a running
-job never reports 100. Without a queue median (runs recorded before queue
-time was logged), `queued` keeps its fixed range and the worker's stages
-share the rest.
-
-Each gateway container reads the table at most once every 10 minutes and
-keeps it in memory, so a status poll costs no extra read. A table older than
-three days counts as missing. A failed or malformed read logs a warning and
-keeps the table read before, if any; it never fails a poll. Containers
-refresh at different times, so for up to 10 minutes after the daily update
-`progress` can differ by a few points between polls of the same stage.
+durations per kind of run once a day in the Modal Dict
+`simulation-api-runtime-estimates`
+(`policyengine_simulation_contract.runtime_estimates`). The gateway reads it
+only when it submits an annual job, at most once every 10 minutes per
+container, and keeps it in memory. A table older than three days counts as
+missing. A failed or malformed read logs a warning and leaves the container
+without a table until its next read; it never fails a submission. Without a
+table, new jobs get their run type's default plan.
 
 The worker also adds `job_stage_seconds_<stage>` attributes to its
 `run_simulation` operation, so telemetry can split the baseline from the

@@ -1,14 +1,16 @@
 """The gateway's in-memory copy of the runtime estimate table.
 
 The scheduled estimates app stores one table per Modal environment (see
-``policyengine_simulation_contract.runtime_estimates``). Each gateway
-container reads it at most once every ``TABLE_REFRESH_INTERVAL`` and keeps
-it in memory, so a status poll costs no extra read.
+``policyengine_simulation_contract.runtime_estimates``). The gateway reads
+it when it submits an annual job, to choose the job's progress plan
+(``policyengine_simulation_contract.job_progress_plan``); status polls never
+read it. Each container reads the table at most once every
+``TABLE_REFRESH_INTERVAL`` and keeps it in memory.
 
-A failed or malformed read never fails a poll: it logs a warning and keeps
-the table read before, if any, until the next read is due. A table older
-than ``RUNTIME_ESTIMATE_TABLE_MAXIMUM_AGE`` counts as missing, so the fixed
-stage percents apply.
+A failed or malformed read never fails a submission: it logs a warning, and
+the container has no table until its next read, so new jobs get their run
+type's default plan. A table older than
+``RUNTIME_ESTIMATE_TABLE_MAXIMUM_AGE`` counts as missing.
 """
 
 from __future__ import annotations
@@ -67,13 +69,14 @@ class RuntimeEstimateTableCopy:
                     ANNUAL_IMPACT_STAGES.name(Stage.MODAL_RUNTIME_ESTIMATES_READ)
                 ):
                     self._table = self._read()
-            except Exception as exc:  # noqa: BLE001  # estimates are optional: the fixed percents apply
+            except Exception as exc:  # noqa: BLE001  # estimates are optional: new jobs get the default plan
                 logger.warning("Runtime estimates unavailable: %s", type(exc).__name__)
+                self._table = None
         table = self._table
         if table is None or not table.is_current(now=now):
             return None
         return table
 
 
-# The copy every status poll in this container reads.
+# The copy every annual job submission in this container reads.
 RUNTIME_ESTIMATE_TABLE = RuntimeEstimateTableCopy()

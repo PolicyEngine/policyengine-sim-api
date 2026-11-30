@@ -26,10 +26,14 @@ from policyengine_simulation_contract.job_progress import (
     JOB_SUBMITTED_AT_PARAM,
     supported_job_progress_capability,
 )
+from policyengine_simulation_contract.job_progress_plan import (
+    JOB_PROGRESS_PLAN_KEY,
+    JobProgressPlan,
+    choose_progress_plan,
+)
 from policyengine_simulation_contract.job_run_kind import (
-    JOB_RUN_KIND_KEY,
-    JobRunKind,
-    job_run_kind,
+    is_plain_national_macro,
+    should_run_segmented_national,
 )
 from policyengine_simulation_contract.json_types import JsonObject
 from policyengine_simulation_contract.local_area_breakdown import (
@@ -57,6 +61,7 @@ from policyengine_simulation_observability.stages import (
     Stage,
 )
 
+from policyengine_simulation_gateway import runtime_estimates_copy
 from policyengine_simulation_gateway.auth import require_auth
 from policyengine_simulation_gateway.bundle_payloads import (
     build_policyengine_bundle,
@@ -120,7 +125,7 @@ def _serialize_job_metadata(
     observability_id: str | None = None,
     *,
     submitted_at: datetime | None = None,
-    run_kind: JobRunKind | None = None,
+    progress_plan: JobProgressPlan | None = None,
 ) -> dict:
     return {
         "resolved_app_name": route.app_name,
@@ -128,12 +133,23 @@ def _serialize_job_metadata(
         "observability_id": observability_id,
         "submitted_at": None if submitted_at is None else submitted_at.isoformat(),
         JOB_PROGRESS_CAPABILITY_KEY: _route_job_progress_capability(route),
-        # The status route reads it to choose the job's stage percents and
-        # runtime estimate: at poll time it has no request.
-        JOB_RUN_KIND_KEY: None
-        if run_kind is None
-        else run_kind.model_dump(mode="json"),
+        # Every status poll of the job reads its percents and expected
+        # durations from this plan alone.
+        JOB_PROGRESS_PLAN_KEY: None
+        if progress_plan is None
+        else progress_plan.model_dump(mode="json"),
     }
+
+
+def _send_run_type_to_worker(payload: dict[str, Any]) -> None:
+    """Set a plain US national job's ``segmented`` to the gateway's choice.
+
+    The job's progress plan describes this run type, and ``segmented:
+    false`` makes every worker run in one piece. Other requests have one
+    run type, so they are left as they are.
+    """
+    if is_plain_national_macro(payload):
+        payload["segmented"] = should_run_segmented_national(payload)
 
 
 def _route_job_progress_capability(route: RouteResolution) -> int | None:
@@ -325,6 +341,7 @@ async def submit_simulation(
     # The worker records the job's queue time from the submission time.
     submitted_at = datetime.now(UTC)
     payload[JOB_SUBMITTED_AT_PARAM] = submitted_at.isoformat()
+    _send_run_type_to_worker(payload)
     with runtime.span(ANNUAL_IMPACT_STAGES.name(Stage.MODAL_FUNCTION_SPAWN)):
         call = _spawn_annual_simulation(
             route.app_name,
@@ -339,7 +356,12 @@ async def submit_simulation(
         bundle,
         observability_id,
         submitted_at=submitted_at,
-        run_kind=job_run_kind(payload),
+        progress_plan=choose_progress_plan(
+            payload,
+            table=runtime_estimates_copy.RUNTIME_ESTIMATE_TABLE.current(
+                now=submitted_at, runtime=runtime
+            ),
+        ),
     )
     with runtime.span(ANNUAL_IMPACT_STAGES.name(Stage.MODAL_JOB_METADATA_WRITE)):
         job_metadata_store()[call.object_id] = job_metadata
