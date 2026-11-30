@@ -462,10 +462,14 @@ and leave the process unable to run later inputs. A simulation worker or
 segment whose input ends in a `BaseException` that is not an `Exception`, such
 as Modal's `InputCancellation`, therefore asks Modal to send its container no
 further inputs (`modal.experimental.stop_fetching_inputs`, in
-`src/modal/interrupted_inputs.py`), then raises the same exception. The next
-input starts in a new container, which for a worker class is restored from the
-memory snapshot. A pre-emption's `KeyboardInterrupt` sends no request, since
-Modal shuts that container down itself.
+`src/modal/interrupted_inputs.py`), then raises the same exception. This covers
+the whole input, the call's observability setup and shutdown included, since a
+restored container's first input imports the telemetry libraries during that
+setup. The next input starts in a new container, which for a worker class is
+restored from the memory snapshot. A pre-emption's `KeyboardInterrupt` sends no
+request, since Modal shuts that container down itself. A failed request is
+logged to the container's standard error, which Modal's logs attribute to the
+call: the call's observability runtime has shut down by then.
 
 **Pre-emption and cancellation.** Modal runs a pre-empted call again under the
 same call ID, and each claim lets that call resume. A pre-empted coordinator

@@ -11,23 +11,26 @@ the discarded module. Every later input on the container can then fail. On
 ``module 'policyengine_core.parameters' has no attribute 'ParameterNode'``,
 after a cancellation stopped its import of the US model.
 
-:func:`stop_fetching_inputs_if_interrupted` is called by a worker's input
-function with the exception its input ended in. After a ``BaseException``
-that is not an ``Exception``, it asks Modal to send the container no further
-inputs, so the next input starts in a new container. Two endings keep the
-container:
+:func:`stop_fetching_inputs_after_interruption` wraps a worker's whole input
+function. After an input ends in a ``BaseException`` that is not an
+``Exception``, it asks Modal to send the container no further inputs, so the
+next input starts in a new container. Two endings keep the container:
 
 - an ordinary ``Exception``, which the worker's own code raised; and
 - ``KeyboardInterrupt``, which is how Modal delivers a preemption: Modal shuts
   the container down itself and runs the input again in another one.
 
-The worker calls it before it shuts down its call's observability runtime,
-which removes the runtime's log handler, so a failed request's warning
-reaches Cloud Logging.
+The wrapper covers the call's observability setup and shutdown too: the first
+input of a container restored from the memory snapshot imports the telemetry
+libraries while it sets up its observability. So the request is made after the
+call's observability runtime has shut down, or before it started, and a failed
+request's warning reaches the container's standard error, which Modal's logs
+attribute to the call, rather than Cloud Logging.
 """
 
 from __future__ import annotations
 
+import functools
 import logging
 from typing import TYPE_CHECKING
 
@@ -39,20 +42,36 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def stop_fetching_inputs_if_interrupted(
-    ending: BaseException, stop_fetching_inputs: Callable[[], object]
-) -> None:
-    """Stop the container taking inputs if ``ending`` interrupted its input.
+def stop_fetching_inputs_after_interruption[**Parameters, Result](
+    stop_fetching_inputs: Callable[[], object],
+) -> Callable[[Callable[Parameters, Result]], Callable[Parameters, Result]]:
+    """Return a decorator that stops the container after an interrupted input.
 
-    ``ending`` is the exception the input ended in, which the caller raises
-    again, unchanged, once this returns, so Modal records the input as it
-    would have. ``stop_fetching_inputs`` is
-    ``modal.experimental.stop_fetching_inputs``. It blocks until Modal has the
-    request, so the container fetches no further input before this one ends.
+    ``stop_fetching_inputs`` is ``modal.experimental.stop_fetching_inputs``.
+    It blocks until Modal has the request, so the container fetches no
+    further input before this one ends. The wrapped function then raises the
+    input's own exception, unchanged, so Modal records the input as it would
+    have.
     """
-    if isinstance(ending, (Exception, KeyboardInterrupt)):
-        return
-    _request_stop(stop_fetching_inputs, ending)
+
+    def decorate(
+        run_input: Callable[Parameters, Result],
+    ) -> Callable[Parameters, Result]:
+        @functools.wraps(run_input)
+        def run_input_then_stop_if_interrupted(
+            *args: Parameters.args, **kwargs: Parameters.kwargs
+        ) -> Result:
+            try:
+                return run_input(*args, **kwargs)
+            except (Exception, KeyboardInterrupt):
+                raise
+            except BaseException as interruption:
+                _request_stop(stop_fetching_inputs, interruption)
+                raise
+
+        return run_input_then_stop_if_interrupted
+
+    return decorate
 
 
 def _request_stop(
