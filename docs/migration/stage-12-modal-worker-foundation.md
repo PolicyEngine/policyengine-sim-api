@@ -472,6 +472,15 @@ since new ones may keep joining a run whose call Modal never ends; a run no
 call has claimed waits for the report runs naming it, as a budget window's
 later year does for the earlier years.
 
+A simulation worker or segment whose input ends in Modal's cancellation, or in
+any other `BaseException` that is not an `Exception` apart from a pre-emption's
+`KeyboardInterrupt`, asks Modal to send its container no further inputs
+(`modal.experimental.stop_fetching_inputs`, in `src/modal/interrupted_inputs.py`),
+then raises the same exception. A cancellation can stop an import partway and
+leave the process unable to run the next input, so that input starts in a new
+container, restored from the memory snapshot. A pre-empted container is shut
+down by Modal anyway.
+
 **Applications deployed before this change** reject both calls before writing
 anything: their `coordinate_report` requires an evaluation record, and their
 context model refuses `simulation_run_id`. Modal accepts the call, which fails
