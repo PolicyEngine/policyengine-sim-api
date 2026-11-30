@@ -178,15 +178,42 @@ class FakeLifecycleHooks:
         return decorator
 
 
+class FakeInputFetching:
+    """Stand-in for ``modal.experimental.stop_fetching_inputs``: counts its calls.
+
+    In Modal, the call asks Modal to send the calling container no more
+    inputs after its current one. ``stop_error``, when set, is raised by each
+    call, as a failed request to Modal would raise.
+    """
+
+    def __init__(self) -> None:
+        """Start with no stop requests and no error to raise."""
+        self.stop_requests = 0
+        self.stop_error: Exception | None = None
+
+    def stop_fetching_inputs(self) -> None:
+        """Count one stop request, then raise ``stop_error`` if it is set."""
+        self.stop_requests += 1
+        if self.stop_error is not None:
+            raise self.stop_error
+
+
 def install_fake_modal(monkeypatch: pytest.MonkeyPatch) -> None:
     """Install the recording fakes as ``sys.modules["modal"]`` for one test.
 
     ``is_local()`` reports True and ``asgi_app`` is a pass-through decorator.
     ``modal.lifecycle_hooks`` holds what ``modal.enter`` and ``modal.method``
-    marked. Modules that already imported the real ``modal`` must be
-    re-imported.
+    marked, and ``modal.experimental.input_fetching`` counts the calls of
+    ``modal.experimental.stop_fetching_inputs``. Modules that already imported
+    the real ``modal`` must be re-imported.
     """
+    input_fetching = FakeInputFetching()
+    experimental = ModuleType("modal.experimental")
+    experimental.input_fetching = input_fetching
+    experimental.stop_fetching_inputs = input_fetching.stop_fetching_inputs
+    monkeypatch.setitem(sys.modules, "modal.experimental", experimental)
     modal = ModuleType("modal")
+    modal.experimental = experimental
     # The installed client's version, which src/modal/app.py checks on import.
     modal.__version__ = metadata.version("modal")
     lifecycle_hooks = FakeLifecycleHooks()
