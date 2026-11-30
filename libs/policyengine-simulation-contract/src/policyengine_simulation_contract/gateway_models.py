@@ -267,8 +267,9 @@ class JobStatusResponse(BaseModel):
         description=(
             "Coarse completion percent at the start of the current stage: the "
             "share of a typical run's time that has passed when the stage "
-            "starts, measured for the job's kind of run where an estimate "
-            "exists, else a fixed value per run type. It changes at stage "
+            "starts, measured for the job's kind of run where its estimate has "
+            "a median for every stage of the run type, else a fixed value per "
+            "run type. It changes at stage "
             "boundaries and when the daily estimates change, stays below 100 "
             "while running, and is 100 when complete."
         ),

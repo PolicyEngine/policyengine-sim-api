@@ -14,15 +14,15 @@ with the server's.
 
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING, Any
-
-from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
 from policyengine_simulation_contract.job_progress import (
     RUNNING_PROGRESS_CAP,
     JobProgressRecord,
     JobStage,
     measured_stage_progress_floors,
+    parse_aware_datetime,
 )
 
 if TYPE_CHECKING:
@@ -31,16 +31,16 @@ if TYPE_CHECKING:
 
     from policyengine_simulation_contract.runtime_estimates import RuntimeEstimate
 
-_DATETIME = TypeAdapter(AwareDatetime)
 
+def _finite_seconds(seconds: float | None) -> float | None:
+    """Return ``seconds``, or None for a value JSON can't carry.
 
-def _parse_datetime(value: object) -> datetime | None:
-    if value is None:
+    The table model accepts an infinite duration; a response with one would
+    fail to serialize.
+    """
+    if seconds is None or not math.isfinite(seconds):
         return None
-    try:
-        return _DATETIME.validate_python(value)
-    except ValidationError:
-        return None
+    return seconds
 
 
 def _seconds_between(earlier: datetime, later: datetime) -> float:
@@ -86,15 +86,15 @@ def job_estimate_fields(
     stage of its run type; otherwise the fixed percents stand.
     """
     stage = JobStage.QUEUED if record is None else record.stage
-    submitted = _parse_datetime(submitted_at)
+    submitted = parse_aware_datetime(submitted_at)
     stage_started = submitted if record is None else record.stage_started_at
     stage_estimate = estimate.stages.get(stage)
     fields: dict[str, Any] = {
-        "expected_duration_seconds": estimate.total.median_seconds,
-        "expected_duration_p90_seconds": estimate.total.p90_seconds,
+        "expected_duration_seconds": _finite_seconds(estimate.total.median_seconds),
+        "expected_duration_p90_seconds": _finite_seconds(estimate.total.p90_seconds),
         "stage_expected_seconds": None
         if stage_estimate is None
-        else stage_estimate.median_seconds,
+        else _finite_seconds(stage_estimate.median_seconds),
         "elapsed_seconds": None
         if submitted is None
         else _seconds_between(submitted, answered_at),

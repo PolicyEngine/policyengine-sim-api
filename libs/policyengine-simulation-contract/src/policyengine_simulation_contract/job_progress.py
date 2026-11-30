@@ -158,7 +158,8 @@ def _json_datetime(value: datetime | None) -> str | None:
     return None if value is None else _DATETIME.dump_python(value, mode="json")
 
 
-def _parse_datetime(value: object) -> datetime | None:
+def parse_aware_datetime(value: object) -> datetime | None:
+    """Return ``value`` as a time-zone-aware datetime, or None if it isn't one."""
     if value is None:
         return None
     try:
@@ -314,7 +315,7 @@ def job_progress_fields(
     of any run type.
     """
     fields: dict[str, Any] = {
-        "submitted_at": _json_datetime(_parse_datetime(submitted_at))
+        "submitted_at": _json_datetime(parse_aware_datetime(submitted_at))
     }
     if reports_stages:
         if status == "complete":
