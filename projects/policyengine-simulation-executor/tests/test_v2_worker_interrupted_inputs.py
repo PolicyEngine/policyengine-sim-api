@@ -91,18 +91,19 @@ def _worker(v2_app, method_name: str, called_through: str) -> Callable[..., dict
 def _run_one_input(
     monkeypatch,
     v2_app,
-    method_name: str,
-    called_through: str,
+    worker: Callable[..., dict],
     calculation: Callable[[], dict],
+    runtime: RecordingRuntime | None = None,
 ) -> tuple[dict, RecordingRuntime]:
-    """Run one input through a worker whose calculation is ``calculation``.
+    """Run one input through ``worker``, whose calculation is ``calculation``.
 
-    Returns the worker's result and its observability runtime; raises what
-    the worker raises.
+    Returns the worker's result and its observability runtime, ``runtime``
+    if given; raises what the worker raises.
     """
     from policyengine_simulation_executor import stage12_runtime
 
-    runtime = RecordingRuntime()
+    if runtime is None:
+        runtime = RecordingRuntime()
     monkeypatch.setattr(v2_app, "init_process_observability", lambda **_: runtime)
     monkeypatch.setattr(
         v2_app.modal, "current_function_call_id", lambda: "fc-worker-call"
@@ -126,15 +127,14 @@ def _run_one_input(
         "calculate_segment",
         lambda *_arguments, **_keywords: SegmentResult(calculation()),
     )
-    worker = _worker(v2_app, method_name, called_through)
-    if method_name == SEGMENT_WORKER_METHOD:
+    if worker.__name__ == SEGMENT_WORKER_METHOD:
         result = worker({"simulation": {"role": "baseline"}, "segment_index": 0})
     else:
         result = worker({"role": "baseline"}, {})
     return result, runtime
 
 
-def _raise(error: BaseException) -> Callable[[], dict]:
+def _calculation_raising(error: BaseException) -> Callable[[], dict]:
     def calculation() -> dict:
         raise error
 
@@ -159,7 +159,10 @@ def test_an_interrupted_input_stops_its_container_fetching_inputs(
 
     with pytest.raises(type(interruption)) as raised:
         _run_one_input(
-            monkeypatch, v2_app, method_name, called_through, _raise(interruption)
+            monkeypatch,
+            v2_app,
+            _worker(v2_app, method_name, called_through),
+            _calculation_raising(interruption),
         )
 
     # The input still ends in its own interruption, so Modal records it as
@@ -177,7 +180,12 @@ def test_an_input_failing_with_an_error_keeps_its_container_fetching_inputs(
     error = LookupError("calculation failed")
 
     with pytest.raises(LookupError) as raised:
-        _run_one_input(monkeypatch, v2_app, method_name, called_through, _raise(error))
+        _run_one_input(
+            monkeypatch,
+            v2_app,
+            _worker(v2_app, method_name, called_through),
+            _calculation_raising(error),
+        )
 
     assert raised.value is error
     assert input_fetching.stop_requests == 0
@@ -191,7 +199,10 @@ def test_a_successful_input_keeps_its_container_fetching_inputs(
     input_fetching = v2_app.modal.experimental.input_fetching
 
     result, runtime = _run_one_input(
-        monkeypatch, v2_app, method_name, called_through, lambda: {"calculated": True}
+        monkeypatch,
+        v2_app,
+        _worker(v2_app, method_name, called_through),
+        lambda: {"calculated": True},
     )
 
     assert result == {"calculated": True}
@@ -211,7 +222,10 @@ def test_a_preempted_input_keeps_its_container_fetching_inputs(
 
     with pytest.raises(KeyboardInterrupt) as raised:
         _run_one_input(
-            monkeypatch, v2_app, method_name, called_through, _raise(preemption)
+            monkeypatch,
+            v2_app,
+            _worker(v2_app, method_name, called_through),
+            _calculation_raising(preemption),
         )
 
     assert raised.value is preemption
@@ -230,7 +244,10 @@ def test_a_failed_stop_request_still_ends_the_input_in_its_cancellation(
 
     with pytest.raises(InputCancelledForTest) as raised:
         _run_one_input(
-            monkeypatch, v2_app, method_name, "class method", _raise(cancellation)
+            monkeypatch,
+            v2_app,
+            _worker(v2_app, method_name, "class method"),
+            _calculation_raising(cancellation),
         )
 
     assert raised.value is cancellation
@@ -244,3 +261,39 @@ def test_a_failed_stop_request_still_ends_the_input_in_its_cancellation(
     assert warning.interruption == "InputCancelledForTest"
     assert warning.exc_info is not None
     assert warning.exc_info[1] is input_fetching.stop_error
+
+
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
+def test_a_failed_stop_request_is_logged_before_the_calls_telemetry_shuts_down(
+    monkeypatch, method_name
+) -> None:
+    # Shutting the call's observability runtime down removes its log handler,
+    # so a warning logged after that never reaches Cloud Logging.
+    v2_app = _load_v2_app(monkeypatch)
+    v2_app.modal.experimental.input_fetching.stop_error = RuntimeError(
+        "ContainerStop request failed"
+    )
+    runtime = RecordingRuntime()
+    shutdown_calls_when_logged: list[int] = []
+
+    class ShutdownCallsAtLogging(logging.Handler):
+        def emit(self, _record: logging.LogRecord) -> None:
+            shutdown_calls_when_logged.append(runtime.shutdown_calls)
+
+    handler = ShutdownCallsAtLogging(level=logging.WARNING)
+    interrupted_inputs_logger = logging.getLogger("src.modal.interrupted_inputs")
+    interrupted_inputs_logger.addHandler(handler)
+    try:
+        with pytest.raises(InputCancelledForTest):
+            _run_one_input(
+                monkeypatch,
+                v2_app,
+                _worker(v2_app, method_name, "class method"),
+                _calculation_raising(InputCancelledForTest("Input was cancelled")),
+                runtime=runtime,
+            )
+    finally:
+        interrupted_inputs_logger.removeHandler(handler)
+
+    assert shutdown_calls_when_logged == [0]
+    assert runtime.shutdown_calls == 1
