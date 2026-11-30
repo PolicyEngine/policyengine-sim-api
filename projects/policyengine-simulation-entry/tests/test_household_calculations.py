@@ -7,6 +7,7 @@ persistence library; here a fake store records what the service asks of it.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -17,11 +18,14 @@ from uuid import UUID, uuid4
 import pytest
 from household_fixtures import household_worker_version
 from policyengine_simulation_contract.household_execution import (
+    MAXIMUM_PEOPLE,
     HouseholdExecutionRequest,
 )
 from policyengine_simulation_contract.stage12_manifest import V2VersionManifest
 from policyengine_simulation_entry.household_api_models import (
+    HouseholdCalculationAccepted,
     HouseholdCalculationRequest,
+    InlineHouseholdCalculationRequest,
 )
 from policyengine_simulation_entry.household_calculations import (
     HouseholdCalculationInternalError,
@@ -30,6 +34,7 @@ from policyengine_simulation_entry.household_calculations import (
     HouseholdCalculationService,
     HouseholdCalculationUnavailableError,
     HouseholdCalculationUnprocessableError,
+    UnprocessableReason,
     prepare_household_job,
 )
 from policyengine_simulation_entry.household_workers import (
@@ -153,6 +158,9 @@ class FakeStore:
     claimed_by_function: bool = False
     fail_failure: Exception | None = None
     job_read_failure: Exception | None = None
+    # Raised by the catalog version's read, which an inline household needs alone.
+    catalog_failure: Exception | None = None
+    catalog_reads: list[dict[str, Any]] = field(default_factory=list)
     reads: list[dict[str, Any]] = field(default_factory=list)
     created: list[NewHouseholdJob] = field(default_factory=list)
     recorded: list[tuple[UUID, str]] = field(default_factory=list)
@@ -174,6 +182,12 @@ class FakeStore:
                 values=self.reform, dynamic_parameters=self.dynamic_parameters
             ),
         )
+
+    def read_catalog_version(self, **arguments: Any) -> UUID:
+        self.catalog_reads.append(arguments)
+        if self.catalog_failure is not None:
+            raise self.catalog_failure
+        return CATALOG_VERSION_ID
 
     def create_job(self, job: NewHouseholdJob) -> None:
         if self.create_failure is not None:
@@ -924,6 +938,263 @@ async def test_a_job_the_function_claimed_first_is_answered_as_it_stands():
     accepted = await service.submit(_request(), observability_context=None)
 
     assert accepted.status is HouseholdJobStatus.RUNNING
+
+
+def _inline_request(**fields: Any) -> InlineHouseholdCalculationRequest:
+    return InlineHouseholdCalculationRequest.model_validate(
+        {"country": "us", "household": SITUATION, "year": 2026, **fields}
+    )
+
+
+@pytest.mark.asyncio
+async def test_an_inline_household_is_calculated_without_reading_or_storing_rows():
+    """Only the catalog version is read; the job names no household or policy.
+
+    The job keeps the situation and parameter values in their own columns, and
+    the calculation's options in ``request_data``.
+    """
+    service, store, workers, caller = _service()
+
+    accepted = await service.submit(
+        _inline_request(policy=REFORM, add_missing_variables=True),
+        observability_context=None,
+    )
+
+    worker = _manifest_worker("us")
+    assert accepted == HouseholdCalculationAccepted(
+        job_id=JOB_ID, status=HouseholdJobStatus.PENDING
+    )
+    assert workers.countries == ["us"]
+    assert store.reads == []
+    assert store.catalog_reads == [{"country": "us", "policyengine_version": "6.17.1"}]
+    assert store.created == [
+        NewHouseholdJob(
+            id=JOB_ID,
+            country="us",
+            household_id=None,
+            policy_id=None,
+            dynamic_id=None,
+            year=2026,
+            request_data={"country": "us", "year": 2026, "add_missing_variables": True},
+            tax_benefit_model_version_id=CATALOG_VERSION_ID,
+            country_package_version="2.2.1",
+            policyengine_version="6.17.1",
+            household_situation=SITUATION,
+            policy_parameter_values=REFORM,
+        )
+    ]
+    (call,) = caller.calls
+    assert call["household_job_id"] == JOB_ID
+    assert call["payload"] == HouseholdExecutionRequest.model_validate(
+        {
+            "calculation_id": JOB_ID,
+            "country": "us",
+            "year": "2026",
+            "household": SITUATION,
+            **_expected_policy_fields(REFORM),
+            "add_missing_variables": True,
+            "bundle": worker.bundle,
+        }
+    ).model_dump(mode="json")
+    assert "spm" not in call["payload"]
+    assert store.recorded == [(JOB_ID, "fc-household-1")]
+
+
+@pytest.mark.asyncio
+async def test_the_household_function_receives_the_inline_situation_unchanged():
+    """Keys keep the caller's order, numbers their types, and axes stay inside.
+
+    Plain values and values by year or by month pass as given. An axis's
+    keys keep the order the caller gave them in, here the app's household
+    codec's, which is not the contract model's.
+    """
+    situation = {
+        "people": {
+            "you": {"employment_income": {"2026": 30_000.5}, "age": {"2026": 40}},
+            "partner": {
+                "age": 38,
+                "employment_income": {"2026-01": 1_000, "2026-02": 1_250.5},
+            },
+        },
+        "tax_units": {"your tax unit": {"members": ["partner", "you"]}},
+        "households": {
+            "your household": {
+                "members": ["you", "partner"],
+                "household_net_income": {"2026": None},
+            }
+        },
+        "axes": [
+            [
+                {
+                    "name": "employment_income",
+                    "period": "2026",
+                    "min": 0,
+                    "max": 60_000,
+                    "count": 3,
+                }
+            ]
+        ],
+    }
+    service, _, _, caller = _service()
+
+    await service.submit(
+        _inline_request(household=situation), observability_context=None
+    )
+
+    household = caller.calls[0]["payload"]["household"]
+    assert json.dumps(household) == json.dumps(situation)
+
+
+@pytest.mark.asyncio
+async def test_current_law_is_an_inline_household_without_a_policy():
+    service, store, _, caller = _service()
+
+    await service.submit(_inline_request(), observability_context=None)
+
+    (job,) = store.created
+    assert job.request_data == {"country": "us", "year": 2026}
+    assert job.household_situation == SITUATION
+    # No parameter values were sent, so none are kept.
+    assert job.policy_parameter_values is None
+    assert caller.calls[0]["payload"]["policy"] == {"parameters": {}}
+
+
+@pytest.mark.asyncio
+async def test_axes_given_on_the_request_join_the_inline_situation():
+    """The job keeps the situation as sent, and the axes with the options."""
+    axes = [[{"name": "employment_income", "count": 5, "min": 0, "max": 80_000}]]
+    service, store, _, caller = _service()
+
+    await service.submit(_inline_request(axes=axes), observability_context=None)
+
+    assert caller.calls[0]["payload"]["household"] == {**SITUATION, "axes": axes}
+    (job,) = store.created
+    assert job.household_situation == SITUATION
+    assert job.request_data["axes"] == axes
+
+
+@pytest.mark.asyncio
+async def test_axes_given_both_in_the_situation_and_on_the_request_are_refused():
+    axes = [[{"name": "employment_income", "count": 5, "min": 0, "max": 80_000}]]
+    service, store, _, caller = _service()
+
+    with pytest.raises(HouseholdCalculationUnprocessableError) as raised:
+        await service.submit(
+            _inline_request(household={**SITUATION, "axes": axes}, axes=axes),
+            observability_context=None,
+        )
+
+    assert raised.value.reasons == (
+        UnprocessableReason(
+            loc=("body", "axes"),
+            msg="axes are given both in household and as axes; give them once",
+            type="axes_given_twice",
+        ),
+    )
+    assert store.catalog_reads == []
+    assert store.created == []
+    assert caller.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("spm_fields", "expected_spm"),
+    [
+        ({"spm": {"scenario": "zero_real"}}, {"scenario": "zero_real"}),
+        # No household is stored, so there is no saved selection to use.
+        ({}, None),
+    ],
+)
+async def test_an_inline_households_spm_settings_come_from_the_request_alone(
+    spm_fields, expected_spm
+):
+    service, _, _, caller = _service()
+
+    await service.submit(_inline_request(**spm_fields), observability_context=None)
+
+    payload = caller.calls[0]["payload"]
+    assert payload.get("spm") == expected_spm
+    assert payload["spm_selection_source"] == "request"
+
+
+def _situation_with_people(count: int) -> dict[str, Any]:
+    """Return a situation of ``count`` people and no groups."""
+    return {
+        "people": {f"person {number}": {"age": {"2026": 40}} for number in range(count)}
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fields", "location"),
+    [
+        # A group without members.
+        (
+            {"household": {**SITUATION, "families": {"your family": {}}}},
+            ("body", "household", "families", "your family", "members"),
+        ),
+        # No people at all.
+        ({"household": {"households": {}}}, ("body", "household", "people")),
+        # More people than the household contract takes.
+        (
+            {"household": _situation_with_people(MAXIMUM_PEOPLE + 1)},
+            ("body", "household", "people"),
+        ),
+        # A parameter value that is an object.
+        (
+            {"policy": {CTC_AMOUNT: {"2026-01-01.2200-12-31": {"a": 1}}}},
+            ("body", "policy", CTC_AMOUNT, "2026-01-01.2200-12-31"),
+        ),
+        # Axes inside the situation are the situation's.
+        (
+            {
+                "household": {
+                    **SITUATION,
+                    "axes": [[{"name": "age", "count": 0, "min": 0, "max": 1}]],
+                }
+            },
+            ("body", "household", "axes"),
+        ),
+    ],
+)
+async def test_what_the_contract_refuses_in_an_inline_body_is_named_by_its_field(
+    fields, location
+):
+    service, store, _, caller = _service()
+
+    with pytest.raises(HouseholdCalculationUnprocessableError) as raised:
+        await service.submit(_inline_request(**fields), observability_context=None)
+
+    assert {reason.loc[: len(location)] for reason in raised.value.reasons} == {
+        location
+    }
+    assert store.created == []
+    assert caller.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failure", "expected", "code"),
+    [
+        (
+            UnknownCatalogVersionError("us has no catalog version for .py 6.17.1"),
+            HouseholdCalculationRefusedError,
+            "unknown_catalog_version",
+        ),
+        (DATABASE_ERROR, HouseholdCalculationUnavailableError, "database_unavailable"),
+    ],
+)
+async def test_an_inline_household_needs_the_default_workers_catalog_version(
+    failure, expected, code
+):
+    service, store, _, caller = _service(FakeStore(catalog_failure=failure))
+
+    with pytest.raises(expected) as raised:
+        await service.submit(_inline_request(), observability_context=None)
+
+    assert raised.value.code == code
+    assert store.created == []
+    assert caller.calls == []
 
 
 def _record(job_id: UUID, **changes: Any) -> HouseholdJobRecord:

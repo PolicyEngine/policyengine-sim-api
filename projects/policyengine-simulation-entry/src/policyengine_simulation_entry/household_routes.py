@@ -2,9 +2,12 @@
 
 - ``POST /household-calculations`` (permission ``simulation:submit``) creates
   a household job and starts its household function's call, answering 202
-  with the job's ID and status. A 202 ``pending`` may also be a job whose
-  call Modal didn't confirm and whose state couldn't then be recorded or
-  read: poll the job rather than submitting again.
+  with the job's ID and status. The body either names a stored household
+  (``household_id``) or gives one (``household``), with its policy's
+  parameter values and year; the second stores no household or policy. A
+  202 ``pending`` may also be a job whose call Modal didn't confirm and whose
+  state couldn't then be recorded or read: poll the job rather than
+  submitting again.
 - ``GET /household-calculations/{household_job_id}`` (``simulation:read``)
   returns the job as it stands: its status, the household function's result
   document once it has one, and its error message.
@@ -28,17 +31,17 @@ observability ID, so a read returns none.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Annotated, Any, Protocol
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Body, Depends, Request, status
 from fastapi.responses import JSONResponse
 from policyengine_simulation_observability.log_records import log_extra
 
 from policyengine_simulation_entry.household_api_models import (
     HouseholdCalculationAccepted,
+    HouseholdCalculationBody,
     HouseholdCalculationError,
-    HouseholdCalculationRequest,
     HouseholdCalculationState,
     HouseholdRequestUnprocessable,
 )
@@ -48,6 +51,9 @@ from policyengine_simulation_entry.household_calculations import (
     HouseholdCalculationRefusedError,
     HouseholdCalculationUnavailableError,
     HouseholdCalculationUnprocessableError,
+)
+from policyengine_simulation_entry.household_request_errors import (
+    HouseholdCalculationRoute,
 )
 from policyengine_simulation_entry.route_support import (
     log_unexpected_failure,
@@ -76,9 +82,10 @@ _RETRY_AFTER = {
 }
 _SUBMISSION_UNPROCESSABLE = {
     "description": (
-        "The request's fields, or the stored household, policy or dynamic it "
-        "names, cannot be calculated: one reason per field, its location "
-        "starting with the request field it traces to"
+        "The request's fields, the stored household, policy or dynamic it "
+        "names, or the household and policy it gives, cannot be calculated: "
+        "one reason per field, its location starting with the request field "
+        "it traces to"
     ),
     "model": HouseholdRequestUnprocessable,
 }
@@ -127,7 +134,7 @@ class HouseholdCalculations(Protocol):
 
     async def submit(
         self,
-        request: HouseholdCalculationRequest,
+        request: HouseholdCalculationBody,
         *,
         observability_context: dict[str, Any] | None,
     ) -> HouseholdCalculationAccepted:
@@ -295,7 +302,8 @@ def add_household_calculation_routes(
     reader: AuthorizationDependency,
 ) -> None:
     """Add the household routes; without a service they answer 503."""
-    router = APIRouter()
+    # A refused body is located as a stored household's was.
+    router = APIRouter(route_class=HouseholdCalculationRoute)
     log_string_limit = entry.runtime.config.limits.max_string_length
 
     @router.post(
@@ -305,7 +313,10 @@ def add_household_calculation_routes(
             "Create a household job calculating a stored household under one "
             "stored policy, or current law, and optionally a stored dynamic, "
             "for the household's default year, on the v2 version manifest's "
-            "default worker, and start it. Poll the returned id until its "
+            "default worker, and start it. Or give the household itself "
+            "(household), as API v1's /calculate takes it, with its policy's "
+            "parameter values and the year: no household or policy is "
+            "stored, and the job names none. Poll the returned id until its "
             "status is succeeded or failed."
         ),
         operation_id="submit_household_calculation",
@@ -336,7 +347,7 @@ def add_household_calculation_routes(
         dependencies=[Depends(submitter)],
     )
     async def submit_household_calculation(
-        body: HouseholdCalculationRequest, request: Request
+        body: Annotated[HouseholdCalculationBody, Body()], request: Request
     ) -> JSONResponse:
         if calculations is None:
             return _not_configured()
