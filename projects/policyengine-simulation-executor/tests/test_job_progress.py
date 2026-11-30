@@ -19,7 +19,10 @@ from policyengine_simulation_contract.job_progress import (
     JobProgressRecord,
     JobSegmentProgress,
     JobStage,
-    job_progress_fields,
+)
+from policyengine_simulation_contract.job_progress_plan import (
+    default_progress_plan,
+    running_job_fields,
 )
 from policyengine_simulation_executor import simulation_runtime as sr
 from policyengine_simulation_executor.job_progress import (
@@ -297,9 +300,13 @@ def _restarted_reporter(earlier):
     return reporter, writer, clock
 
 
-def _running_progress(record: JobProgressRecord) -> int:
-    return job_progress_fields(
-        status="running", submitted_at=None, record=record, reports_stages=True
+def _running_progress(record: JobProgressRecord, execution: JobExecution) -> int:
+    """Return the progress a client sees for ``record`` on the run type's plan."""
+    return running_job_fields(
+        plan=default_progress_plan(execution),
+        record=record,
+        submitted_at=None,
+        answered_at=T0,
     )["progress"]
 
 
@@ -335,7 +342,10 @@ class TestRestartedAttempt:
         clock.advance(30)
         reporter.enter(JobStage.OUTPUTS)
 
-        progress = [_running_progress(record) for _, record in writer.writes]
+        progress = [
+            _running_progress(record, JobExecution.MONOLITHIC)
+            for _, record in writer.writes
+        ]
         assert progress == sorted(progress)
         assert progress[0] == 67
         assert progress[-1] == 97
@@ -441,7 +451,9 @@ class TestRestartedAttempt:
         # Attempt 3 still starts from the reform.
         attempt()
 
-        progress = [_running_progress(record) for record in published]
+        progress = [
+            _running_progress(record, JobExecution.MONOLITHIC) for record in published
+        ]
         assert progress == sorted(progress)
         assert store["fc-job-1"].stage is JobStage.REFORM
         assert store["fc-job-1"].attempts == 3
@@ -478,7 +490,10 @@ class TestRestartedAttempt:
             JobStage.SIMULATING,
         ]
         assert writer.last.segments == JobSegmentProgress(completed=0, total=20)
-        progress = [_running_progress(record) for _, record in writer.writes]
+        progress = [
+            _running_progress(record, JobExecution.SEGMENTED)
+            for _, record in writer.writes
+        ]
         assert progress == sorted(progress)
 
     def test__unreadable_earlier_record_starts_fresh(self, caplog):
