@@ -40,6 +40,9 @@ dependencies = [
     # the errors policyengine.py's downloads raise.
     "requests>=2.32,<3",
     "pyarrow>=20,<24",
+    # The scheduled runtime estimates app reads production run records from
+    # BigQuery (src/modal/runtime_estimate_records.py).
+    "google-cloud-bigquery>=3.30,<4",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -75,6 +78,15 @@ modal-simulation-image = [
     # Modal.
     "sqlalchemy>=2,<2.1",
     "psycopg[binary]>=3.2,<4",
+]
+# The scheduled runtime estimates app's image (src/modal/runtime_estimates_app.py)
+# installs only this group: it imports the contract and observability
+# libraries and src.modal's estimates modules, never a simulation package.
+modal-runtime-estimates-image = [
+    "google-cloud-bigquery>=3.30,<4",
+    "policyengine-observability[google]>=3.0.7,<4",
+    "pydantic>=2.12,<3",
+    "packaging>=24",
 ]
 # The executor's budget-window scheduler tests exercise the gateway app
 # end-to-end; the gateway project rides in as a dev-only path dependency.

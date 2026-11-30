@@ -36,6 +36,10 @@ from policyengine_simulation_executor.simulation_runtime import (
     RegionResolution,
     _run_simulation_impl_core,
 )
+from policyengine_simulation_observability.stages import (
+    ANNUAL_IMPACT_STAGES,
+    Stage,
+)
 from src.modal import segmented_national as sn
 from src.modal.fanout import PollBackoff
 
@@ -873,12 +877,42 @@ class TestModalRunSimulation:
         assert set(attributes) == {
             "job_attempts",
             "job_stage_seconds_loading_data",
-            "job_stage_seconds_reform",
+            # The observability library drops keys that contain "reform".
+            "job_stage_seconds_policy_change",
         }
         assert attributes["job_attempts"] == 1
         # Durations reach the operation before it ends, then the runtime stops.
         assert index < events.index("operation_end")
         assert events[-1] == "shutdown"
+
+    def test__every_stage_duration_survives_the_observability_library(
+        self, modal_app, recorded_observability_runtime
+    ):
+        """The library drops every attribute whose key contains "reform"."""
+        runtime, records = recorded_observability_runtime
+
+        class EveryStageEndedProgress:
+            def stage_durations(self) -> dict[JobStage, float]:
+                return dict.fromkeys(JobStage, 1.5)
+
+            def attempts(self) -> int:
+                return 1
+
+        with runtime.operation(ANNUAL_IMPACT_STAGES.name(Stage.ANNUAL_EXECUTION)):
+            modal_app._record_stage_durations(runtime, EveryStageEndedProgress())
+
+        (operation,) = [
+            record
+            for record in records
+            if record.get("event.name") == "operation.completed"
+        ]
+        stage_keys = {
+            key
+            for key in operation["attributes"]
+            if key.startswith("job_stage_seconds_")
+        }
+        assert len(stage_keys) == len(JobStage)
+        assert "job_stage_seconds_policy_change" in stage_keys
 
     def test__rerun_of_the_same_call_continues_its_record(self, modal_app, monkeypatch):
         def dispatch(_params, *, app_name, runtime, progress):

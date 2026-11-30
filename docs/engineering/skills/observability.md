@@ -166,10 +166,18 @@ attribute.
 `run_simulation` records client-visible job stages (see
 `policyengine_simulation_contract.job_progress`). Before its operation ends,
 it sets one `job_stage_seconds_<stage>` attribute for each ended stage, for
-example `job_stage_seconds_baseline` and `job_stage_seconds_reform`. These
-are the only main-path measurements that separate the baseline from the
-reform calculation, because both run inside `economic_impact_analysis`. The
-attribute set is bounded by the `JobStage` enum.
+example `job_stage_seconds_baseline`. These are the only main-path
+measurements that separate the baseline from the reform calculation, because
+both run inside `economic_impact_analysis`. The attribute set is bounded by
+the `JobStage` enum, and `job_stage_seconds_attribute` in
+`policyengine_simulation_contract.job_stage_telemetry` names each one.
+
+The reform stage's attribute is `job_stage_seconds_policy_change`, not
+`job_stage_seconds_reform`: the observability library drops every attribute
+whose key contains `reform`, among other words (`household`, `person`,
+`payload`, `token`, ...), so records from worker apps built before this name
+carry no reform duration at all. Check a new attribute key against the
+library's list before relying on it.
 
 Modal can run the same call again after a preemption, under the same call
 id. A later attempt continues the stored stage record, so the durations add

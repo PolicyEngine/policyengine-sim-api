@@ -19,6 +19,9 @@ from policyengine_simulation_contract.job_progress import (
     JOB_SUBMITTED_AT_PARAM,
     job_queue_seconds,
 )
+from policyengine_simulation_contract.job_stage_telemetry import (
+    job_stage_seconds_attribute,
+)
 from policyengine_simulation_executor.hf_access_validation import (
     HF_MODAL_SECRET_NAME,
     HF_RUNTIME_ENV_NAME,
@@ -357,7 +360,9 @@ def _record_stage_durations(
 
     Main-path traces cannot split the baseline from the reform calculation:
     both run inside ``economic_impact_analysis``. These attributes can. The
-    durations add up over attempts when Modal runs the call again.
+    durations add up over attempts when Modal runs the call again. The
+    reform stage's attribute is ``job_stage_seconds_policy_change``: the
+    observability library drops every key that contains "reform".
     """
     durations = progress.stage_durations()
     if not durations:
@@ -367,7 +372,7 @@ def _record_stage_durations(
         runtime.set_context(
             job_attempts=progress.attempts(),
             **{
-                f"job_stage_seconds_{stage.value}": seconds
+                job_stage_seconds_attribute(stage): seconds
                 for stage, seconds in durations.items()
             },
         )

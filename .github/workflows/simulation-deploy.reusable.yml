@@ -1217,6 +1217,62 @@ jobs:
           MODAL_ENVIRONMENT: ${{ inputs.modal_environment }}
         run: ../../.github/scripts/stage12-v2-default-restore.sh
 
+  deploy_runtime_estimates:
+    name: Deploy the scheduled runtime estimates app after every check
+    # An unversioned app, one per Modal environment, whose daily schedule
+    # starts when it deploys; it reads production run records in both. Its
+    # own job, so a failed deploy puts back no routing or Stage 12 default,
+    # and only from main: a dispatch from another branch, which may be behind
+    # main, leaves the environment's schedule as it is. The explicit status
+    # function lets it run in a Stage 12-only deployment, whose skipped v1
+    # jobs would otherwise skip it.
+    # A failed deploy fails this workflow call, so in the beta deployment it
+    # skips the production deployment and the client publishing, as a failed
+    # stuck-run sweep deploy does. The app refuses to deploy without its two
+    # repository variables, so they must exist before this job first runs.
+    if: >-
+      ${{
+        !cancelled() &&
+        github.ref == 'refs/heads/main' &&
+        needs.integration.result == 'success' &&
+        needs.authenticated_test.result == 'success' &&
+        (!inputs.promote_entrypoint || needs.promote_entrypoint.result == 'success')
+      }}
+    needs: [integration, authenticated_test, promote_entrypoint]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    environment: ${{ inputs.release_environment }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version: "0.13.6"
+
+      - name: Install the runtime estimates app's deploy dependencies
+        working-directory: projects/policyengine-simulation-executor
+        run: uv sync --frozen
+
+      # The estimates account and its workload identity provider are GitHub
+      # repository variables; the app bakes them into its image and refuses
+      # to deploy without either. Not the OBSERVABILITY_* names: the log
+      # writer reads those. Google credentials come from Modal's identity
+      # token in the container, so no secret is passed.
+      - name: Deploy the runtime estimates app
+        working-directory: projects/policyengine-simulation-executor
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          RUNTIME_ESTIMATES_GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ vars.RUNTIME_ESTIMATES_GOOGLE_SERVICE_ACCOUNT_EMAIL }}
+          RUNTIME_ESTIMATES_GOOGLE_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.RUNTIME_ESTIMATES_GOOGLE_WORKLOAD_IDENTITY_PROVIDER }}
+        run: uv run --frozen modal deploy --env="${{ inputs.modal_environment }}" src/modal/runtime_estimates_app.py
+
   finalize_routing:
     name: Finalize the Modal routing publication
     # Finish the durable journal after every gate, including failed uploads

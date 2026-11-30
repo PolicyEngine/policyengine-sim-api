@@ -1,0 +1,1 @@
+Each `run_simulation` operation record now carries the reform stage's duration, as `job_stage_seconds_policy_change`. It was recorded as `job_stage_seconds_reform`, which the observability library drops because the key contains "reform", so no record had it. The other `job_stage_seconds_<stage>` attributes keep their names.
