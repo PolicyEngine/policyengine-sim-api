@@ -15,6 +15,7 @@ from policyengine_simulation_contract.stage12_manifest import (
     V2WorkerValidation,
     V2WorkerVersion,
     add_v2_worker,
+    move_v2_default,
     read_v2_manifest,
     v2_application_name,
     write_v2_manifest,
@@ -111,13 +112,20 @@ def _worker(
 
 
 def _manifest_store(*workers: V2WorkerVersion) -> dict[str, object]:
-    """Return a manifest store holding ``workers``; the newest is the default."""
-    store: dict[str, object] = {}
+    """Return a manifest store holding ``workers``, the last of them the default.
+
+    The default moves to it as a deploy moves it once its checks pass.
+    """
+    manifest = None
     for worker in workers:
-        write_v2_manifest(
-            store=store,
-            manifest=add_v2_worker(current=read_v2_manifest(store), worker=worker),
-        )
+        manifest = add_v2_worker(current=manifest, worker=worker)
+    store: dict[str, object] = {}
+    write_v2_manifest(
+        store=store,
+        manifest=move_v2_default(
+            current=manifest, version=workers[-1].bundle.policyengine_version
+        ),
+    )
     return store
 
 

@@ -24,6 +24,14 @@ Stage 12 v2 default (when the release is newer) and checked that a reader
 resolves it (``simulation-deploy.reusable.yml``); if this deploy fails,
 that job puts the previous default back. Modal refuses the deployment
 while the Modal secret is missing from that environment.
+
+The same application holds ``delete_replaced_inline_household_jobs``,
+which has no schedule: the same job runs it once with ``modal run``, after
+deploying the sweep, to delete each finished job of a household given in
+the request whose versions are not the household function the v2 default
+now runs (``stage12_runtime.inline_household_jobs``). It reads the v2
+version manifest of its own Modal environment, and connects with the same
+Modal secret; if it fails, that job puts the previous default back too.
 """
 
 from __future__ import annotations
@@ -95,3 +103,32 @@ def sweep_stuck_runs() -> dict:
         windows=report_run_access.budget_window_store(),
     )
     return asdict(summary)
+
+
+@app.function(
+    image=sweep_image,
+    cpu=0.25,
+    memory=512,
+    timeout=600,
+    retries=0,
+    max_containers=1,
+    secrets=[modal_worker_database_secret],
+)
+def delete_replaced_inline_household_jobs() -> dict:
+    """Delete the finished inline household jobs of versions the default replaced."""
+    from policyengine_simulation_contract.stage12_manifest import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
+        V2_VERSION_MANIFEST_NAME,
+    )
+    from policyengine_simulation_executor.stage12_runtime import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
+        inline_household_jobs,
+        report_run_access,
+    )
+
+    deleted = inline_household_jobs.delete_inline_household_jobs_of_replaced_versions(
+        report_run_access.inline_household_job_store(),
+        modal.Dict.from_name(V2_VERSION_MANIFEST_NAME, create_if_missing=False),
+    )
+    print(  # noqa: T201  # run once by the deploy: its output is the deploy step's log
+        f"Deleted {deleted} finished inline household jobs of replaced versions"
+    )
+    return {"deleted": deleted}

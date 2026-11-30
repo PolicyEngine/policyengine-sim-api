@@ -2,7 +2,8 @@
 
 The Simulation Entrypoint creates a household job in three steps, each its
 own transaction, with the Modal call started between them: it reads the
-inputs, creates the job, then records the call or fails the job. Later reads
+inputs (for a household given in the request, the catalog version alone),
+creates the job, then records the call or fails the job. Later reads
 return the job as it stands. ``HouseholdJobStore`` runs the reads and writes
 of ``household_job_records`` and ``policy_reform`` that way, each in an ORM
 session of its own.
@@ -127,6 +128,21 @@ class HouseholdJobStore:
         return HouseholdCalculationInputs(
             catalog_version_id=catalog_version_id, household=household, reform=reform
         )
+
+    def read_catalog_version(self, *, country: str, policyengine_version: str) -> UUID:
+        """Return the country's catalog version for the .py version.
+
+        A household given in the request needs nothing else read. Raise
+        UnknownCatalogVersionError when the country has none.
+        """
+        with self._transaction() as session:
+            catalog_version_id = read_catalog_version_id(
+                session, country=country, policyengine_version=policyengine_version
+            )
+        if catalog_version_id is None:
+            msg = f"{country} has no catalog version for .py {policyengine_version}"
+            raise UnknownCatalogVersionError(msg)
+        return catalog_version_id
 
     def create_job(self, job: NewHouseholdJob) -> None:
         """Create the job ``pending`` with no call; see ``insert_household_job``.

@@ -1206,6 +1206,23 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: uv run --frozen modal deploy --env="${{ inputs.modal_environment }}" src/modal/run_sweep_app.py
 
+      # Deletes each finished job of a household given in the request whose
+      # country and versions are not those of the household function the v2
+      # default now runs, read from the environment's v2 version manifest.
+      # Pending and running jobs stay; a later deploy deletes them. Once per
+      # deploy, from main, after the default moved and a reader resolved it.
+      # The function runs in the sweep's application, with its database URL
+      # from the same Modal secret, policyengine-modal-worker-database, as
+      # the Modal worker role, which API v1's privilege manifest grants DELETE
+      # on household_jobs. If it fails, the next step puts the default back.
+      - name: Delete inline household jobs of replaced versions
+        if: ${{ github.ref == 'refs/heads/main' }}
+        working-directory: projects/policyengine-simulation-executor
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: uv run --frozen modal run --env="${{ inputs.modal_environment }}" src/modal/run_sweep_app.py::delete_replaced_inline_household_jobs
+
       # Writes back the manifest the move replaced, only while the stored
       # manifest is what the move wrote.
       - name: Put the v2 default back after a failed or cancelled step

@@ -97,12 +97,13 @@ _RUN_STATE: Final = frozenset(
 # The v2 Modal coordinators, workers, household functions and stuck-run sweep
 # read the runs and cliff calculations they were given and insert their results,
 # once each. A session's insert of a result also reads the row's server defaults
-# back. A cliff calculation's result is in its own row.
+# back. A cliff calculation's result is in its own row. The sweep also deletes
+# the job of a household given in the request a day after it finishes.
 MODAL_WORKER_TABLE_PRIVILEGES: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
     {
         "report_runs": _READ,
         "simulation_runs": _READ,
-        "household_jobs": _READ,
+        "household_jobs": _READ | {"DELETE"},
         "budget_window_runs": _READ,
         "cliff_impacts": _READ,
         **dict.fromkeys(RESULT_TABLE_NAMES, _CREATE),

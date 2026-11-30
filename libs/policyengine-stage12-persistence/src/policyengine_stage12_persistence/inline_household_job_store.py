@@ -1,0 +1,111 @@
+"""Deleting finished inline household jobs of replaced versions.
+
+The store runs as the Modal worker role. A household calculation of a
+household given in the request stores no household or policy: its
+``household_jobs`` row, which names no household, keeps the situation, the
+request's options and the result. Each deploy of the simulation service
+deletes such a row once it has finished, succeeded or failed, on versions
+other than those its country's household function now runs, so the
+situations callers send are kept only until the versions that calculated
+them are replaced. A pending or running job stays, so a caller polling it
+during a deploy is never answered 404; a later deploy deletes it. A job of a
+stored household is never deleted here.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final
+
+from policyengine_simulation_persistence.tables import HouseholdJob
+from sqlalchemy import and_, delete, not_, or_
+
+from policyengine_stage12_persistence.engine import (
+    WITHOUT_OBJECT_SYNC,
+    SessionOpener,
+    StoreSessions,
+    open_session_once,
+)
+from policyengine_stage12_persistence.report_run_store import RunStatus
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from sqlalchemy.orm import Session, sessionmaker
+
+FINISHED_STATUSES: Final = (RunStatus.SUCCEEDED.value, RunStatus.FAILED.value)
+
+
+@dataclass(frozen=True)
+class DeployedHouseholdVersions:
+    """The versions a country's deployed household function calculates with.
+
+    A household job records the same two: its country package's version and
+    .py's.
+    """
+
+    country_package_version: str
+    policyengine_version: str
+
+
+class InlineHouseholdJobStore:
+    """Deletes finished inline household jobs of replaced versions."""
+
+    def __init__(
+        self,
+        database_url: str | None = None,
+        *,
+        session_factory: sessionmaker[Session] | None = None,
+        open_session: SessionOpener = open_session_once,
+    ) -> None:
+        """Use ``session_factory`` if given, else build one from ``database_url``.
+
+        Raises ValueError when neither is given or the URL is invalid.
+        """
+        self.sessions = StoreSessions.for_store(
+            database_url,
+            session_factory=session_factory,
+            open_session=open_session,
+            missing_url_message="inline household job database URL is required",
+        )
+
+    def delete_finished_inline_jobs_of_other_versions(
+        self, deployed_versions: Mapping[str, DeployedHouseholdVersions]
+    ) -> int:
+        """Delete each finished inline job not on its country's deployed versions.
+
+        ``deployed_versions`` maps each country with a deployed household
+        function to its versions; a country it leaves out keeps none of its
+        finished inline jobs. A job is inline when it names no household.
+        Pending and running jobs, and every job of a stored household, stay.
+        Return how many were deleted. Raise ValueError for an empty mapping,
+        which would delete every finished inline job.
+        """
+        if not deployed_versions:
+            msg = "no deployed household versions were given to keep"
+            raise ValueError(msg)
+        on_deployed_versions = or_(
+            *(
+                and_(
+                    HouseholdJob.country == country,
+                    HouseholdJob.country_package_version
+                    == versions.country_package_version,
+                    HouseholdJob.policyengine_version == versions.policyengine_version,
+                )
+                for country, versions in deployed_versions.items()
+            )
+        )
+        statement = (
+            delete(HouseholdJob)
+            .where(
+                HouseholdJob.household_id.is_(None),
+                HouseholdJob.status.in_(FINISHED_STATUSES),
+                not_(on_deployed_versions),
+            )
+            .returning(HouseholdJob.id)
+            .execution_options(**WITHOUT_OBJECT_SYNC)
+        )
+        with self.sessions.transaction(
+            "delete_finished_inline_jobs_of_other_versions"
+        ) as session:
+            return len(session.scalars(statement).all())

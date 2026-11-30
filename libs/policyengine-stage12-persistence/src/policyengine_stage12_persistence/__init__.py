@@ -20,6 +20,10 @@ from policyengine_stage12_persistence.engine import (
 from policyengine_stage12_persistence.household_report_run_store import (
     HouseholdReportRunStore,
 )
+from policyengine_stage12_persistence.inline_household_job_store import (
+    DeployedHouseholdVersions,
+    InlineHouseholdJobStore,
+)
 from policyengine_stage12_persistence.report_run_results import (
     DistrictCodes,
     ReportRunResult,
@@ -45,8 +49,10 @@ __all__ = [
     "BudgetWindowStore",
     "CliffResultState",
     "CliffResultStore",
+    "DeployedHouseholdVersions",
     "DistrictCodes",
     "HouseholdReportRunStore",
+    "InlineHouseholdJobStore",
     "ReportRunResult",
     "ReportRunStore",
     "RunKind",
