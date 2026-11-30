@@ -336,12 +336,21 @@ async def submit_simulation(
         observability_id,
     )
 
+    # Decide the run type and choose the job's progress plan before the
+    # spawn, so a failure here leaves no spawned job without metadata.
+    _send_run_type_to_worker(payload)
+    progress_plan = choose_progress_plan(
+        payload,
+        table=runtime_estimates_copy.RUNTIME_ESTIMATE_TABLE.current(
+            now=datetime.now(UTC), runtime=runtime
+        ),
+    )
+
     # Spawn the job (returns immediately). The worker lookup's control-plane
     # RPCs and the spawn live under one span to time the real network cost.
     # The worker records the job's queue time from the submission time.
     submitted_at = datetime.now(UTC)
     payload[JOB_SUBMITTED_AT_PARAM] = submitted_at.isoformat()
-    _send_run_type_to_worker(payload)
     with runtime.span(ANNUAL_IMPACT_STAGES.name(Stage.MODAL_FUNCTION_SPAWN)):
         call = _spawn_annual_simulation(
             route.app_name,
@@ -356,12 +365,7 @@ async def submit_simulation(
         bundle,
         observability_id,
         submitted_at=submitted_at,
-        progress_plan=choose_progress_plan(
-            payload,
-            table=runtime_estimates_copy.RUNTIME_ESTIMATE_TABLE.current(
-                now=submitted_at, runtime=runtime
-            ),
-        ),
+        progress_plan=progress_plan,
     )
     with runtime.span(ANNUAL_IMPACT_STAGES.name(Stage.MODAL_JOB_METADATA_WRITE)):
         job_metadata_store()[call.object_id] = job_metadata

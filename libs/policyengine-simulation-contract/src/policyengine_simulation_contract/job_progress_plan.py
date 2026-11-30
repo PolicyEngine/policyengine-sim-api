@@ -124,7 +124,8 @@ def _measured_start_percents(medians: list[float]) -> list[int]:
     starts = [0]
     passed_seconds = medians[0]
     for index in range(1, len(medians)):
-        share_percent = 100 * passed_seconds / total_seconds
+        # Divided first, so a huge duration can't overflow to infinity.
+        share_percent = 100 * (passed_seconds / total_seconds)
         lowest = starts[-1] + 1
         highest = RUNNING_PROGRESS_CAP - (len(medians) - 1 - index)
         starts.append(
@@ -141,7 +142,7 @@ def measured_progress_plan(estimate: RuntimeEstimate) -> JobProgressPlan | None:
     """Return the plan an estimate gives, or None if it can't place every stage.
 
     The estimate must have a finite median for every stage of its run type,
-    queue included, some time in them, and finite totals.
+    queue included, a finite and positive sum of them, and finite totals.
     """
     stages = list(STAGE_PROGRESS_FLOOR[estimate.run_type])
     medians = []
@@ -150,8 +151,9 @@ def measured_progress_plan(estimate: RuntimeEstimate) -> JobProgressPlan | None:
         if duration is None or not math.isfinite(duration.median_seconds):
             return None
         medians.append(duration.median_seconds)
+    summed_seconds = sum(medians)
     total = estimate.total
-    if sum(medians) <= 0 or not (
+    if not (math.isfinite(summed_seconds) and summed_seconds > 0) or not (
         math.isfinite(total.median_seconds) and math.isfinite(total.p90_seconds)
     ):
         return None
