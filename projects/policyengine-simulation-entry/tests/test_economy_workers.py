@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from types import SimpleNamespace
 from typing import Any
 
@@ -161,20 +162,14 @@ class FakeWorkerClass:
 
     The instance has only the looked-up class's method, under its name
     (``method_name``). With ``deployed`` False the app has no such class, as
-    an app deployed before the workers were classes has none: hydrating the
-    class fails, and so does spawning its method.
+    an app deployed before the workers were classes has none, so spawning its
+    method fails.
     """
 
     def __init__(self, method: FakeFunction) -> None:
         self.method = method
         self.method_name: str | None = None
         self.deployed = True
-        self.hydrate = SimpleNamespace(aio=self._hydrate)
-
-    async def _hydrate(self) -> FakeWorkerClass:
-        if not self.deployed:
-            raise modal.exception.NotFoundError(CLASS_NOT_FOUND)
-        return self
 
     def __call__(self) -> SimpleNamespace:
         assert self.method_name is not None
@@ -308,6 +303,41 @@ def test_an_app_without_the_worker_class_fails_the_call_and_starts_no_function(
 
     assert looked_up_functions == []
     assert function.spawns == []
+
+
+@pytest.mark.parametrize("start", ["start_simulation_run", "start_cliff_calculation"])
+def test_a_simulation_callable_without_a_worker_class_starts_as_a_function(
+    modal_functions, modal_worker_classes, start
+) -> None:
+    # Only the v2 simulation workers are class methods; a callable the
+    # contract maps to no class is started as a plain function of the app.
+    looked_up_functions, function = modal_functions
+    looked_up_classes, _worker_class = modal_worker_classes
+    worker = dataclasses.replace(
+        default_economy_worker(economy_manifest(), "us"),
+        simulation_callable="a_function_of_another_kind",
+    )
+
+    call_id = asyncio.run(
+        getattr(ModalEconomyRunCaller("main"), start)(
+            worker,
+            {"simulation": 1},
+            {"run": "context"},
+            observability_context={"observability_id": "observed"},
+        )
+    )
+
+    assert call_id == "fc-started"
+    assert looked_up_classes == []
+    assert looked_up_functions == [
+        (worker.application_name, "a_function_of_another_kind", "main")
+    ]
+    assert function.spawns == [
+        (
+            ({"simulation": 1}, {"run": "context"}),
+            {"observability_context": {"observability_id": "observed"}},
+        )
+    ]
 
 
 @pytest.mark.parametrize("object_id", [None, ""])

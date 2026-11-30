@@ -80,10 +80,11 @@ class Stage12SegmentRunner:
         simulation_run_id: UUID | None = None,
         seams: SegmentRunnerSeams | None = None,
     ) -> None:
-        """Look up the segment worker deployed in ``app_name``.
+        """Take the segment worker's method from its Modal class in ``app_name``.
 
-        It is a method of a Modal class whose containers restore from a
-        memory snapshot with the US models loaded (``deployed_worker``).
+        Its containers restore from a memory snapshot with the US models
+        loaded (``deployed_worker``). Modal looks the class up when ``run``
+        spawns the first segment, so an app without it fails there.
 
         ``cancellation_requested`` is checked between polls. Each segment's
         call is passed ``simulation_run_id``, the detailed-save simulation run

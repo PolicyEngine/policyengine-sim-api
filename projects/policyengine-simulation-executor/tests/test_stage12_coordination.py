@@ -537,9 +537,9 @@ def _recording_modal(calls: list, *, class_deployed: bool = True) -> object:
     """Stand in for ``modal``, recording each lookup, spawn and restore in ``calls``.
 
     With ``class_deployed`` False the app has no worker class, as an app
-    deployed from a commit from before the classes has none: hydrating the
-    class raises the not-found error, and so does spawning its method, since
-    Modal resolves a class looked up by name when its method first spawns.
+    deployed from a commit from before the classes has none, so spawning its
+    method raises the not-found error: Modal resolves a class looked up by
+    name when its method first spawns.
     """
     from types import SimpleNamespace
 
@@ -559,13 +559,6 @@ def _recording_modal(calls: list, *, class_deployed: bool = True) -> object:
         return SimpleNamespace(spawn=spawn)
 
     class WorkerClass:
-        def hydrate(self):
-            calls.append(("Cls.hydrate", (), {}))
-            if not class_deployed:
-                msg = "the app defines no such class"
-                raise _ClassNotDeployedError(msg)
-            return self
-
         def __call__(self):
             return SimpleNamespace(
                 run_single_simulation_us=SimpleNamespace(spawn=method_spawn)

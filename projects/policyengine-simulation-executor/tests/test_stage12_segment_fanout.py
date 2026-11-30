@@ -132,10 +132,9 @@ def _segment_worker_lookup(
     """Stand in for ``modal``: its segment worker spawns ``segment_function``.
 
     Each lookup by name is appended to ``lookups`` as ``(kind, app, name)``.
-    With ``class_deployed`` False the app has no segment worker class:
-    hydrating the class raises the not-found error, and so does spawning its
-    method, since Modal resolves a class looked up by name when its method
-    first spawns.
+    With ``class_deployed`` False the app has no segment worker class, so
+    spawning its method raises the not-found error: Modal resolves a class
+    looked up by name when its method first spawns.
     """
 
     def record(kind: str, app_name: str, name: str) -> None:
@@ -143,12 +142,6 @@ def _segment_worker_lookup(
             lookups.append((kind, app_name, name))
 
     class SegmentWorkerClass:
-        def hydrate(self):
-            if not class_deployed:
-                msg = "the app defines no such class"
-                raise ClassNotDeployedError(msg)
-            return self
-
         def __call__(self):
             if not class_deployed:
                 return SimpleNamespace(
