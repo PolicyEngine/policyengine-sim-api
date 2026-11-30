@@ -22,7 +22,9 @@ identity provider doesn't admit this app, so it is given none of the
 ``OBSERVABILITY_*`` settings, and it exports no traces or metrics.
 
 Each deployment from ``main`` deploys it, after every check, in the
-``deploy_runtime_estimates`` job of ``simulation-deploy.reusable.yml``.
+``deploy_runtime_estimates`` job of ``simulation-deploy.reusable.yml``. A
+failed deploy there fails the deployment, and in staging skips the
+production deployment.
 """
 
 from __future__ import annotations

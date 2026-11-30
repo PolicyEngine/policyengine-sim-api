@@ -41,8 +41,6 @@ from policyengine_simulation_executor.stage12_runtime.report_run_access import (
 from policyengine_simulation_executor.stage12_timeouts import (
     COORDINATOR_TIMEOUT_SECONDS,
     HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
-    UK_SIMULATION_TIMEOUT_SECONDS,
-    US_SIMULATION_TIMEOUT_SECONDS,
 )
 from policyengine_simulation_observability.observability import (
     init_process_observability,
@@ -58,7 +56,9 @@ from policyengine_simulation_observability.stages import (
 from policyengine_simulation_observability.telemetry import (
     normalize_observability_context,
 )
+from src.modal.container_calls import ContainerCalls
 from src.modal.country_model_preload import preload_country_models
+from src.modal.interrupted_inputs import stop_fetching_inputs_after_interruption
 from src.modal.v2_images import (
     BUNDLE_VALUES,
     RESOLVED_BUNDLE,
@@ -74,6 +74,12 @@ from src.modal.v2_images import (
     household_image,
     uk_worker_image,
     us_worker_image,
+)
+from src.modal.v2_snapshot_warm_up import warm_up_first_us_calculation
+from src.modal.v2_worker_resources import (
+    SEGMENT_WORKER_RESOURCES,
+    UK_SIMULATION_WORKER_RESOURCES,
+    US_SIMULATION_WORKER_RESOURCES,
 )
 
 import modal
@@ -136,6 +142,7 @@ modal_worker_database_secret = modal.Secret.from_name(
     required_keys=[MODAL_WORKER_DATABASE_URL_ENV],
 )
 report_run_writer_secrets = [*worker_secrets, modal_worker_database_secret]
+_CONTAINER_CALLS = ContainerCalls()
 
 
 def _validate(country: CountryId) -> dict:
@@ -184,37 +191,26 @@ def validate_worker_uk() -> dict:
 # code from before the classes: an entry service revision (the stable one
 # during a deploy, or one a rollback routes traffic back to), and a coordinator
 # or US worker call running while this app is redeployed in place. Both run the
-# same calculation.
+# same calculation. Their CPU, memory, time and container limits are in
+# src/modal/v2_worker_resources.py.
 _SEGMENT_WORKER_OPTIONS: dict[str, Any] = {
+    **SEGMENT_WORKER_RESOURCES,
     "image": us_worker_image,
-    "cpu": 8.0,
-    "memory": 32768,
-    "timeout": 3600,
-    "retries": 0,
-    # Every segment of every US simulation call that may run at once: a
-    # segment queued behind this limit counts against its caller's wait.
-    "max_containers": 1000,
     "secrets": worker_secrets,
 }
 _US_SIMULATION_WORKER_OPTIONS: dict[str, Any] = {
+    **US_SIMULATION_WORKER_RESOURCES,
     "image": us_worker_image,
-    "cpu": 8.0,
-    "memory": 32768,
-    "timeout": US_SIMULATION_TIMEOUT_SECONDS,
-    "retries": 0,
-    # Both simulations of every coordinator call that may run at once. The
-    # simulation runs and cliff calculations the simulation service starts
-    # directly share the same containers.
-    "max_containers": 50,
     "secrets": report_run_writer_secrets,
 }
 _UK_SIMULATION_WORKER_OPTIONS: dict[str, Any] = {
-    **_US_SIMULATION_WORKER_OPTIONS,
+    **UK_SIMULATION_WORKER_RESOURCES,
     "image": uk_worker_image,
-    "timeout": UK_SIMULATION_TIMEOUT_SECONDS,
+    "secrets": report_run_writer_secrets,
 }
 
 
+@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_segment_us(
     payload: dict,
     *,
@@ -231,6 +227,7 @@ def _run_single_simulation_segment_us(
         service_role="stage12_segment_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
+        service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
     )
 
     try:
@@ -239,6 +236,7 @@ def _run_single_simulation_segment_us(
             STAGE12_SEGMENT_STAGES.name(Stage.STAGE12_SEGMENT_EXECUTION),
             attributes={
                 "runner_name": "stage12",
+                "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("simulation", {}).get("role"),
                 "segment_index": payload.get("segment_index"),
                 **stage12_runtime.operation_record_attributes(
@@ -249,6 +247,7 @@ def _run_single_simulation_segment_us(
             },
             remote_context=propagated,
         ):
+            _CONTAINER_CALLS.set_call_attributes(runtime)
             return stage12_runtime.calculate_segment(
                 payload, runtime=runtime
             ).model_dump(mode="python")
@@ -256,6 +255,7 @@ def _run_single_simulation_segment_us(
         runtime.shutdown()
 
 
+@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_us(
     payload: dict,
     context: dict,
@@ -275,6 +275,7 @@ def _run_single_simulation_us(
         service_role="stage12_simulation_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
+        service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
     )
 
     # Read inside ``try``, so the runtime is shut down whatever happens.
@@ -300,6 +301,7 @@ def _run_single_simulation_us(
             STAGE12_SIMULATION_STAGES.name(Stage.STAGE12_SIMULATION_EXECUTION),
             attributes={
                 "runner_name": "stage12",
+                "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("role"),
                 **stage12_runtime.simulation_worker_record_attributes(
                     context, modal_call_id
@@ -307,6 +309,7 @@ def _run_single_simulation_us(
             },
             remote_context=propagated,
         ):
+            _CONTAINER_CALLS.set_call_attributes(runtime)
             return stage12_runtime.run_single_simulation(
                 payload,
                 context,
@@ -321,6 +324,7 @@ def _run_single_simulation_us(
         runtime.shutdown()
 
 
+@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_uk(
     payload: dict,
     context: dict,
@@ -340,6 +344,7 @@ def _run_single_simulation_uk(
         service_role="stage12_simulation_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
+        service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
     )
     try:
         modal_call_id = modal.current_function_call_id()
@@ -348,6 +353,7 @@ def _run_single_simulation_uk(
             STAGE12_SIMULATION_STAGES.name(Stage.STAGE12_SIMULATION_EXECUTION),
             attributes={
                 "runner_name": "stage12",
+                "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("role"),
                 **stage12_runtime.simulation_worker_record_attributes(
                     context, modal_call_id
@@ -355,6 +361,7 @@ def _run_single_simulation_uk(
             },
             remote_context=propagated,
         ):
+            _CONTAINER_CALLS.set_call_attributes(runtime)
             return stage12_runtime.run_single_simulation(
                 payload,
                 context,
@@ -374,9 +381,11 @@ class _V2CountryModelsLoadedBeforeSnapshot:
     Modal runs ``snap=True`` hooks in every container that isn't restored, and
     takes the memory snapshot from such a container when it starts it with
     snapshots enabled; every container restored from the snapshot starts with
-    the loaded models in memory. ``snap=False`` hooks run after each restore.
-    Observability is configured per call instead, after the restore, so each
-    restored container reports its own process identity.
+    the loaded models in memory. The US workers' hook also runs one warm-up
+    calculation in a container Modal snapshots (``v2_snapshot_warm_up``).
+    ``snap=False`` hooks run after each restore. Observability is configured
+    per call instead, after the restore, so each restored container reports
+    its own process identity.
     """
 
     # The image's own country: a failed import of one country's models can't
@@ -386,8 +395,10 @@ class _V2CountryModelsLoadedBeforeSnapshot:
 
     @modal.enter(snap=True)
     def load_country_models(self) -> None:
-        """Load the class's country models, and for the US the SPM capability."""
+        """Load the country models, and for the US the SPM capability and a warm-up."""
+        _CONTAINER_CALLS.try_record_snapshot_hook()
         preload_country_models(self.snapshot_countries)
+        warm_up_first_us_calculation(self.snapshot_countries)
 
     @modal.enter(snap=False)
     def reseed_random_after_restore(self) -> None:

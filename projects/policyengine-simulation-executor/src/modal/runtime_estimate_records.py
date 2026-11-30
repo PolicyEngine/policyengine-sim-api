@@ -23,6 +23,9 @@ from typing import TYPE_CHECKING, Protocol
 from google.auth import identity_pool
 from google.auth.exceptions import RefreshError
 from policyengine_simulation_contract.job_progress import JobStage
+from policyengine_simulation_contract.job_stage_telemetry import (
+    job_stage_seconds_attribute,
+)
 from src.modal.runtime_estimate_statistics import ProductionRun
 
 if TYPE_CHECKING:
@@ -61,7 +64,7 @@ def _number_attribute(name: str) -> str:
 
 
 _STAGE_COLUMNS = ",\n".join(
-    _number_attribute(f"job_stage_seconds_{stage.value}") for stage in _MEASURED_STAGES
+    _number_attribute(job_stage_seconds_attribute(stage)) for stage in _MEASURED_STAGES
 )
 
 _CALL_ID = "JSON_VALUE(json_payload, '$.attributes.function_call_id')"
@@ -69,7 +72,9 @@ _CALL_ID = "JSON_VALUE(json_payload, '$.attributes.function_call_id')"
 # One row per job: Modal runs a preempted call again under the same call id,
 # and only the successful attempt's record passes the outcome filter, but a
 # repeated log write would otherwise count it twice. A record without a call
-# id keeps its own row. Built from this module's constants only.
+# id keeps its own row. UK local-area breakdown runs are left out: they
+# record the UK as their region but load the local-area dataset. Built from
+# this module's constants only.
 PRODUCTION_RUNS_QUERY = f"""SELECT
   {_CALL_ID} AS function_call_id,
   LOWER(JSON_VALUE(json_payload, '$.attributes.country')) AS country,
@@ -87,6 +92,7 @@ WHERE log_name = '{RUN_RECORDS_LOG_NAME}'
   AND JSON_VALUE(json_payload, '$.outcome') = 'success'
   AND JSON_VALUE(json_payload, '$."deployment.environment.name"') = 'main'
   AND LOWER(JSON_VALUE(json_payload, '$.attributes.scope')) = 'macro'
+  AND JSON_VALUE(json_payload, '$.attributes.breakdown') IS NULL
 QUALIFY ROW_NUMBER() OVER (
   PARTITION BY COALESCE({_CALL_ID}, insert_id)
   ORDER BY timestamp DESC
@@ -102,8 +108,14 @@ class QueryRow(Protocol):
         ...
 
 
-class _ModalIdentityTokenSupplier(identity_pool.SubjectTokenSupplier):
-    """Supplies the Modal identity token, which Modal sets in each container."""
+class _ModalIdentityTokenSupplier:
+    """Supplies the Modal identity token, which Modal sets in each container.
+
+    google-auth calls only ``get_subject_token`` and never checks the type.
+    It isn't a ``SubjectTokenSupplier`` subclass: rule
+    ``sim.quality.runtime-evaluated-models-resolve`` keeps every class under
+    ``src/modal`` to standard-library bases.
+    """
 
     def get_subject_token(self, context: object, request: object) -> str:
         """Return the container's Modal identity token, or refuse to refresh."""
@@ -200,7 +212,7 @@ def production_run_from_row(row: QueryRow) -> ProductionRun:
     country = row.get("country")
     stage_seconds: dict[JobStage, float] = {}
     for stage in _MEASURED_STAGES:
-        seconds = _optional_duration(row.get(f"job_stage_seconds_{stage.value}"))
+        seconds = _optional_duration(row.get(job_stage_seconds_attribute(stage)))
         if seconds is not None:
             stage_seconds[stage] = seconds
     return ProductionRun(

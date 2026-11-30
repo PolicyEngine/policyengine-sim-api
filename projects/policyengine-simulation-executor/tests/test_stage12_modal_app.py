@@ -365,12 +365,12 @@ def test_v2_app_declares_validation_workers_and_non_http_coordinator(
     )
     assert functions["run_single_simulation_segment_us"]["timeout"] == 3600
     assert functions["run_single_simulation_segment_us"]["max_containers"] == 1000
-    assert functions["run_single_simulation_us"]["timeout"] == 3900
+    assert functions["run_single_simulation_us"]["timeout"] == 4800
     assert functions["run_single_simulation_uk"]["timeout"] == 3000
     assert functions["run_single_simulation_us"]["max_containers"] == 50
     assert functions["run_single_simulation_uk"]["max_containers"] == 50
     assert functions["coordinate_report"]["image"] is module.coordinator_image
-    assert functions["coordinate_report"]["timeout"] == 5400
+    assert functions["coordinate_report"]["timeout"] == 6900
     assert functions["coordinate_report"]["max_containers"] == 25
     assert "asgi_app" not in vars(module)
 
@@ -481,7 +481,13 @@ def test_stage12_functions_propagate_identifier_and_close_runtime(
     result = _invoke(monkeypatch, module, function_name, lambda *_, **__: {"ok": True})
 
     assert result == {"ok": True}
-    assert runtime.contexts == []
+    # A simulation worker's call sets only its container start and call number
+    # (tests/test_v2_container_start.py); the plain functions have no snapshot.
+    assert runtime.contexts == (
+        []
+        if function_name == "coordinate_report"
+        else [{"container_start": "no_snapshot", "container_call_number": 1}]
+    )
     assert runtime.operations[0]["remote_context"]["observability_id"] == (
         OBSERVABILITY_ID
     )

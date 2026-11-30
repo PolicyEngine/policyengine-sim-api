@@ -129,7 +129,9 @@ table, new jobs get their run type's default plan.
 
 The worker also adds `job_stage_seconds_<stage>` attributes to its
 `run_simulation` operation, so telemetry can split the baseline from the
-reform calculation, and `job_queue_seconds`, the time from the gateway's
+reform calculation (the reform stage's is `job_stage_seconds_policy_change`,
+since the observability library drops keys that contain "reform"), and
+`job_queue_seconds`, the time from the gateway's
 submission to the job's start. The gateway sends the submission time with
 the spawned job as the `_job_submitted_at` parameter, which the worker leaves
 out of its logged attributes and removes before the calculation; see

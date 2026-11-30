@@ -33,6 +33,14 @@ contains `household`, `reform`, `payload` or `person`, among others, so no key
 for these IDs names one. Do not use `job_id` for a v2 call: it names one
 annual Modal invocation of the v1 executor.
 
+A v2 simulation worker's call (the US and UK single-simulation workers and the
+US segment worker, as class methods or plain functions) also says which
+deployment served it, as the versioned app's workers do: its operation's
+`modal_app_name` names the v2 app, and its records' `service.version` is the
+bundle's policyengine.py version. Its `service.name` stays the worker's, such
+as `policyengine-stage12-us-worker`. The v2 coordinator's and household
+functions' records still carry the observability package's fallback version.
+
 `observability_id` is a canonical UUID string and has diagnostic meaning only.
 Do not use it for idempotency, authorization, database identity, routing, or
 business logic. Do not create one for health checks, version queries, invalid
@@ -158,10 +166,18 @@ attribute.
 `run_simulation` records client-visible job stages (see
 `policyengine_simulation_contract.job_progress`). Before its operation ends,
 it sets one `job_stage_seconds_<stage>` attribute for each ended stage, for
-example `job_stage_seconds_baseline` and `job_stage_seconds_reform`. These
-are the only main-path measurements that separate the baseline from the
-reform calculation, because both run inside `economic_impact_analysis`. The
-attribute set is bounded by the `JobStage` enum.
+example `job_stage_seconds_baseline`. These are the only main-path
+measurements that separate the baseline from the reform calculation, because
+both run inside `economic_impact_analysis`. The attribute set is bounded by
+the `JobStage` enum, and `job_stage_seconds_attribute` in
+`policyengine_simulation_contract.job_stage_telemetry` names each one.
+
+The reform stage's attribute is `job_stage_seconds_policy_change`, not
+`job_stage_seconds_reform`: the observability library drops every attribute
+whose key contains `reform`, among other words (`household`, `person`,
+`payload`, `token`, ...), so records from worker apps built before this name
+carry no reform duration at all. Check a new attribute key against the
+library's list before relying on it.
 
 Modal can run the same call again after a preemption, under the same call
 id. A later attempt continues the stored stage record, so the durations add
@@ -235,17 +251,31 @@ its running segments.
 
 ### Container start and call number
 
-Each call of the versioned app's workers (the `SimulationWorker.run_simulation`
-and `SimulationSegmentWorker.run_simulation_segment` methods) and of
-`run_budget_window_batch` sets two attributes on its operation, so on its
-`operation.completed` log record and its span. Only the operation's span
-carries them, not its child spans such as `country_module_load`.
-`_set_modal_call_attributes` in `src/modal/app.py` sets them when the
-operation opens, so a call that fails or is preempted carries them too.
+Two attributes are set on the operation of each call of:
+
+- the versioned app's workers (the `SimulationWorker.run_simulation` and
+  `SimulationSegmentWorker.run_simulation_segment` methods) and
+  `run_budget_window_batch`, in `src/modal/app.py`;
+- the v2 app's simulation workers (the
+  `SimulationWorkerUS.run_single_simulation_us`,
+  `SimulationWorkerUK.run_single_simulation_uk` and
+  `SimulationSegmentWorkerUS.run_single_simulation_segment_us` methods, and
+  the plain functions of the same names kept for callers on older code), in
+  `src/modal/v2_app.py`. Their records come from the services
+  `policyengine-stage12-us-worker`, `policyengine-stage12-uk-worker` and
+  `policyengine-stage12-us-segment-worker`. The v2 coordinator and household
+  functions set neither attribute.
+
+The attributes reach the call's `operation.completed` log record and its span.
+Only the operation's span carries them, not its child spans such as
+`country_module_load`. Both apps use `ContainerCalls` in
+`src/modal/container_calls.py`, one per app module, since each Modal container
+serves one worker. Its `set_call_attributes` sets them when the operation
+opens, so a call that fails or is preempted carries them too.
 
 | Attribute | Values |
 |---|---|
-| `container_start` | `restored_from_snapshot`: the container was restored from a memory snapshot, so it started with the country models loaded. `took_snapshot`: Modal took the snapshot from this container, after the snapshot hook loaded the models in it. `no_snapshot`: the container neither took a snapshot nor was restored from one. That is every container of the plain `run_budget_window_batch` function, which has no snapshot hook, and a worker class container that Modal started without snapshots, whose hook loaded the models before its first call. |
+| `container_start` | `restored_from_snapshot`: the container was restored from a memory snapshot, so it started with the country models loaded. `took_snapshot`: Modal took the snapshot from this container, after the snapshot hook loaded the models in it. `no_snapshot`: the container neither took a snapshot nor was restored from one. That is every container of a plain function, which has no snapshot hook (`run_budget_window_batch`, and the v2 app's plain worker functions), and a worker class container that Modal started without snapshots, whose hook loaded the models before its first call. |
 | `container_call_number` | The call's place among the container's calls that opened their operation: 1 for the first, 2 for the second, and so on. A call counts even when reading or setting these attributes fails. |
 
 How a call tells them apart, in Modal 1.6.4:
@@ -271,13 +301,25 @@ How a call tells them apart, in Modal 1.6.4:
   call doesn't tell them apart: on 2026-11-25 its `snapshot_behavior` field
   was `UNSPECIFIED` for every production container, restored ones included.
 - **Checked on Modal:** on 2026-11-25, in a measurement on Modal `testing`
-  with Modal 1.6.4, every restored container reported a `MODAL_TASK_ID`
-  different from the one its snapshot hook had recorded.
+  with Modal 1.6.4, every restored container of the versioned app's worker
+  classes reported a `MODAL_TASK_ID` different from the one its snapshot hook
+  had recorded. After the v2 worker classes were deployed to production on
+  2026-11-27, the first production report's 23 restored v2 calls, in 18
+  containers, each carried its own container's task ID in
+  `service.instance.id`, matching that container's "Restoring Function from
+  memory snapshot." log line. Whether `MODAL_ENABLE_SNAP_RESTORE` is `1` in
+  the v2 workers' hook hasn't been checked: if it isn't, their snapshotting
+  and restored containers both report `no_snapshot`. Check it once the
+  attribute is deployed.
 - **Never reported:** the recorded ID names the snapshotting container, not
   the one serving the call.
 
 Neither the restore nor the snapshot hook runs inside a call, so no span
-measures them. Modal's container records (its `TaskGetInfo` call) give the
+measures them. That includes the warm-up calculation that the versioned app's
+workers and the v2 app's US workers run in the hook of a container Modal
+snapshots (`src/modal/snapshot_warm_up.py`, `src/modal/v2_snapshot_warm_up.py`):
+it opens no span or operation and takes no call number, so the container's
+first call is still number 1. Modal's container records (its `TaskGetInfo` call) give the
 times each container was queued and became ready (`enqueued_at` and
 `started_at`), which include scheduling as well as the restore. A call's spans show the setup still left
 in it:

@@ -456,6 +456,22 @@ unfinished under the call that ended is failed while it still records that call
 waiting for it stops. Each waiting report run holds a coordinator container
 (25 at most) while it waits, within its own wait window.
 
+**Interrupted worker inputs.** Modal runs a worker container's inputs one after
+another in one Python process, and a cancellation can stop an import partway
+and leave the process unable to run later inputs. A simulation worker or
+segment whose input ends in a `BaseException` that is not an `Exception`, such
+as Modal's `InputCancellation`, therefore asks Modal to send its container no
+further inputs (`modal.experimental.stop_fetching_inputs`, in
+`src/modal/interrupted_inputs.py`), then raises the same exception. This covers
+the whole input, the call's observability setup and shutdown included, since a
+restored container's first input imports the telemetry libraries during that
+setup. The next input starts in a new container, which for a worker class is
+restored from the memory snapshot. A pre-emption's `KeyboardInterrupt` sends no
+request, since Modal shuts that container down itself. A failed request is
+logged to the container's standard error, which Modal's logs attribute to the
+call: by then the call's observability runtime has shut down, or never
+started.
+
 **Pre-emption and cancellation.** Modal runs a pre-empted call again under the
 same call ID, and each claim lets that call resume. A pre-empted coordinator
 records nothing and cancels no worker; the restarted coordinator waits for each
@@ -721,15 +737,17 @@ record changes, so a simulation that already succeeded or failed keeps its
 outcome, and atomic status replacement prevents a late calculation result from
 replacing the cancellation record.
 
-Both simulations share one 3,900-second wait window, the longest simulation
+Both simulations share one 4,800-second wait window, the longest simulation
 worker timeout. It opens when the coordinator starts, so the coordinator's own
 setup, including loading the country model and dispatching both simulations,
 comes out of that window and not out of the time it needs afterwards. When the
 window closes, the report fails with `simulation_wait_timeout`, and each
 unfinished simulation is cancelled in the same way. The coordinator's
-5,400-second Modal timeout is that window plus up to 900 seconds for the
-production-result wait plus 600 seconds to aggregate, write artifacts, and
-record the outcome.
+6,900-second Modal timeout is that window plus up to 900 seconds for the
+production-result wait plus 1,200 seconds to aggregate, write artifacts, and
+record the outcome. The 1,200 seconds hold two artifact writes whose requests
+all stall (540 seconds each; see `stage12_timeouts`) and 120 seconds of other
+work.
 
 If the coordinator itself fails after starting a simulation, for example while
 recording a later dispatch or attaching a started call's invocation
