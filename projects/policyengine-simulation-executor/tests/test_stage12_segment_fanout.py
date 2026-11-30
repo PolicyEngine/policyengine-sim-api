@@ -115,6 +115,14 @@ class ClassNotDeployedError(Exception):
     """Stands in for ``modal.exception.NotFoundError``."""
 
 
+class MissingClassMethod:
+    """The segment method of a class the app doesn't define: every spawn fails."""
+
+    def spawn(self, *_arguments, **_keywords):
+        msg = "the app defines no such class"
+        raise ClassNotDeployedError(msg)
+
+
 def _segment_worker_lookup(
     segment_function: object,
     lookups: list[tuple[str, str, str]] | None = None,
@@ -124,8 +132,10 @@ def _segment_worker_lookup(
     """Stand in for ``modal``: its segment worker spawns ``segment_function``.
 
     Each lookup by name is appended to ``lookups`` as ``(kind, app, name)``.
-    With ``class_deployed`` False, hydrating the class raises the not-found
-    error, and the plain function of the method's name spawns instead.
+    With ``class_deployed`` False the app has no segment worker class:
+    hydrating the class raises the not-found error, and so does spawning its
+    method, since Modal resolves a class looked up by name when its method
+    first spawns.
     """
 
     def record(kind: str, app_name: str, name: str) -> None:
@@ -140,6 +150,10 @@ def _segment_worker_lookup(
             return self
 
         def __call__(self):
+            if not class_deployed:
+                return SimpleNamespace(
+                    run_single_simulation_segment_us=MissingClassMethod()
+                )
             return SimpleNamespace(run_single_simulation_segment_us=segment_function)
 
     class ClassLookup:
@@ -184,32 +198,29 @@ def test_segments_are_started_through_the_segment_worker_class() -> None:
     assert len(function.spawns) == len(US_REGION_GROUPS)
 
 
-def test_segments_start_on_the_function_when_the_app_has_no_segment_class() -> None:
-    # A US simulation still running when its app is rolled back in place, to a
-    # commit from before the classes, finds only the plain function.
+def test_segments_fail_to_start_when_the_app_has_no_segment_class() -> None:
+    # An app redeployed in place from a commit from before the classes has
+    # only a plain segment function, which a US simulation never starts.
     simulation = planned_simulation(SimulationRole.BASELINE)
     function = FakeFunction(_results(simulation), {})
     lookups: list[tuple[str, str, str]] = []
-    runner = Stage12SegmentRunner(
-        simulation,
-        app_name="stage12-app",
-        runtime=cast("ObservabilityRuntime", FakeRuntime()),
-        seams=SegmentRunnerSeams(
-            modal_module=_segment_worker_lookup(
-                function, lookups, class_deployed=False
+
+    with pytest.raises(ClassNotDeployedError):
+        Stage12SegmentRunner(
+            simulation,
+            app_name="stage12-app",
+            runtime=cast("ObservabilityRuntime", FakeRuntime()),
+            seams=SegmentRunnerSeams(
+                modal_module=_segment_worker_lookup(
+                    function, lookups, class_deployed=False
+                ),
+                groups=US_REGION_GROUPS,
+                sleep=lambda _seconds: None,
             ),
-            groups=US_REGION_GROUPS,
-            sleep=lambda _seconds: None,
-        ),
-    )
+        ).run()
 
-    runner.run()
-
-    assert lookups == [
-        ("class", "stage12-app", "SimulationSegmentWorkerUS"),
-        ("function", "stage12-app", "run_single_simulation_segment_us"),
-    ]
-    assert len(function.spawns) == len(US_REGION_GROUPS)
+    assert lookups == [("class", "stage12-app", "SimulationSegmentWorkerUS")]
+    assert function.spawns == []
 
 
 def _runner(

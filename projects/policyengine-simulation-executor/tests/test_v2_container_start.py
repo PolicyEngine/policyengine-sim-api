@@ -1,11 +1,10 @@
 """Tests for the container start attributes of the v2 simulation workers' calls.
 
 Each call of a v2 simulation worker (``SimulationWorkerUS``,
-``SimulationWorkerUK`` and ``SimulationSegmentWorkerUS``, and the plain
-functions kept for callers on older code) says on its operation how the
-container serving it started (``container_start``) and which call it is in
-that container (``container_call_number``), as the run_simulation app's
-workers do (``tests/test_modal_container_start.py``).
+``SimulationWorkerUK`` and ``SimulationSegmentWorkerUS``) says on its
+operation how the container serving it started (``container_start``) and
+which call it is in that container (``container_call_number``), as the
+run_simulation app's workers do (``tests/test_modal_container_start.py``).
 """
 
 from __future__ import annotations
@@ -23,13 +22,12 @@ from policyengine_simulation_contract.stage12_simulation_workers import (
 from policyengine_simulation_executor import stage12_runtime
 
 WORKER_RESULT = {"ok": True}
-# The Modal task IDs of the container that takes the snapshot, of a container
-# restored from it, and of a container that serves a plain function.
+# The Modal task IDs of the container that takes the snapshot and of a
+# container restored from it.
 SNAPSHOT_TASK_ID = "ta-01SNAPSHOTTING"
 RESTORED_TASK_ID = "ta-01RESTORED"
-PLAIN_FUNCTION_TASK_ID = "ta-01PLAINFUNCTION"
 CONTAINER_START_KEYS = {"container_start", "container_call_number"}
-# Each worker class's method has the name of the plain function it replaces.
+# Each worker class's method has the name the worker had as a plain function.
 WORKER_METHOD_NAMES = (
     "run_single_simulation_us",
     "run_single_simulation_uk",
@@ -106,7 +104,7 @@ def v2_app(monkeypatch):
 
 
 def _call_worker(worker, method_name: str) -> dict:
-    """Call a worker method or plain function with the arguments its callers pass."""
+    """Call a worker method with the arguments its callers pass."""
     if method_name == SEGMENT_WORKER_METHOD:
         return worker(
             {"simulation": {"role": "baseline"}, "segment_index": 0},
@@ -202,21 +200,6 @@ def test_a_worker_container_started_without_snapshots_reports_no_snapshot(
     assert _call_worker(worker_method, method_name) == WORKER_RESULT
 
     # The hook loaded the models, but Modal took no snapshot from this container.
-    [call_attributes] = attributes_by_call
-    assert call_attributes["container_start"] == "no_snapshot"
-    assert call_attributes["container_call_number"] == 1
-
-
-@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
-def test_a_plain_function_call_reports_a_container_started_without_a_snapshot(
-    v2_app, monkeypatch, method_name
-):
-    # The plain functions kept for callers on older code have no snapshot hook.
-    monkeypatch.setenv("MODAL_TASK_ID", PLAIN_FUNCTION_TASK_ID)
-    attributes_by_call = _record_call_attributes(v2_app, monkeypatch)
-
-    assert _call_worker(getattr(v2_app, method_name), method_name) == WORKER_RESULT
-
     [call_attributes] = attributes_by_call
     assert call_attributes["container_start"] == "no_snapshot"
     assert call_attributes["container_call_number"] == 1

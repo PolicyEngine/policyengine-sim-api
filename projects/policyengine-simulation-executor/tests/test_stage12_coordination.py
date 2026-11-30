@@ -536,14 +536,23 @@ class _ClassNotDeployedError(Exception):
 def _recording_modal(calls: list, *, class_deployed: bool = True) -> object:
     """Stand in for ``modal``, recording each lookup, spawn and restore in ``calls``.
 
-    With ``class_deployed`` False, hydrating a class raises the not-found
-    error, as for an app rolled back to a commit from before the classes.
+    With ``class_deployed`` False the app has no worker class, as an app
+    deployed from a commit from before the classes has none: hydrating the
+    class raises the not-found error, and so does spawning its method, since
+    Modal resolves a class looked up by name when its method first spawns.
     """
     from types import SimpleNamespace
 
     def spawn(*spawn_args, **spawn_kwargs):
         calls.append(("spawn", spawn_args, spawn_kwargs))
         return "spawned-call"
+
+    def method_spawn(*spawn_args, **spawn_kwargs):
+        spawned = spawn(*spawn_args, **spawn_kwargs)
+        if not class_deployed:
+            msg = "the app defines no such class"
+            raise _ClassNotDeployedError(msg)
+        return spawned
 
     def function_from_name(*args, **kwargs):
         calls.append(("Function.from_name", args, kwargs))
@@ -559,7 +568,7 @@ def _recording_modal(calls: list, *, class_deployed: bool = True) -> object:
 
         def __call__(self):
             return SimpleNamespace(
-                run_single_simulation_us=SimpleNamespace(spawn=spawn)
+                run_single_simulation_us=SimpleNamespace(spawn=method_spawn)
             )
 
     def class_from_name(*args, **kwargs):
@@ -616,7 +625,6 @@ def test_modal_child_invoker_spawns_a_worker_through_its_class_and_restores_call
             ("application", "SimulationWorkerUS"),
             {"environment_name": "staging"},
         ),
-        ("Cls.hydrate", (), {}),
         (
             "spawn",
             ({"role": "baseline"}, {"request_id": "request-1"}),
@@ -626,7 +634,7 @@ def test_modal_child_invoker_spawns_a_worker_through_its_class_and_restores_call
     ]
 
 
-def test_modal_child_invoker_spawns_the_function_when_the_app_has_no_worker_class(
+def test_modal_child_invoker_fails_the_spawn_when_the_app_has_no_worker_class(
     monkeypatch,
 ):
     from policyengine_simulation_executor.stage12_runtime import dependencies
@@ -635,26 +643,14 @@ def test_modal_child_invoker_spawns_the_function_when_the_app_has_no_worker_clas
     fake_modal = _recording_modal(calls, class_deployed=False)
     monkeypatch.setattr(dependencies, "import_module", lambda _name: fake_modal)
 
-    spawned = dependencies.ModalChildInvoker().spawn(
-        _spawn_request(dependencies, "run_single_simulation_us")
-    )
+    # An app redeployed in place from a commit from before the classes has
+    # only a plain function, which the coordinator never starts.
+    with pytest.raises(_ClassNotDeployedError):
+        dependencies.ModalChildInvoker().spawn(
+            _spawn_request(dependencies, "run_single_simulation_us")
+        )
 
-    # A coordinator call still running when its app is rolled back in place,
-    # to a commit from before the classes, finds only the plain function.
-    assert spawned == "spawned-call"
-    assert calls[1:] == [
-        ("Cls.hydrate", (), {}),
-        (
-            "Function.from_name",
-            ("application", "run_single_simulation_us"),
-            {"environment_name": "staging"},
-        ),
-        (
-            "spawn",
-            ({"role": "baseline"}, {"request_id": "request-1"}),
-            {"observability_context": {"traceparent": "trace"}},
-        ),
-    ]
+    assert [call[0] for call in calls] == ["Cls.from_name", "spawn"]
 
 
 def test_modal_child_invoker_spawns_a_callable_without_a_class_as_a_function(

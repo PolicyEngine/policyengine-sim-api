@@ -51,7 +51,7 @@ def _worker_class(v2_app, method_name: str) -> type:
 
 
 def _expected_worker_options(v2_app) -> dict[str, dict]:
-    """Each worker's Modal options, shared by its class and its plain function."""
+    """Each worker's Modal options, set on its class."""
     simulation_worker_resources = {
         "cpu": 8.0,
         "memory": 32768,
@@ -110,17 +110,18 @@ def test_each_v2_worker_class_defines_the_method_its_callers_name(
     assert getattr(segment_worker, SEGMENT_WORKER_METHOD) in recorded_methods
 
 
-def test_plain_functions_keep_the_workers_for_callers_on_older_code(
+def test_the_v2_app_defines_its_workers_only_as_class_methods(
     monkeypatch,
 ) -> None:
     v2_app = _load_v2_app(monkeypatch)
-    function_options = dict(v2_app.app.function_calls)
+    function_names = {name for name, _options in v2_app.app.function_calls}
 
-    # An entry service revision from before the classes, and a coordinator or
-    # US worker call running while the app is redeployed in place, look these
-    # functions up by name. They keep the workers' options, without snapshots.
-    for method_name, options in _expected_worker_options(v2_app).items():
-        assert function_options[method_name] == options
+    # Every caller, the entry service revision kept for rollback included,
+    # starts the workers through their classes, so no plain function of a
+    # method's name is deployed.
+    for method_name in WORKER_METHOD_NAMES:
+        assert method_name not in function_names
+        assert not hasattr(v2_app, method_name)
 
 
 def test_each_v2_worker_class_has_one_snapshot_hook_and_one_restore_hook(
@@ -314,8 +315,29 @@ def _call_worker(monkeypatch, v2_app, worker) -> dict:
     }
 
 
+# What each worker's call hands its calculation and returns, with the
+# calculation stubbed (``_call_worker``).
+EXPECTED_WORKER_CALLS = {
+    "run_single_simulation_us": {
+        "result": {"calculated": "baseline", "context": {}},
+        "modal_call_id": "fc-worker-call",
+        "required_country": "us",
+    },
+    "run_single_simulation_uk": {
+        "result": {"calculated": "baseline", "context": {}},
+        "modal_call_id": "fc-worker-call",
+        "required_country": "uk",
+    },
+    "run_single_simulation_segment_us": {
+        "result": {"calculated": "segment"},
+        "modal_call_id": None,
+        "required_country": None,
+    },
+}
+
+
 @pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
-def test_a_v2_worker_class_method_runs_the_same_code_as_its_plain_function(
+def test_a_v2_worker_class_method_runs_its_worker_once_per_call(
     monkeypatch, method_name
 ) -> None:
     v2_app = _load_v2_app(monkeypatch)
@@ -324,11 +346,11 @@ def test_a_v2_worker_class_method_runs_the_same_code_as_its_plain_function(
     through_the_class = _call_worker(
         monkeypatch, v2_app, getattr(worker_instance, method_name)
     )
-    through_the_function = _call_worker(
-        monkeypatch, v2_app, getattr(v2_app, method_name)
-    )
 
-    assert through_the_class == through_the_function
+    expected_call = EXPECTED_WORKER_CALLS[method_name]
+    assert through_the_class["result"] == expected_call["result"]
+    assert through_the_class["modal_call_id"] == expected_call["modal_call_id"]
+    assert through_the_class["required_country"] == expected_call["required_country"]
     assert through_the_class["shutdown_calls"] == 1
     assert len(through_the_class["operations"]) == 1
     (operation_keywords,) = through_the_class["operation_keywords"]
@@ -338,8 +360,6 @@ def test_a_v2_worker_class_method_runs_the_same_code_as_its_plain_function(
     )
     if method_name == SEGMENT_WORKER_METHOD:
         assert operation_keywords["attributes"]["database_row_id"] == SIMULATION_RUN_ID
-    if method_name != SEGMENT_WORKER_METHOD:
-        assert through_the_class["modal_call_id"] == "fc-worker-call"
 
 
 @pytest.mark.parametrize(
