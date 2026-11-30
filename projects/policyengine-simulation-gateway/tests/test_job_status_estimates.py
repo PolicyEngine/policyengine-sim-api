@@ -324,6 +324,25 @@ class TestJobWithTheDefaultPlan:
         self._assert_default_plan(client.get(f"/jobs/{job_id}").json(), 2)
 
 
+class TestPlanChoiceBeforeTheSpawn:
+    def test__a_failed_plan_choice_spawns_no_job(
+        self, stage_reporting_worker, client: TestClient, monkeypatch
+    ):
+        # A spawned job without metadata could never be polled.
+        from policyengine_simulation_gateway import job_creation_routes
+
+        def failing_choice(request, *, table):
+            msg = "plan choice failed"
+            raise RuntimeError(msg)
+
+        monkeypatch.setattr(job_creation_routes, "choose_progress_plan", failing_choice)
+
+        with pytest.raises(RuntimeError, match="plan choice failed"):
+            client.post("/simulate/economy/comparison", json=US_NATIONAL_REQUEST)
+
+        assert stage_reporting_worker["func"].last_payload is None
+
+
 class TestJobWithoutAPlan:
     def test__a_job_submitted_before_plans_reports_elapsed_times_only(
         self, stage_reporting_worker, client: TestClient

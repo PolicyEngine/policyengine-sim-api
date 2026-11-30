@@ -297,6 +297,38 @@ class TestMeasuredProgressPlan:
     def test__an_incomplete_estimate_gives_no_plan(self, estimate):
         assert measured_progress_plan(estimate) is None
 
+    def test__huge_medians_still_give_rising_starts(self):
+        plan = measured_progress_plan(
+            _estimate(
+                stage_medians={
+                    JobStage.QUEUED: 1e307,
+                    JobStage.LOADING_DATA: 1e307,
+                    JobStage.SIMULATING: 1e307,
+                    JobStage.OUTPUTS: 1e307,
+                }
+            )
+        )
+
+        assert plan is not None
+        assert _start_percents(plan) == {
+            JobStage.QUEUED: 0,
+            JobStage.LOADING_DATA: 25,
+            JobStage.SIMULATING: 50,
+            JobStage.OUTPUTS: 75,
+        }
+
+    def test__medians_whose_sum_is_not_finite_give_no_plan(self):
+        estimate = _estimate(
+            stage_medians={
+                JobStage.QUEUED: 1e308,
+                JobStage.LOADING_DATA: 1e308,
+                JobStage.SIMULATING: 1e308,
+                JobStage.OUTPUTS: 1e308,
+            }
+        )
+
+        assert measured_progress_plan(estimate) is None
+
 
 class TestChooseProgressPlan:
     def test__a_kind_with_a_complete_estimate_gets_its_measured_plan(self):
