@@ -52,9 +52,10 @@ type RunKind = tuple[CountryId, str | None, JobExecution]
 class ProductionRun:
     """What one successful production ``run_simulation`` record says.
 
-    ``region`` is as recorded: the raw request value on one path, the
-    resolved code on the other. ``stage_seconds`` has each stage the job
-    ended, from ``job_stage_seconds_<stage>``.
+    ``region`` is as recorded: the country code on the segmented path and
+    the resolved code on the one-piece path. A request value classifies the
+    same way, as the gateway reads it. ``stage_seconds`` has each stage the
+    job ended, from ``job_stage_seconds_<stage>``.
     """
 
     country: str | None
@@ -78,14 +79,14 @@ def run_kind(run: ProductionRun) -> RunKind | None:
     """Return the run's country, region type and run type, or None if unknown.
 
     Unknown: a country the simulation API doesn't serve, a region with no
-    region type, a ``national_execution`` value it doesn't record, or no
-    usable duration.
+    region type or an empty one (a code that starts with a slash), a
+    ``national_execution`` value it doesn't record, or no usable duration.
     """
     country = _COUNTRY_BY_CODE.get((run.country or "").strip().lower())
     if country is None:
         return None
     region_type = region_type_of(country, run.region)
-    if region_type is None:
+    if not region_type:
         return None
     run_type = _RUN_TYPE_BY_NATIONAL_EXECUTION.get(run.national_execution)
     if run_type is None:
