@@ -172,6 +172,22 @@ def test_a_row_without_a_duration_has_none() -> None:
     assert run.country is None
 
 
+@pytest.mark.parametrize("bad_seconds", [-0.5, float("nan"), float("inf")])
+def test_a_negative_or_non_finite_duration_counts_as_absent(bad_seconds) -> None:
+    """One bad record must not fail the table's validation, and so the run."""
+    run = production_run_from_row(
+        _row(
+            duration_ms=bad_seconds,
+            job_queue_seconds=bad_seconds,
+            job_stage_seconds_baseline=bad_seconds,
+        )
+    )
+
+    assert run.duration_seconds is None
+    assert run.queue_seconds is None
+    assert JobStage.BASELINE not in run.stage_seconds
+
+
 def test_credentials_exchange_the_modal_token_and_act_as_the_estimates_account(
     monkeypatch,
 ) -> None:
@@ -194,6 +210,22 @@ def test_credentials_exchange_the_modal_token_and_act_as_the_estimates_account(
         info["subject_token_supplier"].get_subject_token(None, None)
         == "modal-identity-token"
     )
+
+
+@pytest.mark.parametrize(
+    "written_provider",
+    [PROVIDER, f"//iam.googleapis.com/{PROVIDER}", f" {PROVIDER}\n"],
+)
+def test_the_provider_may_be_written_with_or_without_its_audience_prefix(
+    written_provider,
+) -> None:
+    """Both forms the observability library's provider variable accepts work."""
+    credentials = workload_identity_credentials(
+        workload_identity_provider=written_provider,
+        service_account_email=SERVICE_ACCOUNT,
+    )
+
+    assert credentials.info["audience"] == f"//iam.googleapis.com/{PROVIDER}"
 
 
 def test_credentials_without_a_modal_token_refuse_to_refresh(monkeypatch) -> None:

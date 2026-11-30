@@ -16,6 +16,7 @@ the Storage Read API would need a role it doesn't have.
 
 from __future__ import annotations
 
+import math
 import os
 from typing import TYPE_CHECKING, Protocol
 
@@ -46,6 +47,7 @@ MODAL_IDENTITY_TOKEN_ENV = "MODAL_IDENTITY_TOKEN"  # noqa: S105  # the variable'
 _JWT_SUBJECT_TOKEN_TYPE = "urn:ietf:params:oauth:token-type:jwt"  # noqa: S105  # a token type name
 _STS_TOKEN_URL = "https://sts.googleapis.com/v1/token"  # noqa: S105  # Google's token service address
 _CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
+_AUDIENCE_PREFIX = "//iam.googleapis.com/"
 
 # Every stage a worker can end; ``queued`` comes from ``job_queue_seconds``.
 _MEASURED_STAGES = tuple(stage for stage in JobStage if stage is not JobStage.QUEUED)
@@ -119,11 +121,13 @@ def workload_identity_credentials(
     """Return credentials that act as ``service_account_email`` through Modal.
 
     ``workload_identity_provider`` is the provider's resource name,
-    ``projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>``.
+    ``projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>``,
+    with or without the ``//iam.googleapis.com/`` prefix of its audience.
     Nothing is requested until the credentials are first used.
     """
+    provider = workload_identity_provider.strip().removeprefix(_AUDIENCE_PREFIX)
     return identity_pool.Credentials(
-        audience=f"//iam.googleapis.com/{workload_identity_provider}",
+        audience=f"{_AUDIENCE_PREFIX}{provider}",
         subject_token_type=_JWT_SUBJECT_TOKEN_TYPE,
         token_url=_STS_TOKEN_URL,
         subject_token_supplier=_ModalIdentityTokenSupplier(),
@@ -188,13 +192,16 @@ def read_production_runs_with_workload_identity(
 
 
 def production_run_from_row(row: QueryRow) -> ProductionRun:
-    """Return the run one query row describes, its durations in seconds."""
+    """Return the run one query row describes, its durations in seconds.
+
+    A duration that isn't a finite, non-negative number counts as absent.
+    """
     duration_ms = _optional_duration(row.get("duration_ms"))
     country = row.get("country")
     stage_seconds: dict[JobStage, float] = {}
     for stage in _MEASURED_STAGES:
         seconds = _optional_duration(row.get(f"job_stage_seconds_{stage.value}"))
-        if seconds is not None and seconds >= 0:
+        if seconds is not None:
             stage_seconds[stage] = seconds
     return ProductionRun(
         country=country.strip().lower() if isinstance(country, str) else None,
@@ -208,6 +215,8 @@ def production_run_from_row(row: QueryRow) -> ProductionRun:
 
 def _optional_duration(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    if not math.isfinite(value) or value < 0:
         return None
     return float(value)
 

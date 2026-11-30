@@ -115,6 +115,16 @@ def test_durations_are_rounded_to_hundredths() -> None:
     assert estimate.total.p90_seconds == 61.23
 
 
+def test_the_90th_percentile_is_never_below_the_median_after_rounding() -> None:
+    """Interpolating equal values can land just below them and then round down."""
+    runs = _runs(21, duration_seconds=0.455)
+
+    estimate = _compute(runs).table.estimates[0]
+
+    assert estimate.total.median_seconds == 0.46
+    assert estimate.total.p90_seconds == 0.46
+
+
 def test_raw_and_resolved_region_codes_are_the_same_kind() -> None:
     """The split path records the raw request value, the one-piece path the code."""
     runs = [

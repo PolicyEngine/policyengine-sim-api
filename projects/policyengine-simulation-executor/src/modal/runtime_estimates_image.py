@@ -33,6 +33,10 @@ def build_estimates_image(environment: Mapping[str, str]) -> modal.Image:
             # The repository's uv release, from .uv-version.
             uv_version="0.13.6",
         )
+        # No OpenTelemetry SDK is installed and no collector receives this
+        # app's traces or metrics; without this, starting the observability
+        # runtime writes two ERROR records saying so on every run.
+        .env({"OTEL_SDK_DISABLED": "true"})
         .add_local_python_source(
             # The estimates modules live in src.modal; they import only the
             # contract and observability libraries.
