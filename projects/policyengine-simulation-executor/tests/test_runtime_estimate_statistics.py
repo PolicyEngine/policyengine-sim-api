@@ -126,7 +126,7 @@ def test_the_90th_percentile_is_never_below_the_median_after_rounding() -> None:
 
 
 def test_raw_and_resolved_region_codes_are_the_same_kind() -> None:
-    """The split path records the raw request value, the one-piece path the code."""
+    """A request value and its resolved code classify alike, as the gateway reads."""
     runs = [
         *_runs(5, region="state/CA"),
         *_runs(5, region="ca"),
@@ -177,6 +177,19 @@ def test_runs_that_name_no_known_kind_or_duration_are_skipped_and_counted() -> N
     assert _kinds(computation) == [
         ("uk", None, MONOLITHIC, 20),
         ("uk", "national", MONOLITHIC, 20),
+    ]
+
+
+def test_a_region_with_an_empty_type_is_skipped_not_published() -> None:
+    """A code starting with a slash names an empty type, which no estimate takes."""
+    runs = [*_runs(20, region="state/ca"), *_runs(20, region=" /ca")]
+
+    computation = _compute(runs)
+
+    assert computation.skipped_run_count == 20
+    assert _kinds(computation) == [
+        ("us", None, MONOLITHIC, 20),
+        ("us", "state", MONOLITHIC, 20),
     ]
 
 
