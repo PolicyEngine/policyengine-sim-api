@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import replace
+import json
+from dataclasses import fields, replace
+from datetime import datetime
+from decimal import Decimal
+from random import Random
 from typing import Any
 from uuid import UUID
 
@@ -329,3 +333,251 @@ def test_a_household_reports_sides_are_the_simulations_it_names() -> None:
         same_policy.simulation("baseline").definition_key
         == same_policy.simulation("reform").definition_key
     )
+
+
+SEEDS = range(16)
+
+
+def _generated_definitions(seed, *, uppercase=False):
+    rng = Random(seed)  # noqa: S311  # reproducible synthetic test values
+
+    def new_id():
+        value = str(UUID(int=rng.getrandbits(128)))
+        return UUID(value.upper() if uppercase else value)
+
+    baseline = SimulationChoice(new_id(), None if seed % 3 == 0 else new_id())
+    reform = SimulationChoice(None if seed % 5 == 0 else new_id(), new_id())
+    country = ("us", "uk")[seed % 2]
+    year = rng.randrange(2000, 2100)
+    spm = {"label": "café", "values": [rng.randrange(100), 1.5, True, None]}
+    for _ in range(seed % 4 + 1):
+        spm = {"layers": [spm, {"first": False, "last": "東京"}], "count": seed}
+    economy = EconomyReportDefinition(
+        country=country,
+        baseline=baseline,
+        reform=reform,
+        dataset_name=f"dataset-{seed}",
+        region_code=f"{country}/region-{seed}",
+        year=year,
+        budget_window_size=3 if seed % 2 else None,
+        spm=spm,
+    )
+    household = HouseholdReportDefinition(
+        country=country,
+        baseline=baseline,
+        reform=None if seed % 4 == 0 else reform,
+        household_id=new_id(),
+        year=year,
+    )
+    return (
+        economy,
+        _direct_economy_simulation(economy, baseline, year),
+        household,
+        _direct_household_simulation(household, baseline),
+    )
+
+
+def _direct_economy_simulation(report, choice, year):
+    return EconomySimulationDefinition(
+        report.country,
+        choice,
+        report.dataset_name,
+        report.region_code,
+        year,
+        report.spm,
+    )
+
+
+def _direct_household_simulation(report, choice):
+    return HouseholdSimulationDefinition(
+        report.country, choice, report.household_id, report.year
+    )
+
+
+def _keys(record):
+    if isinstance(record, (EconomyReportDefinition, HouseholdReportDefinition)):
+        return record.definition_key, record.dataset_independent_key
+    return (record.definition_key,)
+
+
+def _reverse_objects(value):
+    if isinstance(value, dict):
+        return {name: _reverse_objects(value[name]) for name in reversed(value)}
+    if isinstance(value, list):
+        return [_reverse_objects(item) for item in value]
+    return value
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_generated_keys_ignore_nested_object_order_and_uuid_spelling(seed):
+    for original, uppercase in zip(
+        _generated_definitions(seed),
+        _generated_definitions(seed, uppercase=True),
+        strict=True,
+    ):
+        assert _keys(original) == _keys(uppercase)
+        if isinstance(original, (EconomySimulationDefinition, EconomyReportDefinition)):
+            reordered = replace(original, spm=_reverse_objects(original.spm))
+            assert _keys(original) == _keys(reordered)
+
+
+def _other_id(value):
+    return UUID(int=1) if value is None else UUID(int=value.int ^ 1)
+
+
+def _field_changes(record):
+    replacements = {
+        "country": "us" if record.country == "uk" else "uk",
+        "year": record.year + 1,
+        "spm": None,
+        "budget_window_size": 2,
+    }
+    for field in fields(record):
+        name = field.name
+        value = getattr(record, name)
+        if name in {"choice", "baseline", "reform"}:
+            if value is None:
+                yield name, SimulationChoice(UUID(int=1), None)
+            else:
+                yield name, replace(value, policy_id=_other_id(value.policy_id))
+                yield name, replace(value, dynamic_id=_other_id(value.dynamic_id))
+                if name == "reform" and isinstance(record, HouseholdReportDefinition):
+                    yield name, None
+        elif name == "household_id":
+            yield name, _other_id(value)
+        elif name in {"dataset_name", "region_code"}:
+            yield name, value + "-other"
+        else:
+            yield name, replacements[name]
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_generated_keys_change_with_each_field_except_the_ignored_dataset(seed):
+    for original in _generated_definitions(seed):
+        for name, value in _field_changes(original):
+            changed = replace(original, **{name: value})
+            assert changed.definition_key != original.definition_key, (
+                seed,
+                changed,
+                name,
+            )
+            if isinstance(
+                original, (EconomyReportDefinition, HouseholdReportDefinition)
+            ):
+                same = (
+                    changed.dataset_independent_key == original.dataset_independent_key
+                )
+                assert same == (name == "dataset_name"), (seed, changed, name)
+            assert _keys(changed) == _reference_keys(changed)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_generated_keys_separate_record_kinds_and_populations(seed):
+    keys = [key for record in _generated_definitions(seed) for key in _keys(record)]
+    assert len(set(keys)) == len(keys) == 6
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_generated_report_sides_have_the_keys_of_direct_simulations(seed):
+    economy, _, household, _ = _generated_definitions(seed)
+    for side in ("baseline", "reform"):
+        choice = getattr(economy, side)
+        assert (
+            economy.simulation(side).definition_key
+            == _direct_economy_simulation(economy, choice, economy.year).definition_key
+        )
+        year = economy.year + 1
+        assert economy.simulation(side, year=year).definition_key == (
+            _direct_economy_simulation(economy, choice, year).definition_key
+        )
+    for side in household.sides:
+        assert household.simulation(side).definition_key == (
+            _direct_household_simulation(
+                household, getattr(household, side)
+            ).definition_key
+        )
+
+
+def _reference_side(choice):
+    if choice is None:
+        return None
+    return {
+        "policy_id": None if choice.policy_id is None else str(choice.policy_id),
+        "dynamic_id": None if choice.dynamic_id is None else str(choice.dynamic_id),
+    }
+
+
+def _reference_keys(record):
+    # Build from definition fields and the v1 spec, without calling production
+    # key-object or JSON helpers.
+    economy = isinstance(record, (EconomyReportDefinition, EconomySimulationDefinition))
+    report = isinstance(record, (EconomyReportDefinition, HouseholdReportDefinition))
+    kind = "economy" if economy else "household"
+    payload = {"key_version": 1, "country": record.country, "year": record.year}
+
+    if report:
+        payload.update(
+            record="report",
+            report_type=kind,
+            baseline=_reference_side(record.baseline),
+            reform=_reference_side(record.reform),
+            budget_window_size=record.budget_window_size if economy else None,
+        )
+    else:
+        payload.update(
+            record="simulation",
+            simulation_type=kind,
+            filter=None,
+            **_reference_side(record.choice),
+        )
+    if economy:
+        payload.update(
+            dataset=record.dataset_name, region=record.region_code, spm=record.spm
+        )
+    else:
+        payload["household_id"] = str(record.household_id)
+
+    def digest(value):
+        encoded = json.dumps(
+            value,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+    key = digest(payload)
+    if not report:
+        return (key,)
+    payload.pop("dataset", None)
+    payload["record"] = "report_dataset_independent"
+    return key, digest(payload)
+
+
+@pytest.mark.parametrize("seed", SEEDS)
+def test_generated_keys_agree_with_the_independent_v1_digest(seed):
+    for record in _generated_definitions(seed):
+        assert _keys(record) == _reference_keys(record)
+
+
+@pytest.mark.parametrize("depth", range(5))
+@pytest.mark.parametrize(
+    ("value", "error"),
+    [
+        (float("nan"), ValueError),
+        (float("inf"), ValueError),
+        (-float("inf"), ValueError),
+        ({1, 2}, TypeError),
+        (b"bytes", TypeError),
+        (Decimal("1.25"), TypeError),
+        (datetime(2026, 1, 1), TypeError),
+    ],
+    ids=["nan", "inf", "negative-inf", "set", "bytes", "decimal", "datetime"],
+)
+def test_generated_nesting_rejects_unsupported_json_values(value, error, depth):
+    definition = {"value": value}
+    for _ in range(depth):
+        definition = {"items": [None, definition]}
+    with pytest.raises(error):
+        canonical_json(definition)

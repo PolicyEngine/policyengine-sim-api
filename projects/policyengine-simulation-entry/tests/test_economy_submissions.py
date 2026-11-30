@@ -291,6 +291,58 @@ def test_a_report_without_spm_settings_stores_none() -> None:
     assert payload.reform.options == {}
 
 
+def _submitted_definition(**spm_field):
+    store = FakeStore()
+    body = {name: value for name, value in REPORT_BODY.items() if name != "spm"}
+    body.update(include_cliffs=False, **spm_field)
+    _submit_report(service(store), EconomyReportRequest.model_validate(body))
+    (report,) = store.reports
+    return report.definition
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Certified US defaults split simulation keys for omitted and empty SPM",
+)
+def test_us_report_default_spm_spellings_share_their_simulation_keys():
+    omitted = _submitted_definition()
+    empty = _submitted_definition(spm={})
+    assert [
+        omitted.simulation(side).definition_key for side in ("baseline", "reform")
+    ] == [empty.simulation(side).definition_key for side in ("baseline", "reform")]
+
+
+@pytest.mark.parametrize(
+    ("selection", "null_field"),
+    [
+        pytest.param({}, "scenario", id="scenario"),
+        pytest.param({}, "forecast_content_sha256", id="forecast-hash"),
+        pytest.param({"geography_kind": "national"}, "geography_id", id="national-id"),
+    ],
+)
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Certified US defaults split report keys for null and unset selectors",
+)
+def test_us_report_null_default_selectors_share_keys(selection, null_field):
+    omitted = _submitted_definition(spm=selection)
+    explicit_null = _submitted_definition(spm={**selection, null_field: None})
+    assert (
+        omitted.definition_key,
+        omitted.dataset_independent_key,
+        *(omitted.simulation(side).definition_key for side in ("baseline", "reform")),
+    ) == (
+        explicit_null.definition_key,
+        explicit_null.dataset_independent_key,
+        *(
+            explicit_null.simulation(side).definition_key
+            for side in ("baseline", "reform")
+        ),
+    )
+
+
 def _started_cliff_calculations(caller: FakeCaller) -> dict[UUID, UUID]:
     """Return each cliff calculation the service started, by its simulation run."""
     started: dict[UUID, UUID] = {}
