@@ -84,7 +84,7 @@ NOT_STARTED_MESSAGE = (
 # it was never claimed (a household job's creation), is failed whatever Modal
 # reports, or with no call recorded at all. No attempt of the v2
 # functions can run anywhere near this long (the coordinator's own time
-# limit is 90 minutes), however often Modal pre-empts and restarts it; it
+# limit is 115 minutes), however often Modal pre-empts and restarts it; it
 # stops Modal's pending status for an internal failure it won't retry, or
 # a call Modal no longer describes, from keeping a run running for good.
 DEFAULT_MAXIMUM_AGE = timedelta(hours=24)
