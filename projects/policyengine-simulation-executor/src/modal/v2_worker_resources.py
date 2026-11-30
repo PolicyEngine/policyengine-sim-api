@@ -1,7 +1,6 @@
 """CPU, memory, time and container limits of the v2 app's simulation workers.
 
-``src/modal/v2_app.py`` gives each simulation worker class, and the plain
-function of the same name kept for callers on older code, these settings
+``src/modal/v2_app.py`` gives each simulation worker class these settings
 together with its image and secrets.
 """
 
