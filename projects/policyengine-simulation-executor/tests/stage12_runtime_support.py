@@ -52,6 +52,24 @@ NOW = datetime(2026, 9, 15, tzinfo=UTC)
 EVALUATION_ID = UUID("00000000-0000-0000-0000-000000000001")
 BASELINE_ID = UUID("00000000-0000-0000-0000-000000000002")
 REFORM_ID = UUID("00000000-0000-0000-0000-000000000003")
+# The UK release's data version, the national dataset's revision, and the
+# local-area dataset's revision, as two different stand-in labels.
+UK_RELEASE_DATA_VERSION = "microcosm-uk-2024-25-national-release"
+UK_LOCAL_AREA_REVISION = "microcosm-uk-2024-25-dense-revision"
+
+
+def install_uk_release_bundle(monkeypatch) -> None:
+    """Stand in for the installed UK release, labelled ``UK_RELEASE_DATA_VERSION``."""
+    from policyengine_simulation_executor import release_bundle
+
+    installed_uk_release = SimpleNamespace(
+        default_dataset="microcosm_uk_2024_25", data_version=UK_RELEASE_DATA_VERSION
+    )
+    monkeypatch.setattr(
+        release_bundle,
+        "get_country_release_bundle",
+        lambda _country: installed_uk_release,
+    )
 
 
 def spm_calculation_provenance():

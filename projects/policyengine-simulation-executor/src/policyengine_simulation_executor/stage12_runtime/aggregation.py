@@ -18,6 +18,7 @@ from policyengine_simulation_contract.stage12_execution import (
 
 from policyengine_simulation_executor.uk_local_authority_metadata import (
     UK_AREA_REGION_TYPES,
+    uk_area_breakdowns_omitted,
 )
 
 from .local_area_datasets import is_local_area_report
@@ -41,16 +42,18 @@ def reported_data_version(
 
     ``dataset`` is the dataset the report's simulations are on, and ``region``
     the report's region code. API v1's calculation (``simulation_runtime``)
-    reports the installed release's data version for a run on the country's
-    default dataset, and for a UK constituency or local-authority run, which
-    loads the local-area dataset: it names the loaded dataset's revision only
-    for a US state or district run. For any other dataset this returns the
-    dataset's revision: what API v1's calculation reports for a US state or
-    district run on the regional dataset, and for a UK local-area breakdown
-    run, which a UK-wide or nation report on the local-area dataset
-    (``is_local_area_report``) stands for. Until policyengine.py 6.20.0 the
-    default dataset's revision was the release's data version; since then the
-    US one is a Hugging Face commit, while the release keeps its version name.
+    labels a run with the loaded dataset's revision only for a US state or
+    district run and for a UK local-area breakdown run; every other run gets
+    the installed release's data version. So this returns the release's data
+    version for a report on the country's default dataset, and for a UK
+    constituency or local-authority report whichever dataset it is on (the
+    local-area dataset, on a release that routes area regions to one). Every
+    other report gets its dataset's revision: a US state or district report
+    on the regional dataset, and a UK-wide or nation report on the local-area
+    dataset (``is_local_area_report``), which stands for API v1's local-area
+    breakdown run. Until policyengine.py 6.20.0 the default dataset's revision
+    was the release's data version; since then the US one is a Hugging Face
+    commit, while the release keeps its version name.
     """
     from policyengine_simulation_executor.release_bundle import (  # noqa: PLC0415  # resolved per call so tests can patch release_bundle.get_country_release_bundle
         get_country_release_bundle,
@@ -233,9 +236,6 @@ def build_aggregate_report(
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime._country_module
         _country_module,
         wrapper_policy,
-    )
-    from policyengine_simulation_executor.uk_local_authority_metadata import (  # noqa: PLC0415  # the UK metadata module is not loaded at import; loaded per call
-        uk_area_breakdowns_omitted,
     )
 
     country = report.baseline.geography.country

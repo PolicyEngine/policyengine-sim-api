@@ -27,7 +27,10 @@ from policyengine_simulation_executor.stage12_runtime.partition import (
     US_REGION_GROUPS,
 )
 from stage12_runtime_support import (
+    UK_LOCAL_AREA_REVISION,
+    UK_RELEASE_DATA_VERSION,
     bundle_provenance,
+    install_uk_release_bundle,
     planned_simulation,
     report_execution_input,
 )
@@ -486,10 +489,6 @@ def test_default_existing_runner_uses_and_shuts_down_a_local_runtime(
     ]
 
 
-UK_RELEASE_DATA_VERSION = "microcosm-uk-2024-25-national-release"
-UK_LOCAL_AREA_REVISION = "microcosm-uk-2024-25-dense-revision"
-
-
 class _Stage12SimulationsStartedError(Exception):
     """Raised by a stand-in worker: qualification got past the existing result."""
 
@@ -524,19 +523,9 @@ def _uk_area_report(region: str):
 
 def _qualify_uk_area_report(monkeypatch, region: str, existing_data_version: str):
     """Qualify a UK area report whose existing result has ``existing_data_version``."""
-    from policyengine_simulation_executor import (
-        release_bundle,
-        stage12_qualification,
-    )
+    from policyengine_simulation_executor import stage12_qualification
 
-    installed_uk_release = SimpleNamespace(
-        default_dataset="microcosm_uk_2024_25", data_version=UK_RELEASE_DATA_VERSION
-    )
-    monkeypatch.setattr(
-        release_bundle,
-        "get_country_release_bundle",
-        lambda _country: installed_uk_release,
-    )
+    install_uk_release_bundle(monkeypatch)
     uk_plan = planned_simulation(SimulationRole.BASELINE).output_plan.model_copy(
         update={"country": "uk"}
     )
@@ -581,13 +570,14 @@ def test_qualification_accepts_the_release_data_version_for_a_uk_area_report(
         _qualify_uk_area_report(monkeypatch, region, UK_RELEASE_DATA_VERSION)
 
 
+@pytest.mark.parametrize(
+    "region", ["constituency/E14001063", "local_authority/E09000022"]
+)
 def test_qualification_rejects_the_local_area_revision_for_a_uk_area_report(
-    monkeypatch,
+    monkeypatch, region
 ) -> None:
     with pytest.raises(ParityMismatchError) as error:
-        _qualify_uk_area_report(
-            monkeypatch, "constituency/E14001063", UK_LOCAL_AREA_REVISION
-        )
+        _qualify_uk_area_report(monkeypatch, region, UK_LOCAL_AREA_REVISION)
 
     assert (error.value.code, error.value.path) == (
         "dataset_provenance_mismatch",

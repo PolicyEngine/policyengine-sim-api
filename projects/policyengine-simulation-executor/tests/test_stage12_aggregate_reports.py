@@ -26,7 +26,10 @@ from policyengine_simulation_executor.stage12_runtime import (
 from stage12_fake_stores import FakeArtifacts, FakeStore, simulation_frames
 from stage12_runtime_support import (
     EVALUATION_ID,
+    UK_LOCAL_AREA_REVISION,
+    UK_RELEASE_DATA_VERSION,
     bundle_provenance,
+    install_uk_release_bundle,
     invocation_context,
     planned_simulation,
     report_execution_input,
@@ -471,39 +474,36 @@ def test_a_us_run_reports_the_release_version_only_on_the_default_dataset(
     assert reported_data_version("us", dataset, region=region) == expected
 
 
-UK_RELEASE_DATA_VERSION = "microcosm-uk-2024-25-national-release"
-UK_LOCAL_AREA_REVISION = "microcosm-uk-2024-25-dense-revision"
-
-
 @pytest.mark.parametrize(
     ("region", "expected"),
     [
         ("constituency/E14001063", UK_RELEASE_DATA_VERSION),
+        ("constituency/Clapham and Brixton Hill", UK_RELEASE_DATA_VERSION),
         ("local_authority/E09000022", UK_RELEASE_DATA_VERSION),
+        (" Local_Authority/E09000022 ", UK_RELEASE_DATA_VERSION),
         ("uk", UK_LOCAL_AREA_REVISION),
         ("country/wales", UK_LOCAL_AREA_REVISION),
     ],
-    ids=["constituency", "local-authority", "uk-wide", "nation"],
+    ids=[
+        "constituency-code",
+        "constituency-name",
+        "local-authority",
+        "local-authority-mixed-case-and-spaces",
+        "uk-wide",
+        "nation",
+    ],
 )
-def test_a_uk_report_on_the_local_area_dataset_reports_the_release_version_for_one_area(
+def test_a_uk_local_area_dataset_report_gets_the_release_version_only_for_one_area(
     region, expected, monkeypatch
 ) -> None:
     # API v1's calculation labels a constituency or local-authority run with
     # the release's data version, although it loads the local-area dataset,
     # and its local-area breakdown run with that dataset's revision.
-    from policyengine_simulation_executor import release_bundle
     from policyengine_simulation_executor.stage12_runtime.aggregation import (
         reported_data_version,
     )
 
-    installed_uk_release = SimpleNamespace(
-        default_dataset="microcosm_uk_2024_25", data_version=UK_RELEASE_DATA_VERSION
-    )
-    monkeypatch.setattr(
-        release_bundle,
-        "get_country_release_bundle",
-        lambda _country: installed_uk_release,
-    )
+    install_uk_release_bundle(monkeypatch)
     dataset = bundle_provenance().dataset.model_copy(
         update={
             "identity": "microcosm_uk_2024_25_dense",

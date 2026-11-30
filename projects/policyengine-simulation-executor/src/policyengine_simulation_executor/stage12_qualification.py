@@ -341,10 +341,12 @@ def _validate_existing_provenance(
     bundle: BundleProvenance,
     geography: GeographySelection,
 ) -> None:
-    """Require the existing result's model and data versions to be the bundle's.
+    """Require the existing result's model and data versions to match the report.
 
-    The data version must be ``reported_data_version`` of the bundle's
-    dataset and the report's region.
+    The model version must be the bundle's country package version, and the
+    data version ``reported_data_version`` of the bundle's dataset and the
+    report's region: the installed release's data version or the dataset's
+    revision.
     """
     if existing_result.get("model_version") != bundle.country_package_version:
         error_code = "country_package_provenance_mismatch"
