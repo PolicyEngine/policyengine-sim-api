@@ -186,6 +186,28 @@ class TestRunningJobEstimateFields:
         assert "stage_elapsed_seconds" not in fields
         assert fields["expected_duration_seconds"] == 600.0
 
+    def test__a_duration_that_is_not_finite_is_left_out(self):
+        # The table model accepts an infinite duration, which JSON can't carry.
+        estimate = _segmented_estimate().model_copy(
+            update={
+                "total": DurationEstimate(
+                    median_seconds=600.0,
+                    p90_seconds=float("inf"),
+                    sample_count=SAMPLE_COUNT,
+                )
+            }
+        )
+
+        fields = job_estimate_fields(
+            record=None,
+            submitted_at=SUBMITTED,
+            estimate=estimate,
+            answered_at=ANSWERED_AT,
+        )
+
+        assert "expected_duration_p90_seconds" not in fields
+        assert fields["expected_duration_seconds"] == 600.0
+
     @pytest.mark.parametrize(
         "record",
         [None, _simulating_record(), _simulating_record(stage=JobStage.OUTPUTS)],

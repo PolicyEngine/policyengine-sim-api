@@ -270,6 +270,27 @@ class TestRunningJobWithoutAnEstimate:
         body = client.get(f"/jobs/{job_id}").json()
 
         assert not ESTIMATE_FIELDS & set(body)
+        assert body["progress"] == 0
+        assert body["progress_max"] == 2
+
+    def test__an_infinite_duration_in_the_table_never_fails_the_poll(
+        self, stage_reporting_worker, client: TestClient
+    ):
+        infinite_total = DurationEstimate(
+            median_seconds=600.0, p90_seconds=float("inf"), sample_count=400
+        )
+        _store_table(
+            stage_reporting_worker,
+            US_NATIONAL_SEGMENTED.model_copy(update={"total": infinite_total}),
+        )
+        job_id = _submit_running(stage_reporting_worker, client)
+
+        response = client.get(f"/jobs/{job_id}")
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["expected_duration_seconds"] == 600.0
+        assert "expected_duration_p90_seconds" not in body
 
     def test__an_unreadable_table_never_fails_the_poll(
         self, stage_reporting_worker, client: TestClient, caplog
