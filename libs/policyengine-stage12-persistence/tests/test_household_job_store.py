@@ -372,11 +372,14 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
 ) -> None:
     """Only finished inline jobs whose versions aren't their country's deployed ones go.
 
-    Pending and running jobs stay, so a caller polling during a deploy is
-    never answered 404, and so does every job of a stored household.
+    They go once they finished before the cutoff, so a caller still reading a
+    job that just finished finds it. Pending and running jobs stay, and so
+    does every job of a stored household.
     """
     store = InlineHouseholdJobStore(worker_database_url())
     deployed = {"us": DeployedHouseholdVersions(**VERSIONS)}
+    # The seeded finished jobs completed at NOW, before the cutoff.
+    finished_before = NOW + timedelta(minutes=1)
     stored_job_id = seeded_household_job.job_id
     _set_job(
         seeder,
@@ -404,9 +407,19 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
     of_an_undeployed_country = seeder.add_inline_household_job(
         seeded_household_job, status="succeeded", country="uk"
     )
+    finished_after_the_cutoff_on_older_versions = seeder.add_inline_household_job(
+        seeded_household_job,
+        status="succeeded",
+        country_package_version="0.9.0",
+        completed_at=finished_before + timedelta(minutes=5),
+    )
 
-    deleted = store.delete_finished_inline_jobs_of_other_versions(deployed)
-    again = store.delete_finished_inline_jobs_of_other_versions(deployed)
+    deleted = store.delete_finished_inline_jobs_of_other_versions(
+        deployed, completed_before=finished_before
+    )
+    again = store.delete_finished_inline_jobs_of_other_versions(
+        deployed, completed_before=finished_before
+    )
 
     remaining = {row["id"] for row in seeder.rows("household_jobs")}
     assert deleted == 3
@@ -421,6 +434,7 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
         on_deployed_versions,
         still_running_on_older_versions,
         still_pending_on_older_versions,
+        finished_after_the_cutoff_on_older_versions,
     } <= remaining
 
 
@@ -429,4 +443,4 @@ def test_no_deployed_versions_deletes_nothing() -> None:
     store = InlineHouseholdJobStore(worker_database_url())
 
     with pytest.raises(ValueError, match="deployed"):
-        store.delete_finished_inline_jobs_of_other_versions({})
+        store.delete_finished_inline_jobs_of_other_versions({}, completed_before=NOW)

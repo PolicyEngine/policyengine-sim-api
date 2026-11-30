@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from policyengine_simulation_contract.stage12_bundle import (
@@ -129,15 +129,22 @@ def _manifest_store(*workers: V2WorkerVersion) -> dict[str, object]:
     return store
 
 
+NOW = datetime(2026, 12, 1, 9, tzinfo=UTC)
+
+
 class FakeInlineJobStore:
-    """Records the versions it is asked to keep; answers how many it deleted."""
+    """Records the versions it keeps and its cutoff; answers how many it deleted."""
 
     def __init__(self, deleted: int = 0) -> None:
         self.deleted = deleted
         self.kept_versions: list[dict[str, DeployedHouseholdVersions]] = []
+        self.cutoffs: list[datetime] = []
 
-    def delete_finished_inline_jobs_of_other_versions(self, deployed_versions):
+    def delete_finished_inline_jobs_of_other_versions(
+        self, deployed_versions, *, completed_before
+    ):
         self.kept_versions.append(dict(deployed_versions))
+        self.cutoffs.append(completed_before)
         return self.deleted
 
 
@@ -161,10 +168,13 @@ def test_inline_jobs_of_other_versions_are_deleted_keeping_the_defaults() -> Non
     job_store = FakeInlineJobStore(deleted=4)
 
     deleted = delete_inline_household_jobs_of_replaced_versions(
-        job_store, manifest_store
+        job_store, manifest_store, now=NOW
     )
 
     assert deleted == 4
+    # A job that finished in the last ten minutes stays, so a caller still
+    # polling it, as D3 · 5's helper does for ten minutes, finds it.
+    assert job_store.cutoffs == [NOW - timedelta(minutes=10)]
     assert job_store.kept_versions == [
         {
             "us": DeployedHouseholdVersions(

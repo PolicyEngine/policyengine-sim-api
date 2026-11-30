@@ -196,7 +196,7 @@ class ReportRunSeeder:
             job_id=job_id, household_id=household_id, model_id=model_id
         )
 
-    def add_inline_household_job(
+    def add_inline_household_job(  # noqa: PLR0913  # the seeded job, then the row's columns
         self,
         seeded: SeededHouseholdJob,
         *,
@@ -204,12 +204,13 @@ class ReportRunSeeder:
         country: str = "us",
         country_package_version: str = VERSIONS["country_package_version"],
         policyengine_version: str = VERSIONS["policyengine_version"],
+        completed_at: datetime = NOW,
     ) -> UUID:
         """Insert a job of a household given in the request, on the seeded catalog.
 
         It names no household and keeps its situation, as the simulation
-        service writes it; a finished one has completed. ``remove_household_job``
-        removes it too.
+        service writes it; a finished one completed at ``completed_at``.
+        ``remove_household_job`` removes it too.
         """
         jobs = self.table("household_jobs")
         job_id = uuid4()
@@ -230,7 +231,7 @@ class ReportRunSeeder:
                     request_data={"country": country, "year": 2026},
                     tax_benefit_model_version_id=version_id,
                     status=status,
-                    completed_at=NOW if finished else None,
+                    completed_at=completed_at if finished else None,
                     country_package_version=country_package_version,
                     policyengine_version=policyengine_version,
                 )
