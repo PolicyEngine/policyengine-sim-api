@@ -542,8 +542,7 @@ class _CountryModelsLoadedBeforeSnapshot:
         (``src/modal/snapshot_warm_up.py``), so restored containers start with
         work their first calculation for the first precompute year would do.
         """
-        with contextlib.suppress(Exception):
-            _CONTAINER_CALLS.record_snapshot_hook()
+        _CONTAINER_CALLS.try_record_snapshot_hook()
         preload_country_models()
         warm_up_first_calculation()
 

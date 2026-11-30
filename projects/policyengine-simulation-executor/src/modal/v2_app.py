@@ -23,7 +23,6 @@ existing ``policyengine-simulation-py{version}`` applications.
 
 from __future__ import annotations
 
-import contextlib
 import os
 import random
 from typing import TYPE_CHECKING, Any, ClassVar
@@ -400,8 +399,7 @@ class _V2CountryModelsLoadedBeforeSnapshot:
     @modal.enter(snap=True)
     def load_country_models(self) -> None:
         """Load the class's country models, and for the US the SPM capability."""
-        with contextlib.suppress(Exception):
-            _CONTAINER_CALLS.record_snapshot_hook()
+        _CONTAINER_CALLS.try_record_snapshot_hook()
         preload_country_models(self.snapshot_countries)
 
     @modal.enter(snap=False)
