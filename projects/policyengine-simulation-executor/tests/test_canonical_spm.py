@@ -764,11 +764,26 @@ def test_gateway_submission_uses_registry_capability_before_spawn(monkeypatch):
         ),
     )
     monkeypatch.setattr(job_creation_routes, "job_metadata_store", dict)
+    # A unit test reads no Modal Dict: record any lookup of the runtime
+    # estimates table that the submission makes.
+    from policyengine_simulation_contract import runtime_estimates_state
+
+    estimates_dict_lookups = []
+    monkeypatch.setattr(
+        runtime_estimates_state,
+        "modal",
+        SimpleNamespace(
+            Dict=SimpleNamespace(
+                from_name=lambda *args, **kwargs: estimates_dict_lookups.append(args)
+            )
+        ),
+    )
     response = TestClient(create_gateway_app()).post(
         "/simulate/economy/comparison",
         json={"country": "us", "spm": {"geography_kind": "national"}},
     )
     assert response.status_code == 200
+    assert estimates_dict_lookups == []
     assert spawn.call_args.args[0]["spm"] == SELECTION
     assert (
         SPMCapability.model_validate(
