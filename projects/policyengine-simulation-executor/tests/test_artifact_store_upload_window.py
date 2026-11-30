@@ -3,24 +3,19 @@
 These tests run the real ``google.cloud.storage`` upload code against a
 simulated HTTP connection and a simulated clock, so they model slow and
 stalled networks without waiting. Every Stage 12 artifact is written through
-``upload_bytes``: the simulation workers' input and output files, for
-detailed-save simulation runs and for the comparison path alike, and the
+``upload_bytes``: the simulation workers' input and output files, for API v2
+simulation runs and for the comparison path alike, and the
 coordinators' aggregate and comparison files.
 
-The production failures they reproduce (detailed-save API tracker task
-D5 · 1a): on 2026-11-05 a UK national reform worker spent 121 s writing its
-output file, then failed with ``RetryError ... Timeout of 120.0s exceeded,
-last exception: ('Connection aborted.', TimeoutError('The write operation
-timed out'))``; the baseline's 8,307,693-byte file from the same report had
-been written in 1.6 s. A US national reform worker failed the same way on
-2026-11-13.
-
-The rates come from Cloud Trace's record of every output file write from
-2026-10-29 to 2026-11-27 (1,779 writes). The slowest write without a stalled
-request sent 8.3 MB in 25 s (332 KB/s). The slowest request that finished
-after a stall sent 6.5 MB in about 47 s (136 KB/s). The tests send files at
-100 KB/s and 200 KB/s, and stall a connection for five minutes, longer than
-the two failed writes' stalls (two requests of 60 s each).
+The production failures they reproduce are in issue #1145: two reform
+workers whose output file write failed with ``RetryError ... Timeout of
+120.0s exceeded, last exception: ('Connection aborted.', TimeoutError('The
+write operation timed out'))`` after two of its requests stalled for 60 s
+each. The issue also has the upload times the rates here are set against:
+the slowest production write without a stalled request sent 8.3 MB at
+332 KB/s, and the slowest request that finished after a stall about
+136 KB/s. The tests send files at 100 KB/s and 200 KB/s, and stall a
+connection for five minutes.
 """
 
 import base64
@@ -47,15 +42,13 @@ OUTPUT_PATH = "stage-12-runs/production/2026/11/evaluation/simulations/reform.pa
 PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 RESUMABLE_SESSION_URL = "https://storage.simulated/upload/session?upload_id=1"
 
-# Output file sizes in the production artifact bucket, 2026-10-28 to
-# 2026-11-27. Up to 8 MiB, the storage library sends a file in one multipart
-# request; above it, as a resumable upload: one request that opens the
-# upload, then one that sends the file.
-# A US national file (populace_us_2024): the one a reform worker wrote on
-# 2026-11-13 in 108 s, after one request stalled for 60 s.
+# Output file sizes from the production artifact bucket. Up to 8 MiB, the
+# storage library sends a file in one multipart request; above it, as a
+# resumable upload: one request that opens the upload, then one that sends
+# the file.
+# A US national file (populace_us_2024).
 US_NATIONAL_OUTPUT_BYTES = 6_511_791
-# A UK national file (microcosm_uk_2024_25): the baseline of the report whose
-# reform worker failed on 2026-11-05.
+# A UK national file (microcosm_uk_2024_25).
 UK_NATIONAL_OUTPUT_BYTES = 8_307_693
 # The largest file: US local areas (populace_us_2024_acs_local).
 LARGEST_OUTPUT_BYTES = 17_921_840
@@ -106,9 +99,11 @@ class SimulatedStorageConnection:
     all, as on a connection that has stopped carrying data. A request whose
     body isn't sent when its timeout runs out fails the way a socket write
     timeout does in production. The connection holds one object: an upload
-    with ``ifGenerationMatch=0`` once it exists is refused with HTTP 412.
-    ``lose_first_response`` stores the object but drops the response to the
-    request that completed it, as a reset connection does.
+    with ``ifGenerationMatch=0`` once it exists is refused with HTTP 412, and
+    a request to a finished resumable upload session gets the stored object
+    back, as Cloud Storage answers it. ``lose_first_response`` stores the
+    object but drops the response to the request that completed it, as a
+    reset connection does.
     """
 
     clock: SimulatedClock
@@ -121,6 +116,7 @@ class SimulatedStorageConnection:
     is_mtls: bool = False
     _resumable_body: bytearray = field(default_factory=bytearray)
     _resumable_query: dict[str, list[str]] = field(default_factory=dict)
+    _finished_session_object: dict[str, str] | None = None
 
     def request(self, method, url, data=None, headers=None, timeout=None, **options):
         body = data.encode() if isinstance(data, str) else (data or b"")
@@ -157,6 +153,10 @@ class SimulatedStorageConnection:
                 method, url, 200, headers={"Location": RESUMABLE_SESSION_URL}
             )
         if method == "PUT" and url == RESUMABLE_SESSION_URL:
+            if self._finished_session_object is not None:
+                return _response(
+                    method, url, 200, payload=self._finished_session_object
+                )
             first_byte, last_byte, total_bytes = _content_range(
                 headers["Content-Range"]
             )
@@ -175,12 +175,10 @@ class SimulatedStorageConnection:
         return query.get("ifGenerationMatch") == ["0"] and self.object_exists
 
     def _complete_object(self, method, url, query, *, payload):
+        """Store the object; ``payload`` is the file of a resumable upload."""
         if self._precondition_fails(query):
             return _precondition_failed(method, url)
         self.object_exists = True
-        if self.lose_first_response:
-            self.lose_first_response = False
-            raise requests.ConnectionError(RESPONSE_LOST)
         resource = {"bucket": BUCKET_NAME, "name": OUTPUT_PATH, "generation": "1"}
         if payload is not None:
             resource |= {
@@ -188,6 +186,10 @@ class SimulatedStorageConnection:
                 "crc32c": _base64(google_crc32c.Checksum(payload).digest()),
                 "md5Hash": _base64(hashlib.md5(payload).digest()),  # noqa: S324  # Cloud Storage reports MD5 checksums
             }
+            self._finished_session_object = resource
+        if self.lose_first_response:
+            self.lose_first_response = False
+            raise requests.ConnectionError(RESPONSE_LOST)
         return _response(method, url, 200, payload=resource)
 
 
@@ -315,10 +317,30 @@ def test_retry_after_a_lost_response_finds_the_file_already_written(clock):
     assert _every_upload_is_write_once(connection)
 
 
+def test_retry_after_a_lost_response_on_a_resumable_upload_gets_the_stored_file(
+    clock,
+):
+    connection = SimulatedStorageConnection(
+        clock, bytes_per_second=5_000_000, lose_first_response=True
+    )
+
+    # The retried request goes to the finished upload session, which answers
+    # with the stored object, so the write reports that it created it.
+    assert _upload(connection, LARGEST_OUTPUT_BYTES) is True
+
+    assert [(sent.method, sent.finished) for sent in connection.requests] == [
+        ("POST", True),
+        ("PUT", True),
+        ("PUT", True),
+    ]
+    assert _every_upload_is_write_once(connection)
+
+
 def test_upload_on_a_dead_connection_fails_within_the_report_finishing_time(clock):
     # A coordinator writes its aggregate file in the REPORT_FINISHING_SECONDS
-    # its Modal timeout keeps after the child wait, so an upload that never
-    # gets through must give up inside it for the failure to be recorded.
+    # its Modal timeout keeps after the child wait, so an upload whose
+    # requests stall while sending, as in production, must give up inside it
+    # for the failure to be recorded.
     connection = SimulatedStorageConnection(
         clock, bytes_per_second=5_000_000, stalled_until=math.inf
     )

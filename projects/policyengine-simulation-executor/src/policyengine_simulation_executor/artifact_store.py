@@ -39,28 +39,34 @@ ARTIFACT_BUCKET_ENV = "POLICYENGINE_ARTIFACT_BUCKET"
 _HASH_CHUNK_BYTES = 1024 * 1024
 
 # How long ``upload_bytes`` gives each HTTP request, and how long it keeps
-# starting new ones. Stage 12 workers write their simulation output files
-# through it: 6.5 MB for a US national run, 8.3 MB for a UK national run and
-# 17.9 MB at most (US local areas). The storage library's defaults, 60 s per
-# request and no new request after 120 s, failed two reform workers whose
-# requests stopped making progress twice (detailed-save API tracker task
-# D5 · 1a). Of 1,779 output file writes in 30 days, the slowest without a
-# stalled request took 25 s; a request after a stall took about 47 s.
+# starting new ones (issue #1145, which has the production evidence). Stage 12
+# workers write their simulation output files through it: about 6.5 MB for a
+# US national run, 8.3 MB for a UK national run and 17.9 MB for US local
+# areas. With the storage library's defaults, 60 s per request and no new
+# request after 120 s, a write survived one request that stopped making
+# progress but not two, and two reform workers failed that way.
 #
-# 120 s sends the largest file at 150 KB/s. The library checks the deadline
-# only before it starts another request, so 420 s allows four requests, and a
-# file of up to 8 MiB, sent in one request, is written or has failed within
-# about 490 s. A larger file is a resumable upload, whose opening request and
-# file request each get the deadline: within about 980 s. Either fits a
-# worker's Modal timeout (3,000 s or more) beside its calculation (at most
-# 788 s in those 30 days). A coordinator writes its aggregate file and, for a
-# comparison, its comparison file in REPORT_FINISHING_SECONDS (600 s): one
-# write at its longest fits, two in the same report do not, which matters
-# only after children that used nearly their whole wait window.
+# 120 s sends the 17.9 MB file at 150 KB/s; the slowest production write
+# without a stalled request sent 8.3 MB at 332 KB/s. The library checks the
+# deadline only before it starts another request, so 420 s allows four
+# requests. When each failed request stalls while sending its file, as in
+# both failures, a file of up to 8 MiB (one request) is written or has failed
+# within about 490 s, and a larger file (a resumable upload, whose opening
+# request and file request each get the deadline) within about 980 s. A
+# request can take longer when it also waits for its connection or its
+# response, which urllib3 gives the timeout again.
+#
+# Those times fit a worker's Modal timeout (3,000 s or more) beside the
+# calculations it runs (well under 1,000 s in production). They don't fit two
+# worst cases that stage12_timeouts budgets for: a US worker whose
+# region-group calls take their whole 3,600 s keeps 300 s to merge and write,
+# and a coordinator's REPORT_FINISHING_SECONDS (600 s) covers both its
+# aggregate and its comparison write.
+#
 # urllib3 applies a timeout pair's connect value while it sends the request
-# body, so this is one value.
-UPLOAD_REQUEST_TIMEOUT_SECONDS = 120.0
-UPLOAD_RETRY_DEADLINE_SECONDS = 420.0
+# body, so the timeout is one value. The storage library types it as int.
+UPLOAD_REQUEST_TIMEOUT_SECONDS = 120
+UPLOAD_RETRY_DEADLINE_SECONDS = 420
 
 
 @dataclass(frozen=True)
