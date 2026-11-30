@@ -16,8 +16,13 @@ from policyengine_simulation_executor.stage12_timeouts import (
 )
 
 SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
-    "cpu": 8.0,
-    "memory": 32768,
+    # A segment calculates one region group in one process, which keeps about
+    # one core busy; Modal lets a container use free cores beyond its request.
+    # Memory is a request, not a limit: production segments reached 8.6 GiB in
+    # a container that calculated several years without a prebuilt year file
+    # and baseline.
+    "cpu": 1.0,
+    "memory": 12288,
     "timeout": US_SEGMENT_TIMEOUT_SECONDS,
     "retries": 0,
     # Every segment of every US simulation call that may run at once: a

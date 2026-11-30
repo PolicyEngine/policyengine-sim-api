@@ -74,8 +74,11 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
         },
         "run_single_simulation_segment_us": {
             "image": v2_app.us_worker_image,
-            "cpu": 8.0,
-            "memory": 32768,
+            # One region group in one process: about one core busy. In
+            # production, a container that calculated several years without a
+            # prebuilt year file and baseline reached 8.6 GiB (its p99).
+            "cpu": 1.0,
+            "memory": 12288,
             "timeout": 3600,
             "retries": 0,
             "max_containers": 1000,
