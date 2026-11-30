@@ -10,6 +10,26 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.28.1] - 2026-11-30
+
+### Fixed
+
+- Stage 12 simulation workers no longer fail after their calculation when two requests writing their output file to the bucket stop making progress, or when a request sends the file slowly. Every Stage 12 artifact write, for API v2 simulation runs and for comparison-path reports alike, now gives each HTTP request 120 seconds instead of the storage library's 60, and starts new requests for 420 seconds instead of 120. A write therefore survives three stalled requests instead of one, and the largest output file (17.9 MB) is sent in one request at 150 KB/s or faster.
+
+  A write of up to 8 MiB whose requests all stall while sending its file can now take up to 540 seconds instead of 180. A larger file, sent as a resumable upload, can take twice that, and a request that stalls while connecting or waiting for its response can take longer. The Modal timeouts that hold two such writes after a full wait are longer: the US simulation worker's from 3,900 to 4,800 seconds, and the report coordinator's from 5,400 to 6,900 seconds. The coordinator's child-wait window follows the US worker's timeout, and the time it keeps to finish a report grows from 600 to 1,200 seconds. The UK simulation worker's 3,000 seconds already hold them.
+
+
+## [0.28.0] - 2026-11-27
+
+### Added
+
+- Each annual job's `run_simulation` operation record now carries `job_queue_seconds`, the seconds from the gateway's submission of the job to its start in the worker. The gateway sends the submission time with the spawned job as the `_job_submitted_at` parameter; the worker leaves it out of its logged attributes and removes it before the calculation. Years that a budget-window batch spawns carry no queue time.
+
+### Fixed
+
+- Current-law US national baselines of comparison-path reports in the v2 report app (shadow comparisons with production jobs, and the operator-only `POST /internal/stage12/reports`) load their region-group segments from the precomputed baselines again, for the years and SPM selection the precompute stores. Since the precomputed baselines were planned as simulation runs store them, the comparison-path coordinator still gave its baseline the report's plan, so every segment computed a cache key the precompute never stores and calculated its baseline. It now gives the baseline the baseline's stored plan whenever that plan holds every column the report reads from it, as a report run's coordinator does; a report with `include_cliffs: true` and every reform keep the report's plan. A comparison report whose reform turns a labour-supply response on, and whose baseline's own policy turns none on, now splits its US national baseline into 20 region-group segments instead of calculating it in one container.
+
+
 ## [0.27.4] - 2026-11-27
 
 ### Changed

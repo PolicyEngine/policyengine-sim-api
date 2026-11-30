@@ -1,13 +1,64 @@
 """Modal timeouts and waits shared by the Stage 12 app and report coordinator.
 
-This module has no imports, so the Modal app declaration can read it without
-loading the Stage 12 runtime.
+It also holds the request timeout and retry deadline of Stage 12's artifact
+writes (``artifact_store.ArtifactStore.upload_bytes``), from which the Modal
+timeouts that must hold those writes are built. This module has no imports,
+so the Modal app declaration can read it without loading the Stage 12
+runtime.
 """
 
+# How long a Stage 12 artifact write (``artifact_store.ArtifactStore.
+# upload_bytes``) gives each HTTP request, and how long it keeps starting new
+# ones (issue #1145, which has the production evidence). Simulation output
+# files are about 6.5 MB for a US national run, 8.3 MB for a UK national run
+# and 17.9 MB for US local areas. With the storage library's defaults, 60 s
+# per request and no new request after 120 s, a write survived one request
+# that stopped making progress but not two, and two reform workers failed
+# that way.
+#
+# 120 s sends the 17.9 MB file at 150 KB/s; the slowest production write
+# without a stalled request sent 8.3 MB at 332 KB/s. The library checks the
+# deadline only before it starts another request, so 420 s allows four
+# requests. urllib3 applies a timeout pair's connect value while it sends the
+# request body, so the timeout is one value; the storage library types it as
+# int.
+UPLOAD_REQUEST_TIMEOUT_SECONDS = 120
+UPLOAD_RETRY_DEADLINE_SECONDS = 420
+
+# The longest a write of up to 8 MiB, sent in one request, takes when every
+# request stalls while sending its file, as in both production failures: the
+# last request starts by the deadline and runs its whole timeout (420 s +
+# 120 s; the library's defaults gave 120 s + 60 s). A larger file, a resumable
+# upload, takes twice this, since its opening request and its file request
+# each get the deadline; only unsegmented US workers write one (US local
+# areas). A request can also take longer when it stalls while connecting or
+# waiting for its response, which urllib3 gives the timeout again.
+ARTIFACT_WRITE_SECONDS = UPLOAD_RETRY_DEADLINE_SECONDS + UPLOAD_REQUEST_TIMEOUT_SECONDS
+
+# Modal timeout of one region-group call of a segmented US simulation.
+US_SEGMENT_TIMEOUT_SECONDS = 3_600
+
+# Time a segmented US worker keeps for its own work: loading, dispatching its
+# region-group calls and merging their results. In production from 2026-11-18
+# to 2026-11-29 it took at most 59 s, outside the region-group wait and the
+# two write spans (which also hold the output file's serialization).
+US_SEGMENTED_WORKER_OWN_WORK_SECONDS = 120
+
 # Modal timeouts of the simulation workers that the report coordinator starts.
-# A US worker starts 20 region-group calls (3,600 s each), then merges their
-# results and writes one artifact.
-US_SIMULATION_TIMEOUT_SECONDS = 3_900
+# A segmented US worker (US national) writes its input file, starts 20
+# region-group calls, merges their results and writes its output file:
+# 3,600 s + 120 s + 2 x 540 s = 4,800 s. That holds the worker's own worst
+# case. In a report the coordinator's child-wait window (below) opens before
+# the worker starts, so the coordinator's setup and the worker's time queued
+# in Modal also come out of it: about 61 s are left for them when the
+# region-group calls and both writes take their longest. A UK worker's
+# longest call from 2026-10-29 to 2026-11-27 took 421 s, so 3,000 s holds it
+# and two writes.
+US_SIMULATION_TIMEOUT_SECONDS = (
+    US_SEGMENT_TIMEOUT_SECONDS
+    + US_SEGMENTED_WORKER_OWN_WORK_SECONDS
+    + 2 * ARTIFACT_WRITE_SECONDS
+)
 UK_SIMULATION_TIMEOUT_SECONDS = 3_000
 
 # One child-wait window opens when `coordinate_report` starts. It covers
@@ -27,13 +78,24 @@ SIMULATION_WAIT_TIMEOUT_SECONDS = max(
 # result it compares against.
 PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS = 900
 
-# Time left after both waits to read and validate both simulation artifacts,
-# aggregate, write the aggregate and comparison artifacts, and record the
-# outcome or failure. A complete testing-environment US report, including all
-# 40 region-group calculations, took 288 s.
-REPORT_FINISHING_SECONDS = 600
+# Time a coordinator keeps after its child wait to read and validate both
+# simulation artifacts, aggregate, compare and record the outcome or failure,
+# besides its waits and artifact writes. In production from 2026-11-18 to
+# 2026-11-29 the reading, validating, aggregating and recording took at most
+# 13 s; that figure leaves out the comparison, which runs in the same step as
+# the wait for the production result and is quick. The two artifact reads keep
+# the storage library's defaults (60 s per request, retries until 120 s), so
+# a read whose requests all stall can take about 180 s; this allowance holds
+# one such read, not two.
+REPORT_FINISHING_OWN_WORK_SECONDS = 120
 
-# 3,900 s + 900 s + 600 s = 5,400 s.
+# Time left after both waits to do that work and write the aggregate and
+# comparison artifacts: 120 s + 2 x 540 s = 1,200 s.
+REPORT_FINISHING_SECONDS = (
+    REPORT_FINISHING_OWN_WORK_SECONDS + 2 * ARTIFACT_WRITE_SECONDS
+)
+
+# 4,800 s + 900 s + 1,200 s = 6,900 s.
 COORDINATOR_TIMEOUT_SECONDS = (
     SIMULATION_WAIT_TIMEOUT_SECONDS
     + PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS
