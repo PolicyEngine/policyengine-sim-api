@@ -68,7 +68,7 @@ def _row(**overrides) -> dict:
         "job_queue_seconds": None,
         "job_stage_seconds_loading_data": 20.5,
         "job_stage_seconds_baseline": 39.25,
-        "job_stage_seconds_reform": None,
+        "job_stage_seconds_policy_change": None,
         "job_stage_seconds_simulating": None,
         "job_stage_seconds_outputs": 1.0,
     }
@@ -108,20 +108,43 @@ def test_the_query_keeps_one_record_per_job() -> None:
     ) in PRODUCTION_RUNS_QUERY
 
 
+# The worker records the reform stage as "policy_change": the observability
+# library drops every attribute whose key contains "reform".
+STAGE_ATTRIBUTES = {
+    JobStage.LOADING_DATA: "job_stage_seconds_loading_data",
+    JobStage.BASELINE: "job_stage_seconds_baseline",
+    JobStage.REFORM: "job_stage_seconds_policy_change",
+    JobStage.SIMULATING: "job_stage_seconds_simulating",
+    JobStage.OUTPUTS: "job_stage_seconds_outputs",
+}
+
+
 def test_the_query_selects_the_queue_time_and_every_ended_stages_duration() -> None:
-    for stage in JobStage:
-        column = f"job_stage_seconds_{stage.value}"
-        if stage is JobStage.QUEUED:
-            assert column not in PRODUCTION_RUNS_QUERY
-        else:
-            assert (
-                f"SAFE_CAST(JSON_VALUE(json_payload, '$.attributes.{column}') "
-                f"AS FLOAT64) AS {column}"
-            ) in PRODUCTION_RUNS_QUERY
+    assert set(STAGE_ATTRIBUTES) == set(JobStage) - {JobStage.QUEUED}
+    for attribute in STAGE_ATTRIBUTES.values():
+        assert (
+            f"SAFE_CAST(JSON_VALUE(json_payload, '$.attributes.{attribute}') "
+            f"AS FLOAT64) AS {attribute}"
+        ) in PRODUCTION_RUNS_QUERY
+    assert "job_stage_seconds_reform" not in PRODUCTION_RUNS_QUERY
+    assert "job_stage_seconds_queued" not in PRODUCTION_RUNS_QUERY
     assert (
         "SAFE_CAST(JSON_VALUE(json_payload, '$.attributes.job_queue_seconds') "
         "AS FLOAT64) AS job_queue_seconds"
     ) in PRODUCTION_RUNS_QUERY
+
+
+def test_the_query_leaves_out_local_area_breakdown_runs() -> None:
+    """They record the UK as their region but load another dataset."""
+    assert (
+        "AND JSON_VALUE(json_payload, '$.attributes.breakdown') IS NULL"
+    ) in PRODUCTION_RUNS_QUERY
+
+
+def test_a_row_reads_the_reform_stage_from_its_policy_change_attribute() -> None:
+    run = production_run_from_row(_row(job_stage_seconds_policy_change=27.5))
+
+    assert run.stage_seconds[JobStage.REFORM] == 27.5
 
 
 def test_reading_runs_the_query_for_the_window_with_a_byte_limit() -> None:
