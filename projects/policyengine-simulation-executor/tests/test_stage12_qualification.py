@@ -484,3 +484,112 @@ def test_default_existing_runner_uses_and_shuts_down_a_local_runtime(
         ),
         "shutdown",
     ]
+
+
+UK_RELEASE_DATA_VERSION = "microcosm-uk-2024-25-national-release"
+UK_LOCAL_AREA_REVISION = "microcosm-uk-2024-25-dense-revision"
+
+
+class _Stage12SimulationsStartedError(Exception):
+    """Raised by a stand-in worker: qualification got past the existing result."""
+
+
+def _uk_area_report(region: str):
+    """Return a UK report of ``region``, its simulations on the local-area dataset."""
+    from policyengine_simulation_contract.stage12_execution import (
+        ReportExecutionInput,
+    )
+
+    provenance = bundle_provenance()
+    bundle = provenance.model_copy(
+        update={
+            "country_package_name": "policyengine-uk",
+            "country_package_version": "2.174.1",
+            "dataset": provenance.dataset.model_copy(
+                update={
+                    "identity": "microcosm_uk_2024_25_dense",
+                    "uri": "hf://policyengine/microcosm-uk/dense.h5@revision",
+                    "artifact_revision": UK_LOCAL_AREA_REVISION,
+                }
+            ),
+        }
+    )
+    payload = report_execution_input().model_dump(mode="json")
+    for role in ("baseline", "reform"):
+        payload[role]["geography"] = {"country": "uk", "region": region}
+        payload[role]["bundle"] = bundle.model_dump(mode="json")
+        payload[role]["population"]["artifact"]["uri"] = bundle.dataset.uri
+    return ReportExecutionInput.model_validate(payload)
+
+
+def _qualify_uk_area_report(monkeypatch, region: str, existing_data_version: str):
+    """Qualify a UK area report whose existing result has ``existing_data_version``."""
+    from policyengine_simulation_executor import (
+        release_bundle,
+        stage12_qualification,
+    )
+
+    installed_uk_release = SimpleNamespace(
+        default_dataset="microcosm_uk_2024_25", data_version=UK_RELEASE_DATA_VERSION
+    )
+    monkeypatch.setattr(
+        release_bundle,
+        "get_country_release_bundle",
+        lambda _country: installed_uk_release,
+    )
+    uk_plan = planned_simulation(SimulationRole.BASELINE).output_plan.model_copy(
+        update={"country": "uk"}
+    )
+    monkeypatch.setattr(
+        stage12_qualification, "resolve_report_output_plan", lambda _report: uk_plan
+    )
+    report = _uk_area_report(region)
+    existing_request = {
+        **_existing_request(),
+        "country": "uk",
+        "region": region,
+        "version": report.baseline.bundle.country_package_version,
+    }
+
+    def start_stage12_simulation(_simulation):
+        raise _Stage12SimulationsStartedError
+
+    qualify_report_parity(
+        existing_request,
+        report,
+        runners=QualificationRunners(
+            existing=_matching_existing_runner(
+                report,
+                _frames(100.0),
+                _frames(120.0),
+                data_version=existing_data_version,
+            ),
+            single_simulation=start_stage12_simulation,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "region", ["constituency/E14001063", "local_authority/E09000022"]
+)
+def test_qualification_accepts_the_release_data_version_for_a_uk_area_report(
+    monkeypatch, region
+) -> None:
+    # API v1's calculation labels it with the release's data version, although
+    # it loads the local-area dataset.
+    with pytest.raises(_Stage12SimulationsStartedError):
+        _qualify_uk_area_report(monkeypatch, region, UK_RELEASE_DATA_VERSION)
+
+
+def test_qualification_rejects_the_local_area_revision_for_a_uk_area_report(
+    monkeypatch,
+) -> None:
+    with pytest.raises(ParityMismatchError) as error:
+        _qualify_uk_area_report(
+            monkeypatch, "constituency/E14001063", UK_LOCAL_AREA_REVISION
+        )
+
+    assert (error.value.code, error.value.path) == (
+        "dataset_provenance_mismatch",
+        "report.data_version",
+    )

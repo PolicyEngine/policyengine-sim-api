@@ -443,15 +443,21 @@ def test_aggregate_report_wraps_builder_output_with_report_provenance(
 
 
 @pytest.mark.parametrize(
-    ("identity", "artifact_revision", "expected"),
+    ("region", "identity", "artifact_revision", "expected"),
     [
-        ("populace_us_2024", "0ff35303", RELEASE_DATA_VERSION),
-        ("populace_us_2024_acs_local", "28f355b8", "28f355b8"),
+        ("us", "populace_us_2024", "0ff35303", RELEASE_DATA_VERSION),
+        ("state/CA", "populace_us_2024_acs_local", "28f355b8", "28f355b8"),
+        (
+            "congressional_district/CA-01",
+            "populace_us_2024_acs_local",
+            "28f355b8",
+            "28f355b8",
+        ),
     ],
-    ids=["default-dataset", "regional-dataset"],
+    ids=["national", "state", "congressional-district"],
 )
-def test_the_reported_data_version_is_the_release_version_only_for_the_default_dataset(
-    identity, artifact_revision, expected, monkeypatch
+def test_a_us_run_reports_the_release_version_only_on_the_default_dataset(
+    region, identity, artifact_revision, expected, monkeypatch
 ) -> None:
     from policyengine_simulation_executor.stage12_runtime.aggregation import (
         reported_data_version,
@@ -462,17 +468,93 @@ def test_the_reported_data_version_is_the_release_version_only_for_the_default_d
         update={"identity": identity, "artifact_revision": artifact_revision}
     )
 
-    assert reported_data_version("us", dataset) == expected
+    assert reported_data_version("us", dataset, region=region) == expected
 
 
-@pytest.mark.parametrize("region_type", ["national", "state"])
-def test_stage12_reports_the_us_data_version_the_main_path_reports(
-    region_type,
+UK_RELEASE_DATA_VERSION = "microcosm-uk-2024-25-national-release"
+UK_LOCAL_AREA_REVISION = "microcosm-uk-2024-25-dense-revision"
+
+
+@pytest.mark.parametrize(
+    ("region", "expected"),
+    [
+        ("constituency/E14001063", UK_RELEASE_DATA_VERSION),
+        ("local_authority/E09000022", UK_RELEASE_DATA_VERSION),
+        ("uk", UK_LOCAL_AREA_REVISION),
+        ("country/wales", UK_LOCAL_AREA_REVISION),
+    ],
+    ids=["constituency", "local-authority", "uk-wide", "nation"],
+)
+def test_a_uk_report_on_the_local_area_dataset_reports_the_release_version_for_one_area(
+    region, expected, monkeypatch
 ) -> None:
-    # Both paths read the installed bundle, with nothing stubbed. Since
+    # API v1's calculation labels a constituency or local-authority run with
+    # the release's data version, although it loads the local-area dataset,
+    # and its local-area breakdown run with that dataset's revision.
+    from policyengine_simulation_executor import release_bundle
+    from policyengine_simulation_executor.stage12_runtime.aggregation import (
+        reported_data_version,
+    )
+
+    installed_uk_release = SimpleNamespace(
+        default_dataset="microcosm_uk_2024_25", data_version=UK_RELEASE_DATA_VERSION
+    )
+    monkeypatch.setattr(
+        release_bundle,
+        "get_country_release_bundle",
+        lambda _country: installed_uk_release,
+    )
+    dataset = bundle_provenance().dataset.model_copy(
+        update={
+            "identity": "microcosm_uk_2024_25_dense",
+            "artifact_revision": UK_LOCAL_AREA_REVISION,
+        }
+    )
+
+    assert reported_data_version("uk", dataset, region=region) == expected
+
+
+def _installed_country(country_code: str):
+    """Return the installed bundle's entry for ``country_code``."""
+    from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
+
+    return next(
+        item
+        for item in load_stage12_bundle().bundle.countries
+        if item.country == country_code
+    )
+
+
+def _dataset_provenance(country, identity: str):
+    """Return ``country``'s dataset ``identity`` as a simulation names it."""
+    from policyengine_simulation_contract.stage12_execution import DatasetProvenance
+
+    dataset = next(item for item in country.datasets if item.identity == identity)
+    return DatasetProvenance(
+        identity=identity,
+        uri=dataset.uri,
+        artifact_revision=dataset.artifact_revision,
+        data_package_name=country.data_package_name,
+        data_package_version=country.data_package_version,
+    )
+
+
+@pytest.mark.parametrize(
+    ("country_code", "region"),
+    [
+        ("us", "us"),
+        ("us", "state/CA"),
+        ("us", "congressional_district/CA-01"),
+        ("uk", "constituency/E14001063"),
+        ("uk", "local_authority/E09000022"),
+    ],
+)
+def test_stage12_reports_the_data_version_api_v1s_calculation_reports(
+    country_code, region
+) -> None:
+    # Both read the installed bundle, with nothing stubbed. Since
     # policyengine.py 6.20.0 the US default dataset's revision is a Hugging
     # Face commit, no longer the release's data version.
-    from policyengine_simulation_contract.stage12_execution import DatasetProvenance
     from policyengine_simulation_executor.simulation_output_provenance import (
         output_data_version,
     )
@@ -480,38 +562,46 @@ def test_stage12_reports_the_us_data_version_the_main_path_reports(
         DatasetSelection,
         _selected_dataset_revision,
     )
-    from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
     from policyengine_simulation_executor.stage12_runtime.aggregation import (
         reported_data_version,
     )
 
-    us = next(
-        country
-        for country in load_stage12_bundle().bundle.countries
-        if country.country == "us"
-    )
-    identity = us.dataset_for_region_type(region_type)
-    dataset = next(item for item in us.datasets if item.identity == identity)
+    country = _installed_country(country_code)
+    dataset = _dataset_provenance(country, country.dataset_for_region(region))
     selection = DatasetSelection(
-        identity, dataset.uri, is_default=identity == us.default_dataset
+        dataset.identity,
+        dataset.uri,
+        is_default=dataset.identity == country.default_dataset,
     )
-    main_path = output_data_version(
-        "us", runtime=None, resolved=_selected_dataset_revision("us", selection)
+    api_v1_label = output_data_version(
+        country_code,
+        runtime=None,
+        resolved=_selected_dataset_revision(country_code, selection),
     )
 
-    assert (
-        reported_data_version(
-            "us",
-            DatasetProvenance(
-                identity=identity,
-                uri=dataset.uri,
-                artifact_revision=dataset.artifact_revision,
-                data_package_name=us.data_package_name,
-                data_package_version=us.data_package_version,
-            ),
-        )
-        == main_path
+    assert reported_data_version(country_code, dataset, region=region) == (api_v1_label)
+
+
+@pytest.mark.parametrize("region", ["uk", "country/wales"])
+def test_stage12_labels_a_uk_local_area_report_as_api_v1s_breakdown_run_does(
+    region,
+) -> None:
+    # A UK-wide or nation report on the local-area dataset stands for API
+    # v1's local-area breakdown run, which names the local-area dataset's
+    # revision. With the installed bundle, nothing stubbed.
+    from policyengine_simulation_executor.simulation_runtime import (
+        _manifest_dataset_revision,
     )
+    from policyengine_simulation_executor.stage12_runtime.aggregation import (
+        reported_data_version,
+    )
+
+    local_area_dataset = "microcosm_uk_2024_25_dense"
+    dataset = _dataset_provenance(_installed_country("uk"), local_area_dataset)
+    breakdown_label = _manifest_dataset_revision("uk", local_area_dataset)
+
+    assert breakdown_label == dataset.artifact_revision
+    assert reported_data_version("uk", dataset, region=region) == breakdown_label
 
 
 def test_single_worker_rejects_combined_baseline_and_reform_input() -> None:
