@@ -127,11 +127,14 @@ def _run_one_input(
         "calculate_segment",
         lambda *_arguments, **_keywords: SegmentResult(calculation()),
     )
+    return _call_worker(worker), runtime
+
+
+def _call_worker(worker: Callable[..., dict]) -> dict:
+    """Call ``worker`` with one input of the kind its callers send."""
     if worker.__name__ == SEGMENT_WORKER_METHOD:
-        result = worker({"simulation": {"role": "baseline"}, "segment_index": 0})
-    else:
-        result = worker({"role": "baseline"}, {})
-    return result, runtime
+        return worker({"simulation": {"role": "baseline"}, "segment_index": 0})
+    return worker({"role": "baseline"}, {})
 
 
 def _calculation_raising(error: BaseException) -> Callable[[], dict]:
@@ -259,41 +262,56 @@ def test_a_failed_stop_request_still_ends_the_input_in_its_cancellation(
         and record.levelno == logging.WARNING
     ]
     assert warning.interruption == "InputCancelledForTest"
+    # The field also reaches the record the observability runtime emits.
+    assert warning.policyengine_attributes == {"interruption": "InputCancelledForTest"}
     assert warning.exc_info is not None
     assert warning.exc_info[1] is input_fetching.stop_error
 
 
-@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
-def test_a_failed_stop_request_is_logged_before_the_calls_telemetry_shuts_down(
-    monkeypatch, method_name
+@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+def test_an_input_interrupted_while_its_telemetry_starts_stops_its_container(
+    monkeypatch, method_name, called_through
 ) -> None:
-    # Shutting the call's observability runtime down removes its log handler,
-    # so a warning logged after that never reaches Cloud Logging.
+    # The first input of a container restored from the memory snapshot
+    # imports the telemetry libraries while it sets up its call's
+    # observability, so a cancellation can stop those imports partway.
     v2_app = _load_v2_app(monkeypatch)
-    v2_app.modal.experimental.input_fetching.stop_error = RuntimeError(
-        "ContainerStop request failed"
-    )
-    runtime = RecordingRuntime()
-    shutdown_calls_when_logged: list[int] = []
+    input_fetching = v2_app.modal.experimental.input_fetching
+    cancellation = InputCancelledForTest("Input was cancelled by user")
 
-    class ShutdownCallsAtLogging(logging.Handler):
-        def emit(self, _record: logging.LogRecord) -> None:
-            shutdown_calls_when_logged.append(runtime.shutdown_calls)
+    def start_telemetry(**_options) -> RecordingRuntime:
+        raise cancellation
 
-    handler = ShutdownCallsAtLogging(level=logging.WARNING)
-    interrupted_inputs_logger = logging.getLogger("src.modal.interrupted_inputs")
-    interrupted_inputs_logger.addHandler(handler)
-    try:
-        with pytest.raises(InputCancelledForTest):
-            _run_one_input(
-                monkeypatch,
-                v2_app,
-                _worker(v2_app, method_name, "class method"),
-                _calculation_raising(InputCancelledForTest("Input was cancelled")),
-                runtime=runtime,
-            )
-    finally:
-        interrupted_inputs_logger.removeHandler(handler)
+    monkeypatch.setattr(v2_app, "init_process_observability", start_telemetry)
 
-    assert shutdown_calls_when_logged == [0]
-    assert runtime.shutdown_calls == 1
+    with pytest.raises(InputCancelledForTest) as raised:
+        _call_worker(_worker(v2_app, method_name, called_through))
+
+    assert raised.value is cancellation
+    assert input_fetching.stop_requests == 1
+
+
+@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+def test_an_input_interrupted_while_its_telemetry_shuts_down_stops_its_container(
+    monkeypatch, method_name, called_through
+) -> None:
+    v2_app = _load_v2_app(monkeypatch)
+    input_fetching = v2_app.modal.experimental.input_fetching
+    cancellation = InputCancelledForTest("Input was cancelled by user")
+
+    class RuntimeCancelledWhileShuttingDown(RecordingRuntime):
+        def shutdown(self) -> None:
+            super().shutdown()
+            raise cancellation
+
+    with pytest.raises(InputCancelledForTest) as raised:
+        _run_one_input(
+            monkeypatch,
+            v2_app,
+            _worker(v2_app, method_name, called_through),
+            lambda: {"calculated": True},
+            runtime=RuntimeCancelledWhileShuttingDown(),
+        )
+
+    assert raised.value is cancellation
+    assert input_fetching.stop_requests == 1
