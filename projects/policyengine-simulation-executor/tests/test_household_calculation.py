@@ -274,6 +274,45 @@ def test_single_values_are_calculated_for_the_request_year() -> None:
     assert situation["households"]["home"]["net_income"] == {"2024": 2.5}
 
 
+def test_values_keyed_by_month_are_calculated_for_their_months() -> None:
+    # A household mixing a value given once with values keyed by month, as
+    # API v1's inline body may send: the one value is for the request's year,
+    # and each month is passed on and calculated as it is named.
+    created: list[dict] = []
+    calculated: list[tuple[str, object]] = []
+
+    class RecordingSimulation(_stand_in_simulation({"net_income": np.array([2.5])})):
+        def __init__(self, **options: object) -> None:
+            super().__init__(**options)
+            created.append(self.situation)
+
+        def calculate(self, variable_name: str, period: str):
+            calculated.append((variable_name, str(period)))
+            return super().calculate(variable_name, period)
+
+    household = {
+        "people": {"you": {"age": 30}},
+        "households": {
+            "home": {
+                "members": ["you"],
+                "net_income": {"2026-01": None, "2026-02": None},
+            }
+        },
+    }
+
+    outcome = _calculate_with_stand_in(RecordingSimulation, household, year="2026")
+
+    assert isinstance(outcome, HouseholdExecutionResult), outcome
+    assert created[0]["people"]["you"]["age"] == {"2026": 30}
+    assert created[0]["households"]["home"]["net_income"] == {
+        "2026-01": None,
+        "2026-02": None,
+    }
+    assert calculated == [("net_income", "2026-01"), ("net_income", "2026-02")]
+    home = outcome.output.household.to_situation()["households"]["home"]
+    assert home["net_income"] == {"2026-01": 2.5, "2026-02": 2.5}
+
+
 def test_dates_are_written_as_the_public_api_writes_them() -> None:
     # The Public API's Flask JSON encoder writes a date as an HTTP date.
     household = {

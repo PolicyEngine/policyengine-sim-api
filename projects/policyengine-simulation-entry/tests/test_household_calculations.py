@@ -1004,13 +1004,17 @@ async def test_an_inline_household_is_calculated_without_reading_or_storing_rows
 async def test_the_household_function_receives_the_inline_situation_unchanged():
     """Keys keep the caller's order, numbers their types, and axes stay inside.
 
-    An axis's keys keep the order the caller gave them in, here the app's
-    household codec's, which is not the contract model's.
+    Values given once, by year and by month pass as given. An axis's keys
+    keep the order the caller gave them in, here the app's household codec's,
+    which is not the contract model's.
     """
     situation = {
         "people": {
             "you": {"employment_income": {"2026": 30_000.5}, "age": {"2026": 40}},
-            "partner": {"age": 38},
+            "partner": {
+                "age": 38,
+                "employment_income": {"2026-01": 1_000, "2026-02": 1_250.5},
+            },
         },
         "tax_units": {"your tax unit": {"members": ["partner", "you"]}},
         "households": {
