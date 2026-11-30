@@ -16,6 +16,7 @@ from policyengine_simulation_executor.stage12_runtime import (
 from policyengine_simulation_executor.stage12_runtime.comparison import (
     PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS,
 )
+from policyengine_simulation_executor.stage12_timeouts import REPORT_FINISHING_SECONDS
 from stage12_child_call_support import (
     ScriptedChildInvoker,
     assert_cancelled,
@@ -54,7 +55,7 @@ def _declared_modal_timeouts(monkeypatch):
 # After the child window closes and the production-result wait ends, the
 # coordinator still has to read both simulation artifacts, aggregate, write its
 # artifacts, and record the outcome before Modal stops it.
-MINIMUM_FINISHING_SECONDS = 600
+MINIMUM_FINISHING_SECONDS = REPORT_FINISHING_SECONDS
 
 
 def test_declared_modal_timeouts_fit_the_shared_wait_window(monkeypatch) -> None:

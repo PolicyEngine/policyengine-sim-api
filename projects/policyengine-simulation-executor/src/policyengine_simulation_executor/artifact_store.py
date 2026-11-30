@@ -31,6 +31,10 @@ from typing import TYPE_CHECKING, Any
 from google.api_core.exceptions import NotFound, PreconditionFailed
 
 from policyengine_simulation_executor import artifact_keys
+from policyengine_simulation_executor.stage12_timeouts import (
+    UPLOAD_REQUEST_TIMEOUT_SECONDS,
+    UPLOAD_RETRY_DEADLINE_SECONDS,
+)
 
 if TYPE_CHECKING:
     from google.cloud import storage
@@ -154,12 +158,24 @@ class ArtifactStore:
         *,
         content_type: str,
     ) -> bool:
-        """Write immutable bytes and report whether this call created them."""
+        """Write immutable bytes and report whether this call created them.
+
+        Each request may take ``UPLOAD_REQUEST_TIMEOUT_SECONDS`` and retries
+        start until ``UPLOAD_RETRY_DEADLINE_SECONDS``; ``stage12_timeouts``
+        explains both and the Modal timeouts that hold such a write.
+        ``if_generation_match=0`` makes a retry safe: a request whose earlier
+        attempt stored the object is refused, and the call reports the object
+        as already there.
+        """
+        from google.cloud.storage.retry import DEFAULT_RETRY
+
         try:
             self._blob(path).upload_from_string(
                 payload,
                 content_type=content_type,
                 if_generation_match=0,
+                timeout=UPLOAD_REQUEST_TIMEOUT_SECONDS,
+                retry=DEFAULT_RETRY.with_timeout(UPLOAD_RETRY_DEADLINE_SECONDS),
             )
         except PreconditionFailed:
             return False

@@ -43,6 +43,7 @@ from policyengine_simulation_executor.stage12_timeouts import (
     COORDINATOR_TIMEOUT_SECONDS,
     HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
     UK_SIMULATION_TIMEOUT_SECONDS,
+    US_SEGMENT_TIMEOUT_SECONDS,
     US_SIMULATION_TIMEOUT_SECONDS,
 )
 from policyengine_simulation_observability.observability import (
@@ -192,7 +193,7 @@ _SEGMENT_WORKER_OPTIONS: dict[str, Any] = {
     "image": us_worker_image,
     "cpu": 8.0,
     "memory": 32768,
-    "timeout": 3600,
+    "timeout": US_SEGMENT_TIMEOUT_SECONDS,
     "retries": 0,
     # Every segment of every US simulation call that may run at once: a
     # segment queued behind this limit counts against its caller's wait.
