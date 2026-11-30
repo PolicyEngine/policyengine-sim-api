@@ -262,7 +262,7 @@ def test_a_failed_stop_request_still_ends_the_input_in_its_cancellation(
         and record.levelno == logging.WARNING
     ]
     assert warning.interruption == "InputCancelledForTest"
-    # The field also reaches the record the observability runtime emits.
+    # Passed through log_extra, as the repository's logging rule requires.
     assert warning.policyengine_attributes == {"interruption": "InputCancelledForTest"}
     assert warning.exc_info is not None
     assert warning.exc_info[1] is input_fetching.stop_error

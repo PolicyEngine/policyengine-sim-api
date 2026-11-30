@@ -469,7 +469,8 @@ setup. The next input starts in a new container, which for a worker class is
 restored from the memory snapshot. A pre-emption's `KeyboardInterrupt` sends no
 request, since Modal shuts that container down itself. A failed request is
 logged to the container's standard error, which Modal's logs attribute to the
-call: the call's observability runtime has shut down by then.
+call: by then the call's observability runtime has shut down, or never
+started.
 
 **Pre-emption and cancellation.** Modal runs a pre-empted call again under the
 same call ID, and each claim lets that call resume. A pre-empted coordinator
