@@ -60,7 +60,7 @@ from policyengine_simulation_observability.telemetry import (
     normalize_observability_context,
 )
 from src.modal.country_model_preload import preload_country_models
-from src.modal.interrupted_inputs import stop_fetching_inputs_after_interruption
+from src.modal.interrupted_inputs import stop_fetching_inputs_if_interrupted
 from src.modal.v2_images import (
     BUNDLE_VALUES,
     RESOLVED_BUNDLE,
@@ -124,6 +124,7 @@ if os.environ.get("MODAL_APP_NAME") not in {None, "", APP_NAME}:
 
 
 app = modal.App(APP_NAME)
+_stop_fetching_inputs = modal.experimental.stop_fetching_inputs
 comparison_runtime_secret = modal.Secret.from_name("stage12-evaluation-runtime")
 worker_secrets = [
     gcp_secret,
@@ -186,8 +187,7 @@ def validate_worker_uk() -> dict:
 # code from before the classes: an entry service revision (the stable one
 # during a deploy, or one a rollback routes traffic back to), and a coordinator
 # or US worker call running while this app is redeployed in place. Both run the
-# same calculation. An input that ends partway, as Modal's cancellation
-# ends it, stops its container taking further inputs (interrupted_inputs).
+# same calculation.
 _SEGMENT_WORKER_OPTIONS: dict[str, Any] = {
     "image": us_worker_image,
     "cpu": 8.0,
@@ -218,7 +218,6 @@ _UK_SIMULATION_WORKER_OPTIONS: dict[str, Any] = {
 }
 
 
-@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_segment_us(
     payload: dict,
     *,
@@ -256,11 +255,13 @@ def _run_single_simulation_segment_us(
             return stage12_runtime.calculate_segment(
                 payload, runtime=runtime
             ).model_dump(mode="python")
+    except BaseException as ending:
+        stop_fetching_inputs_if_interrupted(ending, _stop_fetching_inputs)
+        raise
     finally:
         runtime.shutdown()
 
 
-@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_us(
     payload: dict,
     context: dict,
@@ -322,11 +323,13 @@ def _run_single_simulation_us(
                 ),
                 modal_call_id=modal_call_id,
             )
+    except BaseException as ending:
+        stop_fetching_inputs_if_interrupted(ending, _stop_fetching_inputs)
+        raise
     finally:
         runtime.shutdown()
 
 
-@stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
 def _run_single_simulation_uk(
     payload: dict,
     context: dict,
@@ -370,6 +373,9 @@ def _run_single_simulation_uk(
                 ),
                 modal_call_id=modal_call_id,
             )
+    except BaseException as ending:
+        stop_fetching_inputs_if_interrupted(ending, _stop_fetching_inputs)
+        raise
     finally:
         runtime.shutdown()
 

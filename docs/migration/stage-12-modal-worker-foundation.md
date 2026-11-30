@@ -456,6 +456,17 @@ unfinished under the call that ended is failed while it still records that call
 waiting for it stops. Each waiting report run holds a coordinator container
 (25 at most) while it waits, within its own wait window.
 
+**Interrupted worker inputs.** Modal runs a worker container's inputs one after
+another in one Python process, and a cancellation can stop an import partway
+and leave the process unable to run later inputs. A simulation worker or
+segment whose input ends in a `BaseException` that is not an `Exception`, such
+as Modal's `InputCancellation`, therefore asks Modal to send its container no
+further inputs (`modal.experimental.stop_fetching_inputs`, in
+`src/modal/interrupted_inputs.py`), then raises the same exception. The next
+input starts in a new container, which for a worker class is restored from the
+memory snapshot. A pre-emption's `KeyboardInterrupt` sends no request, since
+Modal shuts that container down itself.
+
 **Pre-emption and cancellation.** Modal runs a pre-empted call again under the
 same call ID, and each claim lets that call resume. A pre-empted coordinator
 records nothing and cancels no worker; the restarted coordinator waits for each
@@ -471,15 +482,6 @@ fails a simulation run that records a call whatever report runs name it,
 since new ones may keep joining a run whose call Modal never ends; a run no
 call has claimed waits for the report runs naming it, as a budget window's
 later year does for the earlier years.
-
-A simulation worker or segment whose input ends in Modal's cancellation, or in
-any other `BaseException` that is not an `Exception` apart from a pre-emption's
-`KeyboardInterrupt`, asks Modal to send its container no further inputs
-(`modal.experimental.stop_fetching_inputs`, in `src/modal/interrupted_inputs.py`),
-then raises the same exception. A cancellation can stop an import partway and
-leave the process unable to run the next input, so that input starts in a new
-container, restored from the memory snapshot. A pre-empted container is shut
-down by Modal anyway.
 
 **Applications deployed before this change** reject both calls before writing
 anything: their `coordinate_report` requires an evaluation record, and their
