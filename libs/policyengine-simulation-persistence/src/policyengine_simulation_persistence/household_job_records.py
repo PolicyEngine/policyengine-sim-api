@@ -2,9 +2,12 @@
 
 A household calculation is one ``household_jobs`` row, which the service
 creates and a household function on Modal calculates. The service reads the
-stored household and the catalog version from API v1's tables, creates
-the job ``pending`` with no Modal call ID, naming the stored policy and
-dynamic it applies, starts the call, then records the
+stored household and the catalog version from API v1's tables, or for a
+household given in the request the catalog version alone, creates the job
+``pending`` with no Modal call ID, naming the stored household, policy and
+dynamic it applies (none for a household given in the request, whose
+situation and parameter values the job keeps), starts the call, then
+records the
 call's ID, or fails the job at once when Modal refuses the call. Both updates
 apply only while the job is still ``pending`` with no call ID: the household
 function may already have claimed it, and the stuck-run sweep fails a pending
@@ -75,14 +78,17 @@ class StoredHousehold:
 class NewHouseholdJob:
     """A household job to create, ``pending`` and with no Modal call yet.
 
-    ``policy_id`` and ``dynamic_id`` name the stored policy and dynamic it
-    applies, each None for none. ``request_data`` holds the request as the
-    service received it.
+    ``household_id``, ``policy_id`` and ``dynamic_id`` name the stored
+    household, policy and dynamic it applies, each None for none: a household
+    given in the request names none of them, and its job keeps the situation
+    in ``household_situation`` and any parameter values sent with it in
+    ``policy_parameter_values`` instead. ``request_data`` holds the
+    calculation's options as the service received them.
     """
 
     id: UUID
     country: str
-    household_id: UUID
+    household_id: UUID | None
     policy_id: UUID | None
     dynamic_id: UUID | None
     year: int
@@ -90,6 +96,8 @@ class NewHouseholdJob:
     tax_benefit_model_version_id: UUID
     country_package_version: str
     policyengine_version: str
+    household_situation: dict[str, Any] | None = None
+    policy_parameter_values: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -98,13 +106,14 @@ class HouseholdJobRecord:
 
     ``result`` is the household function's outcome document, set once it
     has finished: the calculated household, or the failure with its reason.
-    ``error_message`` summarizes a failure in one line.
+    ``error_message`` summarizes a failure in one line. ``household_id`` is
+    None for a household given in the request.
     """
 
     id: UUID
     status: HouseholdJobStatus
     country: str
-    household_id: UUID
+    household_id: UUID | None
     policy_id: UUID | None
     dynamic_id: UUID | None
     year: int
@@ -181,6 +190,8 @@ def insert_household_job(session: Session, job: NewHouseholdJob) -> None:
             id=job.id,
             country=job.country,
             household_id=job.household_id,
+            household_situation=job.household_situation,
+            policy_parameter_values=job.policy_parameter_values,
             policy_id=job.policy_id,
             dynamic_id=job.dynamic_id,
             year=job.year,

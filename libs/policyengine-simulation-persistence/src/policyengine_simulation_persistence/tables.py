@@ -627,7 +627,13 @@ class ReportRun(ServiceBase):
 
 
 class HouseholdJob(ServiceBase):
-    """One household calculation."""
+    """One household calculation.
+
+    It names a stored household in ``household_id``, or keeps the situation
+    a caller sent in ``household_situation``, with any parameter values sent
+    with it in ``policy_parameter_values`` (each SQL NULL when absent).
+    ``request_data`` holds the calculation's options.
+    """
 
     __tablename__ = "household_jobs"
     __table_args__: ClassVar = (
@@ -658,6 +664,21 @@ class HouseholdJob(ServiceBase):
         ),
         _completion_required("household_jobs"),
         _year_between("household_jobs", nullable=False),
+        CheckConstraint(
+            "(household_id IS NULL AND household_situation IS NOT NULL) "
+            "OR (household_id IS NOT NULL AND household_situation IS NULL)",
+            name="ck_household_jobs_one_household_source",
+        ),
+        CheckConstraint(
+            "household_situation IS NULL "
+            "OR json_typeof(household_situation) = 'object'",
+            name="ck_household_jobs_household_situation_object",
+        ),
+        CheckConstraint(
+            "policy_parameter_values IS NULL "
+            "OR (household_situation IS NOT NULL AND policy_id IS NULL)",
+            name="ck_household_jobs_inline_policy",
+        ),
         Index("ix_household_jobs_household_id", "household_id"),
         Index("ix_household_jobs_status_created_at", "status", "created_at"),
         Index(
@@ -680,7 +701,13 @@ class HouseholdJob(ServiceBase):
     started_at: Mapped[datetime | None] = optional_timestamp_column()
     completed_at: Mapped[datetime | None] = optional_timestamp_column()
     updated_at: Mapped[datetime] = server_timestamp_column()
-    household_id: Mapped[UUID] = mapped_column(Uuid)
+    household_id: Mapped[UUID | None] = mapped_column(Uuid)
+    household_situation: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
+    policy_parameter_values: Mapped[dict[str, Any] | None] = mapped_column(
+        JSON(none_as_null=True)
+    )
     year: Mapped[int] = mapped_column(Integer)
     tax_benefit_model_version_id: Mapped[UUID] = mapped_column(Uuid)
     country_package_version: Mapped[str] = mapped_column(String(VERSION_LENGTH))

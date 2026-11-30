@@ -185,7 +185,9 @@ and this repository has no migration chain of its own
 - the run tables the v2 Modal coordinator, workers, household functions and
   stuck-run sweep write as the Modal worker role: `report_runs`,
   `simulation_runs`, `budget_window_runs`, the result tables,
-  `household_jobs` and `cliff_impacts`. They use the same models, in
+  `household_jobs` and `cliff_impacts`. The role also deletes finished
+  `household_jobs` rows of households given in the request whose versions a
+  deployment replaced. They use the same models, in
   `libs/policyengine-simulation-persistence` (`tables.py` and
   `result_tables.py`, which `sim.persistence.models-match-public-api`
   compares with the Public API's tables), through the stores in

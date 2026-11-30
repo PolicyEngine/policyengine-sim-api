@@ -196,8 +196,50 @@ class ReportRunSeeder:
             job_id=job_id, household_id=household_id, model_id=model_id
         )
 
+    def add_inline_household_job(  # noqa: PLR0913  # the seeded job, then the row's columns
+        self,
+        seeded: SeededHouseholdJob,
+        *,
+        status: str,
+        country: str = "us",
+        country_package_version: str = VERSIONS["country_package_version"],
+        policyengine_version: str = VERSIONS["policyengine_version"],
+        completed_at: datetime = NOW,
+    ) -> UUID:
+        """Insert a job of a household given in the request, on the seeded catalog.
+
+        It names no household and keeps its situation, as the simulation
+        service writes it; a finished one completed at ``completed_at``.
+        ``remove_household_job`` removes it too.
+        """
+        jobs = self.table("household_jobs")
+        job_id = uuid4()
+        finished = status in {"succeeded", "failed"}
+        with self.engine.begin() as connection:
+            version_id = connection.execute(
+                select(jobs.c.tax_benefit_model_version_id).where(
+                    jobs.c.id == seeded.job_id
+                )
+            ).scalar_one()
+            connection.execute(
+                insert(jobs).values(
+                    id=job_id,
+                    country=country,
+                    household_id=None,
+                    household_situation={"people": {"you": {"age": {"2026": 40}}}},
+                    year=2026,
+                    request_data={"country": country, "year": 2026},
+                    tax_benefit_model_version_id=version_id,
+                    status=status,
+                    completed_at=completed_at if finished else None,
+                    country_package_version=country_package_version,
+                    policyengine_version=policyengine_version,
+                )
+            )
+        return job_id
+
     def remove_household_job(self, seeded: SeededHouseholdJob) -> None:
-        """Delete the seeded job, its household and its catalog rows."""
+        """Delete the seeded job and the jobs added to it, its household and catalog."""
         jobs = self.table("household_jobs")
         households = self.table("households")
         datasets = self.table("datasets")
@@ -207,7 +249,9 @@ class ReportRunSeeder:
             versions.c.model_id == seeded.model_id
         )
         with self.engine.begin() as connection:
-            connection.execute(delete(jobs).where(jobs.c.id == seeded.job_id))
+            connection.execute(
+                delete(jobs).where(jobs.c.tax_benefit_model_version_id.in_(version_ids))
+            )
             connection.execute(
                 delete(households).where(households.c.id == seeded.household_id)
             )

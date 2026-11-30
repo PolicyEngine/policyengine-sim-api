@@ -274,6 +274,51 @@ def test_single_values_are_calculated_for_the_request_year() -> None:
     assert situation["households"]["home"]["net_income"] == {"2024": 2.5}
 
 
+def test_values_keyed_by_month_are_calculated_for_their_months() -> None:
+    # A household mixing a value given once with values keyed by month, as
+    # API v1's inline body may send. The value given once is for the request's
+    # year, here 2025, not the months' 2026; month keys reach the model as
+    # named, provided or requested, and each requested month is the period
+    # the model is asked for. The stand-in answers each month with a value of
+    # its own, so each result shows under its own month.
+    created: list[dict] = []
+    calculated: list[tuple[str, str]] = []
+
+    class RecordingSimulation(_stand_in_simulation({})):
+        def __init__(self, **options: object) -> None:
+            super().__init__(**options)
+            created.append(self.situation)
+
+        def calculate(self, variable_name: str, period: object):
+            calculated.append((variable_name, str(period)))
+            return np.array([float(str(period)[-2:])])
+
+    household = {
+        "people": {"you": {"age": 30}},
+        "households": {
+            "home": {
+                "members": ["you"],
+                "spm_resources": {"2026-01": 100.5},
+                "net_income": {"2026-01": None, "2026-02": None},
+            }
+        },
+    }
+
+    outcome = _calculate_with_stand_in(RecordingSimulation, household, year="2025")
+
+    assert isinstance(outcome, HouseholdExecutionResult), outcome
+    assert created[0]["people"]["you"]["age"] == {"2025": 30}
+    assert created[0]["households"]["home"]["spm_resources"] == {"2026-01": 100.5}
+    assert created[0]["households"]["home"]["net_income"] == {
+        "2026-01": None,
+        "2026-02": None,
+    }
+    assert calculated == [("net_income", "2026-01"), ("net_income", "2026-02")]
+    home = outcome.output.household.to_situation()["households"]["home"]
+    assert home["spm_resources"] == {"2026-01": 100.5}
+    assert home["net_income"] == {"2026-01": 1.0, "2026-02": 2.0}
+
+
 def test_dates_are_written_as_the_public_api_writes_them() -> None:
     # The Public API's Flask JSON encoder writes a date as an HTTP date.
     household = {

@@ -1,5 +1,6 @@
 """Hermetic wire checks of the household routes' generated client models."""
 
+import json
 from uuid import UUID
 
 import httpx
@@ -15,6 +16,7 @@ from policyengine_api_simulation_client.models import (
     HouseholdCalculationRequest,
     HouseholdCalculationState,
     HouseholdJobStatus,
+    InlineHouseholdCalculationRequest,
 )
 
 HOUSEHOLD_ID = "00000000-0000-4000-8000-0000000000bb"
@@ -134,3 +136,75 @@ def test_a_500_is_read_as_a_household_calculation_error(route):
 
     assert isinstance(response.parsed, HouseholdCalculationError)
     assert response.parsed.to_dict() == UNEXPECTED_FAILURE_ANSWER
+
+
+# A household given in the request, as API v1's /calculate takes it, with
+# keys out of alphabetical order and a float.
+INLINE_SITUATION = {
+    "people": {"you": {"employment_income": {"2026": 30_000.5}, "age": {"2026": 40}}},
+    "households": {
+        "your household": {"members": ["you"], "household_net_income": {"2026": None}}
+    },
+    "axes": [[{"name": "employment_income", "count": 3, "min": 0, "max": 60_000}]],
+}
+INLINE_POLICY = {
+    "gov.irs.credits.ctc.amount.base[0].amount": {"2026-01-01.2100-12-31": 3_000}
+}
+
+
+def test_an_inline_household_is_sent_unchanged():
+    """The generated model sends the situation and parameter values as given."""
+    sent = []
+
+    def record(request: httpx.Request) -> httpx.Response:
+        sent.append(request.content)
+        return httpx.Response(202, json={"job_id": JOB_ID, "status": "pending"})
+
+    client = AuthenticatedClient(base_url="https://simulation.example", token="test")
+    client.set_httpx_client(
+        httpx.Client(
+            base_url="https://simulation.example", transport=httpx.MockTransport(record)
+        )
+    )
+    body = {
+        "country": "us",
+        "household": INLINE_SITUATION,
+        "policy": INLINE_POLICY,
+        "year": 2026,
+    }
+
+    response = submit_household_calculation.sync_detailed(
+        client=client, body=InlineHouseholdCalculationRequest.from_dict(body)
+    )
+
+    assert isinstance(response.parsed, HouseholdCalculationAccepted)
+    (content,) = sent
+    assert json.loads(content) == body
+    assert list(json.loads(content)["household"]["people"]["you"]) == [
+        "employment_income",
+        "age",
+    ]
+
+
+def test_an_inline_households_job_is_read_without_a_household():
+    state = {
+        "job_id": JOB_ID,
+        "status": "pending",
+        "country": "us",
+        "household_id": None,
+        "policy_id": None,
+        "dynamic_id": None,
+        "year": 2026,
+        "policyengine_version": "6.17.1",
+        "country_package_version": "2.2.1",
+        "result": None,
+        "error_message": None,
+        "created_at": "2026-11-10T12:00:00Z",
+        "started_at": None,
+        "completed_at": None,
+    }
+
+    parsed = HouseholdCalculationState.from_dict(state)
+
+    assert parsed.household_id is None
+    assert parsed.to_dict()["household_id"] is None

@@ -307,6 +307,14 @@ class UnusedAdvancer:
         raise AssertionError(msg)
 
 
+# How long the re-run service waits for Modal to accept a window's year
+# starts: long enough that only a start that never finishes runs it out. The
+# re-run tests read what each year's call carries, and the 50 ms wait the
+# budget-window submission tests use to see a year deferred would let any
+# pause of the test process, such as a garbage collection, defer one.
+RERUN_YEAR_START_WAIT_SECONDS = 5.0
+
+
 def rerun_service(  # the store, then each seam a test may replace
     store: FakeRerunStore,
     *,
@@ -325,7 +333,7 @@ def rerun_service(  # the store, then each seam a test may replace
             environment="staging",
             modal_environment="staging",
         ),
-        call_start_timeout_seconds=0.05,
+        call_start_timeout_seconds=RERUN_YEAR_START_WAIT_SECONDS,
         new_id=numbered_ids(),
         clock=lambda: CREATED_AT,
     )

@@ -1,16 +1,22 @@
 """Submit a household calculation as a household job, and read the job back.
 
 A submission names a stored household, and optionally a stored policy and
-a stored dynamic. The service:
+a stored dynamic, or gives a household and its policy's parameter values
+itself. The service:
 
 1. finds the v2 version manifest's default worker's household function for
    the country, and its bundle;
-2. reads, in one transaction, the country's catalog version for that
-   worker's .py version, the stored household, and the policy's and the
-   dynamic's values together, as an economy simulation reads them, and builds
-   the household contract's request for the household's ``default_year``,
-   with the new job's ID as its calculation ID;
-3. creates the job ``pending`` with no Modal call ID. When the commit fails
+2. for a stored household, reads, in one transaction, the country's catalog
+   version for that worker's .py version, the stored household, and the
+   policy's and the dynamic's values together, as an economy simulation
+   reads them, and builds the household contract's request for the
+   household's ``default_year``; for a household given in the request, reads
+   the catalog version alone and builds the request from the situation, for
+   the request's ``year`` (``household_job_preparation``). Either has the new
+   job's ID as its calculation ID;
+3. creates the job ``pending`` with no Modal call ID; the job of a household
+   given in the request names no household, policy or dynamic, and nothing
+   else is written for it. When the commit fails
    after the job's row was inserted, PostgreSQL may have applied it: the job
    may exist, so no call is started and the submission is answered as one
    that may have created it;
@@ -31,13 +37,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4
 
-from policyengine_simulation_contract.household_execution import (
-    HouseholdExecutionRequest,
-)
 from policyengine_simulation_observability.log_records import (
     database_row_attributes,
     log_extra,
@@ -48,27 +50,26 @@ from policyengine_simulation_persistence import (
     HouseholdJobReferenceError,
     HouseholdJobStatus,
     MissingPolicyParametersError,
-    NewHouseholdJob,
     OverlappingReformError,
     UnknownCatalogVersionError,
     UnknownDynamicError,
     UnknownHouseholdError,
     UnknownPolicyError,
 )
-from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from policyengine_simulation_entry.household_api_models import (
     HouseholdCalculationAccepted,
+    InlineHouseholdCalculationRequest,
 )
-from policyengine_simulation_entry.household_contract_fields import (
-    job_policy_fields,
-    request_field_of,
-)
-from policyengine_simulation_entry.household_conversion import (
-    UnreadableHouseholdError,
-    household_situation,
-    saved_spm_selection,
+from policyengine_simulation_entry.household_job_preparation import (
+    HouseholdCalculationInternalError,
+    HouseholdCalculationUnprocessableError,
+    PreparedHouseholdJob,
+    UnprocessableReason,
+    prepare_household_job,
+    prepare_inline_household_job,
+    refuse_axes_given_twice,
 )
 from policyengine_simulation_entry.household_workers import (
     HouseholdFunctionUnavailableError,
@@ -81,9 +82,11 @@ if TYPE_CHECKING:
     from policyengine_simulation_persistence import (
         HouseholdCalculationInputs,
         HouseholdJobRecord,
+        NewHouseholdJob,
     )
 
     from policyengine_simulation_entry.household_api_models import (
+        HouseholdCalculationBody,
         HouseholdCalculationRequest,
         HouseholdRefusalCode,
         HouseholdUnavailableCode,
@@ -93,6 +96,20 @@ if TYPE_CHECKING:
         HouseholdWorker,
         HouseholdWorkerSource,
     )
+
+# The moved preparation's names, which callers still import from here.
+__all__ = [
+    "HouseholdCalculationInternalError",
+    "HouseholdCalculationOutcomeUnknownError",
+    "HouseholdCalculationRefusedError",
+    "HouseholdCalculationService",
+    "HouseholdCalculationUnavailableError",
+    "HouseholdCalculationUnprocessableError",
+    "HouseholdJobs",
+    "PreparedHouseholdJob",
+    "UnprocessableReason",
+    "prepare_household_job",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -120,31 +137,6 @@ class HouseholdCalculationRefusedError(Exception):
         super().__init__(detail)
         self.code: HouseholdRefusalCode = code
         self.detail = detail
-
-
-@dataclass(frozen=True)
-class UnprocessableReason:
-    """One reason stored data cannot be calculated, as FastAPI writes a field error."""
-
-    loc: tuple[str | int, ...]
-    msg: str
-    type: str
-
-
-class HouseholdCalculationUnprocessableError(Exception):
-    """The household, policy or dynamic the submission names cannot be calculated."""
-
-    def __init__(self, reasons: tuple[UnprocessableReason, ...]) -> None:
-        """Keep every reason, in order."""
-        super().__init__("; ".join(reason.msg for reason in reasons))
-        self.reasons = reasons
-
-
-class HouseholdCalculationInternalError(Exception):
-    """The service built a household function request its contract refuses.
-
-    The message names each refused field the service built, never a value.
-    """
 
 
 class HouseholdCalculationOutcomeUnknownError(Exception):
@@ -197,6 +189,10 @@ class HouseholdJobs(Protocol):
         """Read the catalog version, household, policy and dynamic together."""
         ...
 
+    def read_catalog_version(self, *, country: str, policyengine_version: str) -> UUID:
+        """Read the country's catalog version alone, for a household in the request."""
+        ...
+
     def create_job(self, job: NewHouseholdJob) -> None:
         """Create the job pending with no call."""
         ...
@@ -216,143 +212,9 @@ class HouseholdJobs(Protocol):
         ...
 
 
-@dataclass(frozen=True)
-class PreparedHouseholdJob:
-    """A household job ready to create, and the call that calculates it."""
-
-    job: NewHouseholdJob
-    payload: dict[str, Any]
-
-
 def _database_unavailable() -> HouseholdCalculationUnavailableError:
     return HouseholdCalculationUnavailableError(
         code="database_unavailable", detail="The simulation database could not be read."
-    )
-
-
-def _contract_reasons(
-    error: ValidationError,
-    request: HouseholdCalculationRequest,
-    dynamic_parameters: frozenset[str],
-) -> tuple[UnprocessableReason, ...]:
-    """Name each field the contract refuses by the request field it traces to.
-
-    A value of one of ``dynamic_parameters`` traces to ``dynamic_id``. Raise
-    HouseholdCalculationInternalError when the contract refuses a field the
-    service builds itself, which is no fault of the caller's.
-    """
-    reasons = []
-    built_wrong = []
-    for item in error.errors():
-        location = tuple(item["loc"])
-        request_field = request_field_of(
-            location,
-            spm_from_request=request.spm_requested,
-            dynamic_parameters=dynamic_parameters,
-        )
-        if request_field is None:
-            built_wrong.append(".".join(str(part) for part in location) or "request")
-            continue
-        reasons.append(
-            UnprocessableReason(
-                loc=("body", request_field, *location),
-                msg=item["msg"],
-                type=item["type"],
-            )
-        )
-    if built_wrong:
-        msg = (
-            "the household function's request has fields the service built "
-            f"wrong: {', '.join(built_wrong)}"
-        )
-        raise HouseholdCalculationInternalError(msg)
-    return tuple(reasons)
-
-
-def _spm_fields(
-    request: HouseholdCalculationRequest, document: dict[str, Any]
-) -> dict[str, object]:
-    """Return the contract's SPM fields: the request's, else the saved selection."""
-    if request.spm_requested:
-        return {"spm": request.spm, "spm_selection_source": "request"}
-    saved = saved_spm_selection(document)
-    if saved is None:
-        return {}
-    return {"spm": saved, "spm_selection_source": "saved_household"}
-
-
-def prepare_household_job(
-    request: HouseholdCalculationRequest,
-    worker: HouseholdWorker,
-    inputs: HouseholdCalculationInputs,
-    *,
-    job_id: UUID,
-) -> PreparedHouseholdJob:
-    """Build the job and the household function's request from the stored rows.
-
-    Raise HouseholdCalculationUnprocessableError for a household without a
-    default year or a document that cannot be read, and for anything the
-    household contract refuses.
-    """
-    household = inputs.household
-    if household.default_year is None:
-        raise HouseholdCalculationUnprocessableError(
-            (
-                UnprocessableReason(
-                    loc=("body", "household_id"),
-                    msg="the household has no default year to calculate",
-                    type="household_without_default_year",
-                ),
-            )
-        )
-    try:
-        situation = household_situation(request.country, household.document)
-    except UnreadableHouseholdError as error:
-        raise HouseholdCalculationUnprocessableError(
-            (
-                UnprocessableReason(
-                    loc=("body", "household_id"),
-                    msg=str(error),
-                    type="household_unreadable",
-                ),
-            )
-        ) from None
-    try:
-        contract_request = HouseholdExecutionRequest.model_validate(
-            {
-                "calculation_id": job_id,
-                "country": request.country,
-                # The household's default year, as a situation's period key.
-                "year": str(household.default_year),
-                "household": (
-                    situation
-                    if request.axes is None
-                    else {**situation, "axes": request.axes}
-                ),
-                **job_policy_fields(reform=inputs.reform.values),
-                "add_missing_variables": request.add_missing_variables,
-                "bundle": worker.bundle,
-                **_spm_fields(request, household.document),
-            }
-        )
-    except ValidationError as error:
-        raise HouseholdCalculationUnprocessableError(
-            _contract_reasons(error, request, inputs.reform.dynamic_parameters)
-        ) from None
-    return PreparedHouseholdJob(
-        job=NewHouseholdJob(
-            id=job_id,
-            country=request.country,
-            household_id=request.household_id,
-            policy_id=request.policy_id,
-            dynamic_id=request.dynamic_id,
-            year=household.default_year,
-            request_data=request.model_dump(mode="json", exclude_unset=True),
-            tax_benefit_model_version_id=inputs.catalog_version_id,
-            country_package_version=worker.bundle.country_package_version,
-            policyengine_version=worker.bundle.policyengine_version,
-        ),
-        payload=contract_request.model_dump(mode="json"),
     )
 
 
@@ -381,7 +243,7 @@ class HouseholdCalculationService:
 
     async def submit(
         self,
-        request: HouseholdCalculationRequest,
+        request: HouseholdCalculationBody,
         *,
         observability_context: dict[str, Any] | None,
     ) -> HouseholdCalculationAccepted:
@@ -397,7 +259,11 @@ class HouseholdCalculationService:
         confirm the call and the job was failed.
         """
         worker = await self._default_worker(request.country)
-        prepared = await self._prepare(request, worker)
+        prepared = (
+            await self._prepare_inline(request, worker)
+            if isinstance(request, InlineHouseholdCalculationRequest)
+            else await self._prepare(request, worker)
+        )
         await self._create(prepared.job)
         job_id = prepared.job.id
         try:
@@ -515,6 +381,39 @@ class HouseholdCalculationService:
             )
             raise _database_unavailable() from None
         return prepare_household_job(request, worker, inputs, job_id=self._new_job_id())
+
+    async def _prepare_inline(
+        self, request: InlineHouseholdCalculationRequest, worker: HouseholdWorker
+    ) -> PreparedHouseholdJob:
+        """Read the catalog version alone, then build the job from the request.
+
+        The request's axes are checked first, so a refused body reads nothing.
+        """
+        refuse_axes_given_twice(request)
+        policyengine_version = worker.bundle.policyengine_version
+        try:
+            catalog_version_id = await asyncio.to_thread(
+                self._store.read_catalog_version,
+                country=request.country,
+                policyengine_version=policyengine_version,
+            )
+        except UnknownCatalogVersionError as error:
+            raise HouseholdCalculationRefusedError(
+                code="unknown_catalog_version",
+                detail=f"{error}, the default v2 worker's version",
+            ) from None
+        except SQLAlchemyError as error:
+            logger.warning(
+                "household_inputs_unreadable",
+                extra=log_extra(error_type=type(error).__name__),
+            )
+            raise _database_unavailable() from None
+        return prepare_inline_household_job(
+            request,
+            worker,
+            catalog_version_id=catalog_version_id,
+            job_id=self._new_job_id(),
+        )
 
     async def _create(self, job: NewHouseholdJob) -> None:
         try:

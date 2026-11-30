@@ -6,9 +6,11 @@ its call names, to the simulation workers, each of which claims and records
 the simulation run or cliff result its call names, and to the household
 functions, which record the household job their call names. The coordinator
 also starts a budget window's waiting years, and it and the stuck-run sweep
-record the window's outcome. The secret must exist in a Modal environment before the
-v2 application deploys there: ``modal deploy`` checks its required key and
-fails without it.
+record the window's outcome. Each deploy also runs a function of the sweep's
+application that deletes the finished jobs of households given in the
+request whose versions were replaced. The secret must exist in a Modal
+environment before the v2 application deploys there: ``modal deploy`` checks
+its required key and fails without it.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from typing import TYPE_CHECKING, Protocol
 from policyengine_stage12_persistence import (
     BudgetWindowStore,
     CliffResultStore,
+    InlineHouseholdJobStore,
     ReportRunStore,
 )
 
@@ -207,6 +210,20 @@ def budget_window_store(
     ``postgresql://`` URL.
     """
     return BudgetWindowStore(
+        os.environ.get(MODAL_WORKER_DATABASE_URL_ENV, ""),
+        open_session=partial(open_session_with_retry, runtime=runtime),
+    )
+
+
+def inline_household_job_store(
+    runtime: ObservabilityRuntime | None = None,
+) -> InlineHouseholdJobStore:
+    """Build the store deleting finished inline household jobs of replaced versions.
+
+    It reads ``MODAL_WORKER_DATABASE_URL``. Raises ``ValueError`` when the
+    variable is unset or not a complete ``postgresql://`` URL.
+    """
+    return InlineHouseholdJobStore(
         os.environ.get(MODAL_WORKER_DATABASE_URL_ENV, ""),
         open_session=partial(open_session_with_retry, runtime=runtime),
     )

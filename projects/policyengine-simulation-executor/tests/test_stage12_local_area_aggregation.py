@@ -194,6 +194,43 @@ def test_an_area_report_keeps_its_area_and_lists_no_withheld_codes(
     assert "constituency_withheld_codes" not in result
 
 
+@pytest.mark.parametrize(
+    "region", ["constituency/E14001063", "local_authority/E06000063"]
+)
+def test_an_area_report_is_labelled_with_the_releases_data_version(
+    monkeypatch, region: str
+) -> None:
+    # As API v1's calculation labels it, although both load the local-area
+    # dataset.
+    from policyengine_simulation_executor.release_bundle import (
+        get_country_release_bundle,
+    )
+
+    _route_uk_area_regions(monkeypatch)
+    report = _uk_report(region=region, dataset=LOCAL_AREA_DATASET)
+    release_data_version = get_country_release_bundle("uk").data_version
+    assert release_data_version != report.baseline.bundle.dataset.artifact_revision
+
+    _aggregate(monkeypatch, report)
+
+    assert _CapturingBuilder.built["resolved_data_version"] == release_data_version
+
+
+@pytest.mark.parametrize("region", ["uk", "country/wales"])
+def test_a_uk_wide_or_nation_report_on_the_local_area_dataset_keeps_its_revision(
+    monkeypatch, region: str
+) -> None:
+    # As API v1's local-area breakdown run labels the same dataset.
+    _route_uk_area_regions(monkeypatch)
+    report = _uk_report(region=region, dataset=LOCAL_AREA_DATASET)
+
+    _aggregate(monkeypatch, report)
+
+    assert _CapturingBuilder.built["resolved_data_version"] == (
+        report.baseline.bundle.dataset.artifact_revision
+    )
+
+
 def test_the_builder_lists_each_levels_withheld_codes_from_one_disclosure_pass(
     monkeypatch,
 ) -> None:
