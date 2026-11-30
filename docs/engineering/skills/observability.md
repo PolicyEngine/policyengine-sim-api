@@ -166,10 +166,18 @@ attribute.
 `run_simulation` records client-visible job stages (see
 `policyengine_simulation_contract.job_progress`). Before its operation ends,
 it sets one `job_stage_seconds_<stage>` attribute for each ended stage, for
-example `job_stage_seconds_baseline` and `job_stage_seconds_reform`. These
-are the only main-path measurements that separate the baseline from the
-reform calculation, because both run inside `economic_impact_analysis`. The
-attribute set is bounded by the `JobStage` enum.
+example `job_stage_seconds_baseline`. These are the only main-path
+measurements that separate the baseline from the reform calculation, because
+both run inside `economic_impact_analysis`. The attribute set is bounded by
+the `JobStage` enum, and `job_stage_seconds_attribute` in
+`policyengine_simulation_contract.job_stage_telemetry` names each one.
+
+The reform stage's attribute is `job_stage_seconds_policy_change`, not
+`job_stage_seconds_reform`: the observability library drops every attribute
+whose key contains `reform`, among other words (`household`, `person`,
+`payload`, `token`, ...), so records from worker apps built before this name
+carry no reform duration at all. Check a new attribute key against the
+library's list before relying on it.
 
 Modal can run the same call again after a preemption, under the same call
 id. A later attempt continues the stored stage record, so the durations add
@@ -307,7 +315,11 @@ How a call tells them apart, in Modal 1.6.4:
   the one serving the call.
 
 Neither the restore nor the snapshot hook runs inside a call, so no span
-measures them. Modal's container records (its `TaskGetInfo` call) give the
+measures them. That includes the warm-up calculation that the versioned app's
+workers and the v2 app's US workers run in the hook of a container Modal
+snapshots (`src/modal/snapshot_warm_up.py`, `src/modal/v2_snapshot_warm_up.py`):
+it opens no span or operation and takes no call number, so the container's
+first call is still number 1. Modal's container records (its `TaskGetInfo` call) give the
 times each container was queued and became ready (`enqueued_at` and
 `started_at`), which include scheduling as well as the restore. A call's spans show the setup still left
 in it:

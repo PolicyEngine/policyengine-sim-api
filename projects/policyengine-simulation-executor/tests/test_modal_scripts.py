@@ -289,6 +289,9 @@ class TestModalImageSmoke:
             "src/modal/v2_static_runtime_files_smoke.py",
             # Builds every v2 image and imports its entry points.
             "run --frozen modal run --env=staging src/modal/v2_image_smoke.py",
+            # The scheduled runtime estimates app's own image.
+            "run --frozen modal run --env=staging "
+            "src/modal/runtime_estimates_image_smoke.py",
         ]
 
     def test_workflow_supplies_hf_token(self):

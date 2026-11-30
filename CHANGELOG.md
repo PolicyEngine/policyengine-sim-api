@@ -10,6 +10,23 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.29.0] - 2026-11-30
+
+### Added
+
+- A new scheduled Modal app, `policyengine-simulation-runtime-estimates`, runs once a day in each Modal environment. It reads the last 30 days of successful production `run_simulation` records from the central log view in BigQuery and stores, in the Modal Dict `simulation-api-runtime-estimates`, the median and 90th-percentile total and per-stage durations, with sample counts, for each country, region type and run type with at least 20 runs, and for each country and run type across region types. UK local-area breakdown runs are left out. The table's model, `RuntimeEstimateTable`, is in the contract library, so the gateway can read it. The app reads BigQuery as the `simulation-runtime-estimates` service account through Modal workload identity, from two new GitHub repository variables, `RUNTIME_ESTIMATES_GOOGLE_SERVICE_ACCOUNT_EMAIL` and `RUNTIME_ESTIMATES_GOOGLE_WORKLOAD_IDENTITY_PROVIDER`; its deploy fails without them, and a failed deploy of this app in the staging deployment skips the production deployment.
+- Each call of the v2 app's simulation workers, `SimulationWorkerUS`, `SimulationWorkerUK` and `SimulationSegmentWorkerUS`, and of the plain functions kept for callers on older code, now carries `container_start` (`restored_from_snapshot`, `took_snapshot` or `no_snapshot`) and `container_call_number` on its operation log record and span, as the run_simulation app's workers already do, so one query shows both apps' restores. Each such call's operation also names the v2 app in `modal_app_name`.
+- The v2 app's US workers, `SimulationSegmentWorkerUS` and `SimulationWorkerUS`, now run one warm-up calculation before Modal takes their memory snapshot, so a container restored from the snapshot starts with the year's parameter values built. The warm-up calculates the reform side of the first region group the v2 cache precomputes (Hawaii, Iowa and Wisconsin) for 2026, under a raised Child Tax Credit base amount, only in a container Modal takes a snapshot from. It reads no Modal Secret, opens no connection, sends no telemetry, doesn't count as a worker call and leaves nothing for later calls; a failure only logs a warning. Containers that take a snapshot start later by about one segment's calculation. The UK worker doesn't warm up yet.
+
+### Changed
+
+- The v2 app's simulation workers' log records, spans and metrics now carry the policyengine.py version that served the call as `service.version`, in place of the observability package's fallback `0.1.0`. Their `service.name` values are unchanged.
+
+### Fixed
+
+- Each `run_simulation` operation record now carries the reform stage's duration, as `job_stage_seconds_policy_change`. It was recorded as `job_stage_seconds_reform`, which the observability library drops because the key contains "reform", so no record had it. The other `job_stage_seconds_<stage>` attributes keep their names.
+
+
 ## [0.28.2] - 2026-11-30
 
 ### Fixed
