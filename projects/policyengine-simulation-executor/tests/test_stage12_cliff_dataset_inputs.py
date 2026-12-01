@@ -15,12 +15,13 @@ These tests run one household through the service's cliff calculation and
 expect the cliff gap and share that policyengine-us calculates for the same
 household and policy given as a situation, whose inputs it lists at
 construction. Each household lives in Wake County, North Carolina, in 2026.
-A retiree under current law covers a run with no policy, which .py builds once
-from the dataset. A parent of two, whom policyengine-us places on a cliff,
-runs under a raised Child Tax Credit, which .py builds twice from the dataset
-(the reform and its baseline). On .py 6.20.4 (policyengine-us 2.2.2) the
-retiree gets a gap of $22,644.95 instead of $0, and the parent $6,824.68
-instead of $460.95.
+A retiree under current law covers a run with no policy. A parent of two, whom
+policyengine-us places on a cliff, runs under a raised Child Tax Credit: .py
+then builds a reform simulation and a baseline simulation beside it from the
+dataset, and every compared value comes from the reform simulation, whose tax
+unit's Child Tax Credit is compared too, to show the policy took effect. On
+.py 6.20.4 (policyengine-us 2.2.2) the retiree gets a gap of $22,644.95
+instead of $0, and the parent $6,824.68 instead of $460.95.
 
 The worker calls ``ensure()``, which adds loading and saving stored outputs
 around the same ``run()``; these tests call ``run()``, so nothing is read from
@@ -98,6 +99,13 @@ PARENT_OF_TWO_ON_A_CLIFF_UNDER_A_REFORM = OneHousehold(
 )
 
 
+class HouseholdResults(NamedTuple):
+    """A household's cliff totals, and its tax unit's Child Tax Credit."""
+
+    cliffs: CliffTotals
+    child_tax_credit: float
+
+
 @pytest.fixture(scope="module")
 def cliff_output_plan() -> Stage12OutputPlan:
     """Return the columns a US cliff calculation stores, as the worker plans them."""
@@ -119,21 +127,26 @@ def cliff_output_plan() -> Stage12OutputPlan:
 def test_a_cliff_calculation_gives_policyengine_us_cliffs_for_a_dataset_household(
     household: OneHousehold, cliff_output_plan: Stage12OutputPlan
 ) -> None:
-    calculated = _stage12_cliff_totals(household, cliff_output_plan)
+    calculated = _stage12_results(household, cliff_output_plan)
 
-    expected = _policyengine_us_cliff_totals(household)
+    expected = _policyengine_us_results(household)
     if household.on_a_cliff:
-        assert expected.cliff_gap > 0, (
+        assert expected.cliffs.cliff_gap > 0, (
             "policyengine-us no longer places this household on a cliff; "
             "choose one it does, so the case still checks a nonzero gap"
         )
-    assert calculated.cliff_gap == pytest.approx(expected.cliff_gap, abs=0.01)
-    assert calculated.cliff_share == pytest.approx(expected.cliff_share)
+    assert calculated.child_tax_credit == pytest.approx(
+        expected.child_tax_credit, abs=0.01
+    )
+    assert calculated.cliffs.cliff_gap == pytest.approx(
+        expected.cliffs.cliff_gap, abs=0.01
+    )
+    assert calculated.cliffs.cliff_share == pytest.approx(expected.cliffs.cliff_share)
 
 
-def _stage12_cliff_totals(
+def _stage12_results(
     household: OneHousehold, output_plan: Stage12OutputPlan
-) -> CliffTotals:
+) -> HouseholdResults:
     """Calculate the household's cliffs as a Stage 12 cliff worker does."""
     simulation = Simulation(
         dataset=_one_household_dataset(household),
@@ -145,10 +158,13 @@ def _stage12_cliff_totals(
     entity_data = simulation.output_dataset.data.entity_data
     frames = {entity: pd.DataFrame(frame) for entity, frame in entity_data.items()}
     validate_output_frames(frames, output_plan)
-    return cliff_totals_from_frames(frames, output_plan)
+    return HouseholdResults(
+        cliffs=cliff_totals_from_frames(frames, output_plan),
+        child_tax_credit=float(frames["tax_unit"]["ctc"].sum()),
+    )
 
 
-def _policyengine_us_cliff_totals(household: OneHousehold) -> CliffTotals:
+def _policyengine_us_results(household: OneHousehold) -> HouseholdResults:
     """Calculate the household's cliffs in policyengine-us, from a situation."""
     names = [f"person_{index}" for index in range(len(household.people))]
     reform = (
@@ -182,9 +198,12 @@ def _policyengine_us_cliff_totals(household: OneHousehold) -> CliffTotals:
         },
     )
     adults = float(simulation.calculate("is_adult", YEAR).sum())
-    return CliffTotals(
-        cliff_gap=float(simulation.calculate("cliff_gap", YEAR).sum()),
-        cliff_share=float(simulation.calculate("is_on_cliff", YEAR).sum()) / adults,
+    return HouseholdResults(
+        cliffs=CliffTotals(
+            cliff_gap=float(simulation.calculate("cliff_gap", YEAR).sum()),
+            cliff_share=float(simulation.calculate("is_on_cliff", YEAR).sum()) / adults,
+        ),
+        child_tax_credit=float(simulation.calculate("ctc", YEAR).sum()),
     )
 
 
