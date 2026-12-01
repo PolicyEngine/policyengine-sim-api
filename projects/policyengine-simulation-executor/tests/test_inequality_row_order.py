@@ -8,7 +8,7 @@ cumulative weight share passes the cutoff, so when households with the same
 income sit at a cutoff, the order they are ranked in decides which of them
 count. The Gini's floating-point sums depend on that order too.
 
-Stage 12 stores each entity's rows sorted by ``<entity>_id``, and v1's
+Stage 12 stores each entity's rows sorted by ``<entity>_id``, and API v1's
 calculation keeps the dataset's order, which for the UK national dataset is the
 same. These tests rebuild a UK dataset from stored frames as Stage 12's
 aggregation does (``_dataset_from_frames`` and ``PrecomputedSimulation``) and

@@ -52,8 +52,9 @@ def reported_data_version(
     on the regional dataset, and a UK-wide or nation report on the local-area
     dataset (``is_local_area_report``), which stands for API v1's local-area
     breakdown run. Until policyengine.py 6.20.0 the default dataset's revision
-    was the release's data version; since then the US one is a Hugging Face
-    commit, while the release keeps its version name.
+    was the release's data version. Since then the US one is a Hugging Face
+    commit, and since 6.20.1 the UK national and local-area ones are too, while
+    each release keeps its version name.
     """
     from policyengine_simulation_executor.release_bundle import (  # noqa: PLC0415  # resolved per call so tests can patch release_bundle.get_country_release_bundle
         get_country_release_bundle,
