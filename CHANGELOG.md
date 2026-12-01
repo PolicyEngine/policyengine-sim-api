@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.32.0] - 2026-12-01
+
+### Added
+
+- Added `POST /reports/without-run`, which finds or creates an economy, budget-window or household report and its simulations by the keys `POST /reports` uses, without creating a run or starting a calculation, for API v1's one-time migration of saved reports. `POST /reports/{report_id}/runs` now gives a budget window created this way its first window run, finding each year's simulations by key.
+
+
 ## [0.31.0] - 2026-12-01
 
 ### Added
