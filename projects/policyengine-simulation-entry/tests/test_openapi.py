@@ -373,6 +373,7 @@ def test_a_household_calculation_request_names_its_fields_only():
         "policy_id",
         "dynamic_id",
         "add_missing_variables",
+        "variables",
         "axes",
         "spm",
     }
