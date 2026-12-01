@@ -34,7 +34,7 @@ for these IDs names one. Do not use `job_id` for a v2 call: it names one
 annual Modal invocation of the v1 executor.
 
 A v2 simulation worker's call (the US and UK single-simulation workers and the
-US segment worker, as class methods or plain functions) also says which
+US segment worker, each a class method) also says which
 deployment served it, as the versioned app's workers do: its operation's
 `modal_app_name` names the v2 app, and its records' `service.version` is the
 bundle's policyengine.py version. Its `service.name` stays the worker's, such
@@ -259,8 +259,7 @@ Two attributes are set on the operation of each call of:
 - the v2 app's simulation workers (the
   `SimulationWorkerUS.run_single_simulation_us`,
   `SimulationWorkerUK.run_single_simulation_uk` and
-  `SimulationSegmentWorkerUS.run_single_simulation_segment_us` methods, and
-  the plain functions of the same names kept for callers on older code), in
+  `SimulationSegmentWorkerUS.run_single_simulation_segment_us` methods), in
   `src/modal/v2_app.py`. Their records come from the services
   `policyengine-stage12-us-worker`, `policyengine-stage12-uk-worker` and
   `policyengine-stage12-us-segment-worker`. The v2 coordinator and household
@@ -275,7 +274,7 @@ opens, so a call that fails or is preempted carries them too.
 
 | Attribute | Values |
 |---|---|
-| `container_start` | `restored_from_snapshot`: the container was restored from a memory snapshot, so it started with the country models loaded. `took_snapshot`: Modal took the snapshot from this container, after the snapshot hook loaded the models in it. `no_snapshot`: the container neither took a snapshot nor was restored from one. That is every container of a plain function, which has no snapshot hook (`run_budget_window_batch`, and the v2 app's plain worker functions), and a worker class container that Modal started without snapshots, whose hook loaded the models before its first call. |
+| `container_start` | `restored_from_snapshot`: the container was restored from a memory snapshot, so it started with the country models loaded. `took_snapshot`: Modal took the snapshot from this container, after the snapshot hook loaded the models in it. `no_snapshot`: the container neither took a snapshot nor was restored from one. That is every container of a plain function, which has no snapshot hook (`run_budget_window_batch`), and a worker class container that Modal started without snapshots, whose hook loaded the models before its first call. |
 | `container_call_number` | The call's place among the container's calls that opened their operation: 1 for the first, 2 for the second, and so on. A call counts even when reading or setting these attributes fails. |
 
 How a call tells them apart, in Modal 1.6.4:

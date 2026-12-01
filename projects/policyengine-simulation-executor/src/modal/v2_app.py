@@ -186,13 +186,8 @@ def validate_worker_uk() -> dict:
 
 
 # Each simulation worker is a method of a Modal class whose containers restore
-# from a memory snapshot with the country's models loaded, and a plain function
-# of the same name and options, without a snapshot, for callers still running
-# code from before the classes: an entry service revision (the stable one
-# during a deploy, or one a rollback routes traffic back to), and a coordinator
-# or US worker call running while this app is redeployed in place. Both run the
-# same calculation. Their CPU, memory, time and container limits are in
-# src/modal/v2_worker_resources.py.
+# from a memory snapshot with the country's models loaded. Their CPU, memory,
+# time and container limits are in src/modal/v2_worker_resources.py.
 _SEGMENT_WORKER_OPTIONS: dict[str, Any] = {
     **SEGMENT_WORKER_RESOURCES,
     "image": us_worker_image,
@@ -477,47 +472,6 @@ class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
         return _run_single_simulation_uk(
             payload, context, observability_context=observability_context
         )
-
-
-@app.function(**_SEGMENT_WORKER_OPTIONS)
-def run_single_simulation_segment_us(
-    payload: dict,
-    *,
-    observability_context: dict | None = None,
-    simulation_run_id: str | None = None,
-) -> dict:
-    """``SimulationSegmentWorkerUS``'s method, for callers on older code."""
-    return _run_single_simulation_segment_us(
-        payload,
-        observability_context=observability_context,
-        simulation_run_id=simulation_run_id,
-    )
-
-
-@app.function(**_US_SIMULATION_WORKER_OPTIONS)
-def run_single_simulation_us(
-    payload: dict,
-    context: dict,
-    *,
-    observability_context: dict | None = None,
-) -> dict:
-    """``SimulationWorkerUS``'s method, for callers on older code."""
-    return _run_single_simulation_us(
-        payload, context, observability_context=observability_context
-    )
-
-
-@app.function(**_UK_SIMULATION_WORKER_OPTIONS)
-def run_single_simulation_uk(
-    payload: dict,
-    context: dict,
-    *,
-    observability_context: dict | None = None,
-) -> dict:
-    """``SimulationWorkerUK``'s method, for callers on older code."""
-    return _run_single_simulation_uk(
-        payload, context, observability_context=observability_context
-    )
 
 
 @app.function(

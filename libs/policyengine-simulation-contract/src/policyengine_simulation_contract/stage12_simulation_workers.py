@@ -16,9 +16,9 @@ is stored data: the v2 version manifest's ``single_simulation_callable``, the
 coordinator's context and the comparison-run rows all hold it. So callers keep
 the stored name and look its class up here.
 
-Apps deployed before the classes define the workers only as plain functions
-with these names, and the v2 application keeps those functions for callers
-still running older code.
+Callers start the workers only through these classes. Apps deployed before the
+classes, such as older .py versions' apps, define the workers only as plain
+functions with these names, so those calls fail there.
 """
 
 from __future__ import annotations

@@ -84,7 +84,7 @@ def v2_app(monkeypatch):
 
 
 def _call_worker(worker, method_name: str) -> dict:
-    """Call a worker method or plain function with the arguments its callers pass."""
+    """Call a worker method with the arguments its callers pass."""
     if method_name == SEGMENT_WORKER_METHOD:
         return worker(
             {"simulation": {"role": "baseline"}, "segment_index": 0},
@@ -93,17 +93,14 @@ def _call_worker(worker, method_name: str) -> dict:
     return worker({"role": "baseline"}, {}, observability_context=None)
 
 
-def _worker(v2_app, method_name: str, worker_kind: str):
-    """Return the class method or the plain function serving one worker's calls."""
-    if worker_kind == "class_method":
-        return getattr(getattr(v2_app, worker_class_name(method_name))(), method_name)
-    return getattr(v2_app, method_name)
+def _worker(v2_app, method_name: str):
+    """Return the class method serving one worker's calls."""
+    return getattr(getattr(v2_app, worker_class_name(method_name))(), method_name)
 
 
-@pytest.mark.parametrize("worker_kind", ["class_method", "plain_function"])
 @pytest.mark.parametrize("method_name", sorted(WORKER_SERVICE_NAMES))
 def test_each_v2_worker_call_names_its_app_and_py_version(
-    v2_app, monkeypatch, method_name, worker_kind
+    v2_app, monkeypatch, method_name
 ):
     runtime = _OperationRecordingRuntime()
     runtime_identities: list[dict] = []
@@ -116,7 +113,7 @@ def test_each_v2_worker_call_names_its_app_and_py_version(
         v2_app, "init_process_observability", configure_recording_runtime
     )
 
-    worker = _worker(v2_app, method_name, worker_kind)
+    worker = _worker(v2_app, method_name)
     assert _call_worker(worker, method_name) == WORKER_RESULT
 
     [identity] = runtime_identities
@@ -135,7 +132,7 @@ def test_the_app_name_reaches_the_operation_record(
     runtime, written_records = recorded_observability_runtime
     monkeypatch.setattr(v2_app, "init_process_observability", lambda **_: runtime)
 
-    assert _call_worker(getattr(v2_app, method_name), method_name) == WORKER_RESULT
+    assert _call_worker(_worker(v2_app, method_name), method_name) == WORKER_RESULT
 
     [completion] = [
         record
