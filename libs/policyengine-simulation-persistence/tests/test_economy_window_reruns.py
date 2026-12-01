@@ -57,7 +57,7 @@ from policyengine_simulation_persistence import (
     insert_window_rerun,
     read_report_definition,
 )
-from sqlalchemy import insert, text
+from sqlalchemy import event, insert, text
 
 if TYPE_CHECKING:
     from sqlalchemy import Connection
@@ -791,3 +791,52 @@ def test_a_rerun_gives_a_keyed_window_with_no_window_run_its_first_window_run(
     assert {year_run["budget_window_run_id"] for year_run in year_runs} == {
         rerun.window_run_id
     }
+
+
+def test_a_window_run_landing_while_a_runless_windows_definition_is_read_keeps_years(
+    public_api_database_url,
+) -> None:
+    """Review round 1's bug 1: another request's window run lands mid-read.
+
+    The read's statements each see what has been committed when they run, so
+    a window run another request commits between them is seen by the later
+    ones only. Inserted after the read's first statement naming window runs,
+    it stands in for that commit.
+    """
+    with rolled_back_transaction(public_api_database_url) as connection:
+        economy = insert_economy_catalog(connection)
+        act_as_the_service(connection)
+        found = _keyed_window(connection, economy)
+        _remove_window_runs(connection, found)
+        landed: list[UUID] = []
+
+        def land_a_window_run(
+            statement_connection, _cursor, statement, _parameters, _context, _many
+        ) -> None:
+            if landed or "budget_window_runs" not in statement:
+                return
+            window_run_id = uuid4()
+            dbapi_connection = statement_connection.connection.dbapi_connection
+            with dbapi_connection.cursor() as other_cursor:
+                other_cursor.execute(
+                    "INSERT INTO public.budget_window_runs (id, report_id, "
+                    "tax_benefit_model_version_id, policyengine_version, "
+                    "recalculate, status) VALUES (%s, %s, %s, %s, false, 'pending')",
+                    (
+                        window_run_id,
+                        found.report_id,
+                        economy.catalog.version_id,
+                        VERSIONS.policyengine_version,
+                    ),
+                )
+            landed.append(window_run_id)
+
+        event.listen(connection, "after_cursor_execute", land_a_window_run)
+        try:
+            definition = in_session(connection, read_report_definition, found.report_id)
+        finally:
+            event.remove(connection, "after_cursor_execute", land_a_window_run)
+
+    assert len(landed) == 1
+    assert definition is not None
+    assert definition.window_years == _year_simulations(found)
