@@ -151,3 +151,53 @@ def test_country_bundle_metadata_records_the_certified_dataset_sha256(monkeypatc
     metadata = routing_bundles._country_bundle_metadata("uk")
 
     assert metadata["default_dataset_sha256"] == "a" * 64
+
+
+def test_country_bundle_metadata_records_each_region_types_dataset(monkeypatch):
+    from types import SimpleNamespace
+
+    from policyengine_simulation_executor.release_bundle import RegionDataset
+
+    bundle = SimpleNamespace(
+        country="us",
+        model_package_name="policyengine-us",
+        model_version="1.800.0",
+        data_package_name="populace-data",
+        data_package_version="0.1.0",
+        data_version="populace-us-2024-release",
+        data_artifact_revision="national-rev",
+        default_dataset="populace_us_2024",
+        default_dataset_uri="hf://policyengine/populace-us/populace_us_2024.h5@national-rev",
+        dataset_uris={},
+        dataset_repo_types={},
+        default_dataset_sha256="a" * 64,
+    )
+    monkeypatch.setattr(
+        "policyengine_simulation_executor.release_bundle.get_country_release_bundle",
+        lambda _country: bundle,
+    )
+    monkeypatch.setattr(
+        "policyengine_simulation_executor.release_bundle.get_region_datasets",
+        lambda _country: {
+            "state": RegionDataset(
+                dataset="populace_us_2024_acs_local",
+                revision="local-rev",
+                sha256="b" * 64,
+            ),
+            "national": RegionDataset(
+                dataset="populace_us_2024", revision=None, sha256=None
+            ),
+        },
+    )
+
+    metadata = routing_bundles._country_bundle_metadata("us")
+
+    # The gateway labels a state request with this dataset, not the default.
+    assert metadata["region_datasets"] == {
+        "state": {
+            "dataset": "populace_us_2024_acs_local",
+            "revision": "local-rev",
+            "sha256": "b" * 64,
+        },
+        "national": {"dataset": "populace_us_2024", "revision": None, "sha256": None},
+    }

@@ -403,6 +403,67 @@ def get_bundled_country_model_version(country: str) -> str:
     return get_country_release_bundle(country).model_version
 
 
+@dataclass(frozen=True)
+class RegionDataset:
+    """The certified dataset one type of region loads, with that dataset's pins.
+
+    ``revision`` and ``sha256`` are the dataset's own, as the release manifest
+    records them, or None when it records none (or a malformed digest). A US
+    state or district run reports ``revision`` as its data version
+    (``simulation_runtime._selected_dataset_revision`` reads the same entry).
+    """
+
+    dataset: str
+    revision: str | None
+    sha256: str | None
+
+
+def get_region_datasets(country: str) -> dict[str, RegionDataset]:
+    """Return the certified dataset each type of region loads, by region type.
+
+    A region type's ``path_template`` in the release manifest's
+    ``region_datasets`` names the dataset with that path, as policyengine.py
+    resolves a region's dataset. When datasets share a path, the default
+    dataset owns it, else the first name in sorted order, as the Stage 12
+    bundle parser decides. A template with placeholders names one file per
+    region rather than one dataset, and a template that matches no certified
+    dataset names none, so their region types are left out. A manifest
+    without region datasets gives an empty dict.
+    """
+    country = _normalise_country(country)
+    from policyengine.provenance.manifest import (
+        get_release_manifest,
+    )
+
+    manifest = get_release_manifest(country)
+    datasets = _mapping(getattr(manifest, "datasets", None))
+    default_dataset = get_country_release_bundle(country).default_dataset
+    owner_by_path: dict[str, str] = {}
+    for name in sorted(datasets):
+        path = _reference_value(datasets[name], "path")
+        if isinstance(path, str) and (
+            name == default_dataset or path not in owner_by_path
+        ):
+            owner_by_path[path] = str(name)
+    region_datasets: dict[str, RegionDataset] = {}
+    templates = _mapping(getattr(manifest, "region_datasets", None))
+    for region_type, template in templates.items():
+        path_template = _reference_value(template, "path_template")
+        if not isinstance(path_template, str) or "{" in path_template:
+            continue
+        name = owner_by_path.get(path_template)
+        if name is None:
+            continue
+        reference = datasets[name]
+        revision = _reference_value(reference, "revision")
+        region_datasets[str(region_type)] = RegionDataset(
+            dataset=name,
+            revision=revision if isinstance(revision, str) and revision else None,
+            sha256=_sha256_or_none(_reference_value(reference, "sha256")),
+        )
+    return region_datasets
+
+
 def _split_requested_revision(requested_data: str) -> tuple[str, str | None]:
     if "@" not in requested_data:
         return requested_data, None

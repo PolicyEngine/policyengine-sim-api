@@ -19,6 +19,13 @@ from policyengine_simulation_contract.macro_output import (
     SingleYearMacroOutput,
 )
 
+# The digests the routing publisher records for the datasets the test bundle
+# routes regions to (``region_datasets``).
+US_DEFAULT_DATASET_SHA256 = "a" * 64
+US_LOCAL_DATASET_SHA256 = "b" * 64
+UK_DEFAULT_DATASET_SHA256 = "c" * 64
+UK_LOCAL_DATASET_SHA256 = "d" * 64
+
 TEST_APP_RELEASE_BUNDLE = {
     "app_name": "policyengine-simulation-py4-10-0",
     "policyengine_version": "4.10.0",
@@ -34,6 +41,23 @@ TEST_APP_RELEASE_BUNDLE = {
             "populace_us_2024_acs_local": "hf://policyengine/populace-us/populace_us_2024_acs_local.h5@us-local-revision",
             "calibration_diagnostics": "hf://policyengine/populace-us/calibration_diagnostics.json@us-artifact-revision",
         },
+        "region_datasets": {
+            "national": {
+                "dataset": "populace_us_2024",
+                "revision": "us-artifact-revision",
+                "sha256": US_DEFAULT_DATASET_SHA256,
+            },
+            "state": {
+                "dataset": "populace_us_2024_acs_local",
+                "revision": "us-local-revision",
+                "sha256": US_LOCAL_DATASET_SHA256,
+            },
+            "congressional_district": {
+                "dataset": "populace_us_2024_acs_local",
+                "revision": "us-local-revision",
+                "sha256": US_LOCAL_DATASET_SHA256,
+            },
+        },
     },
     "uk": {
         "model_version": "2.66.0",
@@ -45,6 +69,24 @@ TEST_APP_RELEASE_BUNDLE = {
         "dataset_uris": {
             "populace_uk_2023": "hf://policyengine/populace-uk-private/populace_uk_2023.h5@uk-artifact-revision",
             "local_authority_weights": "hf://policyengine/policyengine-uk-data-private/local_authority_weights.h5@uk-artifact-revision",
+            "populace_uk_2023_local_areas": "hf://policyengine/populace-uk-private/populace_uk_2023_local_areas.h5@uk-local-revision",
+        },
+        "region_datasets": {
+            "national": {
+                "dataset": "populace_uk_2023",
+                "revision": "uk-artifact-revision",
+                "sha256": UK_DEFAULT_DATASET_SHA256,
+            },
+            "constituency": {
+                "dataset": "populace_uk_2023_local_areas",
+                "revision": "uk-local-revision",
+                "sha256": UK_LOCAL_DATASET_SHA256,
+            },
+            "local_authority": {
+                "dataset": "populace_uk_2023_local_areas",
+                "revision": "uk-local-revision",
+                "sha256": UK_LOCAL_DATASET_SHA256,
+            },
         },
     },
 }

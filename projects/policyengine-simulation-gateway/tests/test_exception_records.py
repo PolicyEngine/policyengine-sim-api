@@ -107,7 +107,7 @@ def test__given_bundle_lookup_error__then_records_it_and_returns_redacted_500(
         f"Malformed dataset reference in bundle manifest: {malformed_dataset_reference}"
     )
 
-    def reject_bundle_lookup(*_arguments: object) -> None:
+    def reject_bundle_lookup(*_arguments: object, **_keywords: object) -> None:
         raise manifest_error
 
     monkeypatch.setattr(

@@ -3,6 +3,18 @@
 from typing import NotRequired, TypedDict
 
 
+class RegionDatasetMetadata(TypedDict):
+    """The dataset one type of region loads, with that dataset's own pins.
+
+    ``dataset`` names an entry of the country's ``dataset_uris``. ``revision``
+    and ``sha256`` are None when the release records none for it.
+    """
+
+    dataset: str
+    revision: str | None
+    sha256: str | None
+
+
 class CountryBundleMetadata(TypedDict):
     """One country's model package, data release and dataset URIs in a bundle."""
 
@@ -18,6 +30,12 @@ class CountryBundleMetadata(TypedDict):
     dataset_uris: dict[str, str]
     dataset_repo_types: dict[str, str]
     default_dataset_sha256: NotRequired[str | None]
+    # The dataset each type of region loads, by region type, such as the US
+    # ACS-local dataset for ``state`` and ``congressional_district``. The
+    # gateway reports it as the dataset of a request for such a region.
+    # Bundles published before it have no key, and the gateway then reports
+    # the default dataset for every request.
+    region_datasets: NotRequired[dict[str, RegionDatasetMetadata]]
 
 
 class BundleManifestMetadata(TypedDict):
@@ -43,6 +61,7 @@ class BundleManifestMetadata(TypedDict):
 def _country_bundle_metadata(country: str) -> CountryBundleMetadata:
     from policyengine_simulation_executor.release_bundle import (  # noqa: PLC0415  # the executor package loads only when bundle metadata is built
         get_country_release_bundle,
+        get_region_datasets,
     )
 
     bundle = get_country_release_bundle(country)
@@ -59,6 +78,14 @@ def _country_bundle_metadata(country: str) -> CountryBundleMetadata:
         "dataset_uris": dict(bundle.dataset_uris),
         "dataset_repo_types": dict(bundle.dataset_repo_types),
         "default_dataset_sha256": bundle.default_dataset_sha256,
+        "region_datasets": {
+            region_type: {
+                "dataset": region_dataset.dataset,
+                "revision": region_dataset.revision,
+                "sha256": region_dataset.sha256,
+            }
+            for region_type, region_dataset in get_region_datasets(country).items()
+        },
     }
 
 
