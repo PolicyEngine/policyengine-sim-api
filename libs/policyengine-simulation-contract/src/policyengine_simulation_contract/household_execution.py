@@ -539,6 +539,7 @@ class HouseholdExecutionRequest(StrictHouseholdModel):
     household: HouseholdDocument
     policy: HouseholdPolicy
     add_missing_variables: bool = False
+    # Declared after add_missing_variables: its validator reads that value.
     variables: ListedVariables | None = None
     spm: JsonValue = None
     spm_selection_source: Literal["request", "saved_household"] = "request"
@@ -602,7 +603,8 @@ class HouseholdInputError(StrictHouseholdModel):
 
     Field names and messages match the entries of the Public API's ``errors``
     list, which name entity plurals only for a variable placed on the wrong
-    entity.
+    entity. A listed variable the model lacks is a ``household_variable`` at
+    ``variables[<index>]``; API v1's own routes take no such list.
     """
 
     type: InputErrorType
@@ -628,8 +630,9 @@ class HouseholdCalculationError(StrictHouseholdModel):
     """Why a household calculation failed.
 
     ``message`` is worded as the Public API words the matching error response.
-    ``input_errors`` lists unrecognized names for ``invalid_inputs``, the
-    household's then the policy's; ``spm_error`` holds the SPM error code for
+    ``input_errors`` lists unrecognized names for ``invalid_inputs``: the
+    household's, then the listed variables', then the policy's; ``spm_error``
+    holds the SPM error code for
     ``invalid_spm_selection``.
     """
 

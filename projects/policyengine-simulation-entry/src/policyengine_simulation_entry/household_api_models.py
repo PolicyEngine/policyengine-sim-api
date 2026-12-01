@@ -94,10 +94,12 @@ def _refuse_null_spm(value: object) -> object:
 
 
 _LISTED_VARIABLES_DESCRIPTION = (
-    "The variables to calculate, each named once: each is calculated for the "
+    "The variables to calculate, each named once: each is added for the "
     "calculation year wherever the household has no value for it in that "
-    "year, keeping every value the household gives. Omit to calculate only "
-    "the household's own null values. Not with add_missing_variables."
+    "year, and calculated; every value the household gives is kept. Without "
+    "it, the household's own null values are calculated, or every variable "
+    "with add_missing_variables, which can't be sent with it. With axes, "
+    "every variable in the household is calculated at every point."
 )
 
 
@@ -140,6 +142,7 @@ class HouseholdCalculationRequest(BaseModel):
     policy_id: UUID | None = None
     dynamic_id: UUID | None = None
     add_missing_variables: bool = False
+    # Declared after add_missing_variables: its validator reads that value.
     variables: ListedVariables | None = Field(
         default=None, description=_LISTED_VARIABLES_DESCRIPTION
     )
@@ -222,6 +225,7 @@ class InlineHouseholdCalculationRequest(BaseModel):
         ),
     )
     add_missing_variables: bool = False
+    # Declared after add_missing_variables: its validator reads that value.
     variables: ListedVariables | None = Field(
         default=None, description=_LISTED_VARIABLES_DESCRIPTION
     )

@@ -22,8 +22,8 @@ Every known difference from the Public API is listed here:
   adds them for the first period of the age of a person named ``you``, or
   else its host's current year (and fails with an internal error when that
   age is one value, not by period); v2 households name people by record ID.
-- A request may list the variables to calculate (``variables``), which the
-  Public API's routes cannot: each is added as null for ``year`` to every
+- A request may list the variables to calculate (``variables``), which
+  API v1's routes cannot: each is added as null for ``year`` to every
   member of its entity without a value for that year, and a name the country
   model lacks is an unrecognized input at its place in the list, after the
   household's own and before the policy's.
@@ -575,8 +575,8 @@ def _prepared_household(
     Missing variables are added for the request's year: every variable with
     ``add_missing_variables``, or only those ``variables`` lists. Unknown
     household names are listed first, then listed variables the model lacks,
-    then the policy's unknown parameters, as the Public API lists the first
-    and last.
+    then the policy's unknown parameters, as API v1 lists the first and
+    last.
     """
     situation = request.household.to_situation()
     assign_request_year(situation, year=request.year)

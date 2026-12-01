@@ -11,7 +11,9 @@ Two steps differ, because a v2 request names its year: missing variables are
 added for that year, where the Public API infers one, and
 ``assign_request_year`` puts values and axes the household gives without a
 period in that year, where the Public API leaves them to the country model's
-own default year.
+own default year. A v2 request may also list the variables to calculate,
+which API v1's routes cannot: ``add_listed_variables`` adds only those, and
+``find_unrecognized_listed_variables`` reports the names the model lacks.
 """
 
 from __future__ import annotations
