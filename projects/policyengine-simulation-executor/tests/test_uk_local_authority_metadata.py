@@ -638,7 +638,9 @@ def test_the_installed_bundle_routes_area_regions_to_the_dense_dataset() -> None
     assert uk_area_regions_routed() is True
     assert uk_area_regions_routed() is area_regions_routed_to_local_release()
     assert isinstance(revision, str)
-    assert revision.startswith("microcosm-uk-2024-25-dense-")
+    # Since .py 6.20.1 the UK release pins each file in Microcosm's build
+    # folders to the Hugging Face commit that published it.
+    assert re.fullmatch(r"[0-9a-f]{40}", revision)
     assert revision == get_release_manifest("uk").datasets[name].revision
 
 

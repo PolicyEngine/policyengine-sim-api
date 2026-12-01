@@ -56,10 +56,12 @@ from policyengine_simulation_persistence.economy_run_records import (
 )
 from policyengine_simulation_persistence.keyed_economy_records import (
     find_or_create_economy_report,
+    find_or_create_economy_report_without_run,
     find_or_create_economy_simulation,
 )
 from policyengine_simulation_persistence.keyed_window_records import (
     find_or_create_budget_window,
+    find_or_create_budget_window_without_run,
 )
 from policyengine_simulation_persistence.store_transactions import (
     EconomyRecordOutcomeUnknownError,
@@ -90,12 +92,16 @@ if TYPE_CHECKING:
     from policyengine_simulation_persistence.keyed_economy_records import (
         FoundEconomyReport,
         FoundEconomySimulation,
+        FoundReportWithoutRun,
         KeyedEconomyReport,
+        KeyedEconomyReportWithoutRun,
         KeyedEconomySimulation,
     )
     from policyengine_simulation_persistence.keyed_window_records import (
         FoundBudgetWindow,
+        FoundBudgetWindowWithoutRun,
         KeyedBudgetWindow,
+        KeyedBudgetWindowWithoutRun,
     )
     from policyengine_simulation_persistence.shared_rows import (
         FoundReportRun,
@@ -302,6 +308,31 @@ class EconomyRunStore:
         """
         return self._create(
             lambda session: find_or_create_budget_window(session, window)
+        )
+
+    def find_or_create_report_without_run(
+        self, report: KeyedEconomyReportWithoutRun
+    ) -> FoundReportWithoutRun:
+        """Find the report and its simulations by key, or create them, with no run.
+
+        See ``find_or_create_economy_report_without_run``; raise as
+        ``find_or_create_report`` does.
+        """
+        return self._create(
+            lambda session: find_or_create_economy_report_without_run(session, report)
+        )
+
+    def find_or_create_budget_window_without_run(
+        self, window: KeyedBudgetWindowWithoutRun
+    ) -> FoundBudgetWindowWithoutRun:
+        """Find a window and each year's simulations by key, or create them.
+
+        It creates no window run. See
+        ``find_or_create_budget_window_without_run``; raise as
+        ``find_or_create_report`` does.
+        """
+        return self._create(
+            lambda session: find_or_create_budget_window_without_run(session, window)
         )
 
     def find_or_create_simulation(

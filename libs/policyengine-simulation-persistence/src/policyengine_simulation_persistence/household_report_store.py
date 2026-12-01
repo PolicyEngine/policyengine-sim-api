@@ -37,6 +37,7 @@ from policyengine_simulation_persistence.household_job_store import (
 )
 from policyengine_simulation_persistence.keyed_household_records import (
     find_or_create_household_report,
+    find_or_create_household_report_without_run,
 )
 from policyengine_simulation_persistence.policy_reform import read_simulation_reform
 from policyengine_simulation_persistence.store_transactions import (
@@ -61,9 +62,13 @@ if TYPE_CHECKING:
     from policyengine_simulation_persistence.household_job_records import (
         StoredHousehold,
     )
+    from policyengine_simulation_persistence.keyed_economy_records import (
+        FoundReportWithoutRun,
+    )
     from policyengine_simulation_persistence.keyed_household_records import (
         FoundHouseholdReport,
         KeyedHouseholdReport,
+        KeyedHouseholdReportWithoutRun,
     )
     from policyengine_simulation_persistence.policy_reform import SimulationReform
     from policyengine_simulation_persistence.shared_rows import FoundReportRun
@@ -191,6 +196,18 @@ class HouseholdReportStore:
         """
         return self._create(
             lambda session: find_or_create_household_report(session, report)
+        )
+
+    def find_or_create_report_without_run(
+        self, report: KeyedHouseholdReportWithoutRun
+    ) -> FoundReportWithoutRun:
+        """Find the report and its simulations by key, or create them, with no run.
+
+        See ``find_or_create_household_report_without_run``; raise as
+        ``find_or_create_report`` does.
+        """
+        return self._create(
+            lambda session: find_or_create_household_report_without_run(session, report)
         )
 
     def create_report_rerun(self, rerun: NewHouseholdReportRerun) -> FoundReportRun:

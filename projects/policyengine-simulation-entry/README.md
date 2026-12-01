@@ -45,6 +45,7 @@ Auth0 permission:
 | `POST /reports` | `simulation:submit` |
 | `GET /reports/{report_id}` | `simulation:read` |
 | `POST /reports/{report_id}/runs` | `simulation:submit` |
+| `POST /reports/without-run` | `simulation:submit` |
 | `POST /simulations` | `simulation:submit` |
 | `GET /simulations/{simulation_id}` | `simulation:read` |
 | `POST /simulations/{simulation_id}/runs` | `simulation:submit` |
@@ -355,6 +356,28 @@ dynamic setting a parameter its side's policy also sets is 422
 `unknown_dynamic`; and a dynamic with no parameter values this release reads
 is 400 `dynamic_without_values`.
 
+## Creating a report without a run
+
+`POST /reports/without-run` takes `POST /reports`' body (an economy,
+budget-window or household report) and finds or creates the report and its
+simulations by the keys `POST /reports` uses, with no run and no Modal call.
+API v1's one-time migration of saved reports uses it; app v3 starts a
+migrated report's first run when someone opens it, through
+`POST /reports/{report_id}/runs`, and a later `POST /reports` of the same
+body finds the same report and simulations. It reads the default worker
+from the v2 version manifest and the catalog version for its .py version,
+and checks what `POST /reports` checks before writing, so it refuses with
+the same 400 and 422 codes before anything is written; `include_cliffs:
+true` is refused with 422 `cliffs_not_available`. A report found keeps
+whatever runs it has, and nothing is started either way. It answers 201
+with `report_id`, `report_type`, `baseline_simulation_id` and
+`reform_simulation_id` (null only for a household report of the baseline
+alone); a budget window's sides are its first year's, and `years` names
+every year's. It answers 503 with `Retry-After` when the service is not
+configured or the manifest or database cannot be read, and a 500
+`internal_error` may follow a write, as `POST /reports`' does. The route is
+temporary: it is removed once the migration has finished.
+
 ## Re-running a report or simulation
 
 `POST /reports/{report_id}/runs` calculates a stored economy report again,
@@ -398,6 +421,10 @@ recalculates it: `recalculate` is set, and its year runs and new
 simulation runs are marked `forced`. Each year's sides are runs of the
 simulations that year's report run of the report's newest window run names
 (a year that named another report's run names that report's simulation).
+A window created by key with no window run, as `POST /reports/without-run`
+creates one, has each year's simulations found by their keys instead, when
+the report's stored key is still the key its stored fields give, so its
+first re-run is its first calculation.
 Only a window run the re-run created has its first years started. Up to five years start at once, as a new window's do (a later year
 Modal doesn't confirm in time waits for an earlier year's coordinator); it
 answers 201 with the budget-window create's fields, naming the window run
@@ -424,7 +451,8 @@ A re-run is refused before anything is written: 404 (`unknown_report`,
 `unknown_simulation`) for a record that doesn't exist; 409
 `rerun_not_supported` for a household simulation (re-run only
 through its report), a budget window whose newest window run
-lacks a year, or a record that names no region, dataset, year, simulation,
+lacks a year, or that has no window run and no simulation for each year
+under its key, or a record that names no region, dataset, year, simulation,
 household or country the service calculates (a household report names no
 region or dataset); and the create's 400 and 422 codes when the stored rows
 can't be calculated on the current catalog version, worded for the stored

@@ -24,6 +24,10 @@ or succeeded: the household function waits for a run another call holds
 (C1 · 26). A report of the baseline alone has no reform side. Rows keep
 random IDs: the IDs a request proposes are used only for the rows it
 inserts.
+
+Steps 1 and 2 are also a create of their own, with no run
+(``find_or_create_household_report_without_run``, D4 · 0), as an economy
+report's are.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ from policyengine_simulation_persistence.household_report_records import (
     household_simulation_run_row,
 )
 from policyengine_simulation_persistence.keyed_economy_records import (
+    FoundReportWithoutRun,
     FoundSide,
     ProposedSide,
     Side,
@@ -65,6 +70,47 @@ if TYPE_CHECKING:
         HouseholdReportDefinition,
     )
     from policyengine_simulation_persistence.economy_run_records import RunVersions
+    from policyengine_simulation_persistence.shared_rows import FoundRow
+
+
+def _check_reform_side(
+    definition: HouseholdReportDefinition, reform_proposed: ProposedSide | UUID | None
+) -> None:
+    """Refuse a reform side for a report without a reform, or none for one."""
+    if (reform_proposed is None) != (definition.reform is None):
+        msg = "a household report proposes a reform side exactly when it has one"
+        raise ValueError(msg)
+
+
+@dataclass(frozen=True)
+class KeyedHouseholdReportWithoutRun:
+    """A household report and its sides' simulations, found by key or created.
+
+    It is a create with no run (D4 · 0). Each side's simulation ID is the
+    one its simulation gets if this request inserts it;
+    ``reform_simulation_id`` is None exactly when the definition has no
+    reform. The simulations name the catalog version
+    ``tax_benefit_model_version_id``.
+    """
+
+    definition: HouseholdReportDefinition
+    report_id: UUID
+    baseline_simulation_id: UUID
+    reform_simulation_id: UUID | None
+    tax_benefit_model_id: UUID
+    tax_benefit_model_version_id: UUID
+
+    def __post_init__(self) -> None:
+        """Refuse a reform side for a report without a reform, or none for one."""
+        _check_reform_side(self.definition, self.reform_simulation_id)
+
+    @property
+    def proposed_simulation_ids(self) -> dict[Side, UUID]:
+        """Return each side the report calculates and the simulation ID it proposes."""
+        sides: dict[Side, UUID] = {"baseline": self.baseline_simulation_id}
+        if self.reform_simulation_id is not None:
+            sides["reform"] = self.reform_simulation_id
+        return sides
 
 
 @dataclass(frozen=True)
@@ -87,9 +133,21 @@ class KeyedHouseholdReport:
 
     def __post_init__(self) -> None:
         """Refuse a reform side for a report without a reform, or none for one."""
-        if (self.reform is None) != (self.definition.reform is None):
-            msg = "a household report proposes a reform side exactly when it has one"
-            raise ValueError(msg)
+        _check_reform_side(self.definition, self.reform)
+
+    @property
+    def without_run(self) -> KeyedHouseholdReportWithoutRun:
+        """Return the report and its simulations this request names, with no run."""
+        return KeyedHouseholdReportWithoutRun(
+            definition=self.definition,
+            report_id=self.report_id,
+            baseline_simulation_id=self.baseline.simulation_id,
+            reform_simulation_id=None
+            if self.reform is None
+            else self.reform.simulation_id,
+            tax_benefit_model_id=self.tax_benefit_model_id,
+            tax_benefit_model_version_id=self.tax_benefit_model_version_id,
+        )
 
     @property
     def proposed_sides(self) -> dict[Side, ProposedSide]:
@@ -125,8 +183,9 @@ def find_or_create_household_report(
     transaction, or its savepoint.
     """
     with references_checked():
-        simulation_ids = _find_or_insert_simulations(session, request)
-        report = find_or_insert_report(session, _report_row(request, simulation_ids))
+        report, simulation_ids = _find_or_insert_report_rows(
+            session, request.without_run
+        )
         versions = request.versions
         joined = find_joinable_report_run(
             session,
@@ -154,12 +213,40 @@ def find_or_create_household_report(
         return _found(report.id, report.inserted, run, simulation_ids, inserted)
 
 
+def find_or_create_household_report_without_run(
+    session: Session, request: KeyedHouseholdReportWithoutRun
+) -> FoundReportWithoutRun:
+    """Find the household report the request names, and its simulations, or create them.
+
+    Steps 1 and 2 of a create (the module's), with no run: a report found
+    keeps whatever runs it has, and a report created has none. Raise as
+    ``find_or_create_household_report`` does.
+    """
+    with references_checked():
+        report, simulation_ids = _find_or_insert_report_rows(session, request)
+    return FoundReportWithoutRun(
+        report_id=report.id,
+        report_inserted=report.inserted,
+        baseline_simulation_id=simulation_ids["baseline"],
+        reform_simulation_id=simulation_ids.get("reform"),
+    )
+
+
+def _find_or_insert_report_rows(
+    session: Session, request: KeyedHouseholdReportWithoutRun
+) -> tuple[FoundRow, dict[Side, UUID]]:
+    """Return the report and each side's simulation, found by key or inserted."""
+    simulation_ids = _find_or_insert_simulations(session, request)
+    report = find_or_insert_report(session, _report_row(request, simulation_ids))
+    return report, simulation_ids
+
+
 def _find_or_insert_simulations(
-    session: Session, request: KeyedHouseholdReport
+    session: Session, request: KeyedHouseholdReportWithoutRun
 ) -> dict[Side, UUID]:
     """Return each side's simulation ID, found by key or inserted, in key order."""
     definition = request.definition
-    proposed = request.proposed_sides
+    proposed = request.proposed_simulation_ids
     by_key: dict[str, list[Side]] = {}
     for side in proposed:
         by_key.setdefault(definition.simulation(side).definition_key, []).append(side)
@@ -168,7 +255,7 @@ def _find_or_insert_simulations(
         sides = by_key[key]
         found = find_or_insert_simulation(
             session,
-            _simulation_row(request, sides[0], proposed[sides[0]].simulation_id),
+            _simulation_row(request, sides[0], proposed[sides[0]]),
         )
         for side in sides:
             simulation_ids[side] = found.id
@@ -176,7 +263,7 @@ def _find_or_insert_simulations(
 
 
 def _simulation_row(
-    request: KeyedHouseholdReport, side: Side, simulation_id: UUID
+    request: KeyedHouseholdReportWithoutRun, side: Side, simulation_id: UUID
 ) -> dict[str, Any]:
     """Return a side's keyed household simulation as inserted."""
     simulation = request.definition.simulation(side)
@@ -196,7 +283,7 @@ def _simulation_row(
 
 
 def _report_row(
-    request: KeyedHouseholdReport, simulation_ids: dict[Side, UUID]
+    request: KeyedHouseholdReportWithoutRun, simulation_ids: dict[Side, UUID]
 ) -> dict[str, Any]:
     """Return a keyed household report as inserted, naming its sides' simulations."""
     definition = request.definition

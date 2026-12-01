@@ -175,7 +175,9 @@ def complete_window_years(
 
     Its newest calculation must have a report run naming both sides in each
     year of its window, from the report's first year; the definition leaves
-    out a year naming no reform.
+    out a year naming no reform. A keyed window with no calculation, as a
+    create without a run leaves it, has every year's simulations found by
+    key instead (``read_report_definition``), so this re-run is its first.
     """
     expected = (
         ()

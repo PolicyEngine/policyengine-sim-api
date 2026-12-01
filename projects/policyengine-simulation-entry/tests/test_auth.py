@@ -221,10 +221,21 @@ class ProtectedRoute(NamedTuple):
     authorized_status: int
 
 
+# An economy report's body, as POST /reports takes it.
+REPORT_WITHOUT_RUN_PAYLOAD = {
+    "country": "us",
+    "report_type": "economy",
+    "year": 2026,
+    "region_code": "us",
+    "baseline": {"policy_id": None, "dynamic_id": None},
+    "reform": {"policy_id": None, "dynamic_id": None},
+}
+
+
 # Each protected route, the permission it requires, and the status its handler
-# returns once authorized. Stage 12 and household calculations are
-# unconfigured in these tests, so an authorized request to either reaches the
-# handler's 503 response.
+# returns once authorized. Stage 12, household calculations and economy
+# reports are unconfigured in these tests, so an authorized request to any of
+# them reaches the handler's 503 response.
 PROTECTED_ROUTES = [
     pytest.param(
         ProtectedRoute(
@@ -305,6 +316,16 @@ PROTECTED_ROUTES = [
             503,
         ),
         id="read-household-calculation",
+    ),
+    pytest.param(
+        ProtectedRoute(
+            "post",
+            "/reports/without-run",
+            REPORT_WITHOUT_RUN_PAYLOAD,
+            "simulation:submit",
+            503,
+        ),
+        id="create-report-without-run",
     ),
 ]
 

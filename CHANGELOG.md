@@ -10,6 +10,20 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.32.1] - 2026-12-01
+
+### Changed
+
+- Updated policyengine.py from 6.20.0 to 6.20.4 in the simulation runtime. 6.20.4 ranks households with equal incomes in the order of their rows when it calculates the Gini coefficient and the top 10% and top 1% income shares, so the same rows give the same values on every host. numpy's default sort, used before, puts equal values in an order that depends on the CPU, so the same UK report could give different top shares on different hosts: in one check of 20 UK values they moved by up to 9.8e-5 relative. The update also brings in .py 6.20.1 to 6.20.3: policyengine-uk 2.179.2 (from 2.174.1), policyengine-core 3.34.10 (from 3.33.3) and newly certified UK national and local-area datasets, so UK results change. A UK national report's data version becomes `uk-frs-calibration-attempt-20261122T100732Z-b891aa69`, and the UK datasets' revisions are Hugging Face commit hashes instead of tag names. policyengine-us and the US data are unchanged, but policyengine-core's reform and caching fixes apply to US simulations too. API v1 sends its own .py version with each request, so its reports move to 6.20.4 only when API v1 raises its own pin.
+
+
+## [0.32.0] - 2026-12-01
+
+### Added
+
+- Added `POST /reports/without-run`, which finds or creates an economy, budget-window or household report and its simulations by the keys `POST /reports` uses, without creating a run or starting a calculation, for API v1's one-time migration of saved reports. `POST /reports/{report_id}/runs` now gives a budget window created this way its first window run, finding each year's simulations by key.
+
+
 ## [0.31.0] - 2026-12-01
 
 ### Added

@@ -25,6 +25,11 @@ one transaction:
 A year's simulation run may be a single-year report's, or another window's,
 pending, running or succeeded (answers 4 and 5). Rows keep random IDs: the
 IDs a request proposes are used only for the rows it inserts.
+
+Steps 1 and 2 are also a create of their own, with no window run
+(``find_or_create_budget_window_without_run``, D4 · 0): a re-run gives
+such a window its first window run, finding each year's simulations by
+key (``rerun_definitions``).
 """
 
 from __future__ import annotations
@@ -43,6 +48,7 @@ from policyengine_simulation_persistence.economy_run_records import (
     simulation_run_row,
 )
 from policyengine_simulation_persistence.keyed_economy_records import (
+    REPORT_SIDES,
     FoundSide,
     ProposedSide,
     Side,
@@ -75,10 +81,10 @@ if TYPE_CHECKING:
         EconomyPopulation,
         RunVersions,
     )
+    from policyengine_simulation_persistence.shared_rows import FoundRow
 
 # A window year's side: its year and the side's name.
 type YearSide = tuple[int, Side]
-_SIDE_NAMES: tuple[Side, Side] = ("baseline", "reform")
 
 
 @dataclass(frozen=True)
@@ -105,6 +111,71 @@ class KeyedWindowYear:
 
 
 @dataclass(frozen=True)
+class WindowYearDefinition:
+    """One year of a budget window, and its sides' simulations.
+
+    In a re-run's read they are the simulations of the runs that year's
+    report run of the newest calculation names (a year that joined another
+    report's run names that run's simulation), or, for a keyed window with
+    no calculation, those found by key. A create without a run proposes
+    them, and answers those it found or inserted.
+    """
+
+    year: int
+    baseline_simulation_id: UUID
+    reform_simulation_id: UUID
+
+
+def _check_window(
+    definition: EconomyReportDefinition, population: EconomyPopulation, years: list[int]
+) -> None:
+    """Refuse years that aren't the definition's, 1 to 75 from its first."""
+    check_window_years(population.year, years)
+    if (definition.year, definition.budget_window_size) != (
+        population.year,
+        len(years),
+    ):
+        msg = "a window's definition names its first year and its length"
+        raise ValueError(msg)
+
+
+@dataclass(frozen=True)
+class KeyedBudgetWindowWithoutRun:
+    """A budget window and each year's simulations, found by key or created.
+
+    It is a create with no window run (D4 · 0). ``years`` proposes each
+    year's simulations' IDs, from the first year, one at a time; the other
+    fields are as ``KeyedBudgetWindow`` describes them.
+    """
+
+    definition: EconomyReportDefinition
+    report_id: UUID
+    tax_benefit_model_id: UUID
+    population: EconomyPopulation
+    inputs: dict[str, Any]
+    years: tuple[WindowYearDefinition, ...]
+
+    def __post_init__(self) -> None:
+        """Refuse years that aren't the definition's, 1 to 75 from its first."""
+        _check_window(
+            self.definition, self.population, [year.year for year in self.years]
+        )
+
+    def population_in(self, year: int) -> EconomyPopulation:
+        """Return what the window's simulations of ``year`` calculate on."""
+        return replace(self.population, year=year)
+
+
+@dataclass(frozen=True)
+class FoundBudgetWindowWithoutRun:
+    """The window report and each year's simulations a create without a run ended on."""
+
+    report_id: UUID
+    report_inserted: bool
+    years: tuple[WindowYearDefinition, ...]
+
+
+@dataclass(frozen=True)
 class KeyedBudgetWindow:
     """A budget window a request names, found by key or created with its run.
 
@@ -127,17 +198,28 @@ class KeyedBudgetWindow:
 
     def __post_init__(self) -> None:
         """Refuse years that aren't the definition's, 1 to 75 from its first."""
-        check_window_years(self.population.year, [year.year for year in self.years])
-        if (self.definition.year, self.definition.budget_window_size) != (
-            self.population.year,
-            len(self.years),
-        ):
-            msg = "a window's definition names its first year and its length"
-            raise ValueError(msg)
+        _check_window(
+            self.definition, self.population, [year.year for year in self.years]
+        )
 
-    def population_in(self, year: int) -> EconomyPopulation:
-        """Return what the window's simulations of ``year`` calculate on."""
-        return replace(self.population, year=year)
+    @property
+    def without_run(self) -> KeyedBudgetWindowWithoutRun:
+        """Return the window and each year's simulations it names, with no run."""
+        return KeyedBudgetWindowWithoutRun(
+            definition=self.definition,
+            report_id=self.report_id,
+            tax_benefit_model_id=self.tax_benefit_model_id,
+            population=self.population,
+            inputs=self.inputs,
+            years=tuple(
+                WindowYearDefinition(
+                    year=window_year.year,
+                    baseline_simulation_id=window_year.baseline.simulation_id,
+                    reform_simulation_id=window_year.reform.simulation_id,
+                )
+                for window_year in self.years
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -175,65 +257,116 @@ def find_or_create_budget_window(
     transaction, or its savepoint.
     """
     with references_checked():
-        simulation_ids = _find_or_insert_simulations(session, request)
-        first_year = request.years[0].year
-        report = find_or_insert_report(
+        report, simulation_ids = _find_or_insert_window_rows(
+            session, request.without_run
+        )
+        return _find_or_create_window_run(session, request, report, simulation_ids)
+
+
+def _find_or_create_window_run(
+    session: Session,
+    request: KeyedBudgetWindow,
+    report: FoundRow,
+    simulation_ids: dict[YearSide, UUID],
+) -> FoundBudgetWindow:
+    """Join the window's run on the request's versions, or create it with its years.
+
+    Steps 3 and 4 of a create (the module's), after its report and each
+    year's simulations were found or inserted.
+    """
+    versions = request.versions
+    joined = find_joinable_window_run(
+        session,
+        report_id=report.id,
+        tax_benefit_model_version_id=request.population.tax_benefit_model_version_id,
+        policyengine_version=versions.policyengine_version,
+    )
+    if joined is None:
+        # The window run first: a request inserting one another request
+        # has inserted waits for it, then joins it with its year runs.
+        window_run = find_or_insert_window_run(
             session,
-            economy_report_row(
-                request.definition,
-                report_id=request.report_id,
-                tax_benefit_model_id=request.tax_benefit_model_id,
+            window_run_row(
+                run_id=request.window_run_id,
+                report_id=report.id,
                 population=request.population,
-                inputs=request.inputs,
-                simulation_ids={
-                    side: simulation_ids[first_year, side]
-                    for side in ("baseline", "reform")
-                },
+                versions=versions,
+                recalculate=False,
             ),
         )
-        versions = request.versions
-        joined = find_joinable_window_run(
-            session,
-            report_id=report.id,
-            tax_benefit_model_version_id=request.population.tax_benefit_model_version_id,
-            policyengine_version=versions.policyengine_version,
-        )
-        if joined is None:
-            # The window run first: a request inserting one another request
-            # has inserted waits for it, then joins it with its year runs.
-            window_run = find_or_insert_window_run(
+        if window_run.inserted:
+            years = insert_window_years(
                 session,
-                window_run_row(
-                    run_id=request.window_run_id,
-                    report_id=report.id,
-                    population=request.population,
-                    versions=versions,
-                    recalculate=False,
-                ),
+                _years_to_insert(request, simulation_ids),
+                report_id=report.id,
+                window_run_id=request.window_run_id,
+                population=request.population,
+                versions=versions,
+                forced=False,
             )
-            if window_run.inserted:
-                years = insert_window_years(
-                    session,
-                    _years_to_insert(request, simulation_ids),
-                    report_id=report.id,
-                    window_run_id=request.window_run_id,
-                    population=request.population,
-                    versions=versions,
-                    forced=False,
-                )
-                return FoundBudgetWindow(
-                    report_id=report.id,
-                    report_inserted=report.inserted,
-                    window_run=window_run,
-                    years=years,
-                )
-            joined = window_run
-        return FoundBudgetWindow(
-            report_id=report.id,
-            report_inserted=report.inserted,
-            window_run=joined,
-            years=stored_window_years(session, joined.id, simulation_ids),
-        )
+            return FoundBudgetWindow(
+                report_id=report.id,
+                report_inserted=report.inserted,
+                window_run=window_run,
+                years=years,
+            )
+        joined = window_run
+    return FoundBudgetWindow(
+        report_id=report.id,
+        report_inserted=report.inserted,
+        window_run=joined,
+        years=stored_window_years(session, joined.id, simulation_ids),
+    )
+
+
+def find_or_create_budget_window_without_run(
+    session: Session, request: KeyedBudgetWindowWithoutRun
+) -> FoundBudgetWindowWithoutRun:
+    """Find the window the request names, and each year's simulations, or create them.
+
+    Steps 1 and 2 of a create (the module's), with no window run: a window
+    found keeps whatever runs it has, and a window created has none. Raise
+    as ``find_or_create_budget_window`` does.
+    """
+    with references_checked():
+        report, simulation_ids = _find_or_insert_window_rows(session, request)
+    return FoundBudgetWindowWithoutRun(
+        report_id=report.id,
+        report_inserted=report.inserted,
+        years=tuple(
+            WindowYearDefinition(
+                year=window_year.year,
+                baseline_simulation_id=simulation_ids[window_year.year, "baseline"],
+                reform_simulation_id=simulation_ids[window_year.year, "reform"],
+            )
+            for window_year in request.years
+        ),
+    )
+
+
+def _find_or_insert_window_rows(
+    session: Session, request: KeyedBudgetWindowWithoutRun
+) -> tuple[FoundRow, dict[YearSide, UUID]]:
+    """Return the window's report and each year's simulations, found or inserted.
+
+    The report names its first year's simulations.
+    """
+    simulation_ids = _find_or_insert_simulations(session, request)
+    first_year = request.years[0].year
+    report = find_or_insert_report(
+        session,
+        economy_report_row(
+            request.definition,
+            report_id=request.report_id,
+            tax_benefit_model_id=request.tax_benefit_model_id,
+            population=request.population,
+            inputs=request.inputs,
+            simulation_ids={
+                side: simulation_ids[first_year, side] for side in REPORT_SIDES
+            },
+        ),
+    )
+    return report, simulation_ids
 
 
 def window_run_row(
@@ -285,19 +418,23 @@ def window_year_run_row(  # noqa: PLR0913  # the year's run, then what it calcul
 
 
 def _find_or_insert_simulations(
-    session: Session, request: KeyedBudgetWindow
+    session: Session, request: KeyedBudgetWindowWithoutRun
 ) -> dict[YearSide, UUID]:
     """Return each year's sides' simulation IDs, found by key or inserted.
 
     In key order across every year, so two transactions never wait for each
     other in opposite orders; two sides with one key name one simulation.
     """
-    proposed: dict[YearSide, ProposedSide] = {}
+    proposed: dict[YearSide, UUID] = {}
     by_key: dict[str, list[YearSide]] = {}
     for window_year in request.years:
-        for side, side_ids in _sides(window_year, reform_first=False):
+        proposed_ids: dict[Side, UUID] = {
+            "baseline": window_year.baseline_simulation_id,
+            "reform": window_year.reform_simulation_id,
+        }
+        for side in REPORT_SIDES:
             year_side: YearSide = (window_year.year, side)
-            proposed[year_side] = side_ids
+            proposed[year_side] = proposed_ids[side]
             key = request.definition.simulation(side, year=window_year.year)
             by_key.setdefault(key.definition_key, []).append(year_side)
     simulation_ids: dict[YearSide, UUID] = {}
@@ -308,7 +445,7 @@ def _find_or_insert_simulations(
             session,
             economy_simulation_row(
                 request.definition.simulation(side, year=year),
-                proposed[year, side].simulation_id,
+                proposed[year, side],
                 request.population_in(year),
             ),
         )
@@ -338,7 +475,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
     """
     if forced:
         for window_year in years:
-            for side in _SIDE_NAMES:
+            for side in REPORT_SIDES:
                 insert_simulation_run(
                     session,
                     run_id=window_year.proposed_run_ids[side],
@@ -352,7 +489,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
                 window_year,
                 {
                     side: (window_year.proposed_run_ids[side], True)
-                    for side in _SIDE_NAMES
+                    for side in REPORT_SIDES
                 },
             )
             for window_year in years
@@ -362,7 +499,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
         for window_year in years:
             # The reform first, so one simulation on both sides keeps the
             # baseline's proposed ID.
-            for side in reversed(_SIDE_NAMES):
+            for side in reversed(REPORT_SIDES):
                 simulation_id = window_year.simulation_ids[side]
                 rows[simulation_id] = simulation_run_row(
                     run_id=window_year.proposed_run_ids[side],
@@ -379,7 +516,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
                         runs[window_year.simulation_ids[side]].id,
                         runs[window_year.simulation_ids[side]].inserted,
                     )
-                    for side in _SIDE_NAMES
+                    for side in REPORT_SIDES
                 },
             )
             for window_year in years
@@ -416,7 +553,7 @@ def _found_year(
             simulation_run_id=side_runs[side][0],
             run_inserted=side_runs[side][1],
         )
-        for side in _SIDE_NAMES
+        for side in REPORT_SIDES
     }
     return FoundWindowYear(
         year=window_year.year,
@@ -446,7 +583,7 @@ def _years_to_insert(
             year=window_year.year,
             report_run_id=window_year.report_run_id,
             simulation_ids={
-                side: simulation_ids[window_year.year, side] for side in _SIDE_NAMES
+                side: simulation_ids[window_year.year, side] for side in REPORT_SIDES
             },
             proposed_run_ids={
                 side: side_ids.simulation_run_id

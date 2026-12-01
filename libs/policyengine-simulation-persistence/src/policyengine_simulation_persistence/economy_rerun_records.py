@@ -72,6 +72,7 @@ from policyengine_simulation_persistence.keyed_economy_records import (
 )
 from policyengine_simulation_persistence.keyed_window_records import (
     FoundBudgetWindow,
+    WindowYearDefinition,
     WindowYearToInsert,
     insert_window_years,
     stored_window_years,
@@ -82,7 +83,6 @@ from policyengine_simulation_persistence.rerun_definitions import (
     ReportDefinition,
     SideDefinition,
     SimulationDefinition,
-    WindowYearDefinition,
     read_report_definition,
     read_simulation_definition,
 )
