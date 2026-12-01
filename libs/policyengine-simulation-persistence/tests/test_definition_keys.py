@@ -338,12 +338,11 @@ def test_a_household_reports_sides_are_the_simulations_it_names() -> None:
 SEEDS = range(16)
 
 
-def _generated_definitions(seed, *, uppercase=False):
+def _generated_definitions(seed):
     rng = Random(seed)  # noqa: S311  # reproducible synthetic test values
 
     def new_id():
-        value = str(UUID(int=rng.getrandbits(128)))
-        return UUID(value.upper() if uppercase else value)
+        return UUID(int=rng.getrandbits(128))
 
     baseline = SimulationChoice(new_id(), None if seed % 3 == 0 else new_id())
     reform = SimulationChoice(None if seed % 5 == 0 else new_id(), new_id())
@@ -409,13 +408,8 @@ def _reverse_objects(value):
 
 
 @pytest.mark.parametrize("seed", SEEDS)
-def test_generated_keys_ignore_nested_object_order_and_uuid_spelling(seed):
-    for original, uppercase in zip(
-        _generated_definitions(seed),
-        _generated_definitions(seed, uppercase=True),
-        strict=True,
-    ):
-        assert _keys(original) == _keys(uppercase)
+def test_generated_keys_ignore_nested_object_order(seed):
+    for original in _generated_definitions(seed):
         if isinstance(original, (EconomySimulationDefinition, EconomyReportDefinition)):
             reordered = replace(original, spm=_reverse_objects(original.spm))
             assert _keys(original) == _keys(reordered)
@@ -559,6 +553,28 @@ def _reference_keys(record):
 def test_generated_keys_agree_with_the_independent_v1_digest(seed):
     for record in _generated_definitions(seed):
         assert _keys(record) == _reference_keys(record)
+
+
+@pytest.mark.parametrize(
+    "spm",
+    [
+        None,
+        {},
+        {"scenario": None},
+        {"forecast_content_sha256": None},
+        {"geography_kind": "national"},
+        {"geography_kind": "national", "geography_id": None},
+    ],
+    ids=["omitted", "empty", "scenario", "forecast-hash", "national", "national-id"],
+)
+def test_v1_keys_preserve_the_original_spm_representations(spm):
+    report = _report_n(
+        country="us", region_code="us", dataset_name="test-dataset", spm=spm
+    )
+    assert _keys(report) == _reference_keys(report)
+    for side in ("baseline", "reform"):
+        direct = _direct_economy_simulation(report, getattr(report, side), report.year)
+        assert _keys(report.simulation(side)) == _reference_keys(direct)
 
 
 @pytest.mark.parametrize("depth", range(5))

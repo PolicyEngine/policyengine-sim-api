@@ -291,56 +291,47 @@ def test_a_report_without_spm_settings_stores_none() -> None:
     assert payload.reform.options == {}
 
 
-def _submitted_definition(**spm_field):
+def test_economy_report_keys_ignore_request_uuid_case():
     store = FakeStore()
-    body = {name: value for name, value in REPORT_BODY.items() if name != "spm"}
-    body.update(include_cliffs=False, **spm_field)
-    _submit_report(service(store), EconomyReportRequest.model_validate(body))
-    (report,) = store.reports
-    return report.definition
+    submissions = service(store)
+    for transform in (str.lower, str.upper):
+        _submit_report(
+            submissions,
+            report_request(
+                include_cliffs=False,
+                reform={
+                    "policy_id": transform(str(POLICY_ID)),
+                    "dynamic_id": transform(str(DYNAMIC_ID)),
+                },
+            ),
+        )
 
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Certified US defaults split simulation keys for omitted and empty SPM",
-)
-def test_us_report_default_spm_spellings_share_their_simulation_keys():
-    omitted = _submitted_definition()
-    empty = _submitted_definition(spm={})
-    assert [
-        omitted.simulation(side).definition_key for side in ("baseline", "reform")
-    ] == [empty.simulation(side).definition_key for side in ("baseline", "reform")]
-
-
-@pytest.mark.parametrize(
-    ("selection", "null_field"),
-    [
-        pytest.param({}, "scenario", id="scenario"),
-        pytest.param({}, "forecast_content_sha256", id="forecast-hash"),
-        pytest.param({"geography_kind": "national"}, "geography_id", id="national-id"),
-    ],
-)
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Certified US defaults split report keys for null and unset selectors",
-)
-def test_us_report_null_default_selectors_share_keys(selection, null_field):
-    omitted = _submitted_definition(spm=selection)
-    explicit_null = _submitted_definition(spm={**selection, null_field: None})
-    assert (
-        omitted.definition_key,
-        omitted.dataset_independent_key,
-        *(omitted.simulation(side).definition_key for side in ("baseline", "reform")),
-    ) == (
-        explicit_null.definition_key,
-        explicit_null.dataset_independent_key,
-        *(
-            explicit_null.simulation(side).definition_key
-            for side in ("baseline", "reform")
-        ),
+    lower, upper = (report.definition for report in store.reports)
+    assert (lower.definition_key, lower.dataset_independent_key) == (
+        upper.definition_key,
+        upper.dataset_independent_key,
     )
+    for side in ("baseline", "reform"):
+        assert (
+            lower.simulation(side).definition_key
+            == upper.simulation(side).definition_key
+        )
+
+
+def test_standalone_simulation_key_ignores_request_uuid_case():
+    store = FakeStore()
+    submissions = service(store)
+    for transform in (str.lower, str.upper):
+        _submit_simulation(
+            submissions,
+            simulation_request(
+                policy_id=transform(str(POLICY_ID)),
+                dynamic_id=transform(str(DYNAMIC_ID)),
+            ),
+        )
+
+    lower, upper = (simulation.definition for simulation in store.simulations)
+    assert lower.definition_key == upper.definition_key
 
 
 def _started_cliff_calculations(caller: FakeCaller) -> dict[UUID, UUID]:

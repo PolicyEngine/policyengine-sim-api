@@ -227,6 +227,33 @@ def test_each_sides_dynamic_is_read_keyed_and_applied_with_its_policy():
     )
 
 
+def test_household_report_keys_ignore_request_uuid_case():
+    store = FakeHouseholdReportStore()
+    service = household_report_service(store)
+    for transform in (str.lower, str.upper):
+        _submit(
+            service,
+            household_report_request(
+                household_id=transform(str(HOUSEHOLD_ID)),
+                reform={
+                    "policy_id": transform(str(POLICY_ID)),
+                    "dynamic_id": transform(str(DYNAMIC_ID)),
+                },
+            ),
+        )
+
+    lower, upper = (report.definition for report in store.keyed_reports)
+    assert (lower.definition_key, lower.dataset_independent_key) == (
+        upper.definition_key,
+        upper.dataset_independent_key,
+    )
+    for side in ("baseline", "reform"):
+        assert (
+            lower.simulation(side).definition_key
+            == upper.simulation(side).definition_key
+        )
+
+
 def test_a_report_with_a_dynamic_keys_apart_from_one_without():
     store = FakeHouseholdReportStore()
     service = household_report_service(store)

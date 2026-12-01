@@ -1,1 +1,1 @@
-Add tests for simulation and report key stability and record the SPM request spellings that prevent equivalent US calculations from reusing keys.
+Add tests for simulation and report definition keys, UUID request spelling, and run reuse with SPM request variants.
