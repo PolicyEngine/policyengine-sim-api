@@ -663,3 +663,131 @@ def test_a_forced_window_rerun_is_an_extra_run_beside_any_run_on_its_versions(
     assert all(run["forced"] for run in year_runs)
     assert len(simulation_runs) == 2 * len(WINDOW_YEARS)
     assert all(run["forced"] for run in simulation_runs)
+
+
+def _remove_window_runs(connection: Connection, found: FoundBudgetWindow) -> None:
+    """Delete a keyed window's runs as the superuser, leaving a window with none.
+
+    What is left is what a create without a run stores: the report and each
+    year's simulations, found by their keys.
+    """
+    connection.execute(text("RESET ROLE"))
+    simulation_run_ids = [
+        side.simulation_run_id
+        for year in found.years
+        for side in (year.baseline, year.reform)
+    ]
+    connection.execute(
+        text("DELETE FROM public.report_runs WHERE budget_window_run_id = :id"),
+        {"id": found.window_run.id},
+    )
+    connection.execute(
+        text("DELETE FROM public.budget_window_runs WHERE id = :id"),
+        {"id": found.window_run.id},
+    )
+    connection.execute(
+        text("DELETE FROM public.simulation_runs WHERE id = ANY(:ids)"),
+        {"ids": simulation_run_ids},
+    )
+    act_as_the_service(connection)
+
+
+def _year_simulations(found: FoundBudgetWindow) -> tuple[WindowYearDefinition, ...]:
+    return tuple(
+        WindowYearDefinition(
+            year=year.year,
+            baseline_simulation_id=year.baseline.simulation_id,
+            reform_simulation_id=year.reform.simulation_id,
+        )
+        for year in found.years
+    )
+
+
+def test_a_keyed_window_with_no_window_run_names_each_years_simulations_by_key(
+    public_api_database_url,
+) -> None:
+    """D4 · 0: a window created without a run can be re-run for its first run."""
+    with rolled_back_transaction(public_api_database_url) as connection:
+        economy = insert_economy_catalog(connection)
+        act_as_the_service(connection)
+        found = _keyed_window(connection, economy)
+        _remove_window_runs(connection, found)
+
+        definition = in_session(connection, read_report_definition, found.report_id)
+
+    assert definition is not None
+    assert (definition.kind, definition.keyed) == ("budget_window", True)
+    assert definition.window_years == _year_simulations(found)
+
+
+def test_a_keyed_window_with_no_window_run_whose_row_lost_its_key_has_no_years(
+    public_api_database_url,
+) -> None:
+    """Years are found by key only when the report's own key still matches it."""
+    with rolled_back_transaction(public_api_database_url) as connection:
+        economy = insert_economy_catalog(connection)
+        act_as_the_service(connection)
+        found = _keyed_window(connection, economy)
+        _remove_window_runs(connection, found)
+        connection.execute(text("RESET ROLE"))
+        # Its window's first two years' simulations still exist under their
+        # keys, so only the report's own key tells this window apart.
+        connection.execute(
+            text("UPDATE public.reports SET budget_window_size = 2 WHERE id = :id"),
+            {"id": found.report_id},
+        )
+        act_as_the_service(connection)
+
+        definition = in_session(connection, read_report_definition, found.report_id)
+
+    assert definition is not None
+    assert definition.window_years == ()
+
+
+def test_a_rerun_gives_a_keyed_window_with_no_window_run_its_first_window_run(
+    public_api_database_url,
+) -> None:
+    with rolled_back_transaction(public_api_database_url) as connection:
+        economy = insert_economy_catalog(connection)
+        act_as_the_service(connection)
+        found = _keyed_window(connection, economy)
+        _remove_window_runs(connection, found)
+        definition = in_session(connection, read_report_definition, found.report_id)
+        assert definition is not None
+        rerun = NewWindowRerun(
+            report_id=found.report_id,
+            window_run_id=uuid4(),
+            population=economy.population(year=WINDOW_YEARS[0]),
+            versions=VERSIONS,
+            recalculate=False,
+            years=tuple(
+                WindowRerunYear(
+                    year=year.year,
+                    report_run_id=uuid4(),
+                    baseline=RerunSide(
+                        simulation_id=year.baseline_simulation_id,
+                        simulation_run_id=uuid4(),
+                    ),
+                    reform=RerunSide(
+                        simulation_id=year.reform_simulation_id,
+                        simulation_run_id=uuid4(),
+                    ),
+                )
+                for year in definition.window_years
+            ),
+        )
+
+        created = in_session(connection, insert_window_rerun, rerun)
+        year_runs = [
+            _row(connection, "report_runs", year.report_run_id)
+            for year in created.years
+        ]
+
+    assert (created.window_run.id, created.window_run.inserted) == (
+        rerun.window_run_id,
+        True,
+    )
+    assert [year_run["year"] for year_run in year_runs] == list(WINDOW_YEARS)
+    assert {year_run["budget_window_run_id"] for year_run in year_runs} == {
+        rerun.window_run_id
+    }

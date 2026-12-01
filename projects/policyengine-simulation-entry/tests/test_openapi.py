@@ -41,6 +41,7 @@ EXPECTED_ROUTES = {
     ("POST", "/ping"),
     ("POST", "/reports"),
     ("POST", "/reports/{report_id}/runs"),
+    ("POST", "/reports/without-run"),
     ("POST", "/simulate/economy/budget-window"),
     ("POST", "/simulate/economy/comparison"),
     ("POST", "/simulations"),
@@ -90,6 +91,7 @@ ECONOMY_PATHS = (
     "/reports",
     "/reports/{report_id}",
     "/reports/{report_id}/runs",
+    "/reports/without-run",
     "/simulations",
     "/simulations/{simulation_id}",
     "/simulations/{simulation_id}/runs",
@@ -116,6 +118,8 @@ ECONOMY_SCHEMAS = (
     "ReportRerunRequest",
     "ReportRunRead",
     "ReportRunStatus",
+    "ReportWithoutRunCreated",
+    "ReportWithoutRunYear",
     "SimulationRunRead",
     "SimulationStatus",
 )
@@ -719,3 +723,61 @@ def test_a_report_create_takes_include_cliffs_and_answers_each_sides_cliffs():
     # A create no longer refuses cliffs.
     create_answers = _responses(spec, "post", "/reports")
     assert "cliffs_not_available" not in create_answers["422"]["description"]
+
+
+def test_a_report_without_a_run_takes_a_reports_body_and_declares_its_answers():
+    """D4 · 0: the one-time migration's reports are created with no run."""
+    spec = create_app().openapi()
+    path = "/reports/without-run"
+    operation = spec["paths"][path]["post"]
+    responses = _responses(spec, "post", path)
+    schemas = spec["components"]["schemas"]
+
+    assert operation_ids(cast("OpenAPIDocument", spec))[("POST", path)] == (
+        "create_report_without_run"
+    )
+    assert (
+        operation["requestBody"]["content"]["application/json"]["schema"]
+        == spec["paths"]["/reports"]["post"]["requestBody"]["content"][
+            "application/json"
+        ]["schema"]
+    )
+    assert set(responses) == {"201", "400", "403", "422", "500", "503"}
+    assert _response_schema(responses["201"]) == {
+        "$ref": "#/components/schemas/ReportWithoutRunCreated"
+    }
+    for status_code in ("400", "500", "503"):
+        assert _response_schema(responses[status_code]) == {
+            "$ref": "#/components/schemas/EconomyError"
+        }
+    assert _response_schema(responses["422"]) == {
+        "$ref": "#/components/schemas/EconomyRequestUnprocessable"
+    }
+    # Nothing is called, so Modal never refuses a call of this route's.
+    assert "modal_call_refused" not in responses["503"]["description"]
+    assert "manifest" in responses["503"]["description"]
+    assert "cliffs_not_available" in responses["422"]["description"]
+    created = schemas["ReportWithoutRunCreated"]
+    assert set(created["properties"]) == {
+        "report_id",
+        "report_type",
+        "baseline_simulation_id",
+        "reform_simulation_id",
+        "years",
+    }
+    assert set(created["required"]) == {
+        "report_id",
+        "report_type",
+        "baseline_simulation_id",
+        "reform_simulation_id",
+    }
+    assert created["properties"]["report_type"]["enum"] == [
+        "economy",
+        "budget_window",
+        "household",
+    ]
+    assert set(schemas["ReportWithoutRunYear"]["properties"]) == {
+        "year",
+        "baseline_simulation_id",
+        "reform_simulation_id",
+    }
