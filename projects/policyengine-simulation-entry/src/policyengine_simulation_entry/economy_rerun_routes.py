@@ -78,9 +78,6 @@ from policyengine_simulation_entry.economy_submission_errors import (
 from policyengine_simulation_entry.household_report_api_models import (
     HouseholdReportCreated,
 )
-from policyengine_simulation_entry.report_without_run_routes import (
-    EconomyReportsWithoutRunService,
-)
 from policyengine_simulation_entry.route_support import observability_context
 
 if TYPE_CHECKING:
@@ -122,13 +119,8 @@ class EconomyReruns(Protocol):
         ...
 
 
-class EconomyService(
-    EconomySubmissions, EconomyReruns, EconomyReportsWithoutRunService, Protocol
-):
-    """Create, read and re-run economy reports and simulations.
-
-    It also creates economy and budget-window reports without a run.
-    """
+class EconomyService(EconomySubmissions, EconomyReruns, Protocol):
+    """Create, read and re-run economy reports and simulations."""
 
 
 # Why a re-run answers 409; no run under way refuses one.

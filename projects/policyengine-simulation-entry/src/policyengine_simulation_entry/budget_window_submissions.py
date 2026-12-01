@@ -184,29 +184,9 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
         call. Raise the errors ``submit_report`` raises; the 503 after a
         write names the report, whose window was failed.
         """
-        prepared = await self._prepare_budget_window(request)
-        worker, inputs, scope = prepared.worker, prepared.inputs, prepared.scope
-        window = prepared.window
-        proposed_first_year = window.years[0]
-
-        def first_year_calculation(run_ids: ReportRunIds) -> RunCalculation:
-            return report_run_calculation(
-                worker,
-                scope,
-                self._origin(request_id),
-                run_ids=run_ids,
-                baseline_policy=inputs.baseline.reform,
-                reform_policy=inputs.reform.reform,
-            )
-
-        # Refused before anything is written, on the run IDs it proposes.
-        first_year_calculation(
-            ReportRunIds(
-                report_run_id=proposed_first_year.report_run_id,
-                baseline_simulation_run_id=proposed_first_year.baseline.simulation_run_id,
-                reform_simulation_run_id=proposed_first_year.reform.simulation_run_id,
-            )
-        )
+        prepared = await self._prepare_budget_window(request, request_id=request_id)
+        worker, window = prepared.worker, prepared.window
+        first_year_calculation = prepared.first_year_calculation
         found = await self._create(
             "report", lambda: self._store.find_or_create_budget_window(window)
         )
@@ -230,12 +210,15 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
         )
 
     async def _prepare_budget_window(
-        self, request: BudgetWindowReportRequest
+        self, request: BudgetWindowReportRequest, *, request_id: str
     ) -> PreparedBudgetWindow:
         """Read and check what the window request names, writing nothing.
 
         Return the window the request names, keyed, with the IDs it
-        proposes, and what its years are calculated from. Raise as
+        proposes, and how its first year's calculation input is built for
+        the call ``request_id`` names. That input is built once here, on the
+        run IDs the window proposes, so a window whose first year cannot be
+        calculated is refused before anything is written. Raise as
         ``submit_budget_window`` does before writing anything.
         """
         worker = await self._default_worker(request.country)
@@ -279,8 +262,27 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
             ),
         )
         scope = calculation_scope(request, worker, catalog, spm=spm)
+
+        def first_year_calculation(run_ids: ReportRunIds) -> RunCalculation:
+            return report_run_calculation(
+                worker,
+                scope,
+                self._origin(request_id),
+                run_ids=run_ids,
+                baseline_policy=inputs.baseline.reform,
+                reform_policy=inputs.reform.reform,
+            )
+
+        proposed_first_year = window.years[0]
+        first_year_calculation(
+            ReportRunIds(
+                report_run_id=proposed_first_year.report_run_id,
+                baseline_simulation_run_id=proposed_first_year.baseline.simulation_run_id,
+                reform_simulation_run_id=proposed_first_year.reform.simulation_run_id,
+            )
+        )
         return PreparedBudgetWindow(
-            worker=worker, inputs=inputs, scope=scope, window=window
+            worker=worker, window=window, first_year_calculation=first_year_calculation
         )
 
     async def _start_first_years(  # noqa: PLR0913  # the call, then the window it starts

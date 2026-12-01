@@ -162,7 +162,6 @@ from policyengine_simulation_persistence.keyed_window_records import (
     KeyedBudgetWindow,
     KeyedBudgetWindowWithoutRun,
     KeyedWindowYear,
-    WindowYearSimulations,
     find_or_create_budget_window,
     find_or_create_budget_window_without_run,
 )
@@ -371,7 +370,6 @@ __all__ = [
     "WindowSide",
     "WindowYearDefinition",
     "WindowYearRuns",
-    "WindowYearSimulations",
     "WithheldAreaCode",
     "bounded_session",
     "canonical_json",

@@ -34,7 +34,7 @@ from policyengine_simulation_entry.economy_routes import (
     FORBIDDEN_ANSWER,
     RETRY_AFTER_HEADER,
     SUBMISSION_FAILURES,
-    HouseholdReportSubmissions,
+    call_request_id_for,
     not_configured_response,
     submission_failure_response,
     unexpected_failure_response,
@@ -110,9 +110,16 @@ class EconomyReportsWithoutRunService(Protocol):
     """Create economy and budget-window reports without a run."""
 
     async def create_report_without_run(
-        self, request: EconomyReportRequest | BudgetWindowReportRequest
+        self,
+        request: EconomyReportRequest | BudgetWindowReportRequest,
+        *,
+        request_id: str,
     ) -> ReportWithoutRunCreated:
-        """Find or create the report and its simulations by key, starting nothing."""
+        """Find or create the report and its simulations by key, starting nothing.
+
+        ``request_id`` is the call's, with which a budget window's first
+        year's calculation input is checked.
+        """
         ...
 
 
@@ -124,12 +131,6 @@ class HouseholdReportsWithoutRunService(Protocol):
     ) -> ReportWithoutRunCreated:
         """Find or create the report and its simulations by key, starting nothing."""
         ...
-
-
-class HouseholdReportService(
-    HouseholdReportSubmissions, HouseholdReportsWithoutRunService, Protocol
-):
-    """Create household reports, with a run or without one."""
 
 
 def add_report_without_run_routes(
@@ -175,7 +176,9 @@ def add_report_without_run_routes(
             if economy_reports is None:
                 return not_configured_response()
             entry.start_workflow_observability(request)
-            creating = economy_reports.create_report_without_run(body)
+            creating = economy_reports.create_report_without_run(
+                body, request_id=call_request_id_for(request)
+            )
         try:
             created = await creating
         except SUBMISSION_FAILURES as error:

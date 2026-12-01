@@ -74,7 +74,7 @@ if TYPE_CHECKING:
 
 
 def _check_reform_side(
-    definition: HouseholdReportDefinition, reform_proposed: object
+    definition: HouseholdReportDefinition, reform_proposed: ProposedSide | UUID | None
 ) -> None:
     """Refuse a reform side for a report without a reform, or none for one."""
     if (reform_proposed is None) != (definition.reform is None):

@@ -48,11 +48,15 @@ from policyengine_simulation_persistence.economy_run_records import (
     simulation_run_row,
 )
 from policyengine_simulation_persistence.keyed_economy_records import (
+    REPORT_SIDES,
     FoundSide,
     ProposedSide,
     Side,
     economy_report_row,
     economy_simulation_row,
+)
+from policyengine_simulation_persistence.rerun_definitions import (
+    WindowYearDefinition,
 )
 from policyengine_simulation_persistence.shared_rows import (
     FoundWindowRun,
@@ -84,7 +88,6 @@ if TYPE_CHECKING:
 
 # A window year's side: its year and the side's name.
 type YearSide = tuple[int, Side]
-_SIDE_NAMES: tuple[Side, Side] = ("baseline", "reform")
 
 
 @dataclass(frozen=True)
@@ -108,23 +111,6 @@ class KeyedWindowYear:
     report_run_id: UUID
     baseline: ProposedSide
     reform: ProposedSide
-
-
-@dataclass(frozen=True)
-class WindowYearSimulations:
-    """A window year's sides' simulations: the IDs proposed, or those found."""
-
-    year: int
-    baseline_simulation_id: UUID
-    reform_simulation_id: UUID
-
-    @property
-    def simulation_ids(self) -> dict[Side, UUID]:
-        """Return each side's simulation, the baseline's first."""
-        return {
-            "baseline": self.baseline_simulation_id,
-            "reform": self.reform_simulation_id,
-        }
 
 
 def _check_window(
@@ -154,7 +140,7 @@ class KeyedBudgetWindowWithoutRun:
     tax_benefit_model_id: UUID
     population: EconomyPopulation
     inputs: dict[str, Any]
-    years: tuple[WindowYearSimulations, ...]
+    years: tuple[WindowYearDefinition, ...]
 
     def __post_init__(self) -> None:
         """Refuse years that aren't the definition's, 1 to 75 from its first."""
@@ -173,7 +159,7 @@ class FoundBudgetWindowWithoutRun:
 
     report_id: UUID
     report_inserted: bool
-    years: tuple[WindowYearSimulations, ...]
+    years: tuple[WindowYearDefinition, ...]
 
 
 @dataclass(frozen=True)
@@ -213,7 +199,7 @@ class KeyedBudgetWindow:
             population=self.population,
             inputs=self.inputs,
             years=tuple(
-                WindowYearSimulations(
+                WindowYearDefinition(
                     year=window_year.year,
                     baseline_simulation_id=window_year.baseline.simulation_id,
                     reform_simulation_id=window_year.reform.simulation_id,
@@ -335,7 +321,7 @@ def find_or_create_budget_window_without_run(
         report_id=report.id,
         report_inserted=report.inserted,
         years=tuple(
-            WindowYearSimulations(
+            WindowYearDefinition(
                 year=window_year.year,
                 baseline_simulation_id=simulation_ids[window_year.year, "baseline"],
                 reform_simulation_id=simulation_ids[window_year.year, "reform"],
@@ -363,7 +349,7 @@ def _find_or_insert_window_rows(
             population=request.population,
             inputs=request.inputs,
             simulation_ids={
-                side: simulation_ids[first_year, side] for side in _SIDE_NAMES
+                side: simulation_ids[first_year, side] for side in REPORT_SIDES
             },
         ),
     )
@@ -429,9 +415,13 @@ def _find_or_insert_simulations(
     proposed: dict[YearSide, UUID] = {}
     by_key: dict[str, list[YearSide]] = {}
     for window_year in request.years:
-        for side, simulation_id in window_year.simulation_ids.items():
+        proposed_ids: dict[Side, UUID] = {
+            "baseline": window_year.baseline_simulation_id,
+            "reform": window_year.reform_simulation_id,
+        }
+        for side in REPORT_SIDES:
             year_side: YearSide = (window_year.year, side)
-            proposed[year_side] = simulation_id
+            proposed[year_side] = proposed_ids[side]
             key = request.definition.simulation(side, year=window_year.year)
             by_key.setdefault(key.definition_key, []).append(year_side)
     simulation_ids: dict[YearSide, UUID] = {}
@@ -472,7 +462,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
     """
     if forced:
         for window_year in years:
-            for side in _SIDE_NAMES:
+            for side in REPORT_SIDES:
                 insert_simulation_run(
                     session,
                     run_id=window_year.proposed_run_ids[side],
@@ -486,7 +476,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
                 window_year,
                 {
                     side: (window_year.proposed_run_ids[side], True)
-                    for side in _SIDE_NAMES
+                    for side in REPORT_SIDES
                 },
             )
             for window_year in years
@@ -496,7 +486,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
         for window_year in years:
             # The reform first, so one simulation on both sides keeps the
             # baseline's proposed ID.
-            for side in reversed(_SIDE_NAMES):
+            for side in reversed(REPORT_SIDES):
                 simulation_id = window_year.simulation_ids[side]
                 rows[simulation_id] = simulation_run_row(
                     run_id=window_year.proposed_run_ids[side],
@@ -513,7 +503,7 @@ def insert_window_years(  # noqa: PLR0913  # the years, then the window they bel
                         runs[window_year.simulation_ids[side]].id,
                         runs[window_year.simulation_ids[side]].inserted,
                     )
-                    for side in _SIDE_NAMES
+                    for side in REPORT_SIDES
                 },
             )
             for window_year in years
@@ -550,7 +540,7 @@ def _found_year(
             simulation_run_id=side_runs[side][0],
             run_inserted=side_runs[side][1],
         )
-        for side in _SIDE_NAMES
+        for side in REPORT_SIDES
     }
     return FoundWindowYear(
         year=window_year.year,
@@ -580,7 +570,7 @@ def _years_to_insert(
             year=window_year.year,
             report_run_id=window_year.report_run_id,
             simulation_ids={
-                side: simulation_ids[window_year.year, side] for side in _SIDE_NAMES
+                side: simulation_ids[window_year.year, side] for side in REPORT_SIDES
             },
             proposed_run_ids={
                 side: side_ids.simulation_run_id

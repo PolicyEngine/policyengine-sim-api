@@ -35,6 +35,7 @@ from policyengine_simulation_persistence.input_tables import (
     TaxBenefitModel,
     TaxBenefitModelVersion,
 )
+from policyengine_simulation_persistence.keyed_economy_records import REPORT_SIDES
 from policyengine_simulation_persistence.tables import (
     BudgetWindowRun,
     Report,
@@ -55,8 +56,6 @@ if TYPE_CHECKING:
 # report or simulation, or anything else, such as a simulation of a filtered
 # population.
 type RecordKind = Literal["economy", "budget_window", "household", "unsupported"]
-# A report's two sides, the baseline first.
-_SIDES: tuple[Literal["baseline", "reform"], ...] = ("baseline", "reform")
 
 
 @dataclass(frozen=True)
@@ -69,10 +68,13 @@ class SideDefinition:
 
 @dataclass(frozen=True)
 class WindowYearDefinition:
-    """One year of a budget window's newest calculation, and its sides' simulations.
+    """One year of a budget window, and its sides' simulations.
 
-    They are the simulations of the runs that year's report run names: a
-    year that joined another report's run names that run's simulation.
+    In a re-run's read they are the simulations of the runs that year's
+    report run of the newest calculation names (a year that joined another
+    report's run names that run's simulation), or, for a keyed window with
+    no calculation, those found by key. A create without a run proposes
+    them, and answers those it found or inserted.
     """
 
     year: int
@@ -231,7 +233,7 @@ def _window_years_by_key(
     keys = {
         (year, side): key_definition.simulation(side, year=year).definition_key
         for year in years
-        for side in _SIDES
+        for side in REPORT_SIDES
     }
     # Each row is a (definition key, simulation ID) pair.
     found = dict(

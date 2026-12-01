@@ -59,7 +59,10 @@ from policyengine_simulation_entry.economy_rerun_routes import (
     add_economy_rerun_routes,
 )
 from policyengine_simulation_entry.economy_reruns import EconomyRerunService
-from policyengine_simulation_entry.economy_routes import add_economy_routes
+from policyengine_simulation_entry.economy_routes import (
+    HouseholdReportSubmissions,
+    add_economy_routes,
+)
 from policyengine_simulation_entry.economy_submissions import ServiceSettings
 from policyengine_simulation_entry.economy_workers import (
     ManifestEconomyWorkers,
@@ -94,8 +97,11 @@ from policyengine_simulation_entry.household_workers import (
     ModalHouseholdFunctionCaller,
 )
 from policyengine_simulation_entry.report_without_run_routes import (
-    HouseholdReportService,
     add_report_without_run_routes,
+)
+from policyengine_simulation_entry.reports_without_run import (
+    economy_reports_without_run_for,
+    household_reports_without_run_for,
 )
 from policyengine_simulation_entry.schemas import (
     SimulationEntrypointReadinessResponse,
@@ -552,7 +558,7 @@ def _register_economy_routes(  # noqa: PLR0913  # the app, its services and perm
     app: FastAPI,
     entry: EntryRuntime,
     submissions: EconomyService | None,
-    household_reports: HouseholdReportService | None,
+    household_reports: HouseholdReportSubmissions | None,
     *,
     submitter: AuthorizationDependency,
     reader: AuthorizationDependency,
@@ -567,9 +573,6 @@ def _register_economy_routes(  # noqa: PLR0913  # the app, its services and perm
         household_reports=household_reports,
     )
     add_economy_rerun_routes(app, entry, submissions, submitter=submitter)
-    add_report_without_run_routes(
-        app, entry, submissions, household_reports, submitter=submitter
-    )
 
 
 def economy_submissions_for(
@@ -779,6 +782,14 @@ def create_app(
         household_reports,
         submitter=simulation_submitter,
         reader=simulation_reader,
+    )
+    # Kept apart from the services above, so removing it touches nothing else.
+    add_report_without_run_routes(
+        app,
+        entry,
+        economy_reports_without_run_for(runtime_settings, runtime_database),
+        household_reports_without_run_for(runtime_settings, runtime_database),
+        submitter=simulation_submitter,
     )
     _register_service_routes(app, entry)
     return app

@@ -29,10 +29,10 @@ from policyengine_simulation_entry.economy_submission_errors import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
+    from policyengine_simulation_contract.stage12_execution import ReportRunIds
     from policyengine_simulation_persistence import (
-        BudgetWindowInputs,
         EconomyCatalogRows,
         EconomyReportInputs,
         FoundEconomyReport,
@@ -48,6 +48,9 @@ if TYPE_CHECKING:
     from policyengine_simulation_entry.economy_api_models import (
         EconomyReportRequest,
         EconomySimulationRequest,
+    )
+    from policyengine_simulation_entry.economy_calculation_inputs import (
+        RunCalculation,
     )
     from policyengine_simulation_entry.economy_workers import EconomyWorker
 
@@ -70,14 +73,15 @@ class PreparedEconomyReport:
 class PreparedBudgetWindow:
     """A budget-window request read and checked, before any row is written.
 
-    ``window`` is the window it names, with the IDs it proposes; the other
-    fields are what its years' calculations are built from.
+    ``window`` is the window it names, with the IDs it proposes;
+    ``first_year_calculation`` builds its first year's calculation input
+    for the report run IDs it is given, from which every later year's is
+    derived.
     """
 
     worker: EconomyWorker
-    inputs: BudgetWindowInputs
-    scope: CalculationScope
     window: KeyedBudgetWindow
+    first_year_calculation: Callable[[ReportRunIds], RunCalculation]
 
 
 # The reports whose re-run calculates no cliffs, as their answers name them.

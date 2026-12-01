@@ -84,7 +84,7 @@ if TYPE_CHECKING:
 
 # A report's two sides, the baseline first.
 type Side = Literal["baseline", "reform"]
-_SIDES: Final[tuple[Side, Side]] = ("baseline", "reform")
+REPORT_SIDES: Final[tuple[Side, Side]] = ("baseline", "reform")
 
 
 @dataclass(frozen=True)
@@ -263,7 +263,7 @@ def _find_or_create_report_run(
                 population=request.population,
                 versions=request.versions,
             )
-            for side in _SIDES
+            for side in REPORT_SIDES
         },
     )
     inserted = {found.id for found in runs.values() if found.inserted}
@@ -385,7 +385,7 @@ def _find_or_insert_simulations(
         "reform": request.reform_simulation_id,
     }
     by_key: dict[str, list[Side]] = {}
-    for side in _SIDES:
+    for side in REPORT_SIDES:
         key = request.definition.simulation(side).definition_key
         by_key.setdefault(key, []).append(side)
     simulation_ids: dict[Side, UUID] = {}
@@ -461,7 +461,7 @@ def find_or_insert_side_runs(
         side_rows[side]["simulation_id"]: side_rows[side]
         # The reform first, so one simulation on both sides keeps the
         # baseline's proposed ID.
-        for side in reversed(_SIDES)
+        for side in reversed(REPORT_SIDES)
         if side in side_rows
     }
     found = find_or_insert_simulation_runs(session, rows)
@@ -556,7 +556,7 @@ def _found(
             simulation_run_id=run_ids[side],
             run_inserted=run_ids[side] in inserted_run_ids,
         )
-        for side in _SIDES
+        for side in REPORT_SIDES
     }
     return FoundEconomyReport(
         report_id=report_id,
