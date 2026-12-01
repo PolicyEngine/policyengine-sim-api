@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4
 
@@ -161,6 +162,19 @@ class HouseholdReports(Protocol):
     ) -> bool:
         """Fail the report run, and its simulation runs, while unstarted."""
         ...
+
+
+@dataclass(frozen=True)
+class PreparedHouseholdReport:
+    """A household report request read and checked, before any row is written.
+
+    ``report`` is the report it names, with the IDs it proposes; ``worker``
+    and ``inputs`` are what its run's call is built from.
+    """
+
+    worker: HouseholdWorker
+    inputs: HouseholdReportInputs
+    report: KeyedHouseholdReport
 
 
 class HouseholdReportSideRuns(Protocol):
@@ -313,25 +327,9 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
         failed after its rows were inserted; and HouseholdReportBuildError
         (500) when the service built a request the contract refuses.
         """
-        worker = await self._default_worker(request.country)
-        inputs = await self._read_inputs(
-            country=request.country,
-            household_id=request.household_id,
-            choices=_side_choices(request),
-            worker=worker,
-        )
-        report = self._keyed_report(request, worker, inputs)
+        prepared = await self._prepare_report(request)
+        worker, inputs, report = prepared.worker, prepared.inputs, prepared.report
         year = report.definition.year
-        # Refused before anything is written, on the run IDs it proposes.
-        side_runs_calculation(
-            inputs,
-            year=year,
-            run_ids={
-                side: proposed.simulation_run_id
-                for side, proposed in report.proposed_sides.items()
-            },
-            worker=worker,
-        )
         found = await self._create(lambda: self._store.find_or_create_report(report))
         status = found.run.status
         if found.run.inserted:
@@ -359,6 +357,36 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
             baseline=found.baseline,
             reform=found.reform,
         )
+
+    async def _prepare_report(
+        self, request: HouseholdReportRequest
+    ) -> PreparedHouseholdReport:
+        """Read and check what the report request names, writing nothing.
+
+        Steps 1 and 2 (the module's): return the report the request names,
+        keyed, with the IDs it proposes, and what its run is calculated
+        from. Each side's household contract request is checked on the run
+        IDs it proposes. Raise as ``submit_report`` does before writing
+        anything.
+        """
+        worker = await self._default_worker(request.country)
+        inputs = await self._read_inputs(
+            country=request.country,
+            household_id=request.household_id,
+            choices=_side_choices(request),
+            worker=worker,
+        )
+        report = self._keyed_report(request, worker, inputs)
+        side_runs_calculation(
+            inputs,
+            year=report.definition.year,
+            run_ids={
+                side: proposed.simulation_run_id
+                for side, proposed in report.proposed_sides.items()
+            },
+            worker=worker,
+        )
+        return PreparedHouseholdReport(worker=worker, inputs=inputs, report=report)
 
     async def _default_worker(self, country: str) -> HouseholdWorker:
         try:

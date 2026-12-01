@@ -40,8 +40,10 @@ default worker, as a new run, and keeps every earlier run. The service:
 
 A budget-window report's re-run joins or creates a budget-window run with
 a report run per year, each year on the simulations that year's report
-run of the report's newest window run names; a window run it created has
-its first years started as a new window's do. A household report's re-run
+run of the report's newest window run names, or, for a window created by
+key with no window run (``reports_without_run``), on each year's
+simulations found by key; a window run it created has its first years
+started as a new window's do. A household report's re-run
 is the household report service's (``household_report_reruns``), which
 joins or creates its run as an economy report's re-run does, a run it
 created started by one household function call. A household simulation is
@@ -501,7 +503,8 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         """Join or create the window's run on the current versions.
 
         Each year's sides are runs of that year's own simulations, as its
-        report run in the report's newest window run names them. A keyed
+        report run in the report's newest window run names them, or, for a
+        keyed window with no window run, as their keys find them. A keyed
         window's unforced re-run joins its window run, or each year's sides
         join their simulations' runs; a forced one, or one of a window
         created before keys (interim answer B), recalculates every year as

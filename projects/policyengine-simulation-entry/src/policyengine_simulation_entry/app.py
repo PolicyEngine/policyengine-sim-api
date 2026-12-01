@@ -96,6 +96,13 @@ from policyengine_simulation_entry.household_workers import (
     ManifestHouseholdWorkers,
     ModalHouseholdFunctionCaller,
 )
+from policyengine_simulation_entry.report_without_run_routes import (
+    add_report_without_run_routes,
+)
+from policyengine_simulation_entry.reports_without_run import (
+    economy_reports_without_run_for,
+    household_reports_without_run_for,
+)
 from policyengine_simulation_entry.schemas import (
     SimulationEntrypointReadinessResponse,
     TemporaryStage12ReportResponse,
@@ -775,6 +782,14 @@ def create_app(
         household_reports,
         submitter=simulation_submitter,
         reader=simulation_reader,
+    )
+    # Kept apart from the services above, so removing it touches nothing else.
+    add_report_without_run_routes(
+        app,
+        entry,
+        economy_reports_without_run_for(runtime_settings, runtime_database),
+        household_reports_without_run_for(runtime_settings, runtime_database),
+        submitter=simulation_submitter,
     )
     _register_service_routes(app, entry)
     return app

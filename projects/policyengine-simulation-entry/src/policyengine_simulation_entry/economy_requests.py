@@ -4,12 +4,17 @@ The submission services (``economy_submissions``, ``budget_window_submissions``)
 turn a request into the persistence library's ``EconomyRequest``, choose
 what a report stores of the request's options, the calculation's scope on
 the default worker's bundle, and the answer for the report and run a
-request ended on. The re-run service refuses cliffs for a report that
-calculates none.
+request ended on. A report or budget-window request read and checked
+before anything is written is a ``PreparedEconomyReport`` or
+``PreparedBudgetWindow``, which ``POST /reports`` and the create without a
+run (``reports_without_run``) share; the household report service keeps
+its own (``household_report_submissions.PreparedHouseholdReport``). The
+re-run service refuses cliffs for a report that calculates none.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from policyengine_simulation_persistence import EconomyRequest
@@ -28,11 +33,15 @@ from policyengine_simulation_entry.economy_submission_errors import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
+    from policyengine_simulation_contract.stage12_execution import ReportRunIds
     from policyengine_simulation_persistence import (
         EconomyCatalogRows,
+        EconomyReportInputs,
         FoundEconomyReport,
+        KeyedBudgetWindow,
+        KeyedEconomyReport,
         RecordKind,
         ReportRunStatus,
     )
@@ -44,7 +53,39 @@ if TYPE_CHECKING:
         EconomyReportRequest,
         EconomySimulationRequest,
     )
+    from policyengine_simulation_entry.economy_calculation_inputs import (
+        RunCalculation,
+    )
     from policyengine_simulation_entry.economy_workers import EconomyWorker
+
+
+@dataclass(frozen=True)
+class PreparedEconomyReport:
+    """A report request read and checked, before any row is written.
+
+    ``keyed`` is the report it names, with the IDs it proposes; ``worker``,
+    ``inputs`` and ``scope`` are what its run's calculation is built from.
+    """
+
+    worker: EconomyWorker
+    inputs: EconomyReportInputs
+    scope: CalculationScope
+    keyed: KeyedEconomyReport
+
+
+@dataclass(frozen=True)
+class PreparedBudgetWindow:
+    """A budget-window request read and checked, before any row is written.
+
+    ``window`` is the window it names, with the IDs it proposes;
+    ``first_year_calculation`` builds its first year's calculation input
+    for the report run IDs it is given, from which every later year's is
+    derived.
+    """
+
+    worker: EconomyWorker
+    window: KeyedBudgetWindow
+    first_year_calculation: Callable[[ReportRunIds], RunCalculation]
 
 
 # The reports whose re-run calculates no cliffs, as their answers name them.
