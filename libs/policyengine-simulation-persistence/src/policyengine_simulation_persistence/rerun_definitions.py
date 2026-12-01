@@ -189,9 +189,13 @@ def read_report_definition(
     )
     if kind != "budget_window":
         return definition
-    window_years = _window_years(session, report_id)
-    if not window_years and not _has_window_run(session, report_id):
-        window_years = _window_years_by_key(session, definition, row)
+    # Whether it has a window run is read first: a window run another request
+    # commits after this read is joined by the re-run, on the same years.
+    window_years = (
+        _window_years(session, report_id)
+        if _has_window_run(session, report_id)
+        else _window_years_by_key(session, definition, row)
+    )
     return replace(definition, window_years=window_years)
 
 
