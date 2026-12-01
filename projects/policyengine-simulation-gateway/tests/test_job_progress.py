@@ -17,6 +17,10 @@ from policyengine_simulation_contract.job_progress import (
     JobSegmentProgress,
     JobStage,
 )
+from policyengine_simulation_contract.job_progress_plan import (
+    JobProgressPlan,
+    default_progress_plan,
+)
 from policyengine_simulation_contract.job_progress_state import (
     JOB_PROGRESS_DICT_NAME,
 )
@@ -43,10 +47,10 @@ def stage_reporting_worker(mock_modal):
     return mock_modal
 
 
-def _submit(client: TestClient) -> str:
+def _submit(client: TestClient, **request_fields) -> str:
     response = client.post(
         "/simulate/economy/comparison",
-        json={"country": "us", "scope": "macro", "reform": {}},
+        json={"country": "us", "scope": "macro", "reform": {}, **request_fields},
     )
     assert response.status_code == 200
     return response.json()["job_id"]
@@ -97,6 +101,58 @@ class TestSubmission:
         spawned_payload = mock_modal["func"].last_payload
         assert spawned_payload[JOB_SUBMITTED_AT_PARAM] == metadata["submitted_at"]
 
+    @pytest.mark.parametrize(
+        ("request_fields", "expected_execution"),
+        [
+            ({"country": "us", "reform": {}}, JobExecution.SEGMENTED),
+            (
+                {"country": "us", "reform": {}, "segmented": False},
+                JobExecution.MONOLITHIC,
+            ),
+            ({"country": "us", "region": "state/ut"}, JobExecution.MONOLITHIC),
+            ({"country": "uk"}, JobExecution.MONOLITHIC),
+        ],
+    )
+    def test__without_estimates_the_job_stores_its_run_types_default_plan(
+        self, mock_modal, client: TestClient, request_fields, expected_execution
+    ):
+        response = client.post(
+            "/simulate/economy/comparison", json={"scope": "macro", **request_fields}
+        )
+        job_id = response.json()["job_id"]
+
+        metadata = mock_modal["dicts"][JOB_METADATA_DICT_NAME][job_id]
+        stored_plan = JobProgressPlan.model_validate(metadata["progress_plan"])
+        assert stored_plan == default_progress_plan(expected_execution)
+
+    @pytest.mark.parametrize(
+        ("request_fields", "expected_segmented"),
+        [
+            ({"country": "us", "reform": {}}, True),
+            ({"country": "us", "region": "us", "reform": {}}, True),
+            ({"country": "us", "reform": {}, "include_cliffs": True}, False),
+        ],
+    )
+    def test__a_plain_national_job_is_spawned_with_its_run_type(
+        self, mock_modal, client: TestClient, request_fields, expected_segmented
+    ):
+        # The worker then runs the run type the job's plan describes.
+        client.post(
+            "/simulate/economy/comparison", json={"scope": "macro", **request_fields}
+        )
+
+        assert mock_modal["func"].last_payload["segmented"] is expected_segmented
+
+    def test__other_jobs_are_spawned_without_a_run_type(
+        self, mock_modal, client: TestClient
+    ):
+        client.post(
+            "/simulate/economy/comparison",
+            json={"country": "us", "scope": "macro", "region": "state/ut"},
+        )
+
+        assert "segmented" not in mock_modal["func"].last_payload
+
 
 class TestStageReportingWorker:
     def test__running_job_without_record_is_queued(
@@ -112,14 +168,16 @@ class TestStageReportingWorker:
         assert body["status"] == "running"
         assert body["stage"] == "queued"
         assert body["progress"] == 0
-        assert body["progress_max"] == 24
+        # The gateway runs a plain US national request segmented.
+        assert body["progress_max"] == 2
         assert body["submitted_at"].endswith("Z")
         assert "job_progress" not in body
+        assert "progress_plan" not in body
 
     def test__running_job_reports_the_worker_stage(
         self, stage_reporting_worker, client: TestClient
     ):
-        job_id = _submit(client)
+        job_id = _submit(client, segmented=False)
         stage_reporting_worker["func"].last_call.running = True
         _store_record(stage_reporting_worker, job_id, _reform_record())
 
@@ -228,6 +286,65 @@ class TestStageReportingWorker:
         client.get(f"/jobs/{job_id}")
 
         assert Stage.MODAL_JOB_PROGRESS_READ.value in names
+
+
+class TestQueuedJobPercents:
+    """A queued job gets its own run type's percents, not the widest of either."""
+
+    @pytest.mark.parametrize(
+        ("request_fields", "expected_progress_max"),
+        [
+            ({"country": "us", "reform": {}}, 2),
+            ({"country": "us", "reform": {}, "segmented": False}, 24),
+            ({"country": "uk"}, 24),
+        ],
+    )
+    def test__a_queued_job_uses_its_run_types_plan(
+        self,
+        stage_reporting_worker,
+        client: TestClient,
+        request_fields,
+        expected_progress_max,
+    ):
+        response = client.post(
+            "/simulate/economy/comparison", json={"scope": "macro", **request_fields}
+        )
+        job_id = response.json()["job_id"]
+        stage_reporting_worker["func"].last_call.running = True
+
+        body = client.get(f"/jobs/{job_id}").json()
+
+        assert body["stage"] == "queued"
+        assert body["progress"] == 0
+        assert body["progress_max"] == expected_progress_max
+
+    @pytest.mark.parametrize(
+        "stored_plan",
+        [
+            pytest.param(None, id="submitted before plans were stored"),
+            pytest.param({"execution": "teleporting"}, id="malformed"),
+        ],
+    )
+    def test__a_job_without_a_readable_plan_reports_no_percents(
+        self, stage_reporting_worker, client: TestClient, stored_plan
+    ):
+        job_id = _submit(client)
+        metadata = stage_reporting_worker["dicts"][JOB_METADATA_DICT_NAME][job_id]
+        if stored_plan is None:
+            del metadata["progress_plan"]
+        else:
+            metadata["progress_plan"] = stored_plan
+        stage_reporting_worker["func"].last_call.running = True
+
+        response = client.get(f"/jobs/{job_id}")
+
+        assert response.status_code == 202
+        body = response.json()
+        assert body["stage"] == "queued"
+        assert "progress" not in body
+        assert "progress_max" not in body
+        assert "elapsed_seconds" in body
+        assert "progress_plan" not in body
 
 
 class TestStageReportingFailuresAreHarmless:

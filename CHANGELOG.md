@@ -10,6 +10,26 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.31.0] - 2026-12-01
+
+### Added
+
+- When the gateway submits an annual job, it now chooses the job's progress plan and stores it with the job: its kind of run's measured plan from the daily runtime estimates table, when that table has an estimate for the job's own country, region type and run type with a median for every stage, queue included, and otherwise its run type's default plan with the fixed percents. A running job's `progress` and `progress_max` come from that plan alone, so every gateway container gives the job the same answer. A job with a measured plan also reports `expected_duration_seconds`, `expected_duration_p90_seconds`, `stage_expected_seconds` and `estimate_sample_count`, and every running job with stage reporting reports `elapsed_seconds` and `stage_elapsed_seconds`, measured by the server when it answers. Other responses keep their shape.
+
+### Changed
+
+- The API v2 simulation app's US segment worker (the `SimulationSegmentWorkerUS` class and the plain `run_single_simulation_segment_us` function) requests 1 CPU and 12 GiB instead of 8 CPUs and 32 GiB, about a quarter of the list price per container-second. In production, segments kept about one core busy, and the containers that used the most memory reached 8.6 GiB (each container's 99th percentile).
+
+### Fixed
+
+- A queued US national job's `progress_max` now comes from its own run type, which the gateway decides at submission with the executor's rule and sends to the worker as `segmented`, instead of the highest limit of either run type, so its progress bar no longer climbs to 24% while queued and then drops to 4% once the worker starts it.
+- Stage 12 now labels a UK constituency or local-authority report with the release's data version, as API v1's calculation does, instead of the revision of the local-area dataset both load. A UK-wide or nation report on the local-area dataset keeps that dataset's revision, as API v1's local-area breakdown run reports it, and US labels are unchanged.
+
+### Removed
+
+- Removed the plain `run_single_simulation_us`, `run_single_simulation_uk` and `run_single_simulation_segment_us` functions from the API v2 app. The workers exist only as methods of `SimulationWorkerUS`, `SimulationWorkerUK` and `SimulationSegmentWorkerUS`, and the entry service, the report coordinator and the segment fan-out start them only through those classes, with no fallback to a plain function. An API v2 app deployed before the classes, such as an older .py version's app made the default by hand, can no longer run standalone simulation runs or cliff calculations.
+
+
 ## [0.30.0] - 2026-11-30
 
 ### Added

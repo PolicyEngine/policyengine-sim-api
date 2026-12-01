@@ -12,6 +12,9 @@ from uuid import UUID
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
+from policyengine_simulation_contract.stage12_simulation_workers import (
+    worker_class_name,
+)
 from policyengine_simulation_executor.release_bundle import (
     get_bundled_package_version,
 )
@@ -50,6 +53,31 @@ def _load(monkeypatch):
     return importlib.import_module("src.modal.v2_app")
 
 
+# The v2 app's simulation workers, each a method of its own Modal class.
+SIMULATION_WORKER_METHODS = (
+    "run_single_simulation_us",
+    "run_single_simulation_uk",
+    "run_single_simulation_segment_us",
+)
+
+
+def _modal_callable(module, name: str):
+    """Return what serves calls of ``name``: a worker class's method, or a function."""
+    class_name = worker_class_name(name)
+    if class_name is None:
+        return getattr(module, name)
+    return getattr(getattr(module, class_name)(), name)
+
+
+def declared_modal_options(module) -> dict[str, dict]:
+    """Return each Modal function's options, and each worker class's by its method."""
+    options = dict(module.app.function_calls)
+    class_options = dict(module.app.cls_calls)
+    for method_name in SIMULATION_WORKER_METHODS:
+        options[method_name] = class_options[worker_class_name(method_name)]
+    return options
+
+
 def _observability_context() -> dict[str, str]:
     return {
         "captured_at": "2026-09-24T00:00:00Z",
@@ -76,7 +104,7 @@ def _invoke(
         monkeypatch.setattr(
             stage12_runtime, "calculate_segment", lambda *_, **__: Result()
         )
-        return module.run_single_simulation_segment_us(
+        return _modal_callable(module, function_name)(
             {"simulation": {"role": "baseline"}, "segment_index": 0},
             observability_context=_observability_context(),
         )
@@ -107,7 +135,7 @@ def _invoke(
             raising=False,
         )
     monkeypatch.setattr(stage12_runtime, "run_single_simulation", implementation)
-    return getattr(module, function_name)(
+    return _modal_callable(module, function_name)(
         {"role": "baseline"},
         {},
         observability_context=_observability_context(),
@@ -346,18 +374,17 @@ def test_v2_app_declares_validation_workers_and_non_http_coordinator(
     monkeypatch,
 ) -> None:
     module = _load(monkeypatch)
-    functions = dict(module.app.function_calls)
 
-    assert set(functions) == {
+    # The simulation workers are methods of Modal classes, with no plain
+    # function of the same name.
+    assert {name for name, _options in module.app.function_calls} == {
         "validate_worker_us",
         "validate_worker_uk",
-        "run_single_simulation_segment_us",
-        "run_single_simulation_us",
-        "run_single_simulation_uk",
         "coordinate_report",
         "calculate_household_us",
         "calculate_household_uk",
     }
+    functions = declared_modal_options(module)
     assert functions["run_single_simulation_us"]["image"] is module.us_worker_image
     assert functions["run_single_simulation_uk"]["image"] is module.uk_worker_image
     assert (
@@ -379,7 +406,7 @@ def test_only_report_run_writers_receive_the_modal_worker_database_secret(
     monkeypatch,
 ) -> None:
     module = _load(monkeypatch)
-    functions = dict(module.app.function_calls)
+    functions = declared_modal_options(module)
     worker_database_secret = {
         "args": ("policyengine-modal-worker-database",),
         "kwargs": {"required_keys": ["MODAL_WORKER_DATABASE_URL"]},
@@ -482,7 +509,7 @@ def test_stage12_functions_propagate_identifier_and_close_runtime(
 
     assert result == {"ok": True}
     # A simulation worker's call sets only its container start and call number
-    # (tests/test_v2_container_start.py); the plain functions have no snapshot.
+    # (tests/test_v2_container_start.py); no snapshot hook ran here.
     assert runtime.contexts == (
         []
         if function_name == "coordinate_report"
@@ -985,7 +1012,7 @@ def _invoke_with_record(
             context = {"cliff_result_id": CLIFF_RESULT_ID}
         else:
             context = {"simulation_run_id": SIMULATION_RUN_ID} if names_record else {}
-        return getattr(module, function_name)(
+        return _modal_callable(module, function_name)(
             {"role": "baseline"}, context, observability_context=None
         )
     if call_name == "run_single_simulation_segment_us":
@@ -998,7 +1025,7 @@ def _invoke_with_record(
             stage12_runtime, "calculate_segment", lambda *_, **__: SegmentResult()
         )
         keywords = {"simulation_run_id": SIMULATION_RUN_ID} if names_record else {}
-        return module.run_single_simulation_segment_us(
+        return _modal_callable(module, call_name)(
             {"simulation": {"role": "baseline"}, "segment_index": 0},
             observability_context=None,
             **keywords,
@@ -1193,7 +1220,7 @@ def test_a_malformed_simulation_run_id_is_left_out_of_the_operation_record(
         stage12_runtime, "run_single_simulation", lambda *_, **__: {"ok": True}
     )
 
-    module.run_single_simulation_us(
+    _modal_callable(module, "run_single_simulation_us")(
         {"role": "baseline"},
         {"simulation_run_id": "not a run ID"},
         observability_context=None,
@@ -1246,7 +1273,7 @@ def test_the_us_simulation_worker_passes_its_simulation_run_to_its_segments(
     )
     monkeypatch.setattr(stage12_runtime, "run_single_simulation", run_single_simulation)
 
-    module.run_single_simulation_us(
+    _modal_callable(module, "run_single_simulation_us")(
         {"role": "baseline"}, context, observability_context=None
     )
 
@@ -1271,7 +1298,7 @@ def test_simulation_workers_close_runtime_when_their_modal_call_id_is_unreadable
     monkeypatch.setattr(module.modal, "current_function_call_id", unreadable_call_id)
 
     with pytest.raises(RuntimeError, match="unreadable"):
-        getattr(module, function_name)(
+        _modal_callable(module, function_name)(
             {"role": "baseline"}, {}, observability_context=None
         )
 

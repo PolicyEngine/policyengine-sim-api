@@ -11,15 +11,12 @@ The own-work figures were measured in production from 2026-11-18 to
 2026-11-29 (Cloud Trace, 100 segmented US workers and 61 coordinators).
 """
 
-import importlib
-import sys
-
-from fixtures.fake_modal import install_fake_modal
 from policyengine_simulation_executor import artifact_store
 from policyengine_simulation_executor.stage12_timeouts import (
     PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS,
     SIMULATION_WAIT_TIMEOUT_SECONDS,
 )
+from test_stage12_modal_app import _load, declared_modal_options
 
 # A segmented US worker's time outside its region-group calls and its input
 # and output writes: loading, dispatching the calls and merging their results.
@@ -39,11 +36,11 @@ def _longest_artifact_write_seconds() -> int:
 
 
 def _function_timeouts(monkeypatch) -> dict[str, int]:
-    install_fake_modal(monkeypatch)
-    sys.modules.pop("src.modal.v2_images", None)
-    sys.modules.pop("src.modal.v2_app", None)
-    v2_app = importlib.import_module("src.modal.v2_app")
-    return {name: options["timeout"] for name, options in v2_app.app.function_calls}
+    """Return each Modal function's timeout, and each worker class's by its method."""
+    return {
+        name: options["timeout"]
+        for name, options in declared_modal_options(_load(monkeypatch)).items()
+    }
 
 
 def test_a_segmented_us_worker_has_room_for_its_calls_and_two_longest_writes(

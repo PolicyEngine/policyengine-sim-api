@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 from types import SimpleNamespace
 from typing import Any
 
@@ -139,29 +140,41 @@ WORKER_METHOD_BY_CLASS = {
 }
 
 
+CLASS_NOT_FOUND = "the app defines no such class"
+
+
+class MissingClassMethod:
+    """A method of a class the app doesn't define, looked up by name.
+
+    Modal resolves the class when the method is first spawned, so the spawn
+    raises Modal's not-found error.
+    """
+
+    def __init__(self) -> None:
+        self.spawn = SimpleNamespace(aio=self._spawn)
+
+    async def _spawn(self, *_arguments: Any, **_keywords: Any) -> SimpleNamespace:
+        raise modal.exception.NotFoundError(CLASS_NOT_FOUND)
+
+
 class FakeWorkerClass:
     """A Modal class looked up by name, whose worker method spawns ``method``.
 
     The instance has only the looked-up class's method, under its name
-    (``method_name``). With ``deployed`` False, hydrating it fails as it does
-    for an app deployed before the workers were classes.
+    (``method_name``). With ``deployed`` False the app has no such class, as
+    an app deployed before the workers were classes has none, so spawning its
+    method fails.
     """
 
     def __init__(self, method: FakeFunction) -> None:
         self.method = method
         self.method_name: str | None = None
         self.deployed = True
-        self.hydrate = SimpleNamespace(aio=self._hydrate)
-
-    async def _hydrate(self) -> FakeWorkerClass:
-        if not self.deployed:
-            msg = "the app defines no such class"
-            raise modal.exception.NotFoundError(msg)
-        return self
 
     def __call__(self) -> SimpleNamespace:
         assert self.method_name is not None
-        return SimpleNamespace(**{self.method_name: self.method})
+        method = self.method if self.deployed else MissingClassMethod()
+        return SimpleNamespace(**{self.method_name: method})
 
 
 @pytest.fixture
@@ -267,29 +280,63 @@ def test_a_cliff_calculation_starts_the_countrys_simulation_worker_class(
 
 
 @pytest.mark.parametrize("start", ["start_simulation_run", "start_cliff_calculation"])
-def test_an_app_without_the_worker_class_gets_the_simulation_function(
+def test_an_app_without_the_worker_class_fails_the_call_and_starts_no_function(
     modal_functions, modal_worker_classes, start
 ) -> None:
-    # An app deployed for an older .py version, which the manifest's default
-    # can name after a move or a rollback, defines the worker as a function.
+    # An app deployed before the workers were classes, which the manifest's
+    # default names only if someone moves it back by hand, defines the worker
+    # only as a plain function. Callers start workers only through the class.
     looked_up_functions, function = modal_functions
     _looked_up_classes, worker_class = modal_worker_classes
     worker_class.deployed = False
     worker = default_economy_worker(economy_manifest(), "us")
 
+    with pytest.raises(modal.exception.NotFoundError, match=CLASS_NOT_FOUND):
+        asyncio.run(
+            getattr(ModalEconomyRunCaller("main"), start)(
+                worker,
+                {"simulation": 1},
+                {"run": "context"},
+                observability_context=None,
+            )
+        )
+
+    assert looked_up_functions == []
+    assert function.spawns == []
+
+
+@pytest.mark.parametrize("start", ["start_simulation_run", "start_cliff_calculation"])
+def test_a_simulation_callable_without_a_worker_class_starts_as_a_function(
+    modal_functions, modal_worker_classes, start
+) -> None:
+    # Only the v2 simulation workers are class methods; a callable the
+    # contract maps to no class is started as a plain function of the app.
+    looked_up_functions, function = modal_functions
+    looked_up_classes, _worker_class = modal_worker_classes
+    worker = dataclasses.replace(
+        default_economy_worker(economy_manifest(), "us"),
+        simulation_callable="a_function_of_another_kind",
+    )
+
     call_id = asyncio.run(
         getattr(ModalEconomyRunCaller("main"), start)(
-            worker, {"simulation": 1}, {"run": "context"}, observability_context=None
+            worker,
+            {"simulation": 1},
+            {"run": "context"},
+            observability_context={"observability_id": "observed"},
         )
     )
 
     assert call_id == "fc-started"
+    assert looked_up_classes == []
     assert looked_up_functions == [
-        (worker.application_name, "run_single_simulation_us", "main")
+        (worker.application_name, "a_function_of_another_kind", "main")
     ]
-    assert worker_class.method.spawns == []
     assert function.spawns == [
-        (({"simulation": 1}, {"run": "context"}), {"observability_context": None})
+        (
+            ({"simulation": 1}, {"run": "context"}),
+            {"observability_context": {"observability_id": "observed"}},
+        )
     ]
 
 

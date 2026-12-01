@@ -10,8 +10,9 @@ run's cliff calculation, by the same function in its cliff mode. Each is called 
 with ``spawn``, so a route waits only for Modal to accept the call, and is
 given the run IDs it claims and records, never a Stage 12 evaluation
 record. The simulation function is a method of a Modal class, whose
-containers restore from a memory snapshot with the models loaded, in apps
-deployed since the classes; older apps define it as a plain function.
+containers restore from a memory snapshot with the models loaded, and is
+started only through that class; apps deployed before the classes define it
+only as a plain function, so a default naming one of them can't start it.
 
 This is the economy path's own Modal access, apart from the Stage 12
 comparison path's.
@@ -273,33 +274,27 @@ class ModalEconomyRunCaller:
     ) -> str:
         """Start the simulation worker's method on its class; return its call ID.
 
-        An app deployed before the workers were classes, which the manifest's
-        default can name after a move or a rollback, has no such class, so it
-        gets the plain function of the same name. Only the class lookup falls
-        back: once the class resolves, a failed spawn raises as it is.
+        The worker is reached only through its class. Modal looks the class up
+        when the method spawns, so an app without it, such as one deployed
+        before the workers were classes, fails the spawn with Modal's
+        ``NotFoundError``. A name with no class is started as a function.
         """
         class_name = worker_class_name(worker.simulation_callable)
-        if class_name is not None:
-            worker_class = modal.Cls.from_name(
-                worker.application_name,
-                class_name,
-                environment_name=self._environment,
+        if class_name is None:
+            return await self._spawn(
+                worker,
+                worker.simulation_callable,
+                payload,
+                context_payload,
+                observability_context=observability_context,
             )
-            try:
-                await worker_class.hydrate.aio()
-            except modal.exception.NotFoundError:
-                pass
-            else:
-                method = getattr(worker_class(), worker.simulation_callable)
-                return await self._spawn_call(
-                    method,
-                    worker.simulation_callable,
-                    payload,
-                    context_payload,
-                    observability_context=observability_context,
-                )
-        return await self._spawn(
-            worker,
+        worker_class = modal.Cls.from_name(
+            worker.application_name,
+            class_name,
+            environment_name=self._environment,
+        )
+        return await self._spawn_call(
+            getattr(worker_class(), worker.simulation_callable),
             worker.simulation_callable,
             payload,
             context_payload,

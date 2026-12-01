@@ -44,8 +44,7 @@ def _declared_modal_timeouts(monkeypatch):
     sys.modules.pop("src.modal.v2_images", None)
     sys.modules.pop("src.modal.v2_app", None)
     modal_app = importlib.import_module("src.modal.v2_app")
-    # The coordinator spawns the simulation workers' class methods; callers
-    # on older code spawn the plain functions.
+    # The coordinator spawns the simulation workers' class methods.
     return {
         name: options.get("timeout")
         for name, options in [*modal_app.app.function_calls, *modal_app.app.cls_calls]
@@ -73,7 +72,8 @@ def test_declared_modal_timeouts_fit_the_shared_wait_window(monkeypatch) -> None
         if name.startswith("run_single_simulation") or name in worker_classes
     }
 
-    assert set(child_worker_timeouts) == {*worker_methods, *worker_classes}
+    # No plain function of a worker method's name is deployed.
+    assert set(child_worker_timeouts) == worker_classes
     # The window covers every worker's own Modal timeout.
     assert all(window_seconds >= timeout for timeout in child_worker_timeouts.values())
     assert (
