@@ -42,7 +42,9 @@ from policyengine_simulation_persistence import (
     EconomyReportDefinition,
     EconomyRequest,
     FoundBudgetWindow,
+    FoundBudgetWindowWithoutRun,
     KeyedBudgetWindow,
+    KeyedBudgetWindowWithoutRun,
     KeyedWindowYear,
     NewWindowRerun,
     ProposedSide,
@@ -54,6 +56,7 @@ from policyengine_simulation_persistence import (
     WindowRerunYear,
     WindowYearDefinition,
     find_or_create_budget_window,
+    find_or_create_budget_window_without_run,
     insert_window_rerun,
     read_report_definition,
 )
@@ -703,21 +706,64 @@ def _year_simulations(found: FoundBudgetWindow) -> tuple[WindowYearDefinition, .
     )
 
 
+def _runless_window(
+    connection: Connection, economy: EconomyCatalog, *, spm: dict | None = None
+) -> FoundBudgetWindowWithoutRun:
+    """Create a keyed window of current law against current law, with no run."""
+    definition = EconomyReportDefinition(
+        country="us",
+        baseline=CURRENT_LAW,
+        reform=CURRENT_LAW,
+        dataset_name="populace_us_2024",
+        region_code="us",
+        year=WINDOW_YEARS[0],
+        budget_window_size=len(WINDOW_YEARS),
+        spm=spm,
+    )
+    return in_session(
+        connection,
+        find_or_create_budget_window_without_run,
+        KeyedBudgetWindowWithoutRun(
+            definition=definition,
+            report_id=uuid4(),
+            tax_benefit_model_id=economy.catalog.model_id,
+            population=economy.population(year=WINDOW_YEARS[0]),
+            inputs={} if spm is None else {"spm": spm},
+            years=tuple(
+                WindowYearDefinition(
+                    year=year,
+                    baseline_simulation_id=uuid4(),
+                    reform_simulation_id=uuid4(),
+                )
+                for year in WINDOW_YEARS
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "spm",
+    [None, {"geography_kind": "national"}],
+    ids=["no_spm_selection", "spm_selection"],
+)
 def test_a_keyed_window_with_no_window_run_names_each_years_simulations_by_key(
-    public_api_database_url,
+    public_api_database_url, spm: dict | None
 ) -> None:
-    """D4 · 0: a window created without a run can be re-run for its first run."""
+    """D4 · 0: a window created without a run can be re-run for its first run.
+
+    The SPM selection is the one key field read back from the report's
+    stored options.
+    """
     with rolled_back_transaction(public_api_database_url) as connection:
         economy = insert_economy_catalog(connection)
         act_as_the_service(connection)
-        found = _keyed_window(connection, economy)
-        _remove_window_runs(connection, found)
+        found = _runless_window(connection, economy, spm=spm)
 
         definition = in_session(connection, read_report_definition, found.report_id)
 
     assert definition is not None
     assert (definition.kind, definition.keyed) == ("budget_window", True)
-    assert definition.window_years == _year_simulations(found)
+    assert definition.window_years == found.years
 
 
 def test_a_keyed_window_with_no_window_run_whose_row_lost_its_key_has_no_years(

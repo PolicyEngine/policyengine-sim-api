@@ -45,7 +45,7 @@ from policyengine_simulation_persistence import (
     KeyedWindowYear,
     ProposedSide,
     SimulationChoice,
-    WindowYearSimulations,
+    WindowYearDefinition,
     find_or_create_budget_window,
     find_or_create_budget_window_without_run,
     find_or_create_economy_report,
@@ -342,7 +342,7 @@ def test_a_budget_window_without_a_run_finds_the_window_a_create_with_one_made(
 
     assert (found.report_id, found.report_inserted) == (created.report_id, False)
     assert found.years == tuple(
-        WindowYearSimulations(
+        WindowYearDefinition(
             year=year.year,
             baseline_simulation_id=year.baseline.simulation_id,
             reform_simulation_id=year.reform.simulation_id,

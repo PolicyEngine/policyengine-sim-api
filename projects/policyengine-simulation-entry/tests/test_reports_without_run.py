@@ -36,6 +36,7 @@ from household_report_fakes import (
     household_report_service,
 )
 from policyengine_simulation_entry import app as app_module
+from policyengine_simulation_entry import budget_window_submissions
 from policyengine_simulation_entry.app import create_app
 from policyengine_simulation_entry.budget_window_api_models import (
     BudgetWindowReportRequest,
@@ -61,7 +62,10 @@ from policyengine_simulation_entry.report_without_run_api_models import (
 from policyengine_simulation_entry.reports_without_run import (
     HouseholdReportWithoutRunService,
     ReportWithoutRunService,
+    economy_reports_without_run_for,
+    household_reports_without_run_for,
 )
+from policyengine_simulation_entry.simulation_database import SimulationDatabase
 from policyengine_simulation_persistence import (
     FoundBudgetWindowWithoutRun,
     FoundReportWithoutRun,
@@ -202,7 +206,7 @@ def test_an_economy_report_without_a_run_is_keyed_as_a_create_with_one_is() -> N
 
     created = asyncio.run(
         _economy_service(store, caller=caller).create_report_without_run(
-            report_request()
+            report_request(), request_id="request"
         )
     )
     asyncio.run(
@@ -251,7 +255,7 @@ def test_a_report_without_a_run_asking_for_cliffs_is_refused_before_any_read() -
     with pytest.raises(EconomySubmissionUnprocessableError) as refused:
         asyncio.run(
             _economy_service(store, workers=workers).create_report_without_run(
-                report_request(include_cliffs=True)
+                report_request(include_cliffs=True), request_id="request"
             )
         )
 
@@ -268,7 +272,7 @@ def test_a_report_without_a_run_needs_the_version_manifest() -> None:
     with pytest.raises(EconomySubmissionUnavailableError) as unavailable:
         asyncio.run(
             _economy_service(store, workers=workers).create_report_without_run(
-                report_request()
+                report_request(), request_id="request"
             )
         )
 
@@ -285,7 +289,7 @@ def test_a_budget_window_without_a_run_answers_each_years_simulations() -> None:
     created = asyncio.run(
         _economy_service(
             store, caller=caller, advancer=advancer
-        ).create_report_without_run(_window_request())
+        ).create_report_without_run(_window_request(), request_id="request")
     )
     asyncio.run(
         _economy_service(store_with_run).submit_budget_window(
@@ -313,6 +317,30 @@ def test_a_budget_window_without_a_run_answers_each_years_simulations() -> None:
         ],
     )
     assert (store.windows, advancer.advances, caller.report_runs) == ([], [], [])
+
+
+def test_a_budget_window_without_a_run_checks_its_first_years_calculation(
+    monkeypatch,
+) -> None:
+    """Review round 1: refused before writing, as POST /reports refuses it."""
+    store = FakeEconomyStoreWithoutRun()
+
+    def refuse_the_calculation(*_arguments: Any, **_keywords: Any) -> NoReturn:
+        message = "the first year's calculation cannot be built"
+        raise ValueError(message)
+
+    monkeypatch.setattr(
+        budget_window_submissions, "report_run_calculation", refuse_the_calculation
+    )
+
+    with pytest.raises(ValueError, match="cannot be built"):
+        asyncio.run(
+            _economy_service(store).create_report_without_run(
+                _window_request(), request_id="request"
+            )
+        )
+
+    assert store.windows_without_run == []
 
 
 @pytest.mark.parametrize("sides", ["baseline_and_reform", "baseline_alone"])
@@ -363,9 +391,13 @@ class FakeReportsWithoutRun:
     answer: ReportWithoutRunCreated
     failure: Exception | None = None
     requests: list[Any] = field(default_factory=list)
+    request_ids: list[str | None] = field(default_factory=list)
 
-    async def create_report_without_run(self, request: Any) -> ReportWithoutRunCreated:
+    async def create_report_without_run(
+        self, request: Any, *, request_id: str | None = None
+    ) -> ReportWithoutRunCreated:
         self.requests.append(request)
+        self.request_ids.append(request_id)
         if self.failure is not None:
             _raise(self.failure)
         return self.answer
@@ -384,11 +416,13 @@ def client_for(monkeypatch):
     ) -> TestClient:
         monkeypatch.setattr(
             app_module,
-            "economy_submissions_for",
-            lambda settings, database, **_: economy,
+            "economy_reports_without_run_for",
+            lambda settings, database: economy,
         )
         monkeypatch.setattr(
-            app_module, "household_reports_for", lambda settings, database: household
+            app_module,
+            "household_reports_without_run_for",
+            lambda settings, database: household,
         )
         return TestClient(
             create_app(
@@ -424,6 +458,10 @@ def test_a_report_without_a_run_answers_201_with_its_simulations(
     assert result.json() == answer.model_dump(mode="json")
     (request,) = economy.requests
     assert isinstance(request, request_type)
+    # The window's first year's calculation is checked with the call's
+    # request ID, as POST /reports checks it.
+    (request_id,) = economy.request_ids
+    assert isinstance(request_id, str)
 
 
 def test_a_household_report_without_a_run_answers_201_with_its_simulations(
@@ -500,3 +538,54 @@ def test_a_report_without_a_run_answers_its_services_refusals(
 
     assert result.status_code == status_code
     assert result.json()["code"] == code
+
+
+DATABASE_URL = "postgresql://simulation_service:secret@db.example:5432/postgres"
+
+
+def test_a_configured_service_builds_its_services_without_a_run_apart() -> None:
+    """Review round 1: built apart from the services that create runs.
+
+    Nothing reaches the database or Modal until the first request.
+    """
+    settings = make_settings(
+        simulation_database_url=DATABASE_URL, v2_modal_environment="staging"
+    )
+    database = SimulationDatabase.from_url(DATABASE_URL)
+    try:
+        economy = economy_reports_without_run_for(settings, database)
+        household = household_reports_without_run_for(settings, database)
+        economy_with_runs = app_module.economy_submissions_for(settings, database)
+        household_with_runs = app_module.household_reports_for(settings, database)
+    finally:
+        database.dispose()
+
+    assert isinstance(economy, ReportWithoutRunService)
+    assert isinstance(household, HouseholdReportWithoutRunService)
+    assert not isinstance(economy_with_runs, ReportWithoutRunService)
+    assert not isinstance(household_with_runs, HouseholdReportWithoutRunService)
+
+
+@pytest.mark.parametrize(
+    "settings_changes",
+    [
+        {},
+        {"simulation_database_url": DATABASE_URL},
+        {"v2_modal_environment": "staging"},
+    ],
+    ids=["neither", "database_only", "environment_only"],
+)
+def test_without_its_database_and_v2_environment_no_service_without_a_run_is_built(
+    settings_changes: dict[str, str],
+) -> None:
+    settings = make_settings(**settings_changes)
+    database = SimulationDatabase.from_url(DATABASE_URL)
+    try:
+        built = (
+            economy_reports_without_run_for(settings, database),
+            household_reports_without_run_for(settings, database),
+        )
+    finally:
+        database.dispose()
+
+    assert built == (None, None)
