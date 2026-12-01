@@ -4,8 +4,12 @@ The submission services (``economy_submissions``, ``budget_window_submissions``)
 turn a request into the persistence library's ``EconomyRequest``, choose
 what a report stores of the request's options, the calculation's scope on
 the default worker's bundle, and the answer for the report and run a
-request ended on. The re-run service refuses cliffs for a report that
-calculates none.
+request ended on. A report or budget-window request read and checked
+before anything is written is a ``PreparedEconomyReport`` or
+``PreparedBudgetWindow``, which ``POST /reports`` and the create without a
+run (``reports_without_run``) share; the household report service keeps
+its own (``household_report_submissions.PreparedHouseholdReport``). The
+re-run service refuses cliffs for a report that calculates none.
 """
 
 from __future__ import annotations

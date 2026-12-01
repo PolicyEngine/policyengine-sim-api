@@ -55,9 +55,6 @@ from policyengine_simulation_persistence.keyed_economy_records import (
     economy_report_row,
     economy_simulation_row,
 )
-from policyengine_simulation_persistence.rerun_definitions import (
-    WindowYearDefinition,
-)
 from policyengine_simulation_persistence.shared_rows import (
     FoundWindowRun,
     find_joinable_window_run,
@@ -111,6 +108,22 @@ class KeyedWindowYear:
     report_run_id: UUID
     baseline: ProposedSide
     reform: ProposedSide
+
+
+@dataclass(frozen=True)
+class WindowYearDefinition:
+    """One year of a budget window, and its sides' simulations.
+
+    In a re-run's read they are the simulations of the runs that year's
+    report run of the newest calculation names (a year that joined another
+    report's run names that run's simulation), or, for a keyed window with
+    no calculation, those found by key. A create without a run proposes
+    them, and answers those it found or inserted.
+    """
+
+    year: int
+    baseline_simulation_id: UUID
+    reform_simulation_id: UUID
 
 
 def _check_window(

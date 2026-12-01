@@ -221,12 +221,7 @@ class ProtectedRoute(NamedTuple):
     authorized_status: int
 
 
-# Each protected route, the permission it requires, and the status its handler
-# returns once authorized. Stage 12 and household calculations are
-# unconfigured in these tests, so an authorized request to either reaches the
-# handler's 503 response.
-# An economy report's body, as POST /reports takes it; an unconfigured
-# service answers it 503 once the caller is authorized.
+# An economy report's body, as POST /reports takes it.
 REPORT_WITHOUT_RUN_PAYLOAD = {
     "country": "us",
     "report_type": "economy",
@@ -235,6 +230,12 @@ REPORT_WITHOUT_RUN_PAYLOAD = {
     "baseline": {"policy_id": None, "dynamic_id": None},
     "reform": {"policy_id": None, "dynamic_id": None},
 }
+
+
+# Each protected route, the permission it requires, and the status its handler
+# returns once authorized. Stage 12, household calculations and economy
+# reports are unconfigured in these tests, so an authorized request to any of
+# them reaches the handler's 503 response.
 PROTECTED_ROUTES = [
     pytest.param(
         ProtectedRoute(

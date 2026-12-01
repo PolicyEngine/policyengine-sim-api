@@ -35,7 +35,6 @@ from policyengine_simulation_persistence.economy_rerun_records import (
     SideDefinition,
     SimulationDefinition,
     WindowRerunYear,
-    WindowYearDefinition,
     insert_household_report_rerun,
     insert_report_rerun,
     insert_report_rerun_with_cliffs,
@@ -162,6 +161,7 @@ from policyengine_simulation_persistence.keyed_window_records import (
     KeyedBudgetWindow,
     KeyedBudgetWindowWithoutRun,
     KeyedWindowYear,
+    WindowYearDefinition,
     find_or_create_budget_window,
     find_or_create_budget_window_without_run,
 )
