@@ -13,10 +13,14 @@ and the income they lost was reported as cliff gaps.
 
 These tests run one household through the service's cliff calculation and
 expect the cliff gap and share that policyengine-us calculates for the same
-household given as a situation, whose inputs it lists at construction. On
-.py 6.20.4 (policyengine-us 2.2.2) the retiree gets a gap of $22,644.95
-instead of $0, and the parent, whom policyengine-us does place on a cliff at
-$50,000 of earnings, $5,224.68 instead of $460.95.
+household and policy given as a situation, whose inputs it lists at
+construction. Each household lives in Wake County, North Carolina, in 2026.
+A retiree under current law covers a run with no policy, which .py builds once
+from the dataset. A parent of two, whom policyengine-us places on a cliff,
+runs under a raised Child Tax Credit, which .py builds twice from the dataset
+(the reform and its baseline). On .py 6.20.4 (policyengine-us 2.2.2) the
+retiree gets a gap of $22,644.95 instead of $0, and the parent $6,824.68
+instead of $460.95.
 
 The worker calls ``ensure()``, which adds loading and saving stored outputs
 around the same ``run()``; these tests call ``run()``, so nothing is read from
@@ -32,7 +36,9 @@ import pytest
 from microdf import MicroDataFrame
 from policyengine.core import Simulation
 from policyengine.tax_benefit_models.us import PolicyEngineUSDataset, USYearData
+from policyengine_core.reforms import Reform
 from policyengine_simulation_contract.stage12_execution import SimulationRole
+from policyengine_simulation_executor.request_policy import normalise_policy
 from policyengine_simulation_executor.simulation_runtime import _country_module
 from policyengine_simulation_executor.stage12_runtime.cliff_results import (
     CliffTotals,
@@ -56,9 +62,16 @@ GROUP_ENTITIES = ("tax_unit", "spm_unit", "family")
 
 
 class OneHousehold(NamedTuple):
-    """One household in Wake County, North Carolina: each person's inputs."""
+    """One household in Wake County, North Carolina, and the policy it runs under.
+
+    ``policy`` is a request's policy, as API v2 sends it (None for current
+    law). ``on_a_cliff`` says policyengine-us gives the household a cliff gap,
+    so the case checks a nonzero gap.
+    """
 
     people: tuple[dict[str, float], ...]
+    policy: dict[str, dict[str, float]] | None
+    on_a_cliff: bool
 
 
 RETIREE_WITH_SOCIAL_SECURITY = OneHousehold(
@@ -68,14 +81,20 @@ RETIREE_WITH_SOCIAL_SECURITY = OneHousehold(
             "employment_income": 15_000.0,
             "social_security_retirement": 24_000.0,
         },
-    )
+    ),
+    policy=None,
+    on_a_cliff=False,
 )
-PARENT_OF_TWO_ON_A_CLIFF = OneHousehold(
+PARENT_OF_TWO_ON_A_CLIFF_UNDER_A_REFORM = OneHousehold(
     people=(
         {"age": 30, "employment_income": 50_000.0},
         {"age": 3},
         {"age": 6},
-    )
+    ),
+    policy={
+        "gov.irs.credits.ctc.amount.base[0].amount": {"2026-01-01.2100-12-31": 3_000}
+    },
+    on_a_cliff=True,
 )
 
 
@@ -91,7 +110,10 @@ def cliff_output_plan() -> Stage12OutputPlan:
     "household",
     [
         pytest.param(RETIREE_WITH_SOCIAL_SECURITY, id="retiree-with-social-security"),
-        pytest.param(PARENT_OF_TWO_ON_A_CLIFF, id="parent-of-two-on-a-cliff"),
+        pytest.param(
+            PARENT_OF_TWO_ON_A_CLIFF_UNDER_A_REFORM,
+            id="parent-of-two-on-a-cliff-under-a-reform",
+        ),
     ],
 )
 def test_a_cliff_calculation_gives_policyengine_us_cliffs_for_a_dataset_household(
@@ -100,6 +122,11 @@ def test_a_cliff_calculation_gives_policyengine_us_cliffs_for_a_dataset_househol
     calculated = _stage12_cliff_totals(household, cliff_output_plan)
 
     expected = _policyengine_us_cliff_totals(household)
+    if household.on_a_cliff:
+        assert expected.cliff_gap > 0, (
+            "policyengine-us no longer places this household on a cliff; "
+            "choose one it does, so the case still checks a nonzero gap"
+        )
     assert calculated.cliff_gap == pytest.approx(expected.cliff_gap, abs=0.01)
     assert calculated.cliff_share == pytest.approx(expected.cliff_share)
 
@@ -111,7 +138,7 @@ def _stage12_cliff_totals(
     simulation = Simulation(
         dataset=_one_household_dataset(household),
         tax_benefit_model_version=_country_module("us").model,
-        policy=None,
+        policy=normalise_policy(household.policy),
     )
     apply_output_plan(simulation, output_plan)
     simulation.run()
@@ -124,7 +151,13 @@ def _stage12_cliff_totals(
 def _policyengine_us_cliff_totals(household: OneHousehold) -> CliffTotals:
     """Calculate the household's cliffs in policyengine-us, from a situation."""
     names = [f"person_{index}" for index in range(len(household.people))]
+    reform = (
+        None
+        if household.policy is None
+        else Reform.from_dict(household.policy, country_id="us")
+    )
     simulation = PolicyEngineUSSimulation(
+        reform=reform,
         situation={
             "people": {
                 name: {variable: {YEAR: value} for variable, value in inputs.items()}
@@ -146,7 +179,7 @@ def _policyengine_us_cliff_totals(household: OneHousehold) -> CliffTotals:
                     "county_fips": {YEAR: WAKE_COUNTY_FIPS},
                 }
             },
-        }
+        },
     )
     adults = float(simulation.calculate("is_adult", YEAR).sum())
     return CliffTotals(
