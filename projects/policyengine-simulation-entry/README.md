@@ -93,6 +93,19 @@ function's call with `spawn`, answering 202 with the job's `job_id` and
 its `policy_id` and `dynamic_id`, the household function's `result` document
 once it has one, and its `error_message`.
 
+Either kind of body may list the variables to calculate in `variables`
+instead of asking for every variable with `add_missing_variables`; a body
+with both is refused with 422 at `variables`, as is a list naming a variable
+twice or more than 10,000 names. The household function adds each listed
+variable as null for the calculation year to every member of its entity
+that has no value for it in that year, input variables included, so it is
+calculated; every value the household gives is kept, and with axes every
+variable is calculated at every point, as before. A listed name the country
+model lacks fails the job as an unrecognized input at `variables[<index>]`.
+The job keeps the list in `request_data`. A body without `variables`
+calculates as before, and the household function's request then leaves the
+field out, so a household function deployed before it still takes it.
+
 The same route also takes a household given in the request instead of a
 stored one, as API v1's `/{country}/calculate` takes it: `country`,
 `household` (the situation), `policy` (parameter values by period; omit it

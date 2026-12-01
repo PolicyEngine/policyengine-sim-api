@@ -29,6 +29,7 @@ _REQUEST_FIELDS: Final = {
     "year": "household_id",
     "country": "country",
     "add_missing_variables": "add_missing_variables",
+    "variables": "variables",
     **dict.fromkeys(POLICY_FIELDS, "policy_id"),
 }
 # The field of a request giving its household that each of the contract
@@ -39,6 +40,7 @@ _INLINE_REQUEST_FIELDS: Final = {
     "year": "year",
     "country": "country",
     "add_missing_variables": "add_missing_variables",
+    "variables": "variables",
     "spm": "spm",
 }
 
