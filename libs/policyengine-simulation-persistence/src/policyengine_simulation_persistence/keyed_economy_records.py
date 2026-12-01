@@ -28,6 +28,11 @@ calculating (answer 5). Each lookup is ``shared_rows``'. A standalone
 simulation is found or created by its key, with its run, the same way.
 Rows keep random IDs (answer 1c): the IDs a request proposes are used only
 for the rows it inserts.
+
+Steps 1 and 2 are also a create of their own, with no run
+(``find_or_create_economy_report_without_run``): API v1's one-time
+migration creates its reports this way (D4 · 0), and a report's first run
+is created later, by a create with a run or a re-run, on the same rows.
 """
 
 from __future__ import annotations
@@ -73,6 +78,7 @@ if TYPE_CHECKING:
     )
     from policyengine_simulation_persistence.shared_rows import (
         FoundCliffs,
+        FoundRow,
         ProposedCliffs,
     )
 
@@ -87,6 +93,38 @@ class ProposedSide:
 
     simulation_id: UUID
     simulation_run_id: UUID
+
+
+@dataclass(frozen=True)
+class KeyedEconomyReportWithoutRun:
+    """An economy report and its sides' simulations, found by key or created.
+
+    It is a create with no run (D4 · 0). Each side's simulation ID is the
+    one its simulation gets if this request inserts it; ``population`` and
+    ``inputs`` are as ``KeyedEconomyReport`` describes them.
+    """
+
+    definition: EconomyReportDefinition
+    report_id: UUID
+    baseline_simulation_id: UUID
+    reform_simulation_id: UUID
+    tax_benefit_model_id: UUID
+    population: EconomyPopulation
+    inputs: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class FoundReportWithoutRun:
+    """The report and its sides' simulations a create without a run ended on.
+
+    ``reform_simulation_id`` is None only for a household report of the
+    baseline alone.
+    """
+
+    report_id: UUID
+    report_inserted: bool
+    baseline_simulation_id: UUID
+    reform_simulation_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -111,6 +149,19 @@ class KeyedEconomyReport:
     versions: RunVersions
     inputs: dict[str, Any]
     cliffs: ProposedCliffs | None = None
+
+    @property
+    def without_run(self) -> KeyedEconomyReportWithoutRun:
+        """Return the report and its simulations this request names, with no run."""
+        return KeyedEconomyReportWithoutRun(
+            definition=self.definition,
+            report_id=self.report_id,
+            baseline_simulation_id=self.baseline.simulation_id,
+            reform_simulation_id=self.reform.simulation_id,
+            tax_benefit_model_id=self.tax_benefit_model_id,
+            population=self.population,
+            inputs=self.inputs,
+        )
 
 
 @dataclass(frozen=True)
@@ -171,51 +222,94 @@ def find_or_create_economy_report(
     transaction, or its savepoint.
     """
     with references_checked():
-        simulation_ids = _find_or_insert_simulations(session, request)
-        report = find_or_insert_report(
-            session,
-            economy_report_row(
-                request.definition,
-                report_id=request.report_id,
-                tax_benefit_model_id=request.tax_benefit_model_id,
-                population=request.population,
-                inputs=request.inputs,
-                simulation_ids=simulation_ids,
-            ),
+        report, simulation_ids = _find_or_insert_report_rows(
+            session, request.without_run
         )
-        versions = request.versions
-        joined = find_joinable_report_run(
-            session,
-            report_id=report.id,
-            country_package_version=versions.country_package_version,
-            policyengine_version=versions.policyengine_version,
-        )
-        if joined is not None:
-            return _with_cliffs(
-                session,
-                _found(report.id, report.inserted, joined, simulation_ids, set()),
-                request.cliffs,
-            )
-        proposed = {"baseline": request.baseline, "reform": request.reform}
-        run, runs = find_or_insert_report_run_on_sides(
-            session,
-            _report_run_row(request, report.id),
-            {
-                side: simulation_run_row(
-                    run_id=proposed[side].simulation_run_id,
-                    simulation_id=simulation_ids[side],
-                    population=request.population,
-                    versions=request.versions,
-                )
-                for side in _SIDES
-            },
-        )
-        inserted = {found.id for found in runs.values() if found.inserted}
+        return _find_or_create_report_run(session, request, report, simulation_ids)
+
+
+def _find_or_create_report_run(
+    session: Session,
+    request: KeyedEconomyReport,
+    report: FoundRow,
+    simulation_ids: dict[Side, UUID],
+) -> FoundEconomyReport:
+    """Join the report's run on the request's versions, or create it on its sides.
+
+    Steps 3 to 5 of a create (the module's), after its report and
+    simulations were found or inserted.
+    """
+    versions = request.versions
+    joined = find_joinable_report_run(
+        session,
+        report_id=report.id,
+        country_package_version=versions.country_package_version,
+        policyengine_version=versions.policyengine_version,
+    )
+    if joined is not None:
         return _with_cliffs(
             session,
-            _found(report.id, report.inserted, run, simulation_ids, inserted),
+            _found(report.id, report.inserted, joined, simulation_ids, set()),
             request.cliffs,
         )
+    proposed = {"baseline": request.baseline, "reform": request.reform}
+    run, runs = find_or_insert_report_run_on_sides(
+        session,
+        _report_run_row(request, report.id),
+        {
+            side: simulation_run_row(
+                run_id=proposed[side].simulation_run_id,
+                simulation_id=simulation_ids[side],
+                population=request.population,
+                versions=request.versions,
+            )
+            for side in _SIDES
+        },
+    )
+    inserted = {found.id for found in runs.values() if found.inserted}
+    return _with_cliffs(
+        session,
+        _found(report.id, report.inserted, run, simulation_ids, inserted),
+        request.cliffs,
+    )
+
+
+def find_or_create_economy_report_without_run(
+    session: Session, request: KeyedEconomyReportWithoutRun
+) -> FoundReportWithoutRun:
+    """Find the report the request names, and its sides' simulations, or create them.
+
+    Steps 1 and 2 of a create (the module's), with no run: a report found
+    keeps whatever runs it has, and a report created has none. Raise as
+    ``find_or_create_economy_report`` does.
+    """
+    with references_checked():
+        report, simulation_ids = _find_or_insert_report_rows(session, request)
+    return FoundReportWithoutRun(
+        report_id=report.id,
+        report_inserted=report.inserted,
+        baseline_simulation_id=simulation_ids["baseline"],
+        reform_simulation_id=simulation_ids["reform"],
+    )
+
+
+def _find_or_insert_report_rows(
+    session: Session, request: KeyedEconomyReportWithoutRun
+) -> tuple[FoundRow, dict[Side, UUID]]:
+    """Return the report and each side's simulation, found by key or inserted."""
+    simulation_ids = _find_or_insert_simulations(session, request)
+    report = find_or_insert_report(
+        session,
+        economy_report_row(
+            request.definition,
+            report_id=request.report_id,
+            tax_benefit_model_id=request.tax_benefit_model_id,
+            population=request.population,
+            inputs=request.inputs,
+            simulation_ids=simulation_ids,
+        ),
+    )
+    return report, simulation_ids
 
 
 def _with_cliffs(
@@ -283,10 +377,13 @@ def find_or_create_economy_simulation(
 
 
 def _find_or_insert_simulations(
-    session: Session, request: KeyedEconomyReport
+    session: Session, request: KeyedEconomyReportWithoutRun
 ) -> dict[Side, UUID]:
     """Return each side's simulation ID, found by key or inserted, in key order."""
-    proposed = {"baseline": request.baseline, "reform": request.reform}
+    proposed = {
+        "baseline": request.baseline_simulation_id,
+        "reform": request.reform_simulation_id,
+    }
     by_key: dict[str, list[Side]] = {}
     for side in _SIDES:
         key = request.definition.simulation(side).definition_key
@@ -298,7 +395,7 @@ def _find_or_insert_simulations(
             session,
             economy_simulation_row(
                 request.definition.simulation(sides[0]),
-                proposed[sides[0]].simulation_id,
+                proposed[sides[0]],
                 request.population,
             ),
         )

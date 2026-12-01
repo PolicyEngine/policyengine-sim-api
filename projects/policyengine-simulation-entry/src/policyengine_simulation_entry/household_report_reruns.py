@@ -56,13 +56,15 @@ from policyengine_simulation_entry.household_report_calculations import (
     side_runs_calculation,
 )
 from policyengine_simulation_entry.household_report_submissions import (
-    HouseholdReports,
-    HouseholdReportSubmissionService,
     household_report_created,
 )
 from policyengine_simulation_entry.household_workers import (
     ManifestHouseholdWorkers,
     ModalHouseholdFunctionCaller,
+)
+from policyengine_simulation_entry.reports_without_run import (
+    HouseholdReportsWithoutRun,
+    HouseholdReportWithoutRunService,
 )
 from policyengine_simulation_entry.simulation_database import SimulationDatabase
 
@@ -124,7 +126,7 @@ class StoredHouseholdReport:
         return sides
 
 
-class HouseholdReportRerunRows(HouseholdReports, Protocol):
+class HouseholdReportRerunRows(HouseholdReportsWithoutRun, Protocol):
     """The household report reads and writes, with a stored report's re-run.
 
     ``HouseholdReportStore`` is one.
@@ -150,7 +152,7 @@ class HouseholdReportReruns(Protocol):
 
 
 class HouseholdReportRerunService(
-    HouseholdReportSubmissionService[HouseholdReportRerunRows]
+    HouseholdReportWithoutRunService[HouseholdReportRerunRows]
 ):
     """Create and re-run household reports; each run is one household function call."""
 

@@ -70,8 +70,6 @@ from policyengine_simulation_entry.budget_window_api_models import (
     BudgetWindowReportCreated,
 )
 from policyengine_simulation_entry.budget_window_submissions import (
-    BudgetWindowRuns,
-    ReportSubmissionService,
     year_created,
     year_run_ids,
 )
@@ -96,6 +94,10 @@ from policyengine_simulation_entry.economy_submission_errors import (
 )
 from policyengine_simulation_entry.economy_submissions import (
     CALL_START_TIMEOUT_SECONDS,
+)
+from policyengine_simulation_entry.reports_without_run import (
+    ReportsWithoutRunRuns,
+    ReportWithoutRunService,
 )
 from policyengine_simulation_entry.rerunnable_records import (
     StoredReportRows,
@@ -153,7 +155,7 @@ _REPORT: Final[RecordName] = "report"
 _SIMULATION: Final[RecordName] = "simulation"
 
 
-class EconomyRerunRuns(BudgetWindowRuns, Protocol):
+class EconomyRerunRuns(ReportsWithoutRunRuns, Protocol):
     """The economy store's reads and writes, with budget windows' and re-runs'.
 
     ``EconomyRunStore`` is one.
@@ -208,7 +210,7 @@ class EconomyRerunRuns(BudgetWindowRuns, Protocol):
         ...
 
 
-class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
+class EconomyRerunService(ReportWithoutRunService[EconomyRerunRuns]):
     """Create and re-run economy and budget-window reports and simulations.
 
     A household report's re-run goes to ``household_reports``; without it,

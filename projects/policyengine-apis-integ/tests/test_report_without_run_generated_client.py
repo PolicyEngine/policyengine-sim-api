@@ -141,6 +141,7 @@ def test_a_created_budget_window_is_read_with_each_years_simulations():
     response, _ = _create(201, CREATED_WINDOW, WINDOW_BODY)
 
     assert isinstance(response.parsed, ReportWithoutRunCreated)
+    assert isinstance(response.parsed.years, list)
     assert [year.year for year in response.parsed.years] == [2026, 2027]
     assert response.parsed.to_dict() == CREATED_WINDOW
 
@@ -184,5 +185,7 @@ def test_a_refused_report_without_a_run_is_read_with_its_code(
 ):
     response, _ = _create(status_code, answer)
 
-    assert isinstance(response.parsed, model)
-    assert response.parsed.to_dict()["code"] == answer["code"]
+    parsed = response.parsed
+    assert isinstance(parsed, (EconomyError, EconomyRequestUnprocessable))
+    assert isinstance(parsed, model)
+    assert parsed.to_dict()["code"] == answer["code"]

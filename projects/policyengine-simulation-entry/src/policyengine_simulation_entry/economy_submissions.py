@@ -90,6 +90,7 @@ from policyengine_simulation_entry.economy_calculation_inputs import (
     simulation_run_calculation,
 )
 from policyengine_simulation_entry.economy_requests import (
+    PreparedEconomyReport,
     calculation_scope,
     economy_request_for,
     report_created,
@@ -296,6 +297,55 @@ class EconomySubmissionService[Store: EconomyRuns = EconomyRuns]:
         writes its runs' cliff calculations with them, and starts the new
         ones before the coordinator.
         """
+        prepared = await self._prepare_report(request)
+        worker, inputs, scope = prepared.worker, prepared.inputs, prepared.scope
+        found = await self._create(
+            "report", lambda: self._store.find_or_create_report(prepared.keyed)
+        )
+        cliffs = None
+        if found.cliffs is not None:
+            cliffs = await self._start_cliffs(
+                worker,
+                scope,
+                request_id,
+                found=found.cliffs,
+                baseline_policy=inputs.baseline.reform,
+                reform_policy=inputs.reform.reform,
+                observability_context=observability_context,
+            )
+        status = found.run.status
+        if found.run.inserted:
+            calculation = report_run_calculation(
+                worker,
+                scope,
+                self._origin(request_id),
+                run_ids=ReportRunIds(
+                    report_run_id=found.run.id,
+                    baseline_simulation_run_id=found.baseline.simulation_run_id,
+                    reform_simulation_run_id=found.reform.simulation_run_id,
+                ),
+                baseline_policy=inputs.baseline.reform,
+                reform_policy=inputs.reform.reform,
+            )
+            status = await self._start_report_run(
+                worker,
+                calculation,
+                report_id=found.report_id,
+                run_id=found.run.id,
+                new_simulation_run_ids=(),
+                observability_context=observability_context,
+            )
+        return report_created(found, status).model_copy(update={"cliffs": cliffs})
+
+    async def _prepare_report(
+        self, request: EconomyReportRequest
+    ) -> PreparedEconomyReport:
+        """Read and check what the report request names, writing nothing.
+
+        Steps 1 and 2 (the module's): return the report the request names,
+        keyed, with the IDs it proposes, and what its run is calculated
+        from. Raise as ``submit_report`` does before writing anything.
+        """
         worker = await self._default_worker(request.country)
         area_dataset_name = local_area_dataset_name(request, worker)
         options = request.options()
@@ -333,43 +383,9 @@ class EconomySubmissionService[Store: EconomyRuns = EconomyRuns]:
             inputs=stored_options(options),
             cliffs=self._proposed_cliffs() if request.include_cliffs else None,
         )
-        found = await self._create(
-            "report", lambda: self._store.find_or_create_report(keyed)
+        return PreparedEconomyReport(
+            worker=worker, inputs=inputs, scope=scope, keyed=keyed
         )
-        cliffs = None
-        if found.cliffs is not None:
-            cliffs = await self._start_cliffs(
-                worker,
-                scope,
-                request_id,
-                found=found.cliffs,
-                baseline_policy=inputs.baseline.reform,
-                reform_policy=inputs.reform.reform,
-                observability_context=observability_context,
-            )
-        status = found.run.status
-        if found.run.inserted:
-            calculation = report_run_calculation(
-                worker,
-                scope,
-                self._origin(request_id),
-                run_ids=ReportRunIds(
-                    report_run_id=found.run.id,
-                    baseline_simulation_run_id=found.baseline.simulation_run_id,
-                    reform_simulation_run_id=found.reform.simulation_run_id,
-                ),
-                baseline_policy=inputs.baseline.reform,
-                reform_policy=inputs.reform.reform,
-            )
-            status = await self._start_report_run(
-                worker,
-                calculation,
-                report_id=found.report_id,
-                run_id=found.run.id,
-                new_simulation_run_ids=(),
-                observability_context=observability_context,
-            )
-        return report_created(found, status).model_copy(update={"cliffs": cliffs})
 
     async def submit_simulation(
         self,

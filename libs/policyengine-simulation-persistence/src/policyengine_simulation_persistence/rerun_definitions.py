@@ -3,17 +3,24 @@
 A re-run (``economy_rerun_records``) first reads the stored record's kind,
 country, year, region code, dataset name and each simulation's policy and
 dynamic, so the current catalog version's rows with the same code and name
-can be found, and, for a budget window, its newest calculation's years.
+can be found, and, for a budget window, its newest calculation's years. A
+keyed budget window with no calculation yet, as a create without a run
+leaves it (D4 · 0), has its years' simulations found by their keys
+instead, so its first re-run is its first calculation.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
 
+from policyengine_simulation_persistence.definition_keys import (
+    KEY_VERSION,
+    EconomyReportDefinition,
+)
 from policyengine_simulation_persistence.economy_run_records import (
     ECONOMY_REPORT_TYPE,
     SimulationChoice,
@@ -48,6 +55,8 @@ if TYPE_CHECKING:
 # report or simulation, or anything else, such as a simulation of a filtered
 # population.
 type RecordKind = Literal["economy", "budget_window", "household", "unsupported"]
+# A report's two sides, the baseline first.
+_SIDES: tuple[Literal["baseline", "reform"], ...] = ("baseline", "reform")
 
 
 @dataclass(frozen=True)
@@ -80,9 +89,12 @@ class ReportDefinition:
     row it named was deleted). ``baseline`` and ``reform`` are None when the
     report names no such simulation; a budget window's are its first
     year's. A budget window's ``window_years`` are the years of its newest
-    budget-window run whose report run names both sides, earliest first,
-    empty when it has none. ``household_id`` is a household report's stored
-    household, None for any other report.
+    budget-window run whose report run names both sides, earliest first.
+    A keyed window with no budget-window run, as a create without a run
+    leaves it, has each year's simulations found by their keys instead,
+    when its stored key is still its own and every year's simulations
+    exist; otherwise ``window_years`` is empty. ``household_id`` is a
+    household report's stored household, None for any other report.
     """
 
     id: UUID
@@ -138,6 +150,7 @@ def read_report_definition(
                 Report.year,
                 Report.inputs,
                 Report.key_version,
+                Report.definition_key,
                 region.code.label("region_code"),
                 dataset.name.label("dataset_name"),
                 baseline.id.label("baseline_id"),
@@ -160,7 +173,7 @@ def read_report_definition(
     if row is None:
         return None
     kind = _report_kind(row["type"], row["household_id"], row["budget_window_size"])
-    return ReportDefinition(
+    definition = ReportDefinition(
         id=row["id"],
         country=row["country"],
         kind=kind,
@@ -171,11 +184,100 @@ def read_report_definition(
         baseline=_side(row, "baseline"),
         reform=_side(row, "reform"),
         budget_window_size=row["budget_window_size"],
-        window_years=(
-            _window_years(session, report_id) if kind == "budget_window" else ()
-        ),
         household_id=row["household_id"],
         keyed=row["key_version"] is not None,
+    )
+    if kind != "budget_window":
+        return definition
+    window_years = _window_years(session, report_id)
+    if not window_years and not _has_window_run(session, report_id):
+        window_years = _window_years_by_key(session, definition, row)
+    return replace(definition, window_years=window_years)
+
+
+def _has_window_run(session: Session, report_id: UUID) -> bool:
+    """Return whether the report has any budget-window run."""
+    return (
+        session.execute(
+            select(BudgetWindowRun.id).where(BudgetWindowRun.report_id == report_id)
+        ).first()
+        is not None
+    )
+
+
+def _window_years_by_key(
+    session: Session, definition: ReportDefinition, row: RowMapping
+) -> tuple[WindowYearDefinition, ...]:
+    """Return a keyed window's years, each year's simulations found by key.
+
+    Empty unless the report's stored key is the key its stored fields give,
+    on this release's key version, and every year's simulations exist.
+    """
+    key_definition = _window_key_definition(definition)
+    if (
+        key_definition is None
+        or row["key_version"] != KEY_VERSION
+        or row["definition_key"] != key_definition.definition_key
+        or key_definition.budget_window_size is None
+    ):
+        return ()
+    years = range(
+        key_definition.year, key_definition.year + key_definition.budget_window_size
+    )
+    keys = {
+        (year, side): key_definition.simulation(side, year=year).definition_key
+        for year in years
+        for side in _SIDES
+    }
+    # Each row is a (definition key, simulation ID) pair.
+    found = dict(
+        session.execute(
+            select(Simulation.definition_key, Simulation.id).where(
+                Simulation.key_version == KEY_VERSION,
+                Simulation.definition_key.in_(set(keys.values())),
+            )
+        )
+        .tuples()
+        .all()
+    )
+    if not set(keys.values()) <= set(found):
+        return ()
+    return tuple(
+        WindowYearDefinition(
+            year=year,
+            baseline_simulation_id=found[keys[year, "baseline"]],
+            reform_simulation_id=found[keys[year, "reform"]],
+        )
+        for year in years
+    )
+
+
+def _window_key_definition(
+    definition: ReportDefinition,
+) -> EconomyReportDefinition | None:
+    """Return the key definition a window's stored fields give, or None.
+
+    None when a field the key names is missing. The SPM selection is the
+    one the report stores (``reports.inputs``).
+    """
+    if (
+        definition.year is None
+        or definition.budget_window_size is None
+        or definition.region_code is None
+        or definition.dataset_name is None
+        or definition.baseline is None
+        or definition.reform is None
+    ):
+        return None
+    return EconomyReportDefinition(
+        country=definition.country,
+        baseline=definition.baseline.choice,
+        reform=definition.reform.choice,
+        dataset_name=definition.dataset_name,
+        region_code=definition.region_code,
+        year=definition.year,
+        budget_window_size=definition.budget_window_size,
+        spm=(definition.inputs or {}).get("spm"),
     )
 
 

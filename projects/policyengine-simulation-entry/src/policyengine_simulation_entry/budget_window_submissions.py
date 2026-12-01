@@ -59,7 +59,10 @@ from policyengine_simulation_entry.budget_window_api_models import (
 from policyengine_simulation_entry.economy_calculation_inputs import (
     report_run_calculation,
 )
-from policyengine_simulation_entry.economy_requests import stored_options
+from policyengine_simulation_entry.economy_requests import (
+    PreparedBudgetWindow,
+    stored_options,
+)
 from policyengine_simulation_entry.economy_submission_errors import call_refused
 from policyengine_simulation_entry.economy_submissions import (
     CALL_START_TIMEOUT_SECONDS,
@@ -181,6 +184,60 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
         call. Raise the errors ``submit_report`` raises; the 503 after a
         write names the report, whose window was failed.
         """
+        prepared = await self._prepare_budget_window(request)
+        worker, inputs, scope = prepared.worker, prepared.inputs, prepared.scope
+        window = prepared.window
+        proposed_first_year = window.years[0]
+
+        def first_year_calculation(run_ids: ReportRunIds) -> RunCalculation:
+            return report_run_calculation(
+                worker,
+                scope,
+                self._origin(request_id),
+                run_ids=run_ids,
+                baseline_policy=inputs.baseline.reform,
+                reform_policy=inputs.reform.reform,
+            )
+
+        # Refused before anything is written, on the run IDs it proposes.
+        first_year_calculation(
+            ReportRunIds(
+                report_run_id=proposed_first_year.report_run_id,
+                baseline_simulation_run_id=proposed_first_year.baseline.simulation_run_id,
+                reform_simulation_run_id=proposed_first_year.reform.simulation_run_id,
+            )
+        )
+        found = await self._create(
+            "report", lambda: self._store.find_or_create_budget_window(window)
+        )
+        first_year = found.years[0]
+        status = found.window_run.status
+        if found.window_run.inserted:
+            status = await self._start_first_years(
+                worker,
+                first_year_calculation(year_run_ids(first_year)),
+                report_id=found.report_id,
+                window_run_id=found.window_run.id,
+                first_year=first_year.year,
+                observability_context=observability_context,
+            )
+        return BudgetWindowReportCreated(
+            report_id=found.report_id,
+            report_run_id=first_year.report_run_id,
+            budget_window_run_id=found.window_run.id,
+            status=status,
+            years=[year_created(window_year) for window_year in found.years],
+        )
+
+    async def _prepare_budget_window(
+        self, request: BudgetWindowReportRequest
+    ) -> PreparedBudgetWindow:
+        """Read and check what the window request names, writing nothing.
+
+        Return the window the request names, keyed, with the IDs it
+        proposes, and what its years are calculated from. Raise as
+        ``submit_budget_window`` does before writing anything.
+        """
         worker = await self._default_worker(request.country)
         options = request.options()
         spm = options.get("spm")
@@ -222,46 +279,8 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
             ),
         )
         scope = calculation_scope(request, worker, catalog, spm=spm)
-        proposed_first_year = window.years[0]
-
-        def first_year_calculation(run_ids: ReportRunIds) -> RunCalculation:
-            return report_run_calculation(
-                worker,
-                scope,
-                self._origin(request_id),
-                run_ids=run_ids,
-                baseline_policy=inputs.baseline.reform,
-                reform_policy=inputs.reform.reform,
-            )
-
-        # Refused before anything is written, on the run IDs it proposes.
-        first_year_calculation(
-            ReportRunIds(
-                report_run_id=proposed_first_year.report_run_id,
-                baseline_simulation_run_id=proposed_first_year.baseline.simulation_run_id,
-                reform_simulation_run_id=proposed_first_year.reform.simulation_run_id,
-            )
-        )
-        found = await self._create(
-            "report", lambda: self._store.find_or_create_budget_window(window)
-        )
-        first_year = found.years[0]
-        status = found.window_run.status
-        if found.window_run.inserted:
-            status = await self._start_first_years(
-                worker,
-                first_year_calculation(year_run_ids(first_year)),
-                report_id=found.report_id,
-                window_run_id=found.window_run.id,
-                first_year=first_year.year,
-                observability_context=observability_context,
-            )
-        return BudgetWindowReportCreated(
-            report_id=found.report_id,
-            report_run_id=first_year.report_run_id,
-            budget_window_run_id=found.window_run.id,
-            status=status,
-            years=[year_created(window_year) for window_year in found.years],
+        return PreparedBudgetWindow(
+            worker=worker, inputs=inputs, scope=scope, window=window
         )
 
     async def _start_first_years(  # noqa: PLR0913  # the call, then the window it starts

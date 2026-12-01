@@ -59,10 +59,7 @@ from policyengine_simulation_entry.economy_rerun_routes import (
     add_economy_rerun_routes,
 )
 from policyengine_simulation_entry.economy_reruns import EconomyRerunService
-from policyengine_simulation_entry.economy_routes import (
-    HouseholdReportSubmissions,
-    add_economy_routes,
-)
+from policyengine_simulation_entry.economy_routes import add_economy_routes
 from policyengine_simulation_entry.economy_submissions import ServiceSettings
 from policyengine_simulation_entry.economy_workers import (
     ManifestEconomyWorkers,
@@ -95,6 +92,10 @@ from policyengine_simulation_entry.household_routes import (
 from policyengine_simulation_entry.household_workers import (
     ManifestHouseholdWorkers,
     ModalHouseholdFunctionCaller,
+)
+from policyengine_simulation_entry.report_without_run_routes import (
+    HouseholdReportService,
+    add_report_without_run_routes,
 )
 from policyengine_simulation_entry.schemas import (
     SimulationEntrypointReadinessResponse,
@@ -551,7 +552,7 @@ def _register_economy_routes(  # noqa: PLR0913  # the app, its services and perm
     app: FastAPI,
     entry: EntryRuntime,
     submissions: EconomyService | None,
-    household_reports: HouseholdReportSubmissions | None,
+    household_reports: HouseholdReportService | None,
     *,
     submitter: AuthorizationDependency,
     reader: AuthorizationDependency,
@@ -566,6 +567,9 @@ def _register_economy_routes(  # noqa: PLR0913  # the app, its services and perm
         household_reports=household_reports,
     )
     add_economy_rerun_routes(app, entry, submissions, submitter=submitter)
+    add_report_without_run_routes(
+        app, entry, submissions, household_reports, submitter=submitter
+    )
 
 
 def economy_submissions_for(

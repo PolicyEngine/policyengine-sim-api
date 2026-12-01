@@ -10,6 +10,7 @@ calculates none.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 from policyengine_simulation_persistence import EconomyRequest
@@ -31,8 +32,12 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from policyengine_simulation_persistence import (
+        BudgetWindowInputs,
         EconomyCatalogRows,
+        EconomyReportInputs,
         FoundEconomyReport,
+        KeyedBudgetWindow,
+        KeyedEconomyReport,
         RecordKind,
         ReportRunStatus,
     )
@@ -45,6 +50,34 @@ if TYPE_CHECKING:
         EconomySimulationRequest,
     )
     from policyengine_simulation_entry.economy_workers import EconomyWorker
+
+
+@dataclass(frozen=True)
+class PreparedEconomyReport:
+    """A report request read and checked, before any row is written.
+
+    ``keyed`` is the report it names, with the IDs it proposes; ``worker``,
+    ``inputs`` and ``scope`` are what its run's calculation is built from.
+    """
+
+    worker: EconomyWorker
+    inputs: EconomyReportInputs
+    scope: CalculationScope
+    keyed: KeyedEconomyReport
+
+
+@dataclass(frozen=True)
+class PreparedBudgetWindow:
+    """A budget-window request read and checked, before any row is written.
+
+    ``window`` is the window it names, with the IDs it proposes; the other
+    fields are what its years' calculations are built from.
+    """
+
+    worker: EconomyWorker
+    inputs: BudgetWindowInputs
+    scope: CalculationScope
+    window: KeyedBudgetWindow
 
 
 # The reports whose re-run calculates no cliffs, as their answers name them.
