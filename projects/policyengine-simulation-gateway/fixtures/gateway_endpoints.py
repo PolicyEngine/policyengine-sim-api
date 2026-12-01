@@ -432,11 +432,13 @@ def mock_modal(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         budget_window_state,
         dataset_uri,
         job_progress_state,
+        runtime_estimates_state,
     )
     from policyengine_simulation_gateway import (  # noqa: PLC0415  # patch targets, imported when the fixture runs
         job_creation_routes,
         job_status_routes,
         modal_routing,
+        runtime_estimates_copy,
         version_routes,
     )
 
@@ -490,6 +492,14 @@ def mock_modal(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     monkeypatch.setattr(version_routes, "modal", MockModal)
     monkeypatch.setattr(budget_window_state, "modal", MockModal)
     monkeypatch.setattr(job_progress_state, "modal", MockModal)
+    monkeypatch.setattr(runtime_estimates_state, "modal", MockModal)
+    # Each test starts without a copy of the runtime estimate table, so a
+    # table one test stores never reaches another.
+    monkeypatch.setattr(
+        runtime_estimates_copy,
+        "RUNTIME_ESTIMATE_TABLE",
+        runtime_estimates_copy.RuntimeEstimateTableCopy(),
+    )
     monkeypatch.setattr(
         dataset_uri,
         "with_hf_revision",

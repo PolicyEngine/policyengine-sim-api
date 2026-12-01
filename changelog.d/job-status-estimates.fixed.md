@@ -1,0 +1,1 @@
+A queued US national job's `progress_max` now comes from its own run type, which the gateway decides at submission with the executor's rule and sends to the worker as `segmented`, instead of the highest limit of either run type, so its progress bar no longer climbs to 24% while queued and then drops to 4% once the worker starts it.
