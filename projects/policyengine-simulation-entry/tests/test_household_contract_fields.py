@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import pytest
-from policyengine_simulation_entry.household_contract_fields import request_field_of
+from policyengine_simulation_entry.household_contract_fields import (
+    inline_request_location,
+    request_field_of,
+)
 
 DYNAMIC_PARAMETER = "gov.simulation.labor_supply_responses.elasticities.income"
 
@@ -27,6 +30,8 @@ DYNAMIC_PARAMETER = "gov.simulation.labor_supply_responses.elasticities.income"
         (("spm",), False, "household_id"),
         (("country",), False, "country"),
         (("add_missing_variables",), False, "add_missing_variables"),
+        (("variables",), False, "variables"),
+        (("variables", 2), False, "variables"),
         # The service builds these itself; no request field is to blame.
         (("bundle", "core_package_version"), False, None),
         (("calculation_id",), False, None),
@@ -70,4 +75,19 @@ def test_a_refused_value_of_the_dynamics_parameter_traces_to_the_dynamic(
             dynamic_parameters=frozenset({DYNAMIC_PARAMETER}),
         )
         == request_field
+    )
+
+
+@pytest.mark.parametrize(
+    ("location", "request_location"),
+    [
+        (("variables",), ("body", "variables")),
+        (("variables", 2), ("body", "variables", 2)),
+    ],
+)
+def test_a_refused_variable_list_is_located_at_the_inline_bodys_variables(
+    location, request_location
+):
+    assert (
+        inline_request_location(location, axes_from_request=False) == request_location
     )

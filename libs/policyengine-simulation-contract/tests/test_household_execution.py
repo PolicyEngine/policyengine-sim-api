@@ -305,6 +305,53 @@ def test_add_missing_variables_asks_for_a_full_calculation() -> None:
     assert _request(add_missing_variables=True).add_missing_variables is True
 
 
+def test_a_request_may_list_the_variables_to_calculate() -> None:
+    listed = ["household_net_income", "employment_income"]
+
+    request = _request(variables=listed)
+
+    assert request.variables == tuple(listed)
+    dumped = request.model_dump(mode="json")
+    assert dumped["variables"] == listed
+    assert HouseholdExecutionRequest.model_validate(dumped) == request
+    # An empty list adds no variable, and is still sent.
+    assert _request(variables=[]).model_dump(mode="json")["variables"] == []
+
+
+def test_a_request_without_listed_variables_leaves_the_field_out() -> None:
+    # Household functions deployed before the field refuse it, so a request
+    # that lists none still reaches them.
+    unlisted = _request(variables=None)
+
+    assert unlisted.variables is None
+    assert "variables" not in unlisted.model_dump(mode="json")
+    assert "variables" not in _request().model_dump(mode="json")
+
+
+def test_listed_variables_are_distinct_and_at_most_ten_thousand() -> None:
+    most_names = [f"variable_{index}" for index in range(10_000)]
+
+    with pytest.raises(ValidationError, match="distinct"):
+        _request(variables=["employment_income", "employment_income"])
+    with pytest.raises(ValidationError, match="at most 10000 items"):
+        _request(variables=[*most_names, "one_too_many"])
+    with pytest.raises(ValidationError, match="at least 1 character"):
+        _request(variables=[""])
+    assert len(_request(variables=most_names).variables or ()) == 10_000
+
+
+def test_listed_variables_are_refused_with_add_missing_variables() -> None:
+    # add_missing_variables adds every variable, so a list beside it would
+    # limit nothing.
+    with pytest.raises(ValidationError) as refused:
+        _request(variables=["household_net_income"], add_missing_variables=True)
+
+    (error,) = refused.value.errors()
+    assert error["loc"] == ("variables",)
+    assert "add_missing_variables" in error["msg"]
+    assert _request(variables=None, add_missing_variables=True).add_missing_variables
+
+
 def test_a_request_names_exactly_one_policy() -> None:
     # A baseline and its reform are two requests; a policy has no name.
     values = _request().model_dump(mode="json")

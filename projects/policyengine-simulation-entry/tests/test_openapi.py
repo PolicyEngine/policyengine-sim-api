@@ -411,10 +411,17 @@ def test_a_household_calculation_takes_a_stored_or_an_inline_household():
         "policy",
         "year",
         "add_missing_variables",
+        "variables",
         "axes",
         "spm",
     }
     assert set(inline["required"]) == {"country", "household", "year"}
+    # Both bodies may list the variables to calculate.
+    for name in ("HouseholdCalculationRequest", "InlineHouseholdCalculationRequest"):
+        (listed, *_) = schemas[name]["properties"]["variables"]["anyOf"]
+        assert listed["type"] == "array"
+        assert listed["items"]["type"] == "string"
+        assert listed["maxItems"] == 10_000
     assert inline["additionalProperties"] is False
     assert inline["properties"]["household"]["type"] == "object"
     year = inline["properties"]["year"]
