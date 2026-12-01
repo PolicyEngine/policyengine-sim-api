@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from conftest import NoOpObservabilityRuntime
+from policyengine_simulation_contract import job_run_kind
 from policyengine_simulation_contract.spm import SPMInputError
 from policyengine_simulation_executor import simulation_runtime as sr
 from policyengine_simulation_executor import spm as executor_spm
@@ -100,6 +101,14 @@ class TestShouldRunSegmentedNational:
             },
         }
         assert sn.should_run_segmented_national(params) is False
+
+    def test__the_executor_uses_the_contract_librarys_rule(self):
+        # The gateway decides each job's run type with the same rule.
+        assert (
+            sn.should_run_segmented_national
+            is job_run_kind.should_run_segmented_national
+        )
+        assert sn.is_plain_national_macro is job_run_kind.is_plain_national_macro
 
     def test__non_lsr_reform_stays_eligible(self):
         params = {

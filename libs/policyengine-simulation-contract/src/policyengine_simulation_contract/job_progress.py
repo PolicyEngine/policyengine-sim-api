@@ -103,8 +103,9 @@ class JobProgressRecord(BaseModel):
 # Percent of submission-to-completion time that has passed, in a typical
 # successful production run, when each stage starts. Set from one week of
 # production telemetry (6-13 October 2026); queue time counts towards the
-# ``loading_data`` floor. PROVISIONAL: replace with stage shares measured per
-# country and region type once runtime statistics exist (#780, phase 2).
+# ``loading_data`` floor. Each run type's default progress plan uses them
+# (``job_progress_plan.default_progress_plan``); a job whose kind of run has
+# a complete runtime estimate gets measured stage shares instead.
 #
 # Monolithic: UK national and US state runs. The baseline/reform split comes
 # from Stage 12 state runs (baseline is about 29% of their calculation).
@@ -154,7 +155,8 @@ def _json_datetime(value: datetime | None) -> str | None:
     return None if value is None else _DATETIME.dump_python(value, mode="json")
 
 
-def _parse_datetime(value: object) -> datetime | None:
+def parse_aware_datetime(value: object) -> datetime | None:
+    """Return ``value`` as a time-zone-aware datetime, or None if it isn't one."""
     if value is None:
         return None
     try:
@@ -187,10 +189,11 @@ def job_queue_seconds(submitted_at: object, *, started_at: datetime) -> float | 
 
 
 def stage_progress_floor(execution: JobExecution | None, stage: JobStage) -> int:
-    """Return the progress percent at which ``stage`` starts on ``execution``.
+    """Return the fixed percent at which ``stage`` starts on ``execution``.
 
-    Before the worker chooses its path, use the lowest floor that any path
-    gives the stage, so progress never moves backwards once the path is known.
+    The executor orders a preempted job's stages by it. Without a path, or
+    for a stage outside it, use the lowest floor that any path gives the
+    stage.
     """
     floors = STAGE_PROGRESS_FLOOR.get(execution) if execution is not None else None
     if floors is not None and stage in floors:
@@ -199,30 +202,6 @@ def stage_progress_floor(execution: JobExecution | None, stage: JobStage) -> int
         (floors[stage] for floors in STAGE_PROGRESS_FLOOR.values() if stage in floors),
         default=0,
     )
-
-
-def stage_progress_max(execution: JobExecution | None, stage: JobStage) -> int:
-    """Return the highest progress percent a job reaches before its next stage.
-
-    This is one below the next stage's floor, or ``RUNNING_PROGRESS_CAP`` for
-    the last stage. Before the worker chooses its path, use the highest value
-    that any path gives the stage, so a client estimate is not held back.
-    """
-    paths = [STAGE_PROGRESS_FLOOR[execution]] if execution is not None else []
-    if not any(stage in floors for floors in paths):
-        paths = list(STAGE_PROGRESS_FLOOR.values())
-    limits = []
-    for floors in paths:
-        stages = list(floors)
-        if stage not in floors:
-            continue
-        index = stages.index(stage)
-        if index + 1 < len(stages):
-            limits.append(floors[stages[index + 1]] - 1)
-        else:
-            limits.append(RUNNING_PROGRESS_CAP)
-    floor = stage_progress_floor(execution, stage)
-    return min(max([floor, *limits]), RUNNING_PROGRESS_CAP)
 
 
 def job_progress_fields(
@@ -239,10 +218,12 @@ def job_progress_fields(
 
     ``reports_stages`` is true only when the job's worker declares the stage
     capability and the gateway read its record (or found none) without an
-    error. Then a running job without a record is ``queued``.
+    error. Then a running job without a record is ``queued``. A running
+    job's percents, expected durations and elapsed times come from its
+    progress plan (``job_progress_plan.running_job_fields``).
     """
     fields: dict[str, Any] = {
-        "submitted_at": _json_datetime(_parse_datetime(submitted_at))
+        "submitted_at": _json_datetime(parse_aware_datetime(submitted_at))
     }
     if reports_stages:
         if status == "complete":
@@ -250,22 +231,12 @@ def job_progress_fields(
         if record is None:
             if status == "running":
                 fields["stage"] = JobStage.QUEUED.value
-                fields["progress"] = stage_progress_floor(None, JobStage.QUEUED)
-                fields["progress_max"] = stage_progress_max(None, JobStage.QUEUED)
         else:
             fields["started_at"] = _json_datetime(record.started_at)
             fields["finished_at"] = _json_datetime(record.finished_at)
             if status != "complete":
                 fields["stage"] = record.stage.value
                 fields["stage_started_at"] = _json_datetime(record.stage_started_at)
-            if status == "running":
-                fields["progress"] = min(
-                    stage_progress_floor(record.execution, record.stage),
-                    RUNNING_PROGRESS_CAP,
-                )
-                fields["progress_max"] = stage_progress_max(
-                    record.execution, record.stage
-                )
             if record.segments is not None:
                 fields["segments"] = record.segments.model_dump(mode="json")
             if record.stage_durations:

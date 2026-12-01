@@ -36,17 +36,6 @@ WORKER_METHOD_NAMES = (
     "run_single_simulation_uk",
     "run_single_simulation_segment_us",
 )
-# Each worker runs as a method of its Modal class, and as a plain function of
-# the same name for callers on code from before the classes.
-WORKER_ENTRY_POINTS = [
-    pytest.param(
-        method_name,
-        called_through,
-        id=f"{method_name}-{called_through.replace(' ', '-')}",
-    )
-    for method_name in WORKER_METHOD_NAMES
-    for called_through in ("class method", "plain function")
-]
 
 
 class InputCancelledForTest(BaseException):
@@ -80,9 +69,8 @@ def _load_v2_app(monkeypatch):
     return importlib.import_module("src.modal.v2_app")
 
 
-def _worker(v2_app, method_name: str, called_through: str) -> Callable[..., dict]:
-    if called_through == "plain function":
-        return getattr(v2_app, method_name)
+def _worker(v2_app, method_name: str) -> Callable[..., dict]:
+    """Return the method of the worker's Modal class that serves its calls."""
     class_name = worker_class_name(method_name)
     assert class_name is not None, method_name
     return getattr(getattr(v2_app, class_name)(), method_name)
@@ -144,7 +132,7 @@ def _calculation_raising(error: BaseException) -> Callable[[], dict]:
     return calculation
 
 
-@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
 @pytest.mark.parametrize(
     "interruption",
     [
@@ -155,7 +143,7 @@ def _calculation_raising(error: BaseException) -> Callable[[], dict]:
     ],
 )
 def test_an_interrupted_input_stops_its_container_fetching_inputs(
-    monkeypatch, method_name, called_through, interruption
+    monkeypatch, method_name, interruption
 ) -> None:
     v2_app = _load_v2_app(monkeypatch)
     input_fetching = v2_app.modal.experimental.input_fetching
@@ -164,7 +152,7 @@ def test_an_interrupted_input_stops_its_container_fetching_inputs(
         _run_one_input(
             monkeypatch,
             v2_app,
-            _worker(v2_app, method_name, called_through),
+            _worker(v2_app, method_name),
             _calculation_raising(interruption),
         )
 
@@ -174,9 +162,9 @@ def test_an_interrupted_input_stops_its_container_fetching_inputs(
     assert input_fetching.stop_requests == 1
 
 
-@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
 def test_an_input_failing_with_an_error_keeps_its_container_fetching_inputs(
-    monkeypatch, method_name, called_through
+    monkeypatch, method_name
 ) -> None:
     v2_app = _load_v2_app(monkeypatch)
     input_fetching = v2_app.modal.experimental.input_fetching
@@ -186,7 +174,7 @@ def test_an_input_failing_with_an_error_keeps_its_container_fetching_inputs(
         _run_one_input(
             monkeypatch,
             v2_app,
-            _worker(v2_app, method_name, called_through),
+            _worker(v2_app, method_name),
             _calculation_raising(error),
         )
 
@@ -194,9 +182,9 @@ def test_an_input_failing_with_an_error_keeps_its_container_fetching_inputs(
     assert input_fetching.stop_requests == 0
 
 
-@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
 def test_a_successful_input_keeps_its_container_fetching_inputs(
-    monkeypatch, method_name, called_through
+    monkeypatch, method_name
 ) -> None:
     v2_app = _load_v2_app(monkeypatch)
     input_fetching = v2_app.modal.experimental.input_fetching
@@ -204,7 +192,7 @@ def test_a_successful_input_keeps_its_container_fetching_inputs(
     result, runtime = _run_one_input(
         monkeypatch,
         v2_app,
-        _worker(v2_app, method_name, called_through),
+        _worker(v2_app, method_name),
         lambda: {"calculated": True},
     )
 
@@ -213,9 +201,9 @@ def test_a_successful_input_keeps_its_container_fetching_inputs(
     assert input_fetching.stop_requests == 0
 
 
-@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
 def test_a_preempted_input_keeps_its_container_fetching_inputs(
-    monkeypatch, method_name, called_through
+    monkeypatch, method_name
 ) -> None:
     # Modal preempts a container by raising KeyboardInterrupt in the running
     # input, shuts the container down, and runs the input again in another.
@@ -227,7 +215,7 @@ def test_a_preempted_input_keeps_its_container_fetching_inputs(
         _run_one_input(
             monkeypatch,
             v2_app,
-            _worker(v2_app, method_name, called_through),
+            _worker(v2_app, method_name),
             _calculation_raising(preemption),
         )
 
@@ -249,7 +237,7 @@ def test_a_failed_stop_request_still_ends_the_input_in_its_cancellation(
         _run_one_input(
             monkeypatch,
             v2_app,
-            _worker(v2_app, method_name, "class method"),
+            _worker(v2_app, method_name),
             _calculation_raising(cancellation),
         )
 
@@ -268,9 +256,9 @@ def test_a_failed_stop_request_still_ends_the_input_in_its_cancellation(
     assert warning.exc_info[1] is input_fetching.stop_error
 
 
-@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
 def test_an_input_interrupted_while_its_telemetry_starts_stops_its_container(
-    monkeypatch, method_name, called_through
+    monkeypatch, method_name
 ) -> None:
     # The first input of a container restored from the memory snapshot
     # imports the telemetry libraries while it sets up its call's
@@ -285,15 +273,15 @@ def test_an_input_interrupted_while_its_telemetry_starts_stops_its_container(
     monkeypatch.setattr(v2_app, "init_process_observability", start_telemetry)
 
     with pytest.raises(InputCancelledForTest) as raised:
-        _call_worker(_worker(v2_app, method_name, called_through))
+        _call_worker(_worker(v2_app, method_name))
 
     assert raised.value is cancellation
     assert input_fetching.stop_requests == 1
 
 
-@pytest.mark.parametrize(("method_name", "called_through"), WORKER_ENTRY_POINTS)
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
 def test_an_input_interrupted_while_its_telemetry_shuts_down_stops_its_container(
-    monkeypatch, method_name, called_through
+    monkeypatch, method_name
 ) -> None:
     v2_app = _load_v2_app(monkeypatch)
     input_fetching = v2_app.modal.experimental.input_fetching
@@ -308,7 +296,7 @@ def test_an_input_interrupted_while_its_telemetry_shuts_down_stops_its_container
         _run_one_input(
             monkeypatch,
             v2_app,
-            _worker(v2_app, method_name, called_through),
+            _worker(v2_app, method_name),
             lambda: {"calculated": True},
             runtime=RuntimeCancelledWhileShuttingDown(),
         )
