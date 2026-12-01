@@ -20,6 +20,9 @@ def _simulation(weights: list[float]):
             "household_tax": [20.0, 40.0],
             "household_benefits": [5.0, 10.0],
             "household_state_income_tax": [2.0, 3.0],
+            # The UK's budget totals.
+            "gov_tax": [30.0, 60.0],
+            "gov_spending": [5.0, 10.0],
         }
     )
     return SimpleNamespace(

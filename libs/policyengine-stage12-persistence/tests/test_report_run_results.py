@@ -18,6 +18,7 @@ from economy_output import (
     uk_output_with_withheld_codes,
     us_output_with_every_part,
 )
+from policyengine_simulation_contract.macro_output import budget_total_variables
 from policyengine_simulation_contract.stage12_execution import ReportRunIds
 from policyengine_simulation_persistence import CliffImpact
 from policyengine_simulation_persistence.result_tables import BudgetSummary
@@ -100,13 +101,15 @@ def _rebuilt_district(row):
     return f"{state}-{number:02d}"
 
 
-def _rebuilt_budget(seeder, report_run_id):
+def _rebuilt_budget(seeder, report_run_id, country="us"):
     rows = {
         row["variable_name"]: row
         for row in seeder.rows("budget_summary", report_run_id=report_run_id)
     }
-    tax = rows["household_tax"]["change"]
-    benefits = rows["household_benefits"]["change"]
+    # Each country's tax and benefit rows name the variables they total.
+    tax_variable, benefit_variable = budget_total_variables(country)
+    tax = rows[tax_variable]["change"]
+    benefits = rows[benefit_variable]["change"]
     # Only the US models state income tax; today's output reports 0.0 elsewhere.
     state_tax = rows.get("household_state_income_tax", {"change": 0.0})["change"]
     return {
@@ -421,12 +424,17 @@ def test_the_uk_output_uses_its_own_poverty_types_and_wealth_deciles(
         rebuilt = _rebuilt_deciles(rows)
         assert rebuilt["average"] == output[part]["average"]
         assert rebuilt["relative"] == pytest.approx(output[part]["relative"], rel=1e-12)
-    assert "household_state_income_tax" not in {
+    budget_variables = {
         row["variable_name"]
         for row in seeder.rows("budget_summary", report_run_id=run_ids.report_run_id)
     }
+    assert "household_state_income_tax" not in budget_variables
+    # The UK's tax and benefit figures total the model's government accounts,
+    # which count employer National Insurance; household_tax does not.
+    assert {"gov_tax", "gov_spending"} <= budget_variables
+    assert not {"household_tax", "household_benefits"} & budget_variables
     assert (
-        _rebuilt_budget(seeder, run_ids.report_run_id)
+        _rebuilt_budget(seeder, run_ids.report_run_id, country="uk")
         == (uk_economy_output()["budget"])
     )
     (inequality,) = seeder.rows(

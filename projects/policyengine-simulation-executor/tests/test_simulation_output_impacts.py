@@ -164,7 +164,7 @@ def test_builder_data_version_prefers_resolved_revision_then_dataset_metadata():
     assert metadata_builder._data_version() == "metadata-version"
 
 
-def test_builder_budgetary_impact_uses_materialized_columns_and_uk_state_tax_zero():
+def test_builder_budgetary_impact_uses_materialized_columns_and_each_countrys_totals():
     baseline = FakeSimulation(
         weighted_entity_frame(
             {
@@ -173,6 +173,8 @@ def test_builder_budgetary_impact_uses_materialized_columns_and_uk_state_tax_zer
                 "household_tax": [20.0, 40.0],
                 "household_benefits": [5.0, 10.0],
                 "household_state_income_tax": [2.0, 3.0],
+                "gov_tax": [30.0, 60.0],
+                "gov_spending": [6.0, 12.0],
             }
         )
     )
@@ -184,6 +186,8 @@ def test_builder_budgetary_impact_uses_materialized_columns_and_uk_state_tax_zer
                 "household_tax": [25.0, 50.0],
                 "household_benefits": [4.0, 8.0],
                 "household_state_income_tax": [4.0, 6.0],
+                "gov_tax": [33.0, 70.0],
+                "gov_spending": [5.0, 9.0],
             }
         )
     )
@@ -205,7 +209,18 @@ def test_builder_budgetary_impact_uses_materialized_columns_and_uk_state_tax_zer
         "households": 1.0 + 2.0,
         "baseline_net_income": 1.0 * 100.0 + 2.0 * 200.0,
     }
-    assert uk_budget.state_tax_revenue_impact == 0.0
+    # The UK totals the model's government accounts instead, and has no
+    # state income tax.
+    uk_tax_revenue_impact = 1.0 * (33.0 - 30.0) + 2.0 * (70.0 - 60.0)
+    uk_benefit_spending_impact = 1.0 * (5.0 - 6.0) + 2.0 * (9.0 - 12.0)
+    assert uk_budget.model_dump(mode="json") == {
+        "tax_revenue_impact": uk_tax_revenue_impact,
+        "state_tax_revenue_impact": 0.0,
+        "benefit_spending_impact": uk_benefit_spending_impact,
+        "budgetary_impact": uk_tax_revenue_impact - uk_benefit_spending_impact,
+        "households": 1.0 + 2.0,
+        "baseline_net_income": 1.0 * 100.0 + 2.0 * 200.0,
+    }
 
 
 def test_builder_budgetary_impact_propagates_required_calculation_errors(monkeypatch):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from types import MappingProxyType
 from typing import Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
@@ -40,6 +41,32 @@ class BudgetaryImpact(MacroOutputModel):
 
 
 BudgetaryOutput = BudgetaryImpact
+
+# The household variables whose reform-minus-baseline totals are a country's
+# ``tax_revenue_impact`` and ``benefit_spending_impact``. The UK's are
+# policyengine-uk's government accounts, whose difference is its
+# ``gov_balance``. Its ``household_tax`` holds only the taxes households pay,
+# so it leaves out employer National Insurance: under the model's default
+# incidence an employer NI change moves gross pay, and ``household_tax`` sees
+# only the income tax and employee NI on that pay change, which has the
+# opposite sign to the change in receipts.
+HOUSEHOLD_BUDGET_TOTAL_VARIABLES = ("household_tax", "household_benefits")
+BUDGET_TOTAL_VARIABLES = MappingProxyType(
+    {
+        "us": HOUSEHOLD_BUDGET_TOTAL_VARIABLES,
+        "uk": ("gov_tax", "gov_spending"),
+    }
+)
+
+
+def budget_total_variables(country: str) -> tuple[str, str]:
+    """Return the household variables a country's tax and benefit figures total.
+
+    The pair is (tax revenue, benefit spending). A country without an entry
+    in ``BUDGET_TOTAL_VARIABLES`` totals ``household_tax`` and
+    ``household_benefits``.
+    """
+    return BUDGET_TOTAL_VARIABLES.get(country.lower(), HOUSEHOLD_BUDGET_TOTAL_VARIABLES)
 
 
 class DetailedBudgetProgramOutput(MacroOutputModel):

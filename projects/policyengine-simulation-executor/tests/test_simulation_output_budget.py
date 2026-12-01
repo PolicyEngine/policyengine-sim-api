@@ -11,6 +11,7 @@ from fixtures.weighted_frames import weighted_entity_frame
 from policyengine_simulation_executor.simulation_output_budget import (
     build_budgetary_impact,
     build_detailed_budget,
+    configure_budget_total_variables,
 )
 
 COMMON_LOGGER = "policyengine_simulation_executor.simulation_output_common"
@@ -64,6 +65,73 @@ def test_households_counts_each_weight_once_on_weighted_frames():
     assert budget.baseline_net_income == 500.0
     assert budget.tax_revenue_impact == 25.0
     assert budget.state_tax_revenue_impact == 8.0
+
+
+def _employer_ni_cut():
+    """Two households under a cut in the employer NI rate, as the UK model scores it.
+
+    Each household's employer NI (10 and 20) goes to zero and, as the model's
+    default incidence has it, into gross pay. ``household_tax``, the income
+    tax and employee NI the household pays, rises by the tax on that pay (3
+    and 6); ``gov_tax``, which also holds employer NI, falls. Universal Credit
+    falls a little with the higher pay.
+    """
+    baseline = _simulation(
+        {
+            "household_weight": [1.0, 2.0],
+            "household_net_income": [100.0, 200.0],
+            "household_tax": [20.0, 40.0],
+            "household_benefits": [5.0, 10.0],
+            "gov_tax": [30.0, 60.0],
+            "gov_spending": [5.0, 10.0],
+        }
+    )
+    reform = _simulation(
+        {
+            "household_weight": [1.0, 2.0],
+            "household_net_income": [106.0, 212.0],
+            "household_tax": [23.0, 46.0],
+            "household_benefits": [4.0, 8.0],
+            "gov_tax": [23.0, 46.0],
+            "gov_spending": [4.0, 8.0],
+        }
+    )
+    return baseline, reform
+
+
+def test_uk_budget_totals_the_government_accounts_which_count_employer_ni():
+    baseline, reform = _employer_ni_cut()
+
+    budget = build_budgetary_impact("uk", baseline, reform)
+
+    # From household_tax and household_benefits the cut would read as a
+    # saving: 1 * 3 + 2 * 6 more tax and 1 * 1 + 2 * 2 less spending, +20.
+    # gov_tax also loses the employer NI, so the cut costs 30.
+    assert budget.tax_revenue_impact == 1.0 * (23.0 - 30.0) + 2.0 * (46.0 - 60.0)
+    assert budget.benefit_spending_impact == 1.0 * (4.0 - 5.0) + 2.0 * (8.0 - 10.0)
+    assert budget.budgetary_impact == -30.0
+    assert budget.state_tax_revenue_impact == 0.0
+    assert budget.households == 3.0
+    assert budget.baseline_net_income == 500.0
+
+
+def test_uk_runs_request_the_government_accounts_and_others_nothing():
+    uk_baseline = SimpleNamespace(extra_variables={"person": ["age"]})
+    uk_reform = SimpleNamespace(extra_variables=None)
+    us = SimpleNamespace(extra_variables={})
+
+    configure_budget_total_variables("uk", uk_baseline, uk_reform)
+    configure_budget_total_variables("UK", uk_baseline)
+    configure_budget_total_variables("us", us)
+
+    # Added once each, beside the extras a simulation already had.
+    assert uk_baseline.extra_variables == {
+        "person": ["age"],
+        "household": ["gov_tax", "gov_spending"],
+    }
+    assert uk_reform.extra_variables == {"household": ["gov_tax", "gov_spending"]}
+    # household_tax and household_benefits are policyengine's default outputs.
+    assert us.extra_variables == {}
 
 
 def _mismatched_weight_warnings(caplog: pytest.LogCaptureFixture) -> list[str]:

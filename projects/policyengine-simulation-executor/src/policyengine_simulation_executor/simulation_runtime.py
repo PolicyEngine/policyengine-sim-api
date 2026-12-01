@@ -44,6 +44,9 @@ from policyengine_simulation_executor.request_policy import (
     parse_year,
     wrapper_policy,
 )
+from policyengine_simulation_executor.simulation_output_budget import (
+    configure_budget_total_variables,
+)
 from policyengine_simulation_executor.simulation_output_builder import (
     SimulationOutputBuilder,
 )
@@ -610,6 +613,8 @@ def _run_simulation_impl_core(
             policy=reform_policy,
             region=region_resolution,
         )
+    # Before either runs: the UK's budget totals are not default outputs.
+    configure_budget_total_variables(country, baseline, reform)
 
     _report_calculation_start(baseline, progress, JobStage.BASELINE)
     _report_calculation_start(reform, progress, JobStage.REFORM)

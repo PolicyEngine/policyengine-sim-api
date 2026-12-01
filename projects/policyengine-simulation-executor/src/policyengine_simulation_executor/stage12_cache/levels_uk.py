@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING
 
 from policyengine.core.scoping_strategy import RegionGroupStrategy
 
+from policyengine_simulation_executor.simulation_output_budget import (
+    configure_budget_total_variables,
+)
 from policyengine_simulation_executor.stage12_cache.levels import (
     BaselineScope,
     BaselineTarget,
@@ -167,7 +170,12 @@ def uk_level_of(run: RunScope) -> DatasetLevel | None:
 
 
 def _prepare_uk_baseline_outputs(baseline: Simulation) -> None:
-    """Add nothing: UK analyses request no extra baseline outputs."""
+    """Add the budget totals every UK request adds before ``ensure()``.
+
+    A precomputed baseline must carry them, or every request would fail the
+    artifact's column check and recompute.
+    """
+    configure_budget_total_variables(UK, baseline)
 
 
 def uk_prebuilt() -> CountryPrebuilt:

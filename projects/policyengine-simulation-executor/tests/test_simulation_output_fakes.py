@@ -100,6 +100,8 @@ def macro_baseline_reform():
     net income of 1000. Unweighted sums of the same rows would give 120, 40, 24
     and 1200, and summing the weights through the weighted frame (#767) would
     give 2.5 households, so the golden result only matches a correct build.
+    The UK's totals, ``gov_tax`` and ``gov_spending``, add an unchanged 10 of
+    employer NI to the tax, so they change by the same 100 and 30.
     """
     baseline = FakeSimulation(
         weighted_entity_frame(
@@ -109,6 +111,8 @@ def macro_baseline_reform():
                 "household_tax": [60.0, 40.0],
                 "household_benefits": [20.0, 30.0],
                 "household_state_income_tax": [5.0, 5.0],
+                "gov_tax": [70.0, 50.0],
+                "gov_spending": [20.0, 30.0],
             }
         )
     )
@@ -120,6 +124,8 @@ def macro_baseline_reform():
                 "household_tax": [140.0, 80.0],
                 "household_benefits": [50.0, 40.0],
                 "household_state_income_tax": [21.0, 13.0],
+                "gov_tax": [150.0, 90.0],
+                "gov_spending": [50.0, 40.0],
             }
         )
     )

@@ -5,6 +5,11 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING
 
+from policyengine_simulation_contract.macro_output import (
+    HOUSEHOLD_BUDGET_TOTAL_VARIABLES,
+    budget_total_variables,
+)
+
 from policyengine_simulation_executor.simulation_macro_output import (
     BudgetaryImpact,
     DetailedBudgetOutput,
@@ -85,21 +90,48 @@ def _require_plausible_households(country: str, households: float) -> None:
         raise ImplausibleEntityCountError(msg)
 
 
+def configure_budget_total_variables(country: str, *simulations: Simulation) -> None:
+    """Add the country's budget totals to each simulation's output variables.
+
+    policyengine's default outputs hold ``household_tax`` and
+    ``household_benefits`` but not the UK's ``gov_tax`` and ``gov_spending``,
+    which ``build_budgetary_impact`` totals. Call this before the simulations
+    run (``ensure()``), as policyengine's own
+    ``configure_budgetary_impact_variables`` is called for the US. A country
+    that totals the default variables needs nothing added.
+    """
+    variables = budget_total_variables(country)
+    if variables == HOUSEHOLD_BUDGET_TOTAL_VARIABLES:
+        return
+    from policyengine.outputs.extra_variables import (  # noqa: PLC0415  # policyengine stays out of this module's import-time imports
+        add_extra_variables,
+    )
+
+    for simulation in simulations:
+        add_extra_variables(simulation, {"household": list(variables)})
+
+
 def build_budgetary_impact(
     country: str, baseline: Simulation, reform: Simulation
 ) -> BudgetaryImpact:
-    """Compute headline budget figures from household tax and benefit changes.
+    """Compute headline budget figures from the country's tax and benefit totals.
 
-    ``budgetary_impact`` is the tax revenue change minus the benefit spending
-    change. State income tax is only modelled for the US; elsewhere its impact
-    is 0.0. A household count outside the country's plausible range raises
+    ``tax_revenue_impact`` and ``benefit_spending_impact`` are the changes in
+    the household variables ``budget_total_variables`` names for the country:
+    ``household_tax`` and ``household_benefits`` for the US, and the UK
+    model's government accounts ``gov_tax`` and ``gov_spending``, which count
+    employer National Insurance. ``budgetary_impact`` is the tax revenue
+    change minus the benefit spending change. State income tax is only
+    modelled for the US; elsewhere its impact is 0.0. A household count
+    outside the country's plausible range raises
     ``ImplausibleEntityCountError``.
     """
+    tax_variable, benefit_variable = budget_total_variables(country)
     tax_revenue_impact = _change_output_variable(
-        baseline, reform, "household_tax", entity="household"
+        baseline, reform, tax_variable, entity="household"
     )
     benefit_spending_impact = _change_output_variable(
-        baseline, reform, "household_benefits", entity="household"
+        baseline, reform, benefit_variable, entity="household"
     )
     state_tax_revenue_impact = (
         _change_output_variable(
