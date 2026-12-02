@@ -307,7 +307,7 @@ def add_economy_rerun_routes(
             "asking for cliffs is refused (422 cliffs_not_available). A "
             "budget-window report's run is a "
             "budget-window run with a report run per year, a new one's first "
-            "five started at once, each year on its own year's simulations. "
+            "four started at once, each year on its own year's simulations. "
             "A household report's run calculates its stored household in the "
             "report's year, in one household function call."
         ),

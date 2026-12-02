@@ -48,8 +48,9 @@ LATER_YEAR_RUNS = ReportRunIds(
     baseline_simulation_run_id=UUID("00000000-0000-0000-0000-0000000003b1"),
     reform_simulation_run_id=UUID("00000000-0000-0000-0000-0000000003c1"),
 )
-# Reforms as API v2 stores them: each parameter's value over a dated period.
-WHOLE_WINDOW_PERIOD = "2026-01-01.2100-12-31"
+# Reforms in the form the simulation service gives a coordinator: each
+# parameter's value over a dated period, an open-ended value's ending in 2200.
+WHOLE_WINDOW_PERIOD = "2026-01-01.2200-12-31"
 CHILD_TAX_CREDIT_REFORM = {
     "gov.irs.credits.ctc.amount.base[0].amount": {WHOLE_WINDOW_PERIOD: 3_000},
 }
