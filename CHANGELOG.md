@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.33.0] - 2026-12-02
+
+### Added
+
+- `POST /household-calculations` takes `variables`, a list of the variables to calculate, for a stored household or one given in the request. The household function adds each listed variable for the calculation year wherever the household has no value for it in that year, and keeps every value the household gives. This is an alternative to `add_missing_variables`, which calculates every variable and can't be sent together with `variables`.
+
+
 ## [0.32.1] - 2026-12-01
 
 ### Changed
