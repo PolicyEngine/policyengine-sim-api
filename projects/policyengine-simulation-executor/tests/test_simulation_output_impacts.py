@@ -21,6 +21,7 @@ from policyengine_simulation_executor.simulation_runtime import normalise_policy
 from test_simulation_output_fakes import (
     BuilderOptions,
     FakeSimulation,
+    fake_people,
     local_authority_impact_record,
     macro_baseline_reform,
     make_output_builder,
@@ -174,9 +175,10 @@ def test_builder_budgetary_impact_uses_materialized_columns_and_each_countrys_to
                 "household_benefits": [5.0, 10.0],
                 "household_state_income_tax": [2.0, 3.0],
                 "gov_tax": [30.0, 60.0],
-                "gov_spending": [6.0, 12.0],
+                "other_public_spending_budget_change": [0.0, 1.0],
             }
-        )
+        ),
+        person=fake_people(lifetime_isa_bonus=(0.0, 0.5)),
     )
     reform = FakeSimulation(
         weighted_entity_frame(
@@ -187,9 +189,10 @@ def test_builder_budgetary_impact_uses_materialized_columns_and_each_countrys_to
                 "household_benefits": [4.0, 8.0],
                 "household_state_income_tax": [4.0, 6.0],
                 "gov_tax": [33.0, 70.0],
-                "gov_spending": [5.0, 9.0],
+                "other_public_spending_budget_change": [0.0, 4.0],
             }
-        )
+        ),
+        person=fake_people(lifetime_isa_bonus=(1.0, 2.0)),
     )
 
     us_budget = make_output_builder("us", baseline, reform)._build_budgetary_impact()
@@ -209,10 +212,17 @@ def test_builder_budgetary_impact_uses_materialized_columns_and_each_countrys_to
         "households": 1.0 + 2.0,
         "baseline_net_income": 1.0 * 100.0 + 2.0 * 200.0,
     }
-    # The UK totals the model's government accounts instead, and has no
-    # state income tax.
+    # The UK totals the model's government accounts instead: gov_tax, and the
+    # terms of its spending, which are the household benefits, the Lifetime ISA
+    # bonus (people are weighted 1 and 2 as households are) and the reform-only
+    # public spending. It has no state income tax.
     uk_tax_revenue_impact = 1.0 * (33.0 - 30.0) + 2.0 * (70.0 - 60.0)
-    uk_benefit_spending_impact = 1.0 * (5.0 - 6.0) + 2.0 * (9.0 - 12.0)
+    uk_benefit_spending_impact = (
+        benefit_spending_impact
+        + 1.0 * (1.0 - 0.0)
+        + 2.0 * (2.0 - 0.5)
+        + 2.0 * (4.0 - 1.0)
+    )
     assert uk_budget.model_dump(mode="json") == {
         "tax_revenue_impact": uk_tax_revenue_impact,
         "state_tax_revenue_impact": 0.0,

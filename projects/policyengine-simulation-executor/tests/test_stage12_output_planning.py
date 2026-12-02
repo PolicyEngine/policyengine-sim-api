@@ -173,15 +173,17 @@ def test_uk_plan_adds_the_government_accounts_its_budget_totals(monkeypatch) -> 
     _route_uk_area_regions(monkeypatch, routed=False)
     plan = resolve_report_output_plan(_report("uk"))
 
-    # The UK budget totals gov_tax and gov_spending, which count employer NI;
-    # policyengine's UK defaults hold household_tax and household_benefits.
-    assert {"gov_tax", "gov_spending"}.issubset(_variables(plan, "household"))
-    assert {"gov_tax", "gov_spending"}.issubset(
-        _additional_variables(plan, "household")
-    )
-    assert "gov_tax" not in _variables(
-        resolve_report_output_plan(_report()), "household"
-    )
+    # The UK budget totals gov_tax, which counts employer NI, and the terms of
+    # its spending. policyengine's UK defaults hold household_tax and
+    # household_benefits, so the rest is added.
+    household = {"gov_tax", "other_public_spending_budget_change"}
+    assert household.issubset(_variables(plan, "household"))
+    assert household.issubset(_additional_variables(plan, "household"))
+    assert {"lifetime_isa_bonus"}.issubset(_variables(plan, "person"))
+    assert {"lifetime_isa_bonus"}.issubset(_additional_variables(plan, "person"))
+    us_plan = resolve_report_output_plan(_report())
+    assert "gov_tax" not in _variables(us_plan, "household")
+    assert "lifetime_isa_bonus" not in _variables(us_plan, "person")
 
 
 @pytest.mark.parametrize(

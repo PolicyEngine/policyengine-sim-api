@@ -33,14 +33,26 @@ from policyengine_simulation_executor.simulation_output_builder import (
 )
 
 
+def fake_people(lifetime_isa_bonus=(0.0, 0.0)):
+    """Return people weighted 1 and 2, with a bonus on their Lifetime ISAs.
+
+    The UK's spending counts the Lifetime ISA bonus, which is on people.
+    """
+    return weighted_entity_frame(
+        {"lifetime_isa_bonus": list(lifetime_isa_bonus)}, entity="person"
+    )
+
+
 class FakeOutputDataset:
-    def __init__(self, household):
-        self.data = SimpleNamespace(household=household)
+    def __init__(self, household, person=None):
+        self.data = SimpleNamespace(
+            household=household, person=fake_people() if person is None else person
+        )
 
 
 class FakeSimulation:
-    def __init__(self, household):
-        self.output_dataset = FakeOutputDataset(household)
+    def __init__(self, household, person=None):
+        self.output_dataset = FakeOutputDataset(household, person)
 
     def ensure(self):
         msg = "test data is already materialized"
@@ -100,8 +112,10 @@ def macro_baseline_reform():
     net income of 1000. Unweighted sums of the same rows would give 120, 40, 24
     and 1200, and summing the weights through the weighted frame (#767) would
     give 2.5 households, so the golden result only matches a correct build.
-    The UK's totals, ``gov_tax`` and ``gov_spending``, add an unchanged 10 of
-    employer NI to the tax, so they change by the same 100 and 30.
+    The UK's tax total, ``gov_tax``, adds an unchanged 10 of employer NI to the
+    household tax, so it changes by the same 100. Its spending total is
+    ``household_benefits`` plus the Lifetime ISA bonus and the reform-only
+    public spending term, which don't change here, so it changes by the same 30.
     """
     baseline = FakeSimulation(
         weighted_entity_frame(
@@ -112,7 +126,7 @@ def macro_baseline_reform():
                 "household_benefits": [20.0, 30.0],
                 "household_state_income_tax": [5.0, 5.0],
                 "gov_tax": [70.0, 50.0],
-                "gov_spending": [20.0, 30.0],
+                "other_public_spending_budget_change": [0.0, 0.0],
             }
         )
     )
@@ -125,7 +139,7 @@ def macro_baseline_reform():
                 "household_benefits": [50.0, 40.0],
                 "household_state_income_tax": [21.0, 13.0],
                 "gov_tax": [150.0, 90.0],
-                "gov_spending": [50.0, 40.0],
+                "other_public_spending_budget_change": [0.0, 0.0],
             }
         )
     )

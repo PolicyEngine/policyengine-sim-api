@@ -49,7 +49,10 @@ BudgetaryOutput = BudgetaryImpact
 # so it leaves out employer National Insurance: under the model's default
 # incidence an employer NI change moves gross pay, and ``household_tax`` sees
 # only the income tax and employee NI on that pay change, which has the
-# opposite sign to the change in receipts.
+# opposite sign to the change in receipts. The benefit figure is the
+# government's spending, which the executor totals from its terms
+# (``UK_SPENDING_TERMS``) because ``gov_spending`` leaves out the benefit
+# uprating reforms.
 HOUSEHOLD_BUDGET_TOTAL_VARIABLES = ("household_tax", "household_benefits")
 BUDGET_TOTAL_VARIABLES = MappingProxyType(
     {

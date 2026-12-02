@@ -6,22 +6,43 @@ import logging
 from types import SimpleNamespace
 
 import numpy as np
+import policyengine_uk
 import pytest
 from fixtures.weighted_frames import weighted_entity_frame
 from policyengine_simulation_executor.simulation_output_budget import (
+    UK_SPENDING_TERMS,
     build_budgetary_impact,
     build_detailed_budget,
     configure_budget_total_variables,
+)
+from policyengine_uk.variables.gov.gov_spending import GOV_SPENDING_VARIABLES
+from policyengine_uk.variables.household.income.household_benefits import (
+    HOUSEHOLD_BENEFIT_VARIABLES,
 )
 
 COMMON_LOGGER = "policyengine_simulation_executor.simulation_output_common"
 
 
-def _simulation(columns: dict[str, list[float]]):
-    """Build a simulation whose household output is a policyengine MicroDataFrame."""
-    household = weighted_entity_frame(columns)
+def _simulation(
+    columns: dict[str, list[float]],
+    lifetime_isa_bonus: tuple[float, ...] = (0.0, 0.0),
+):
+    """Build a simulation whose outputs are policyengine MicroDataFrames.
+
+    ``columns`` are the household output. People are weighted 1 and 2 and hold
+    ``lifetime_isa_bonus``, which the UK's spending counts.
+    """
+    rows = len(next(iter(columns.values())))
+    household = weighted_entity_frame(
+        {"other_public_spending_budget_change": [0.0] * rows, **columns}
+    )
+    person = weighted_entity_frame(
+        {"lifetime_isa_bonus": list(lifetime_isa_bonus)}, entity="person"
+    )
     return SimpleNamespace(
-        output_dataset=SimpleNamespace(data=SimpleNamespace(household=household))
+        output_dataset=SimpleNamespace(
+            data=SimpleNamespace(household=household, person=person)
+        )
     )
 
 
@@ -83,7 +104,6 @@ def _employer_ni_cut():
             "household_tax": [20.0, 40.0],
             "household_benefits": [5.0, 10.0],
             "gov_tax": [30.0, 60.0],
-            "gov_spending": [5.0, 10.0],
         }
     )
     reform = _simulation(
@@ -93,7 +113,6 @@ def _employer_ni_cut():
             "household_tax": [23.0, 46.0],
             "household_benefits": [4.0, 8.0],
             "gov_tax": [23.0, 46.0],
-            "gov_spending": [4.0, 8.0],
         }
     )
     return baseline, reform
@@ -115,6 +134,150 @@ def test_uk_budget_totals_the_government_accounts_which_count_employer_ni():
     assert budget.baseline_net_income == 500.0
 
 
+def test_uk_spending_adds_the_terms_gov_spending_adds_to_household_benefits():
+    columns = {
+        "household_weight": [1.0, 2.0],
+        "household_net_income": [100.0, 200.0],
+        "household_tax": [20.0, 40.0],
+        "household_benefits": [5.0, 10.0],
+        "gov_tax": [30.0, 60.0],
+    }
+    baseline = _simulation(columns, lifetime_isa_bonus=(1.0, 0.0))
+    reform = _simulation(
+        {**columns, "other_public_spending_budget_change": [3.0, 4.0]},
+        lifetime_isa_bonus=(2.0, 0.5),
+    )
+
+    budget = build_budgetary_impact("uk", baseline, reform)
+
+    # Households and people are both weighted 1 and 2. The household benefits
+    # don't change; the public spending and the Lifetime ISA bonus do.
+    assert budget.benefit_spending_impact == pytest.approx(
+        1.0 * 3.0 + 2.0 * 4.0 + 1.0 * (2.0 - 1.0) + 2.0 * (0.5 - 0.0)
+    )
+    assert budget.tax_revenue_impact == 0.0
+    assert budget.budgetary_impact == -budget.benefit_spending_impact
+
+
+def test_uk_spending_terms_are_what_gov_spending_adds_to_household_benefits():
+    # The spending total rests on these being the only terms ``gov_spending``
+    # adds to the household benefits. If policyengine-uk's lists change, this
+    # fails, so that the total is updated with them.
+    assert set(HOUSEHOLD_BENEFIT_VARIABLES) <= set(GOV_SPENDING_VARIABLES)
+    beyond = set(GOV_SPENDING_VARIABLES) - set(HOUSEHOLD_BENEFIT_VARIABLES)
+    assert beyond == {
+        variable
+        for _, variable in UK_SPENDING_TERMS
+        if variable != "household_benefits"
+    }
+
+
+def _uk_model_simulation(reform: dict[str, float] | None):
+    """Return the installed UK model's outputs for two made-up households.
+
+    A worker with a child, who gets Child Benefit and has a Lifetime ISA, and a
+    pensioner, in 2026, weighted 1 and 2. The person outputs are weighted as
+    the household they are in.
+    """
+    year = 2026
+    model = policyengine_uk.Simulation(
+        situation={
+            "people": {
+                "worker": {
+                    "age": {year: 40},
+                    "employment_income": {year: 30_000.0},
+                    "lifetime_isa_payments": {year: 4_000.0},
+                },
+                "child": {"age": {year: 6}},
+                "pensioner": {
+                    "age": {year: 75},
+                    "state_pension_reported": {year: 11_500.0},
+                },
+            },
+            "benunits": {
+                "family": {"members": ["worker", "child"]},
+                "older": {"members": ["pensioner"]},
+            },
+            "households": {
+                "family": {"members": ["worker", "child"]},
+                "older": {"members": ["pensioner"]},
+            },
+        },
+        reform=reform,
+    )
+    values = {
+        variable: [float(value) for value in model.calculate(variable, year)]
+        for variable in (
+            "household_net_income",
+            "household_tax",
+            "household_benefits",
+            "gov_tax",
+            # Not read by the total. The tests compare the total with it, and
+            # a total that did read it fails on its value.
+            "gov_spending",
+            "other_public_spending_budget_change",
+        )
+    }
+    people = model.calculate("lifetime_isa_bonus", year)
+    person = weighted_entity_frame(
+        {
+            "lifetime_isa_bonus": [float(value) for value in people],
+            "person_weight": [1.0, 1.0, 2.0],
+        },
+        entity="person",
+    )
+    household = weighted_entity_frame({"household_weight": [1.0, 2.0], **values})
+    return SimpleNamespace(
+        output_dataset=SimpleNamespace(
+            data=SimpleNamespace(household=household, person=person)
+        )
+    )
+
+
+def _weighted_change(before, after, variable: str) -> float:
+    households = [side.output_dataset.data.household for side in (before, after)]
+    return float((households[1][variable] - households[0][variable]).sum())
+
+
+@pytest.mark.parametrize(
+    "reform",
+    [
+        {"gov.hmrc.child_benefit.amount.eldest": 40.0},
+        {"gov.hmrc.isa.lifetime.bonus_rate": 0.5},
+    ],
+    ids=["child_benefit", "lifetime_isa_bonus"],
+)
+def test_uk_spending_is_the_models_gov_spending_without_an_uprating_reform(reform):
+    # The lists can agree while a formula adds something beyond them, as
+    # ``household_benefits`` does, so compare the totals themselves.
+    before = _uk_model_simulation(None)
+    after = _uk_model_simulation(reform)
+    spent = _weighted_change(before, after, "gov_spending")
+    assert spent > 0
+
+    budget = build_budgetary_impact("uk", before, after)
+
+    assert budget.benefit_spending_impact == pytest.approx(spent, abs=0.01)
+
+
+@pytest.mark.parametrize("rate", ["all", "non_sp"])
+def test_uk_headline_counts_what_a_benefit_uprating_reform_pays(rate):
+    # household_benefits adds the uprating rates a reform sets to its benefits,
+    # and gov_spending doesn't. A spending total without them would make a
+    # benefit uprating reform free.
+    before = _uk_model_simulation(None)
+    after = _uk_model_simulation({f"gov.contrib.benefit_uprating.{rate}": 0.05})
+    paid = _weighted_change(before, after, "household_benefits")
+    assert paid > 0
+
+    budget = build_budgetary_impact("uk", before, after)
+
+    assert budget.benefit_spending_impact == pytest.approx(paid, abs=0.01)
+    assert budget.budgetary_impact == pytest.approx(
+        budget.tax_revenue_impact - paid, abs=0.01
+    )
+
+
 def test_uk_runs_request_the_government_accounts_and_others_nothing():
     uk_baseline = SimpleNamespace(extra_variables={"person": ["age"]})
     uk_reform = SimpleNamespace(extra_variables=None)
@@ -125,11 +288,15 @@ def test_uk_runs_request_the_government_accounts_and_others_nothing():
     configure_budget_total_variables("us", us)
 
     # Added once each, beside the extras a simulation already had.
-    assert uk_baseline.extra_variables == {
-        "person": ["age"],
-        "household": ["gov_tax", "gov_spending"],
+    uk_extras = {
+        "household": ["gov_tax", "other_public_spending_budget_change"],
+        "person": ["lifetime_isa_bonus"],
     }
-    assert uk_reform.extra_variables == {"household": ["gov_tax", "gov_spending"]}
+    assert uk_baseline.extra_variables == {
+        "person": ["age", *uk_extras["person"]],
+        "household": uk_extras["household"],
+    }
+    assert uk_reform.extra_variables == uk_extras
     # household_tax and household_benefits are policyengine's default outputs.
     assert us.extra_variables == {}
 
