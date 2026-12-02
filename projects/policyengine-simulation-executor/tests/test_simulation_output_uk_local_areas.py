@@ -69,7 +69,7 @@ def test_run_simulation_impl_core_passes_detected_uk_boundary_to_builder(monkeyp
     monkeypatch.setattr(
         "policyengine_simulation_executor.simulation_runtime._build_simulation",
         lambda *_args, **_kwargs: SimpleNamespace(
-            on_first_ensure=lambda _callback: None
+            on_first_ensure=lambda _callback: None, extra_variables={}
         ),
     )
     monkeypatch.setattr(
@@ -213,7 +213,9 @@ class _RoutedUKSeams:
         return self.national_dataset
 
     def build_simulation(self, _params, *, dataset, dataset_selection, policy, region):
-        simulation = SimpleNamespace(on_first_ensure=lambda _callback: None)
+        simulation = SimpleNamespace(
+            on_first_ensure=lambda _callback: None, extra_variables={}
+        )
         self.run.builds.append(
             {
                 "dataset": dataset,
@@ -428,7 +430,9 @@ def test_a_scotland_breakdown_resolves_against_the_installed_bundle(monkeypatch)
                 "scoping_strategy": region.scoping_strategy,
             }
         )
-        return SimpleNamespace(on_first_ensure=lambda _callback: None)
+        return SimpleNamespace(
+            on_first_ensure=lambda _callback: None, extra_variables={}
+        )
 
     class RecordingBreakdownBuilder:
         def __init__(self, **kwargs):

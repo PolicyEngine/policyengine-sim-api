@@ -20,7 +20,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from uuid import uuid4
 
-from policyengine_simulation_contract.macro_output import SingleYearMacroOutput
+from policyengine_simulation_contract.macro_output import (
+    SingleYearMacroOutput,
+    budget_total_variables,
+)
 from policyengine_simulation_persistence.result_tables import (
     BudgetSummary,
     CongressionalDistrictImpact,
@@ -56,7 +59,10 @@ if TYPE_CHECKING:
 
 # The household variable each headline budget figure totals, and the column
 # its figure goes in. ``budgetary_impact`` is tax minus benefits, as the
-# economy output computes it, so it needs no row of its own.
+# economy output computes it, so it needs no row of its own. The tax and
+# benefit figures total the country's ``budget_total_variables``, which
+# replace the names here where they differ: the UK's are ``gov_tax`` and
+# ``gov_spending``.
 BUDGET_FIGURES = (
     ("tax_revenue_impact", "household_tax", "change"),
     ("benefit_spending_impact", "household_benefits", "change"),
@@ -409,14 +415,21 @@ def _budget_rows(
 ) -> tuple[dict[str, Any], ...]:
     """Return the headline budget figures; state income tax only for the US.
 
-    Today's output reports 0.0 state income tax for a country without it, so a
-    reader without that row reports 0.0 again.
+    Each row names the variable its figure totals, so a UK report's tax and
+    benefit rows are ``gov_tax`` and ``gov_spending``. Today's output reports
+    0.0 state income tax for a country without it, so a reader without that
+    row reports 0.0 again.
     """
+    tax_variable, benefit_variable = budget_total_variables(country)
+    variables = {
+        "tax_revenue_impact": tax_variable,
+        "benefit_spending_impact": benefit_variable,
+    }
     return tuple(
         {
             "id": uuid4(),
             **keys,
-            "variable_name": variable,
+            "variable_name": variables.get(figure, variable),
             "entity": "household",
             column: getattr(economy.budget, figure),
         }

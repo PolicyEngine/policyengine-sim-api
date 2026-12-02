@@ -10,6 +10,7 @@ from policyengine_simulation_executor.simulation_output_budget import (
     ImplausibleEntityCountError,
     build_budgetary_impact,
 )
+from test_simulation_output_fakes import fake_people
 
 
 def _simulation(weights: list[float]):
@@ -20,10 +21,15 @@ def _simulation(weights: list[float]):
             "household_tax": [20.0, 40.0],
             "household_benefits": [5.0, 10.0],
             "household_state_income_tax": [2.0, 3.0],
+            # The UK's budget totals.
+            "gov_tax": [30.0, 60.0],
+            "other_public_spending_budget_change": [0.0, 0.0],
         }
     )
     return SimpleNamespace(
-        output_dataset=SimpleNamespace(data=SimpleNamespace(household=household))
+        output_dataset=SimpleNamespace(
+            data=SimpleNamespace(household=household, person=fake_people())
+        )
     )
 
 

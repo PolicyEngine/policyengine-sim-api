@@ -28,6 +28,9 @@ from policyengine_simulation_contract.stage12_execution import (
 )
 from policyengine_simulation_observability.stages import Stage
 
+from policyengine_simulation_executor.simulation_output_budget import (
+    configure_budget_total_variables,
+)
 from policyengine_simulation_executor.uk_local_authority_metadata import (
     UK_AREA_DATASET_COLUMNS,
     uk_area_codes_required,
@@ -199,6 +202,7 @@ def _configure_country_outputs(
         )
 
         configure_budgetary_impact_variables(baseline, reform)
+    configure_budget_total_variables(country, baseline, reform)
     return labor_supply_active
 
 
