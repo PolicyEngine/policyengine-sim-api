@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.33.1] - 2026-12-02
+
+### Fixed
+
+- A job's `policyengine_bundle` now names the dataset its region loads. US state and congressional-district runs, and UK constituency, local-authority and local-area breakdown runs, used to be labelled with the national default dataset although they ran on the ACS-local or local-area dataset. Their `dataset` and `dataset_sha256` now give that dataset's URI and its own digest. `data_version` is the one the run's result reports: the dataset's own release revision for a US state or district run and a UK local-area breakdown, and the release's data version for a single UK constituency or local authority, as the worker and Stage 12 report it since #1161. The routing publisher records the dataset each region type loads, and refuses to declare the local-area breakdown unless constituency and local-authority regions record the dataset a breakdown loads, so the fix applies to apps published from this release on; requests to older apps still report the default dataset.
+
+
 ## [0.33.0] - 2026-12-02
 
 ### Added
