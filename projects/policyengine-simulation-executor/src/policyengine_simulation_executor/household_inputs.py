@@ -11,7 +11,9 @@ Two steps differ, because a v2 request names its year: missing variables are
 added for that year, where the Public API infers one, and
 ``assign_request_year`` puts values and axes the household gives without a
 period in that year, where the Public API leaves them to the country model's
-own default year.
+own default year. A v2 request may also list the variables to calculate,
+which API v1's routes cannot: ``add_listed_variables`` adds only those, and
+``find_unrecognized_listed_variables`` reports the names the model lacks.
 """
 
 from __future__ import annotations
@@ -192,6 +194,43 @@ def add_missing_variables(
                 entity[variable.name] = {
                     year: variable.default_value if variable.is_input else None
                 }
+
+
+def add_listed_variables(
+    situation: dict[str, Any],
+    metadata: HouseholdModelMetadata,
+    names: Iterable[str],
+    *,
+    year: str,
+) -> None:
+    """Add each listed variable, as None for ``year`` where it has no value, in place.
+
+    Every member of the variable's entity without a value for it in ``year``
+    gets None for that year, which requests it, input variables included; any
+    value the household gives, for ``year`` or another period, is kept. Names
+    the country model lacks are left out here and reported by
+    ``find_unrecognized_listed_variables``.
+    """
+    for name in names:
+        variable = metadata.variables.get(name)
+        if variable is None:
+            continue
+        entity_plural = metadata.entities[variable.entity].plural
+        for entity in situation.get(entity_plural, {}).values():
+            periods = entity.setdefault(name, {})
+            if isinstance(periods, dict):
+                periods.setdefault(year, None)
+
+
+def find_unrecognized_listed_variables(
+    names: Iterable[str], metadata: HouseholdModelMetadata
+) -> list[HouseholdInputError]:
+    """Find the listed variables the country model lacks, at their list positions."""
+    return [
+        _input_error("household_variable", name, f"variables[{index}]")
+        for index, name in enumerate(names)
+        if name not in metadata.variables
+    ]
 
 
 @dataclass(frozen=True)

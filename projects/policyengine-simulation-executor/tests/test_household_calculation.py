@@ -596,6 +596,96 @@ def test_unrecognized_inputs_are_listed_in_the_order_the_household_was_sent() ->
     )
 
 
+def test_listed_variables_are_added_where_their_entity_lacks_the_years_value() -> None:
+    # Each listed variable is added as null for the request's year to every
+    # member of its entity without a value for that year, input variables
+    # (age) included; values the household gives, for any year, are kept.
+    # Variables not listed are not added.
+    created: list[dict] = []
+
+    class RecordingSimulation(
+        _stand_in_simulation({"age": np.array([30, 41]), "net_income": np.array([1.5])})
+    ):
+        def __init__(self, **options: object) -> None:
+            super().__init__(**options)
+            created.append(self.situation)
+
+    household = {
+        "people": {"you": {"age": {"2026": 30}}, "partner": {"age": {"2025": 40}}},
+        "households": {"home": {"members": ["you", "partner"]}},
+    }
+
+    outcome = _calculate_with_stand_in(
+        RecordingSimulation, household, variables=["age", "net_income"]
+    )
+
+    assert isinstance(outcome, HouseholdExecutionResult), outcome
+    assert created[0]["people"] == {
+        "you": {"age": {"2026": 30}},
+        "partner": {"age": {"2025": 40, "2026": None}},
+    }
+    assert created[0]["households"]["home"] == {
+        "members": ["you", "partner"],
+        "net_income": {"2026": None},
+    }
+    situation = outcome.output.household.to_situation()
+    assert situation["people"]["you"]["age"] == {"2026": 30}
+    assert situation["people"]["partner"]["age"] == {"2025": 40, "2026": 41}
+    assert situation["households"]["home"]["net_income"] == {"2026": 1.5}
+
+
+def test_with_axes_listed_variables_are_calculated_at_every_point() -> None:
+    household = {
+        "people": {"you": {"age": {"2026": 30}}},
+        "households": {"home": {"members": ["you"]}},
+        "axes": [[{"name": "age", "count": 3, "min": 0, "max": 2}]],
+    }
+
+    outcome = _calculate_with_stand_in(
+        _stand_in_simulation(
+            {"age": np.array([0, 1, 2]), "net_income": np.array([1.0, 2.0, 3.0])},
+            axis_points=3,
+        ),
+        household,
+        variables=["net_income"],
+    )
+
+    assert isinstance(outcome, HouseholdExecutionResult), outcome
+    situation = outcome.output.household.to_situation()
+    assert situation["people"]["you"]["age"] == {"2026": [0, 1, 2]}
+    assert situation["households"]["home"] == {
+        "members": ["you"],
+        "net_income": {"2026": [1.0, 2.0, 3.0]},
+    }
+
+
+def test_listed_variables_the_model_lacks_fail_with_the_households_inputs() -> None:
+    # Listed after the household's own unrecognized inputs and before the
+    # policy's, each at its place in the list.
+    household = {
+        "people": {"you": {"age": {"2026": 30}, "not_a_variable": {"2026": 1}}},
+        "households": {"home": {"members": ["you"]}},
+    }
+
+    outcome = _calculate_with_stand_in(
+        _stand_in_simulation({}),
+        household,
+        variables=["net_income", "not_listed_anywhere", "age"],
+        policy={"parameters": {"gov.not_a_parameter": {"2026-01-01.2100-12-31": 1}}},
+    )
+
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "invalid_inputs"
+    assert [(error.type, error.path) for error in outcome.error.input_errors] == [
+        ("household_variable", "household.people.you.not_a_variable"),
+        ("household_variable", "variables[1]"),
+        ("policy_parameter", "policy.gov.not_a_parameter"),
+    ]
+    assert outcome.error.input_errors[1].message == (
+        "Unrecognized household variable `not_listed_anywhere` at `variables[1]`."
+    )
+
+
 def test_a_request_for_another_bundle_is_refused() -> None:
     bundle = installed_household_bundle("uk").model_copy(
         update={"policyengine_version": "0.0.1"}
@@ -769,6 +859,34 @@ def test_us_calculate_full_adds_and_calculates_every_missing_variable() -> None:
     assert isinstance(you["is_blind"]["2026"], bool)
     assert isinstance(tax_unit["income_tax"]["2026"], float)
     assert isinstance(tax_unit["eitc"]["2026"], float)
+    assert isinstance(
+        situation["households"]["your household"]["household_net_income"]["2026"],
+        float,
+    )
+
+
+def test_us_listed_variables_are_the_only_ones_added_and_calculated() -> None:
+    outcome = calculate_household(
+        _request(
+            "us",
+            US_FAMILY,
+            variables=["household_net_income", "employment_income", "eitc"],
+        ),
+        worker=_worker("us"),
+        dependencies=HouseholdCalculationDependencies(),
+    )
+
+    assert isinstance(outcome, HouseholdExecutionResult), outcome
+    situation = outcome.output.household.to_situation()
+    you = situation["people"]["you"]
+    dependent = situation["people"]["your first dependent"]
+    tax_unit = situation["tax_units"]["your tax unit"]
+    # The earnings the household gives are kept; the dependent's are calculated.
+    assert you == {"age": {"2026": 35}, "employment_income": {"2026": 30_000}}
+    assert dependent == {"age": {"2026": 5}, "employment_income": {"2026": 0.0}}
+    assert set(tax_unit) == {"members", "ctc", "eitc"}
+    assert isinstance(tax_unit["eitc"]["2026"], float)
+    assert isinstance(tax_unit["ctc"]["2026"], float)
     assert isinstance(
         situation["households"]["your household"]["household_net_income"]["2026"],
         float,

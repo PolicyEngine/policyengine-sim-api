@@ -197,6 +197,7 @@ def prepare_household_job(
                 ),
                 **job_policy_fields(reform=inputs.reform.values),
                 "add_missing_variables": request.add_missing_variables,
+                "variables": request.variables,
                 "bundle": worker.bundle,
                 **_spm_fields(request, household.document),
             }
@@ -302,6 +303,7 @@ def prepare_inline_household_job(
                 "household": household_sent,
                 **job_policy_fields(reform=request.policy or {}),
                 "add_missing_variables": request.add_missing_variables,
+                "variables": request.variables,
                 "bundle": worker.bundle,
                 # No household is stored, so no saved selection applies.
                 **(

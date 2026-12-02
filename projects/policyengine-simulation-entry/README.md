@@ -80,9 +80,10 @@ setup required before enforcement is described in `DEPLOYMENT.md`.
 
 `POST /household-calculations` names a stored household, and optionally a
 stored policy and a stored dynamic, of API v1: `country`, `household_id`,
-`policy_id`, `dynamic_id`, `add_missing_variables`, `axes` (within the
-household contract's limits) and `spm` (SPM settings as an object; omit it
-to use the household's saved selection, since null is refused). The service
+`policy_id`, `dynamic_id`, `add_missing_variables`, `variables`, `axes`
+(within the household contract's limits) and `spm` (SPM settings as an
+object; omit it to use the household's saved selection, since null is
+refused). The service
 reads the rows itself, applies the dynamic's values with the policy's, as an
 economy simulation does, stores the dynamic in `household_jobs.dynamic_id`,
 calculates the household's `default_year` on the v2 version manifest's
@@ -97,8 +98,8 @@ The same route also takes a household given in the request instead of a
 stored one, as API v1's `/{country}/calculate` takes it: `country`,
 `household` (the situation), `policy` (parameter values by period; omit it
 or send null for current law), `year` (required), `add_missing_variables`,
-`axes` (here or inside `household`, not both) and `spm` (omit it to use the
-bundle's defaults). The body's kind is told by which of `household_id` and
+`variables`, `axes` (here or inside `household`, not both) and `spm` (omit
+it to use the bundle's defaults). The body's kind is told by which of `household_id` and
 `household` it has; a body with both is refused (`household_given_twice`),
 and one with neither as missing `household_id`, as before. The service reads
 only the catalog version, checks the request against the household
@@ -111,6 +112,21 @@ situation as sent, with axes given beside it added. Each deployment from
 `main` deletes the jobs of households given in the request that finished
 more than ten minutes earlier and whose versions are not those of the
 household function the v2 default now runs.
+
+Both kinds of body may list the variables to calculate in `variables`,
+instead of asking for every variable with `add_missing_variables`. A body
+with both is refused with 422 at `variables`, as is a list naming a variable
+twice or more than 10,000 names. The household function adds each listed
+variable as null for the calculation year to every member of its entity
+that has no value for it in that year, input variables included, so it is
+calculated; every value the household gives is kept. A listed variable whose
+entity collection the household lacks gets no value. With axes every
+variable in the household is calculated at every point, as before. A listed
+name the country model lacks fails the job as an unrecognized input at
+`variables[<index>]`. The job keeps the list in `request_data`. A body
+without `variables` calculates as before, and the household function's
+request then leaves the field out, so a household function deployed before
+it still takes the request.
 
 A submission is refused before anything is written: with 400 and a `code`
 when the household, policy, dynamic or catalog version for the default

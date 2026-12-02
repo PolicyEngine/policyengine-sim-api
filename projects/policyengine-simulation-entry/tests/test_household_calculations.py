@@ -445,6 +445,24 @@ async def test_without_axes_the_household_has_none():
     assert "axes" not in store.created[0].request_data
 
 
+LISTED_VARIABLES = ["household_net_income", "employment_income"]
+
+
+@pytest.mark.asyncio
+async def test_a_stored_households_listed_variables_reach_its_function_and_job():
+    """The household function calculates them; the job keeps them as sent."""
+    service, store, _, caller = _service()
+
+    await service.submit(
+        _request(variables=LISTED_VARIABLES), observability_context=None
+    )
+
+    payload = caller.calls[0]["payload"]
+    assert payload["variables"] == LISTED_VARIABLES
+    assert payload["add_missing_variables"] is False
+    assert store.created[0].request_data["variables"] == LISTED_VARIABLES
+
+
 @pytest.mark.parametrize(
     "axes",
     [
@@ -1071,6 +1089,32 @@ async def test_axes_given_on_the_request_join_the_inline_situation():
     (job,) = store.created
     assert job.household_situation == SITUATION
     assert job.request_data["axes"] == axes
+
+
+@pytest.mark.asyncio
+async def test_an_inline_households_listed_variables_reach_its_function_and_job():
+    """The job keeps the list with the options, apart from the situation."""
+    service, store, _, caller = _service()
+
+    await service.submit(
+        _inline_request(variables=LISTED_VARIABLES), observability_context=None
+    )
+
+    payload = caller.calls[0]["payload"]
+    assert payload["variables"] == LISTED_VARIABLES
+    assert payload["household"] == SITUATION
+    (job,) = store.created
+    assert job.request_data == {
+        "country": "us",
+        "year": 2026,
+        "variables": LISTED_VARIABLES,
+    }
+
+
+@pytest.mark.parametrize("build_request", [_request, _inline_request])
+def test_listed_variables_with_add_missing_variables_are_refused(build_request):
+    with pytest.raises(ValidationError, match="add_missing_variables"):
+        build_request(variables=LISTED_VARIABLES, add_missing_variables=True)
 
 
 @pytest.mark.asyncio

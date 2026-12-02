@@ -38,6 +38,8 @@ from pydantic import (
     JsonValue,
     PrivateAttr,
     TypeAdapter,
+    ValidationInfo,
+    field_validator,
     model_serializer,
     model_validator,
 )
@@ -74,6 +76,9 @@ MAXIMUM_PARALLEL_AXES = 32
 MAXIMUM_AXIS_POINTS = 10_000
 MAXIMUM_POLICY_PARAMETERS = 10_000
 MAXIMUM_WARNINGS = 10_000
+# The most variables a request may list to calculate: as many as one entity
+# may carry.
+MAXIMUM_LISTED_VARIABLES = MAXIMUM_VARIABLES_PER_ENTITY
 
 EntityKey = Annotated[str, Field(min_length=1, max_length=255)]
 EntityPlural = Annotated[str, Field(min_length=1, max_length=255)]
@@ -213,6 +218,35 @@ GroupMembers = Annotated[
     Field(min_length=1, max_length=MAXIMUM_PEOPLE),
     AfterValidator(_require_unique_members),
 ]
+
+
+def _require_distinct_variables(names: tuple[str, ...]) -> tuple[str, ...]:
+    if len(set(names)) != len(names):
+        msg = "listed variables must be distinct"
+        raise ValueError(msg)
+    return names
+
+
+# The variables a request lists to calculate, each named once.
+ListedVariables = Annotated[
+    tuple[VariableName, ...],
+    Field(max_length=MAXIMUM_LISTED_VARIABLES),
+    AfterValidator(_require_distinct_variables),
+]
+
+
+def refuse_listed_variables_with_every_variable(
+    listed: tuple[str, ...] | None, *, add_missing_variables: object
+) -> tuple[str, ...] | None:
+    """Refuse a list of variables beside ``add_missing_variables``.
+
+    ``add_missing_variables`` adds every variable, so a list beside it would
+    limit nothing. Raise ValueError when both are given.
+    """
+    if listed is not None and add_missing_variables is True:
+        msg = "list the variables to calculate or set add_missing_variables, not both"
+        raise ValueError(msg)
+    return listed
 
 
 class HouseholdGroup(CallerOrderedModel):
@@ -458,7 +492,14 @@ class HouseholdExecutionRequest(StrictHouseholdModel):
     the household's entities lack, for ``year``, before calculating, as the
     Public API's ``/calculate-full`` route does (that route takes its year from
     the first age period of a person named ``you``, or else the current year,
-    and v2 households name people by record ID). ``spm`` carries the caller's
+    and v2 households name people by record ID). ``variables`` instead lists
+    the variables to calculate, each once: each is added as null for ``year``
+    to every member of its entity with no value for it in ``year``, inputs
+    included, so it is calculated; every value the household gives is kept.
+    A name the country model lacks is reported as an unrecognized input. A
+    request gives at most one of the two; one without ``variables`` leaves
+    the field out, so household functions deployed before it still take the
+    request. ``spm`` carries the caller's
     SPM settings exactly as sent, as any JSON value, and the household
     function checks them with the Public API's SPM error codes: settings for a
     country other than the US are unsupported, and for the US an explicit null
@@ -498,18 +539,36 @@ class HouseholdExecutionRequest(StrictHouseholdModel):
     household: HouseholdDocument
     policy: HouseholdPolicy
     add_missing_variables: bool = False
+    # Declared after add_missing_variables: its validator reads that value.
+    variables: ListedVariables | None = None
     spm: JsonValue = None
     spm_selection_source: Literal["request", "saved_household"] = "request"
     bundle: HouseholdBundleProvenance
+
+    @field_validator("variables")
+    @classmethod
+    def refuse_variables_with_every_variable(
+        cls, listed: tuple[str, ...] | None, info: ValidationInfo
+    ) -> tuple[str, ...] | None:
+        """Refuse ``variables`` beside ``add_missing_variables``."""
+        return refuse_listed_variables_with_every_variable(
+            listed, add_missing_variables=info.data.get("add_missing_variables")
+        )
 
     @model_serializer(mode="wrap")
     def serialize_request(
         self, handler: SerializerFunctionWrapHandler
     ) -> dict[str, Any]:
-        """Leave out ``spm`` when the caller sent none, so omission is kept."""
+        """Leave out ``spm`` and ``variables`` when the caller sent none.
+
+        Omitted SPM settings inherit the defaults, and household functions
+        deployed before ``variables`` refuse the field.
+        """
         dumped: dict[str, Any] = handler(self)
         if not self.spm_requested:
             dumped.pop("spm", None)
+        if self.variables is None:
+            dumped.pop("variables", None)
         return dumped
 
     @property
@@ -544,7 +603,8 @@ class HouseholdInputError(StrictHouseholdModel):
 
     Field names and messages match the entries of the Public API's ``errors``
     list, which name entity plurals only for a variable placed on the wrong
-    entity.
+    entity. A listed variable the model lacks is a ``household_variable`` at
+    ``variables[<index>]``; API v1's own routes take no such list.
     """
 
     type: InputErrorType
@@ -570,8 +630,9 @@ class HouseholdCalculationError(StrictHouseholdModel):
     """Why a household calculation failed.
 
     ``message`` is worded as the Public API words the matching error response.
-    ``input_errors`` lists unrecognized names for ``invalid_inputs``, the
-    household's then the policy's; ``spm_error`` holds the SPM error code for
+    ``input_errors`` lists unrecognized names for ``invalid_inputs``: the
+    household's, then the listed variables', then the policy's; ``spm_error``
+    holds the SPM error code for
     ``invalid_spm_selection``.
     """
 
