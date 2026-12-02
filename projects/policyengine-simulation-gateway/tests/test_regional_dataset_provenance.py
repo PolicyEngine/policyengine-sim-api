@@ -3,8 +3,11 @@
 A US state or congressional-district run loads the ACS-local dataset, and a
 UK constituency, local-authority or local-area breakdown run the local-area
 dataset, so the bundle the submission returns, and the job records, names
-that dataset with its own revision and digest. API v1 stores this bundle as
-the result's provenance. Every other request names the default dataset.
+that dataset with its digest. API v1 stores this bundle as the result's
+provenance. Its data version is the one the run's result reports: the
+dataset's own revision, except for a single UK constituency or local
+authority, which reports the release's data version as the worker and Stage
+12 do (#1161). Every other request names the default dataset.
 """
 
 from copy import deepcopy
@@ -137,14 +140,30 @@ def test_a_uk_wide_or_nation_request_is_unchanged(
 
 
 @pytest.mark.parametrize(
-    "region", ["constituency/E14001063", "local_authority/E06000001"]
+    "region",
+    [
+        "constituency/E14001063",
+        "constituency/Aldershot",
+        "local_authority/E06000001",
+        " Local_Authority/E06000001 ",
+    ],
 )
-def test_a_uk_area_region_names_the_local_area_dataset(
+def test_a_uk_area_region_names_the_local_area_dataset_at_the_release_version(
     mock_modal, client: TestClient, region: str
 ):
     submitted = _comparison(client, country="uk", region=region)
 
-    assert submitted["policyengine_bundle"] == UK_LOCAL_BUNDLE
+    # The dataset and digest are the local-area dataset's, but the data
+    # version is the release's: the worker's result for one constituency or
+    # local authority reports it, and so does Stage 12 since #1161.
+    assert submitted["policyengine_bundle"] == {
+        **UK_LOCAL_BUNDLE,
+        "data_version": expected_bundle("uk", "2.66.0")["data_version"],
+    }
+    assert (
+        submitted["policyengine_bundle"]["data_version"]
+        != (UK_LOCAL_BUNDLE["data_version"])
+    )
 
 
 @pytest.mark.parametrize("region", ["uk", "country/wales"])
@@ -165,6 +184,7 @@ def test_a_local_area_breakdown_names_the_local_area_dataset(
         breakdown="local_areas",
     )
 
+    # A breakdown's result reports the local-area dataset's revision.
     assert submitted["policyengine_bundle"] == UK_LOCAL_BUNDLE
 
 

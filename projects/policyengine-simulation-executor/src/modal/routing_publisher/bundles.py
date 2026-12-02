@@ -89,6 +89,45 @@ def _country_bundle_metadata(country: str) -> CountryBundleMetadata:
     }
 
 
+def _require_one_uk_area_dataset(uk: CountryBundleMetadata) -> None:
+    """Require both UK area region types to record the breakdown's dataset.
+
+    The gateway labels a local-area breakdown with the dataset the
+    ``constituency`` entry records (``bundle_payloads``), and a local
+    authority with its own entry. A breakdown loads the dataset the bundle
+    routes both area types to (``routed_uk_area_dataset_name``), so a bundle
+    that declares the breakdown capability must record that dataset for
+    both, or the gateway would name another dataset than the one the run
+    loads. A country entry without region datasets names the default dataset
+    for every request, as bundles published before they were recorded do.
+    """
+    from policyengine_simulation_executor.uk_local_authority_metadata import (  # noqa: PLC0415  # the executor package loads only when bundle metadata is built
+        UK_AREA_REGION_TYPES,
+        routed_uk_area_dataset_name,
+    )
+
+    region_datasets = uk.get("region_datasets")
+    if region_datasets is None:
+        return
+    routed = routed_uk_area_dataset_name()
+    recorded = {
+        region_type: (region_datasets.get(region_type) or {}).get("dataset")
+        for region_type in UK_AREA_REGION_TYPES
+    }
+    mismatched = {
+        region_type: name for region_type, name in recorded.items() if name != routed
+    }
+    if mismatched:
+        msg = (
+            f"The UK local-area breakdown loads {routed}, but the bundle records "
+            + ", ".join(
+                f"{name} for {region_type}"
+                for region_type, name in sorted(mismatched.items())
+            )
+        )
+        raise ValueError(msg)
+
+
 def build_bundle_manifest_metadata(
     *,
     app_name: str,
@@ -119,5 +158,6 @@ def build_bundle_manifest_metadata(
     if capability is not None:
         metadata["spm"] = capability.model_dump(mode="json")
     if uk_area_regions_routed():
+        _require_one_uk_area_dataset(metadata["uk"])
         metadata["local_area_breakdown"] = LOCAL_AREA_BREAKDOWN_CAPABILITY_VERSION
     return metadata

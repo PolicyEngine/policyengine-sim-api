@@ -1,7 +1,7 @@
 """Describe the release bundle a route serves, as responses and jobs report it."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from policyengine_simulation_contract.dataset_uri import runtime_dataset_uri
@@ -9,6 +9,7 @@ from policyengine_simulation_contract.gateway_models import PolicyEngineBundle
 from policyengine_simulation_contract.hf_dataset import HuggingFaceDatasetReferenceError
 from policyengine_simulation_contract.local_area_breakdown import (
     LOCAL_AREAS_BREAKDOWN,
+    UK_AREA_REGION_TYPES,
 )
 from policyengine_simulation_contract.spm import SPMCapability, SPMInputError
 from policyengine_simulation_contract.stage12_bundle import region_type_of
@@ -162,9 +163,11 @@ def _region_dataset_label(
     bundle has no URI for. The URI resolves as the default dataset's does,
     and keeps the dataset's own revision. The data version is the revision
     the release records for that dataset, which a US state or district
-    run's result also reports, else the URI's revision. The digest is that
-    dataset's own: the default dataset's never describes it, so a digest the
-    bundle does not record is omitted.
+    run's result and a UK local-area breakdown's result also report, else
+    the URI's revision (``build_policyengine_bundle`` replaces it for a
+    single UK area region). The digest is that dataset's own: the default
+    dataset's never describes it, so a digest the bundle does not record is
+    omitted.
     """
     region_datasets = country_bundle.get("region_datasets")
     if region_type is None or not isinstance(region_datasets, dict):
@@ -201,6 +204,29 @@ def _region_dataset_label(
     )
 
 
+def _reports_release_data_version(
+    country: str,
+    *,
+    region_type: str | None,
+    breakdown: str | None,
+) -> bool:
+    """Whether a run on a region's own dataset reports the release's data version.
+
+    A single UK constituency or local-authority run loads the local-area
+    dataset but reports the release's data version, as the worker's result
+    does (``simulation_runtime._selected_dataset_revision`` gives a revision
+    only for a US state or district run) and as Stage 12 does
+    (``stage12_runtime.aggregation.reported_data_version``, #1161). A UK
+    local-area breakdown reports the local-area dataset's revision, as the
+    worker's breakdown result does (``_run_local_area_breakdown_core``).
+    """
+    return (
+        country.lower() == "uk"
+        and breakdown != LOCAL_AREAS_BREAKDOWN
+        and region_type in UK_AREA_REGION_TYPES
+    )
+
+
 def build_policyengine_bundle(
     country: str,
     resolution: RouteResolution,
@@ -210,26 +236,34 @@ def build_policyengine_bundle(
 ) -> PolicyEngineBundle:
     """Describe the release bundle ``resolution`` serves for a request.
 
-    ``dataset``, ``data_version`` and ``dataset_sha256`` describe the dataset
-    the request's run loads. That is the dataset the bundle routes the
-    request's type of region to (its ``region_datasets``), such as the US
-    ACS-local dataset for a state or congressional district, or for a UK
-    local-area breakdown the dataset of the UK's area regions. Otherwise, and
+    ``dataset`` and ``dataset_sha256`` describe the dataset the request's run
+    loads. That is the dataset the bundle routes the request's type of region
+    to (its ``region_datasets``), such as the US ACS-local dataset for a state
+    or congressional district, or the UK local-area dataset for a
+    constituency, a local authority or a local-area breakdown. Otherwise, and
     for every bundle published before region datasets were recorded, it is
-    the app's default dataset.
+    the app's default dataset. ``data_version`` is the one the run's result
+    reports: that dataset's revision, except for a single UK constituency or
+    local authority, which reports the release's data version
+    (``_reports_release_data_version``).
     """
     app_bundle = resolution.bundle_manifest
     country_bundle = app_bundle.get(country.lower())
     if not isinstance(country_bundle, dict):
         country_bundle = {}
-    dataset_label = _region_dataset_label(
-        country_bundle,
-        _requested_region_type(country, region=region, breakdown=breakdown),
-    ) or _default_dataset_label(
+    region_type = _requested_region_type(country, region=region, breakdown=breakdown)
+    default_label = _default_dataset_label(
         app_bundle=app_bundle,
         country=country,
         country_bundle=country_bundle,
     )
+    dataset_label = _region_dataset_label(country_bundle, region_type)
+    if dataset_label is None:
+        dataset_label = default_label
+    elif _reports_release_data_version(
+        country, region_type=region_type, breakdown=breakdown
+    ):
+        dataset_label = replace(dataset_label, data_version=default_label.data_version)
     model_version = country_bundle.get("model_version") or resolution.response_version
     policyengine_version = app_bundle.get(
         "policyengine_version", resolution.policyengine_version
