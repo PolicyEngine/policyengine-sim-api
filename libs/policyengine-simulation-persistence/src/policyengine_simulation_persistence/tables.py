@@ -551,6 +551,10 @@ class ReportRun(ServiceBase):
             name="fk_report_runs_budget_window_run_id_budget_window_runs",
             ondelete="CASCADE",
         ),
+        # The target of API v1's key from a saved report
+        # (user_report_associations) to its current run, which keeps that run
+        # to the saved report's own report.
+        UniqueConstraint("id", "report_id", name="uq_report_runs_id_report"),
         UniqueConstraint(
             "report_id",
             "idempotency_key",
