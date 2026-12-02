@@ -1,15 +1,16 @@
 """A budget window's later years are split into US region groups as one year is.
 
-Every year after a budget window's first is started by another year's
-coordinator (``ModalYearStarter``), with an input derived from that year's
-(``year_calculation``). The started year's coordinator gives each simulation
-the plan every run of that simulation stores (``resolve_simulation_output_plan``),
-and the US simulation worker splits a simulation into the 20 region groups
-when ``should_segment_simulation`` says so: a US national simulation not
-marked ``segmented: false`` whose own policy turns no labour-supply response
-on. These tests take a started year's two simulations from the year
-starter's call and pass them through the same planner, with the installed
-US model, and the same split rule.
+Every year after a budget window's first has an input derived from another
+year's (``year_calculation``), whether the simulation service starts it
+among the first years or another year's coordinator starts it
+(``ModalYearStarter``, used here). The started year's coordinator gives each
+simulation the plan every run of that simulation stores
+(``resolve_simulation_output_plan``), and the US simulation worker splits a
+simulation into the 20 region groups when ``should_segment_simulation`` says
+so: a US national simulation not marked ``segmented: false`` whose own policy
+turns no labour-supply response on. These tests take a started year's two
+simulations from the year starter's call and pass them through the same
+planner, with the installed US model, and the same split rule.
 """
 
 from __future__ import annotations
