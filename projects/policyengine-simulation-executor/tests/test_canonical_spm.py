@@ -750,7 +750,9 @@ def test_gateway_submission_uses_registry_capability_before_spawn(monkeypatch):
         model_version="test-only", policyengine_version="test-only", spm=CAPABILITY
     )
     monkeypatch.setattr(
-        job_creation_routes, "build_policyengine_bundle", lambda *_args: bundle
+        job_creation_routes,
+        "build_policyengine_bundle",
+        lambda *_args, **_kwargs: bundle,
     )
     spawn = Mock(return_value=SimpleNamespace(object_id="job"))
     simulation_worker = SimpleNamespace(run_simulation=SimpleNamespace(spawn=spawn))

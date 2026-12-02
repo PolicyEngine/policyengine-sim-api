@@ -13,6 +13,25 @@ response still reports the dataset and data version used. Use `region` or
 `region_group` to select a geographic subset; the worker resolves the
 appropriate dataset for that region from its release bundle.
 
+`policyengine_bundle` names the dataset the request's run loads, in the
+submission response, the job's status and the budget-window batch. The
+routing publisher records, for each country, the dataset each type of region
+loads (`region_datasets` in the routing bundle manifest, from the release's
+own `region_datasets`). A request whose region type routes to a dataset other
+than the default reports that dataset: `dataset` is its URI at its own
+revision and `dataset_sha256` is its own digest, left out when the release
+records none. In .py 6.20.0 that is the ACS-local dataset for a US
+`state/…`, bare state code or `congressional_district/…` region, and the
+local-area dataset for a UK `constituency/…` or `local_authority/…` region
+and for a `breakdown: "local_areas"` request. `data_version` is the one the
+run's result reports: the revision the release records for the dataset, for
+a US state or district and a UK local-area breakdown, and the release's data
+version for a single UK constituency or local authority, as the worker and
+Stage 12 report it (#1161). Every other request (no region, the
+country, a UK nation or a `region_group`) reports the default dataset at the
+release's data version, and so does every request to an app published before
+the routing publisher recorded region datasets.
+
 ## Country-version routing
 
 A request that names a country model `version` resolves to the app the
