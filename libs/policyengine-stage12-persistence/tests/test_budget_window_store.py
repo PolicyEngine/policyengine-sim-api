@@ -184,6 +184,24 @@ def test_an_advance_fills_only_the_free_places(store, windows, window) -> None:
     assert [rows[year]["modal_call_id"] for year in (2031, 2032)] == [None, None]
 
 
+def test_an_advance_with_more_years_under_way_than_the_limit_starts_none(
+    store, windows, window
+) -> None:
+    # Coordinator calls already running when the limit dropped from five
+    # may have started a fifth year.
+    windows.set_years(
+        window, range(2026, 2031), status="running", modal_call_id="fc-run"
+    )
+    starter = RecordingStarter()
+
+    advance = store.advance_window(window.window_run_id, now=LATER, start_year=starter)
+
+    assert starter.started == []
+    assert advance == WindowAdvance(status=RunStatus.PENDING, changed=False)
+    rows = windows.year_rows(window)
+    assert [rows[year]["modal_call_id"] for year in (2031, 2032)] == [None, None]
+
+
 def test_an_advance_without_a_starter_starts_nothing(store, windows, window) -> None:
     advance = store.advance_window(window.window_run_id, now=LATER)
 
