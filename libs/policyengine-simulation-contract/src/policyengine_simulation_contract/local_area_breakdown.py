@@ -27,6 +27,10 @@ UK_NATION_REGIONS = frozenset(
         "country/northern_ireland",
     }
 )
+# The UK region types a bundle may route to the local-area dataset: a single
+# constituency or local authority. The executor's ``UK_AREA_REGION_TYPES``
+# names the same two, and an executor test checks that they agree.
+UK_AREA_REGION_TYPES = frozenset({"constituency", "local_authority"})
 
 
 def supported_local_area_breakdown_capability(value: object) -> int | None:

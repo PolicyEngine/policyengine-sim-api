@@ -17,7 +17,11 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from policyengine_simulation_contract.household_execution import Axes
+from policyengine_simulation_contract.household_execution import (
+    Axes,
+    ListedVariables,
+    refuse_listed_variables_with_every_variable,
+)
 from policyengine_simulation_contract.stage12_bundle import CountryId
 from policyengine_simulation_persistence import LATEST_YEAR, HouseholdJobStatus
 from pydantic import (
@@ -27,6 +31,7 @@ from pydantic import (
     Field,
     JsonValue,
     Tag,
+    ValidationInfo,
     field_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
@@ -88,6 +93,25 @@ def _refuse_null_spm(value: object) -> object:
     return value
 
 
+_LISTED_VARIABLES_DESCRIPTION = (
+    "The variables to calculate, each named once: each is added for the "
+    "calculation year wherever the household has no value for it in that "
+    "year, and calculated; every value the household gives is kept. Without "
+    "it, the household's own null values are calculated, or every variable "
+    "with add_missing_variables, which can't be sent with it. With axes, "
+    "every variable in the household is calculated at every point."
+)
+
+
+def _refuse_variables_with_every_variable(
+    listed: tuple[str, ...] | None, info: ValidationInfo
+) -> tuple[str, ...] | None:
+    """Refuse ``variables`` beside ``add_missing_variables``, located at the list."""
+    return refuse_listed_variables_with_every_variable(
+        listed, add_missing_variables=info.data.get("add_missing_variables")
+    )
+
+
 class HouseholdCalculationRequest(BaseModel):
     """A stored household to calculate under one stored policy, or current law.
 
@@ -99,9 +123,11 @@ class HouseholdCalculationRequest(BaseModel):
     neither may set a parameter the other sets. The calculation is for the
     household's ``default_year``, on the v2 version manifest's default worker.
     ``add_missing_variables`` adds every yearly, monthly and eternal variable
-    the household lacks, as the Public API's ``/calculate-full`` does.
-    ``axes`` vary the stored household's inputs across points, within the
-    household contract's limits.
+    the household lacks, as the Public API's ``/calculate-full`` does;
+    ``variables`` instead lists the variables to calculate, each wherever the
+    household has no value for it in that year. A request gives at most one
+    of the two. ``axes`` vary the stored household's inputs across points,
+    within the household contract's limits.
 
     ``spm`` holds SPM settings as an object, which the household function
     checks with the Public API's SPM error codes. Omit it to use the
@@ -116,6 +142,10 @@ class HouseholdCalculationRequest(BaseModel):
     policy_id: UUID | None = None
     dynamic_id: UUID | None = None
     add_missing_variables: bool = False
+    # Declared after add_missing_variables: its validator reads that value.
+    variables: ListedVariables | None = Field(
+        default=None, description=_LISTED_VARIABLES_DESCRIPTION
+    )
     axes: Axes = None
     spm: dict[str, JsonValue] | SkipJsonSchema[None] = Field(
         default=None,
@@ -126,6 +156,14 @@ class HouseholdCalculationRequest(BaseModel):
         ),
         json_schema_extra=_omit_spm_default,
     )
+
+    @field_validator("variables")
+    @classmethod
+    def refuse_variables_with_every_variable(
+        cls, listed: tuple[str, ...] | None, info: ValidationInfo
+    ) -> tuple[str, ...] | None:
+        """Refuse ``variables`` beside ``add_missing_variables``."""
+        return _refuse_variables_with_every_variable(listed, info)
 
     @field_validator("spm", mode="before")
     @classmethod
@@ -154,9 +192,10 @@ class InlineHouseholdCalculationRequest(BaseModel):
     job names no household, policy or dynamic.
 
     ``year`` is the calculation year: the period of the variables
-    ``add_missing_variables`` adds, and of any value or axis the household
-    gives without a period. ``axes`` may be given here or inside
-    ``household``, not in both. ``spm`` holds SPM settings as an object;
+    ``add_missing_variables`` adds, or ``variables`` lists, and of any value
+    or axis the household gives without a period. A request gives at most one
+    of ``add_missing_variables`` and ``variables``. ``axes`` may be given here
+    or inside ``household``, not in both. ``spm`` holds SPM settings as an object;
     omit it to use the bundle's certified defaults; an explicit null is
     refused.
     """
@@ -186,6 +225,10 @@ class InlineHouseholdCalculationRequest(BaseModel):
         ),
     )
     add_missing_variables: bool = False
+    # Declared after add_missing_variables: its validator reads that value.
+    variables: ListedVariables | None = Field(
+        default=None, description=_LISTED_VARIABLES_DESCRIPTION
+    )
     axes: Axes = None
     spm: dict[str, JsonValue] | SkipJsonSchema[None] = Field(
         default=None,
@@ -195,6 +238,14 @@ class InlineHouseholdCalculationRequest(BaseModel):
         ),
         json_schema_extra=_omit_spm_default,
     )
+
+    @field_validator("variables")
+    @classmethod
+    def refuse_variables_with_every_variable(
+        cls, listed: tuple[str, ...] | None, info: ValidationInfo
+    ) -> tuple[str, ...] | None:
+        """Refuse ``variables`` beside ``add_missing_variables``."""
+        return _refuse_variables_with_every_variable(listed, info)
 
     @field_validator("spm", mode="before")
     @classmethod

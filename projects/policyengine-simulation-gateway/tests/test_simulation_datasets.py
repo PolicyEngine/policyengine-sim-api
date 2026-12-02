@@ -141,13 +141,14 @@ class TestSubmitSimulationEndpoint:
         assert response.json()["detail"][0]["type"] == "extra_forbidden"
         assert mock_modal["func"].last_payload is None
 
-    def test__given_us_state_without_data__then_keeps_contract_and_uses_default_dataset(
+    def test__given_us_state_on_bundle_without_region_datasets__then_uses_default(
         self, mock_modal, client: TestClient
     ):
-        mock_modal["dicts"]["simulation-api-us-versions"] = {
-            "latest": "1.500.0",
-            "1.500.0": "policyengine-simulation-py4-10-0",
-        }
+        # An app published before the routing publisher recorded region
+        # datasets: the gateway cannot tell which dataset a state loads.
+        state = deepcopy(TEST_ROUTING_STATE)
+        del state["bundles"]["4.10.0"]["us"]["region_datasets"]
+        mock_modal["dicts"]["simulation-api-routing-state"] = {"active": state}
 
         response = client.post(
             "/simulate/economy/comparison",

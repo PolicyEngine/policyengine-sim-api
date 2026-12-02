@@ -3,6 +3,18 @@
 from typing import NotRequired, TypedDict
 
 
+class RegionDatasetMetadata(TypedDict):
+    """The dataset one type of region loads, with that dataset's own pins.
+
+    ``dataset`` names an entry of the country's ``dataset_uris``. ``revision``
+    and ``sha256`` are None when the release records none for it.
+    """
+
+    dataset: str
+    revision: str | None
+    sha256: str | None
+
+
 class CountryBundleMetadata(TypedDict):
     """One country's model package, data release and dataset URIs in a bundle."""
 
@@ -18,6 +30,12 @@ class CountryBundleMetadata(TypedDict):
     dataset_uris: dict[str, str]
     dataset_repo_types: dict[str, str]
     default_dataset_sha256: NotRequired[str | None]
+    # The dataset each type of region loads, by region type, such as the US
+    # ACS-local dataset for ``state`` and ``congressional_district``. The
+    # gateway reports it as the dataset of a request for such a region.
+    # Bundles published before it have no key, and the gateway then reports
+    # the default dataset for every request.
+    region_datasets: NotRequired[dict[str, RegionDatasetMetadata]]
 
 
 class BundleManifestMetadata(TypedDict):
@@ -43,6 +61,7 @@ class BundleManifestMetadata(TypedDict):
 def _country_bundle_metadata(country: str) -> CountryBundleMetadata:
     from policyengine_simulation_executor.release_bundle import (  # noqa: PLC0415  # the executor package loads only when bundle metadata is built
         get_country_release_bundle,
+        get_region_datasets,
     )
 
     bundle = get_country_release_bundle(country)
@@ -59,7 +78,54 @@ def _country_bundle_metadata(country: str) -> CountryBundleMetadata:
         "dataset_uris": dict(bundle.dataset_uris),
         "dataset_repo_types": dict(bundle.dataset_repo_types),
         "default_dataset_sha256": bundle.default_dataset_sha256,
+        "region_datasets": {
+            region_type: {
+                "dataset": region_dataset.dataset,
+                "revision": region_dataset.revision,
+                "sha256": region_dataset.sha256,
+            }
+            for region_type, region_dataset in get_region_datasets(country).items()
+        },
     }
+
+
+def _require_one_uk_area_dataset(uk: CountryBundleMetadata) -> None:
+    """Require both UK area region types to record the breakdown's dataset.
+
+    The gateway labels a local-area breakdown with the dataset the
+    ``constituency`` entry records (``bundle_payloads``), and a local
+    authority with its own entry. A breakdown loads the dataset the bundle
+    routes both area types to (``routed_uk_area_dataset_name``), so a bundle
+    that declares the breakdown capability must record that dataset for
+    both, or the gateway would name another dataset than the one the run
+    loads. A country entry without region datasets names the default dataset
+    for every request, as bundles published before they were recorded do.
+    """
+    from policyengine_simulation_executor.uk_local_authority_metadata import (  # noqa: PLC0415  # the executor package loads only when bundle metadata is built
+        UK_AREA_REGION_TYPES,
+        routed_uk_area_dataset_name,
+    )
+
+    region_datasets = uk.get("region_datasets")
+    if region_datasets is None:
+        return
+    routed = routed_uk_area_dataset_name()
+    recorded = {
+        region_type: (region_datasets.get(region_type) or {}).get("dataset")
+        for region_type in UK_AREA_REGION_TYPES
+    }
+    mismatched = {
+        region_type: name for region_type, name in recorded.items() if name != routed
+    }
+    if mismatched:
+        msg = (
+            f"The UK local-area breakdown loads {routed}, but the bundle records "
+            + ", ".join(
+                f"{name} for {region_type}"
+                for region_type, name in sorted(mismatched.items())
+            )
+        )
+        raise ValueError(msg)
 
 
 def build_bundle_manifest_metadata(
@@ -92,5 +158,6 @@ def build_bundle_manifest_metadata(
     if capability is not None:
         metadata["spm"] = capability.model_dump(mode="json")
     if uk_area_regions_routed():
+        _require_one_uk_area_dataset(metadata["uk"])
         metadata["local_area_breakdown"] = LOCAL_AREA_BREAKDOWN_CAPABILITY_VERSION
     return metadata

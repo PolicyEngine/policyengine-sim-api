@@ -22,6 +22,11 @@ Every known difference from the Public API is listed here:
   adds them for the first period of the age of a person named ``you``, or
   else its host's current year (and fails with an internal error when that
   age is one value, not by period); v2 households name people by record ID.
+- A request may list the variables to calculate (``variables``), which
+  API v1's routes cannot: each is added as null for ``year`` to every
+  member of its entity without a value for that year, and a name the country
+  model lacks is an unrecognized input at its place in the list, after the
+  household's own and before the policy's.
 - A variable given as one value, not by period, is that value for ``year``,
   and an axis without a period varies ``year``; the calculated household
   shows both with that period. The Public API leaves them to the country
@@ -75,10 +80,12 @@ from policyengine_simulation_observability.stages import V2_HOUSEHOLD_STAGES, St
 from policyengine_simulation_executor.household_inputs import (
     HouseholdModelMetadata,
     RequestedValue,
+    add_listed_variables,
     add_missing_variables,
     assign_request_year,
     drop_deprecated_inputs,
     find_unrecognized_household_inputs,
+    find_unrecognized_listed_variables,
     find_unrecognized_policy_inputs,
     requested_computations,
     unrecognized_inputs_message,
@@ -565,21 +572,27 @@ def _prepared_household(
 ) -> _PreparedHousehold:
     """Prepare the household as the Public API does; raise for unknown names.
 
-    Unknown household names are listed first, then the policy's unknown
-    parameters, as the Public API lists them.
+    Missing variables are added for the request's year: every variable with
+    ``add_missing_variables``, or only those ``variables`` lists. Unknown
+    household names are listed first, then listed variables the model lacks,
+    then the policy's unknown parameters, as API v1 lists the first and
+    last.
     """
     situation = request.household.to_situation()
     assign_request_year(situation, year=request.year)
+    listed = request.variables or ()
     if request.add_missing_variables:
         add_missing_variables(situation, model.metadata, year=request.year)
+    add_listed_variables(situation, model.metadata, listed, year=request.year)
     deprecated = drop_deprecated_inputs(situation)
     household_errors = find_unrecognized_household_inputs(
         deprecated.household, model.metadata
     )
+    listed_errors = find_unrecognized_listed_variables(listed, model.metadata)
     policy_errors = find_unrecognized_policy_inputs(
         request.policy.parameters, model.metadata
     )
-    input_errors = (*household_errors, *policy_errors)
+    input_errors = (*household_errors, *listed_errors, *policy_errors)
     if input_errors:
         raise _CalculationFailedError(
             HouseholdCalculationError(

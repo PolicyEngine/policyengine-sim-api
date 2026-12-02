@@ -296,9 +296,13 @@ async def submit_simulation(
 
     try:
         with runtime.span(ANNUAL_IMPACT_STAGES.name(Stage.POLICYENGINE_BUNDLE)):
+            # The bundle names the dataset the run loads, which depends on
+            # the region (and on a local-area breakdown).
             bundle = build_policyengine_bundle(
                 request.country,
                 route,
+                region=request.region,
+                breakdown=request.breakdown,
             )
         _resolve_request_spm(request, bundle, route)
     except (ValueError, HuggingFaceDatasetReferenceError) as exc:
@@ -419,9 +423,11 @@ async def submit_budget_window_batch(
 
     try:
         with runtime.span(BUDGET_WINDOW_STAGES.name(Stage.POLICYENGINE_BUNDLE)):
+            # Every year of the window runs on the region's dataset.
             bundle = build_policyengine_bundle(
                 request.country,
                 route,
+                region=request.region,
             )
         _resolve_request_spm(request, bundle, route)
     except (ValueError, HuggingFaceDatasetReferenceError) as exc:

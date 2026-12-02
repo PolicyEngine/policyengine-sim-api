@@ -261,6 +261,22 @@ def test_an_inline_household_is_submitted_on_the_same_route(client_for):
     assert request.model_dump(mode="json")["axes"] == axes
 
 
+@pytest.mark.parametrize("body", [SUBMISSION, INLINE_SUBMISSION])
+def test_either_body_may_list_the_variables_to_calculate(client_for, body):
+    calculations = FakeHouseholdCalculations()
+    listed = ["household_net_income", "employment_income"]
+
+    with client_for(calculations) as client:
+        result = client.post(
+            "/household-calculations", json={**body, "variables": listed}
+        )
+
+    assert result.status_code == 202
+    ((request, _),) = calculations.submissions
+    assert request.variables == tuple(listed)
+    assert request.add_missing_variables is False
+
+
 def test_a_body_naming_a_stored_household_is_read_as_before(client_for):
     calculations = FakeHouseholdCalculations()
 
@@ -320,6 +336,26 @@ def test_a_body_naming_a_stored_household_is_read_as_before(client_for):
         (
             {**SUBMISSION, "household_id": "not-a-uuid"},
             {"type": "uuid_parsing", "loc": ["body", "household_id"]},
+        ),
+        # A list of variables names each variable once, and never comes with
+        # add_missing_variables, which adds every variable.
+        *(
+            (
+                {**body, "variables": ["employment_income", "employment_income"]},
+                {"type": "value_error", "loc": ["body", "variables"]},
+            )
+            for body in (SUBMISSION, INLINE_SUBMISSION)
+        ),
+        *(
+            (
+                {
+                    **body,
+                    "variables": ["household_net_income"],
+                    "add_missing_variables": True,
+                },
+                {"type": "value_error", "loc": ["body", "variables"]},
+            )
+            for body in (SUBMISSION, INLINE_SUBMISSION)
         ),
         # A body that is not an object is refused at the body, as before.
         *(
