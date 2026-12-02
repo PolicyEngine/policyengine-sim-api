@@ -10,7 +10,7 @@
   calculates both simulations again, as an extra run marked forced that
   nothing joins.
   A budget-window report's run is a budget-window run with a report run
-  per year, a new one's first five started at once as a new window's are;
+  per year, a new one's first four started at once as a new window's are;
   it answers as the budget-window create does, naming the window run and
   every year's runs. A household report's re-run joins or creates its run as an
   economy report's does, each side's run of its own household simulation,

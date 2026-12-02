@@ -437,7 +437,7 @@ class SlowAfterFirstCaller(FakeCaller):
 
 
 def test_the_first_years_share_one_wait_for_modal() -> None:
-    # A request starting five years one after another never waits more than
+    # A request starting several years one after another never waits more than
     # one call's limit: a later year not started in time is left for the
     # started year's coordinator to start.
     store = FakeWindowStore()
