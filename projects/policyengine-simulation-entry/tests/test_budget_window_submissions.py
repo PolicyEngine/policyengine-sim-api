@@ -1,7 +1,7 @@
 """Creating a budget-window report and starting its first years.
 
 The service creates every year's runs in one transaction, then advances the
-window, which starts the earliest years (at most five) by calling the
+window, which starts the earliest years (at most four) by calling the
 coordinator with each year's input. The first year's input is built as a
 single-year report's is, and every later year's is derived from it. The
 store and the window advance are faked here; both are tested against
@@ -214,7 +214,7 @@ def _submit(submissions, **changes):
     )
 
 
-def test_a_window_is_created_with_a_run_per_year_and_its_first_five_started() -> None:
+def test_a_window_is_created_with_a_run_per_year_and_its_first_four_started() -> None:
     store = FakeWindowStore()
     caller = FakeCaller()
     advancer = FakeAdvancer(store)
@@ -244,8 +244,14 @@ def test_a_window_is_created_with_a_run_per_year_and_its_first_five_started() ->
     assert report.population == CATALOG.population(2026)
     assert report.inputs == {"spm": {"geography_kind": "national"}}
     assert advancer.advances == [report.window_run_id]
-    # The first five years were started, each with its own year and runs.
-    assert len(caller.report_runs) == 5
+    # The first four years were started, each with its own year and runs.
+    assert [year_to_start.year for year_to_start, _ in advancer.started] == [
+        2026,
+        2027,
+        2028,
+        2029,
+    ]
+    assert len(caller.report_runs) == 4
     for (year_to_start, call_id), (_, payload, context, observed) in zip(
         advancer.started, caller.report_runs, strict=True
     ):
