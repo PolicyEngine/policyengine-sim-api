@@ -474,7 +474,8 @@ class BudgetWindowRun(ServiceBase):
             ondelete="CASCADE",
         ),
         # The target of report_runs' key, which keeps a year run to its window
-        # run's report.
+        # run's report, and of API v1's key from a saved report
+        # (user_report_associations) to its current budget window run.
         UniqueConstraint("id", "report_id", name="uq_budget_window_runs_id_report"),
         _completion_required("budget_window_runs"),
         Index(
