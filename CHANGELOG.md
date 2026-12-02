@@ -10,6 +10,17 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.33.2] - 2026-12-02
+
+### Changed
+
+- The simulation service's model of `report_runs` declares the unique constraint `uq_report_runs_id_report` on `(id, report_id)`, which API v1 adds as the target of a saved report's key to its current run. The service reads and writes report runs as before.
+
+### Fixed
+
+- The UK budget headline now totals the government's accounts instead of `household_tax` and `household_benefits`. Its tax is `gov_tax`, which counts employer National Insurance: a cut in the employer NI rate showed as a saving because `household_tax` saw only the extra tax on the higher pay the model passes the cut into. Its spending is `household_benefits` plus the two terms the model's `gov_spending` adds to it, the Lifetime ISA bonus and `other_public_spending_budget_change`. UK reports store their tax and benefit budget rows as `gov_tax` and `gov_spending`.
+
+
 ## [0.33.1] - 2026-12-02
 
 ### Fixed
