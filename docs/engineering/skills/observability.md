@@ -222,6 +222,29 @@ from the gateway's submission of the job to the job's start in the worker.
 - **Only ISO 8601 times:** the value must be a string with a time zone, as
   the gateway sends it. Anything else, a number included, records nothing.
 
+### Annual job report type
+
+`run_simulation` records its request's `report_type`, which names the kind of
+report the job belongs to:
+
+- **`budget_window_year`:** one year of a multi-year (budget-window) report.
+  `build_child_simulation_request` puts it on every year that
+  `run_budget_window_batch` spawns, for every country and region, whether or
+  not the year runs in segments.
+- **`single_year`:** any other job. The worker adds it to a request that names
+  no report type, before it records the operation and runs the calculation.
+- **A request parameter:** the label is a parameter (`REPORT_TYPE_PARAM` in
+  `policyengine_simulation_contract.report_type`), not only an attribute, so
+  the region-group children of a segmented run copy it into their
+  `run_simulation_segment` records. The calculation ignores it.
+- **Callers can't set it:** the gateway's request models refuse fields they
+  don't declare, and they don't declare `report_type`, so only the batch can
+  name a job `budget_window_year`.
+- **Jobs without it:** records from worker apps deployed before this
+  attribute, including the years their batches spawn. In those, a
+  budget-window year shows only as a request with `segmented: false` and no
+  `job_queue_seconds`.
+
 ### Preemptions
 
 Modal delivers a preemption to a running synchronous function, which every

@@ -155,6 +155,14 @@ class TestBuildGroupChildPayload:
         assert "region" not in payload
         assert payload["region_group"] == ["state/ca"]
 
+    @pytest.mark.parametrize("report_type", ["single_year", "budget_window_year"])
+    def test__children_copy_the_parents_report_type(self, report_type):
+        # Each segment's record names the report type of the run it belongs to.
+        payload = sn.build_group_child_payload(
+            {**NATIONAL, "report_type": report_type}, ["state/ca"]
+        )
+        assert payload["report_type"] == report_type
+
 
 class FakeCall:
     """A FunctionCall whose result resolves after N polls (or raises).

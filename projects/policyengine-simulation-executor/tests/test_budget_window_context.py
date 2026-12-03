@@ -99,8 +99,8 @@ def _year_request(**request_overrides) -> dict:
 def test_a_plain_us_national_year_runs_in_segments():
     """A year follows the same split rule as a single-year nationwide report.
 
-    Like the gateway does for a single-year request, the year's request says
-    ``segmented: true``, so its run record shows the split.
+    The year's request says ``segmented: true``, so its run record shows the
+    split.
     """
     year_request = _year_request()
 
@@ -122,3 +122,22 @@ def test_a_year_the_split_rule_excludes_runs_in_one_container(request_overrides)
 
     assert year_request["segmented"] is False
     assert should_run_segmented_national(year_request) is False
+
+
+@pytest.mark.parametrize(
+    ("country", "region"),
+    [("us", "us"), ("us", "state/ca"), ("uk", "uk")],
+    ids=["us-national", "us-state", "uk"],
+)
+def test_build_child_simulation_request_marks_every_year_as_a_budget_window_year(
+    country, region
+):
+    """Each year's run record names it a year of a multi-year report.
+
+    The worker records the request's ``report_type``, and the run-times
+    summary leaves ``budget_window_year`` records out, whatever the window's
+    country or region and whether or not the year runs in segments.
+    """
+    year_request = _year_request(country=country, region=region)
+
+    assert year_request.get("report_type") == "budget_window_year"

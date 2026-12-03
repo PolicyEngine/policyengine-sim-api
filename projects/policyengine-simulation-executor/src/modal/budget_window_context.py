@@ -12,6 +12,10 @@ from policyengine_simulation_contract.gateway_models import (
 from policyengine_simulation_contract.job_run_kind import (
     should_run_segmented_national,
 )
+from policyengine_simulation_contract.report_type import (
+    BUDGET_WINDOW_YEAR_REPORT_TYPE,
+    REPORT_TYPE_PARAM,
+)
 from src.modal.fanout import build_child_payload
 
 BATCH_ONLY_FIELDS = {
@@ -101,16 +105,22 @@ def build_child_simulation_request(
 ) -> ChildSimulationRequest:
     """Build the single-year child request for ``simulation_year``.
 
-    Batch-only fields are stripped. The year splits by region group under
-    the rule a single-year request follows (``should_run_segmented_national``),
-    and ``segmented`` states the outcome, as the gateway's does for a
-    single-year request, so the year's run record shows it. The batch keeps
-    the number of split years running at once to ``max_running_years``.
+    Batch-only fields are stripped, and ``report_type`` names the request a
+    year of a multi-year report. The year splits by region group under the
+    rule a single-year request follows (``should_run_segmented_national``).
+    ``segmented`` is set on every year to the rule's answer: ``true`` for a
+    plain US nationwide year, ``false`` for every other year, as before. The
+    batch runs at most ``max_running_years`` years at once.
     """
     payload = build_child_payload(
         context.raw_params,
         strip_fields=BATCH_ONLY_FIELDS,
-        overrides={"time_period": simulation_year},
+        overrides={
+            # Recorded with the year's run, which the run-times summary then
+            # leaves out of the single-year rows.
+            REPORT_TYPE_PARAM: BUDGET_WINDOW_YEAR_REPORT_TYPE,
+            "time_period": simulation_year,
+        },
     )
     payload["segmented"] = should_run_segmented_national(payload)
 
