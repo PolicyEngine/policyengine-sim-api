@@ -66,6 +66,9 @@ from policyengine_simulation_persistence.household_report_records import (
     household_simulation_run_row,
     insert_household_simulation_run,
 )
+from policyengine_simulation_persistence.household_run_records import (
+    record_household_run_variables,
+)
 from policyengine_simulation_persistence.keyed_economy_records import (
     find_or_insert_report_run_cliffs,
     find_or_insert_report_run_on_sides,
@@ -102,7 +105,7 @@ from policyengine_simulation_persistence.tables import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Iterable, Iterator, Mapping
     from uuid import UUID
 
     from sqlalchemy.orm import InstrumentedAttribute, Session
@@ -224,7 +227,9 @@ class NewHouseholdReportRerun:
     simulation's run in the report's ``year`` on the re-run's versions, or
     inserts one with the ID it proposes. ``forced`` makes it an extra run,
     on a new run of each side, all marked forced. ``reform`` is None for a
-    report of the baseline alone.
+    report of the baseline alone. ``variables`` lists the variables each
+    simulation run the re-run inserts calculates, or is None for every
+    variable.
     """
 
     report_id: UUID
@@ -235,6 +240,7 @@ class NewHouseholdReportRerun:
     baseline: HouseholdRerunSide
     reform: HouseholdRerunSide | None
     forced: bool = False
+    variables: tuple[str, ...] | None = None
 
     @property
     def named_sides(self) -> dict[Side, HouseholdRerunSide]:
@@ -535,9 +541,10 @@ def insert_household_report_rerun(
     every re-run of a household report without keys is (interim answer B),
     takes no lock and is never refused: its report run and a new run of
     each side are marked forced, which nothing joins and the
-    one-unfailed-run indexes leave out. Return the run and whether this call
-    created it, which only then needs its call. Raise as
-    ``insert_report_rerun`` does.
+    one-unfailed-run indexes leave out. Each simulation run it inserted
+    records the re-run's ``variables``, when it lists them. Return the run
+    and whether this call created it, which only then needs its call. Raise
+    as ``insert_report_rerun`` does.
     """
     versions = rerun.versions
     row = _rerun_report_run_row(
@@ -566,8 +573,10 @@ def insert_household_report_rerun(
                     versions=versions,
                     forced=True,
                 )
-            return _insert_forced_report_run(session, row, sides)
-        found, _ = find_or_insert_report_run_on_sides(
+            forced_run = _insert_forced_report_run(session, row, sides)
+            _record_variables(session, rerun, sides.values())
+            return forced_run
+        found, side_runs = find_or_insert_report_run_on_sides(
             session,
             row,
             {
@@ -581,7 +590,33 @@ def insert_household_report_rerun(
                 for name, side in sides.items()
             },
         )
+        _record_variables(
+            session,
+            rerun,
+            [
+                HouseholdRerunSide(
+                    simulation_id=sides[name].simulation_id, simulation_run_id=run.id
+                )
+                for name, run in side_runs.items()
+                if run.inserted
+            ],
+        )
         return found
+
+
+def _record_variables(
+    session: Session,
+    rerun: NewHouseholdReportRerun,
+    inserted: Iterable[HouseholdRerunSide],
+) -> None:
+    """Record the re-run's list on each simulation run it inserted, if it lists one."""
+    if rerun.variables is None:
+        return
+    record_household_run_variables(
+        session,
+        {side.simulation_run_id: side.simulation_id for side in inserted},
+        rerun.variables,
+    )
 
 
 def insert_simulation_rerun(

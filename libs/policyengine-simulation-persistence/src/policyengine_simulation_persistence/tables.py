@@ -235,6 +235,8 @@ class Simulation(ServiceBase):
             "definition_key",
             name="uq_simulations_key_version_definition_key",
         ),
+        # Named with its type by a household run's variables and calculations.
+        UniqueConstraint("id", "simulation_type", name="uq_simulations_id_type"),
         Index(
             "ix_simulations_tax_benefit_model_version_id",
             "tax_benefit_model_version_id",
@@ -396,6 +398,11 @@ class SimulationRun(ServiceBase):
         ),
         _completion_required("simulation_runs"),
         _year_between("simulation_runs", nullable=False),
+        # Named with its simulation by a household run's variables and
+        # calculations.
+        UniqueConstraint(
+            "id", "simulation_id", name="uq_simulation_runs_id_simulation"
+        ),
         Index(
             "ix_simulation_runs_current_output",
             "simulation_id",

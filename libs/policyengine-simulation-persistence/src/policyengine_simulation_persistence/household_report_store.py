@@ -15,7 +15,7 @@ of its own.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 from policyengine_simulation_persistence.economy_inputs import SIDE_ERRORS
 from policyengine_simulation_persistence.economy_rerun_records import (
@@ -125,7 +125,7 @@ class HouseholdReportStore:
         session_factory: sessionmaker[Session],
         *,
         statement_timeout_milliseconds: int,
-    ) -> HouseholdReportStore:
+    ) -> Self:
         """Use ``session_factory``, bounding each statement to the given time."""
         return cls(
             bounded_transactions(

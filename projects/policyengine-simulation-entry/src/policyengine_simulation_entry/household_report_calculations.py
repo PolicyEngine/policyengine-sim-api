@@ -2,7 +2,10 @@
 
 Each side's request calculates the stored household, in its country, for
 the report's year with the household's saved SPM selection, on the default
-worker's bundle; its calculation ID is the side's simulation run. The
+worker's bundle, the listed variables or every variable; its calculation ID
+is the side's simulation run. An extra calculation of a run
+(``household_run_calculation_request``) calculates the same household and
+policy, with any axes, under its own calculation ID. The
 household report services (``household_report_submissions``,
 ``household_report_reruns``) build it before writing anything, on the run
 IDs a request proposes, and again for a run they created, on the runs it
@@ -139,6 +142,7 @@ def side_runs_calculation(
     year: int,
     run_ids: Mapping[ReportSide, UUID],
     worker: HouseholdWorker,
+    variables: tuple[str, ...] | None = None,
 ) -> HouseholdReportRunCalculation:
     """Build the household function payload for these side runs of ``inputs``.
 
@@ -157,25 +161,28 @@ def side_runs_calculation(
         baseline=sides["baseline"],
         reform=sides.get("reform"),
         worker=worker,
+        variables=variables,
     )
 
 
-def household_report_calculation(
+def household_report_calculation(  # noqa: PLR0913  # the household, its year, each side, then the worker and variables
     *,
     household: StoredHousehold,
     year: int,
     baseline: HouseholdReportSideInputs,
     reform: HouseholdReportSideInputs | None = None,
     worker: HouseholdWorker,
+    variables: tuple[str, ...] | None = None,
 ) -> HouseholdReportRunCalculation:
     """Build a household report run's household function payload from its inputs.
 
     Each side's request calculates the stored ``household``, in its
     country, for ``year`` with the household's saved SPM selection, on
     ``worker``'s bundle, and its calculation ID is the side's simulation
-    run; ``reform`` is None for a report of the baseline alone. Every side
-    adds the household's missing variables, so a household report holds
-    every value. Creating a report passes the household's default year. A
+    run; ``reform`` is None for a report of the baseline alone. Each side
+    calculates ``variables``, the sorted list its run records, or, when it is
+    None, adds the household's missing variables, so the report holds every
+    value. Creating a report passes the household's default year. A
     restart or re-run passes the stored report's year, and the household
     and policy values as they are now read.
 
@@ -188,17 +195,7 @@ def household_report_calculation(
     contract refuses a field the service builds, two sides recording one
     simulation run included.
     """
-    country = household.country
-    try:
-        situation = household_situation(country, household.document)
-    except UnreadableHouseholdError:
-        raise household_not_calculable(
-            UnprocessableReason(
-                loc=("body", "household_id"),
-                msg="the stored household's people or groups cannot be read",
-                type="household_unreadable",
-            )
-        ) from None
+    situation = _stored_situation(household)
     sides: dict[ReportSide, HouseholdReportSideInputs] = {"baseline": baseline}
     if reform is not None:
         sides["reform"] = reform
@@ -210,6 +207,7 @@ def household_report_calculation(
             situation=situation,
             household=household,
             worker=worker,
+            variables=variables,
         )
         for side, side_inputs in sides.items()
     }
@@ -224,6 +222,60 @@ def household_report_calculation(
         raise HouseholdReportBuildError(msg) from None
 
 
+def household_run_calculation_request(  # noqa: PLR0913  # the side and what it calculates
+    side: ReportSide,
+    side_inputs: HouseholdReportSideInputs,
+    *,
+    household: StoredHousehold,
+    year: int,
+    worker: HouseholdWorker,
+    variables: tuple[str, ...],
+    axes: list[Any] | None,
+) -> HouseholdExecutionRequest:
+    """Build an extra calculation's household contract request for one side.
+
+    It calculates ``variables`` of the side's run's household, policy and
+    year, as the run did, on ``worker``'s bundle, across ``axes``, the
+    contract's axes as JSON, when given. ``side_inputs.simulation_run_id``
+    is the calculation's own ID. Raise as ``household_report_calculation``
+    does.
+    """
+    situation = _stored_situation(household)
+    if axes is not None:
+        situation = {**situation, "axes": axes}
+    return _side_request(
+        side,
+        side_inputs,
+        year=year,
+        situation=situation,
+        household=household,
+        worker=worker,
+        variables=variables,
+    )
+
+
+def _stored_situation(household: StoredHousehold) -> dict[str, Any]:
+    """Return the stored household as a situation; raise its refusal if unreadable."""
+    try:
+        return household_situation(household.country, household.document)
+    except UnreadableHouseholdError:
+        raise household_not_calculable(
+            UnprocessableReason(
+                loc=("body", "household_id"),
+                msg="the stored household's people or groups cannot be read",
+                type="household_unreadable",
+            )
+        ) from None
+
+
+def _variable_fields(variables: tuple[str, ...] | None) -> dict[str, object]:
+    """Return the contract's fields calculating ``variables``, or every variable."""
+    if variables is None:
+        # Every value, as API v1's stored-household route gives it.
+        return {"add_missing_variables": True}
+    return {"add_missing_variables": False, "variables": variables}
+
+
 def _side_request(  # noqa: PLR0913  # the side and what it calculates
     side: ReportSide,
     side_inputs: HouseholdReportSideInputs,
@@ -232,6 +284,7 @@ def _side_request(  # noqa: PLR0913  # the side and what it calculates
     situation: dict[str, Any],
     household: StoredHousehold,
     worker: HouseholdWorker,
+    variables: tuple[str, ...] | None,
 ) -> HouseholdExecutionRequest:
     """Build one side's household contract request; raise its refusal."""
     try:
@@ -243,9 +296,7 @@ def _side_request(  # noqa: PLR0913  # the side and what it calculates
                 "year": str(year),
                 "household": situation,
                 **job_policy_fields(reform=side_inputs.reform.values),
-                # A household report holds every value, as the Public API's
-                # stored-household route gives it.
-                "add_missing_variables": True,
+                **_variable_fields(variables),
                 "bundle": worker.bundle,
                 **_spm_fields(household.document),
             }

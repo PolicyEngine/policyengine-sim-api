@@ -25,6 +25,7 @@ MODAL_CALL_ID_ATTRIBUTE = "modal_call_id"
 DatabaseTable = Literal[
     "cliff_impacts",
     "household_jobs",
+    "household_run_calculations",
     "report_runs",
     "reports",
     "simulation_runs",

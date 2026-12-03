@@ -45,6 +45,7 @@ Auth0 permission:
 | `POST /reports` | `simulation:submit` |
 | `GET /reports/{report_id}` | `simulation:read` |
 | `POST /reports/{report_id}/runs` | `simulation:submit` |
+| `POST /reports/{report_id}/runs/{report_run_id}/household-calculations` | `simulation:submit` |
 | `POST /reports/without-run` | `simulation:submit` |
 | `POST /simulations` | `simulation:submit` |
 | `GET /simulations/{simulation_id}` | `simulation:read` |
@@ -328,10 +329,15 @@ baseline and, optionally, a reform. It names the `country`, `label`,
 `description`, `household_id`, `baseline` and `reform` (each a stored
 `policy_id`, null for current law, and a stored `dynamic_id`, null for none;
 a null or omitted `reform` makes a report of the baseline alone). It names
-no year, region, dataset, .py version or record ID, and has no options:
-each side adds every variable the
-household lacks, as the Public API's stored-household route does, so the
-report holds every value, and `reports.inputs` is `{}`. A household's saved
+no year, region, dataset, .py version or record ID, and has no options
+(`reports.inputs` is `{}`). It may list `variables`, at least one name,
+each once: each side then calculates those variables alone. Without them,
+each side adds every variable the household lacks, as API v1's
+stored-household route does, so the report holds every value. The list is
+no part of the report's key: each simulation run the request inserts
+records it, sorted, in `household_run_variables`, and a run it joins keeps
+its own list, or every variable with none. The household function
+calculates each side with the list its run records. A household's saved
 SPM selection is applied to both sides.
 
 The service reads the catalog version for the default worker's .py version,
@@ -371,6 +377,40 @@ dynamic setting a parameter its side's policy also sets is 422
 `overlapping_parameters`; a dynamic of another country is 400
 `unknown_dynamic`; and a dynamic with no parameter values this release reads
 is 400 `dynamic_without_values`.
+
+### Extra calculations of a household report run
+
+`POST /reports/{report_id}/runs/{report_run_id}/household-calculations`
+calculates other variables of a household report run's sides, or their
+household across axes, under each side's run's household, policy, dynamic,
+year and versions. Its body is `{"variables": [...], "axes": ...}`:
+`variables` lists at least one name, each once and none with a NUL
+character, and the optional `axes`
+takes the household calculation routes' axes. For each distinct simulation
+run the report run names, it finds, in one transaction, the run's
+`household_run_calculations` row of the same variables, in any order, and
+axes that hasn't failed, or inserts one pending; it starts one household
+function call (`household_run_calculation_id`) for each row it inserted and
+records the call's ID. The function claims the row under its call and
+records the calculated household (a `HouseholdExecutionResult`) as its
+`result`, or the failure's one-line summary as its `error_message`; the
+stuck-run sweep fails a row no call finishes. API v1 reads the rows. The
+answer is 201 with `report_id`, `report_run_id` and, for `baseline` and
+`reform` (null for a report of the baseline alone), the row's
+`household_run_calculation_id`, its `simulation_run_id` and its `status`. A
+row Modal refused to start is failed at once and answered `failed`; the next
+identical request inserts another.
+
+It is refused before anything is written: 404 `unknown_report` or
+`unknown_report_run` (a run the report doesn't have); 422
+`household_calculations_not_available` for a report that is not a
+household report; 409 `report_run_failed` for a run that failed, and
+`report_run_not_current` for a run on other versions than the default
+worker's, since its extra calculations would not match it (re-run the
+report first); and a household report re-run's 400, 422 and 503 answers,
+located at the stored report. A pending, running or succeeded run gets
+extra calculations, and a run failing after they started doesn't stop
+them.
 
 ## Creating a report without a run
 
@@ -455,7 +495,10 @@ every re-run of a household report created before keys, makes an extra run
 on a new run of each side, all marked `forced`. A report run it created
 is started by one household function call, as a new
 household report's is, and the re-run answers 201 with the household report
-create's fields.
+create's fields. A household report's re-run may list `variables`, as its
+create may: each simulation run the re-run inserts records them. An economy
+or budget-window report's re-run listing `variables` is refused with 422
+`variables_not_available`, located at `variables`.
 `POST /simulations/{simulation_id}/runs`, with no body, joins a stored
 economy simulation's run on the default worker's versions, catalog version
 and year that hasn't failed and wasn't forced, pending, running or

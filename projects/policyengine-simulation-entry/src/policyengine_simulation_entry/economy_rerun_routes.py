@@ -34,6 +34,9 @@ re-run starts the cliff calculation of each simulation run its run names
 that has none, as a create does; a report stored before C1 · 27 asking for
 cliffs asks for them on its re-run too. A budget window's or household
 report's re-run asking for cliffs answers 422 ``cliffs_not_available``.
+A household report's re-run may list the variables each simulation run it
+creates calculates; an economy or budget-window report's re-run listing
+them answers 422 ``variables_not_available``.
 The other answers are the creates': 400 or 422 when the stored record cannot be
 calculated on the current catalog version, 503 with ``Retry-After`` before
 any write or when Modal refused the new run's call (then the run was failed,
@@ -158,6 +161,16 @@ _CLIFFS_REFUSED: dict[RecordName, str] = {
     ),
     "simulation": "",
 }
+# Only a household report's runs calculate household variables, so another
+# report's re-run listing them is refused.
+_VARIABLES_REFUSED: dict[RecordName, str] = {
+    "report": (
+        "; or an economy or budget-window report's re-run lists variables, "
+        "which only a household report's runs calculate "
+        "(variables_not_available, located at variables)"
+    ),
+    "simulation": "",
+}
 
 
 def _responses(record: RecordName) -> dict[int | str, dict[str, Any]]:
@@ -200,7 +213,8 @@ def _responses(record: RecordName) -> dict[int | str, dict[str, Any]]:
                 "dynamics cannot be calculated on the current catalog version "
                 "(missing_parameters or overlapping_parameters, located under "
                 f"{record}){_HOUSEHOLD_ANSWERS[record].get(422, '')}"
-                f"{_CLIFFS_REFUSED[record]}; nothing was written"
+                f"{_CLIFFS_REFUSED[record]}{_VARIABLES_REFUSED[record]}; nothing "
+                "was written"
             ),
             "model": EconomyRequestUnprocessable,
         },
@@ -309,7 +323,10 @@ def add_economy_rerun_routes(
             "budget-window run with a report run per year, a new one's first "
             "five started at once, each year on its own year's simulations. "
             "A household report's run calculates its stored household in the "
-            "report's year, in one household function call."
+            "report's year, in one household function call; with variables, "
+            "each simulation run the re-run creates calculates those alone, "
+            "and an economy or budget-window report's re-run listing them is "
+            "refused (422 variables_not_available)."
         ),
         operation_id="rerun_report",
         status_code=status.HTTP_201_CREATED,

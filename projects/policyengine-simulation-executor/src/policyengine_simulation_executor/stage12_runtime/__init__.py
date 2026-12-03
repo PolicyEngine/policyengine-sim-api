@@ -28,6 +28,7 @@ from .fanout import (
 )
 from .household_job_recording import run_household_job
 from .household_report_recording import run_household_report
+from .household_run_calculation_recording import run_household_run_calculation
 from .operation_records import (
     operation_record_attributes,
     report_run_named_by,
@@ -92,6 +93,7 @@ __all__ = [
     "row_id_or_none",
     "run_household_job",
     "run_household_report",
+    "run_household_run_calculation",
     "run_segmented_simulation",
     "run_single_simulation",
     "should_segment_simulation",

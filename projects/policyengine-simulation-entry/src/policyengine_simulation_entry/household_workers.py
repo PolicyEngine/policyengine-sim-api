@@ -87,6 +87,21 @@ class HouseholdReportRunCaller(Protocol):
         ...
 
 
+class HouseholdRunCalculationCaller(Protocol):
+    """Start an extra calculation's call (``ModalHouseholdFunctionCaller``)."""
+
+    async def start_household_run_calculation(
+        self,
+        worker: HouseholdWorker,
+        payload: dict[str, Any],
+        *,
+        household_run_calculation_id: UUID,
+        observability_context: dict[str, Any] | None,
+    ) -> str:
+        """Start the call without waiting for it and return its Modal call ID."""
+        ...
+
+
 def default_household_worker(
     manifest: V2VersionManifest, country: str
 ) -> HouseholdWorker:
@@ -196,6 +211,27 @@ class ModalHouseholdFunctionCaller:
             worker,
             payload,
             household_report_run_id=str(report_run_id),
+            observability_context=observability_context,
+        )
+
+    async def start_household_run_calculation(
+        self,
+        worker: HouseholdWorker,
+        payload: dict[str, Any],
+        *,
+        household_run_calculation_id: UUID,
+        observability_context: dict[str, Any] | None,
+    ) -> str:
+        """Start the household function on an extra calculation of a household run.
+
+        ``payload`` is the calculation's ``HouseholdExecutionRequest``.
+        Return the call's Modal call ID; raise RuntimeError when Modal
+        returns none.
+        """
+        return await self._spawn(
+            worker,
+            payload,
+            household_run_calculation_id=str(household_run_calculation_id),
             observability_context=observability_context,
         )
 

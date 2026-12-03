@@ -6,7 +6,7 @@ household function's call then claims it under its call, as a cliff result
 is claimed, and records the calculated household, or the failure, only while
 its call holds it running; the stuck-run sweep fails one no call finishes. The
 function also reads the variables each side's run records. These run against
-a disposable Postgres that the Public API's v2 migrations created, connected
+a disposable Postgres that API v1's v2 migrations created, connected
 as the Modal worker role (see ``report_run_database``).
 """
 

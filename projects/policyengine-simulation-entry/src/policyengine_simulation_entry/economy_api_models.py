@@ -44,11 +44,13 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+from policyengine_simulation_contract.household_execution import ListedVariables
 from policyengine_simulation_contract.local_area_breakdown import UK_NATION_REGIONS
 from policyengine_simulation_contract.spm import SPMSelection
 from policyengine_simulation_contract.stage12_bundle import CountryId
 from policyengine_simulation_persistence import ReportRunStatus, SimulationStatus
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -63,6 +65,22 @@ SimulationYear = Annotated[int, Field(ge=1900, le=2200, description="The year")]
 CatalogKey = Annotated[str, Field(min_length=1, max_length=255, pattern=r"^\S+$")]
 ReportLabel = Annotated[str, Field(min_length=1, max_length=255)]
 ReportDescription = Annotated[str, Field(max_length=10_000)]
+
+
+def _refuse_nul_characters(names: tuple[str, ...]) -> tuple[str, ...]:
+    """Refuse a name with a NUL character, which a database text value can't hold."""
+    if any("\x00" in name for name in names):
+        msg = "variable names must not contain NUL characters"
+        raise ValueError(msg)
+    return names
+
+
+# The variables a household report's runs calculate: at least one, each named
+# once, none with a NUL character. Without a list, each run calculates every
+# variable.
+ReportVariables = Annotated[
+    ListedVariables, Field(min_length=1), AfterValidator(_refuse_nul_characters)
+]
 # The one data source a report may ask for: the bundle's local-area dataset,
 # on which a UK-wide or nation report also calculates its constituency and
 # local-authority impacts.
@@ -130,12 +148,25 @@ EconomyUnprocessableCode = Literal[
     # A budget window's or household report's re-run asks for cliffs
     # (include_cliffs: true), which neither calculates; located at the field.
     "cliffs_not_available",
+    # An economy or budget-window report's re-run lists variables to
+    # calculate, which only a household report's runs do; located at the field.
+    "variables_not_available",
+    # An extra calculation of a report run names a report that is not a
+    # household report, whose runs calculate no household; located at the
+    # path's report ID.
+    "household_calculations_not_available",
 ]
 # Why a stored record is not re-run now (409).
 EconomyConflictCode = Literal[
     # The service does not re-run this kind of record, or the record lacks a
     # row it calculates on.
     "rerun_not_supported",
+    # An extra calculation names a household report run on other versions
+    # than the default worker's: the report is re-run first.
+    "report_run_not_current",
+    # An extra calculation names a household report run that failed: the
+    # report is re-run first.
+    "report_run_failed",
 ]
 # Why a route cannot answer now (503); retry after ``Retry-After`` seconds.
 EconomyUnavailableCode = Literal[
@@ -156,6 +187,8 @@ EconomyErrorCode = Literal[
     "internal_error",
     "unknown_report",
     "unknown_simulation",
+    # An extra calculation names a run the report doesn't have.
+    "unknown_report_run",
 ]
 
 
@@ -318,10 +351,18 @@ class ReportRerunRequest(_Request):
     C1 · 27 asking for cliffs asks for them on its re-run too. A budget
     window or household report calculates no cliffs, and its re-run asking
     for them is refused (422 ``cliffs_not_available``).
+
+    ``variables`` lists the variables a household report's re-run calculates
+    on each simulation run it creates, as a household report's create does;
+    without it, every variable. A run the re-run joins keeps its own list.
+    Only a household report's runs calculate household variables, so any
+    other report's re-run listing them is refused (422
+    ``variables_not_available``).
     """
 
     force: StrictBool = False
     include_cliffs: StrictBool = False
+    variables: ReportVariables | None = None
 
 
 class _Answer(BaseModel):
