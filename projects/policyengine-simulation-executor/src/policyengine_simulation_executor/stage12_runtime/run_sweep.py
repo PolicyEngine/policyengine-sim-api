@@ -181,7 +181,7 @@ SWEPT_KINDS = (
 
 @dataclass(frozen=True)
 class SweepSummary:
-    """What the sweep did with the runs, household jobs and cliff results it listed.
+    """What the sweep did with the runs, jobs, cliff results and extra calculations.
 
     ``checked`` runs were judged after the minimum age: ``failed`` because
     their call ended, ``failed_without_call`` because they stayed pending with
@@ -348,9 +348,10 @@ def sweep_stuck_runs(  # noqa: PLR0913  # the stores, then keyword-only seams an
 ) -> SweepSummary:
     """Fail every listed run whose recorded Modal call has ended or was never started.
 
-    Household jobs and cliff results are judged as runs are. Runs older
-    than ``maximum_age`` are failed first, report runs, then simulation
-    runs, then household jobs, then cliff results, before any Modal lookup
+    Household jobs, cliff results and extra calculations are judged as runs
+    are. Runs older than ``maximum_age`` are failed first, report runs, then
+    simulation runs, then household jobs, then cliff results, then extra
+    calculations, before any Modal lookup
     can use up the scheduled function's time.
     Then, in the same order, so a dead coordinator's simulation runs are
     listed in the same sweep, each run older than ``minimum_age`` is judged:

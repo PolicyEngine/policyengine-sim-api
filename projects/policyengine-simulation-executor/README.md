@@ -164,8 +164,8 @@ with its own mechanism, separate from the v1 routing jobs above:
    while the stored manifest is still what it wrote (`--restore-plan`).
    In a deployment from `main`, the same job then deploys the unversioned
    stuck-run sweep (`src/modal/run_sweep_app.py`), which fails the report
-   runs, simulation runs, household jobs and simulation runs' cliff results
-   nothing will finish, and whose
+   runs, simulation runs, household jobs, simulation runs' cliff results and
+   household runs' extra calculations nothing will finish, and whose
    schedule starts as soon as it deploys; a failed sweep deploy, including a failed build of its
    image, fails the job and so puts the previous default back. It then runs
    the sweep application's `delete_replaced_inline_household_jobs` once with

@@ -423,7 +423,9 @@ the read-only input models' tables in another disposable database and
 requires every column they name to exist in the Public API's table with the
 same type and nullability; their other columns, defaults, constraints and
 indexes are the Public API's alone. `test_service_writes` creates a row in every table
-the service writes, as the service's role; `test_modal_worker_writes`, as the
+the service writes but the two household run tables, as the service's role,
+and `test_household_run_records` writes those two as that role;
+`test_modal_worker_writes`, as the
 Modal worker role, checks the role's privileges, records a run's state in
 each run table, inserts a row in every result table and reads back that a
 `None` JSON result is SQL `NULL`. Another test, outside the rule, requires the modelled
@@ -535,8 +537,10 @@ rule's proof among them needs no database, and the others need one the
 Public API's own v2 migration chain built, with the privileges its manifest
 declares granted:
 set `PUBLIC_API_SCHEMA_DATABASE_URL` to that database's superuser URL.
-`test_service_writes` creates a row in every table the service writes as the
-service's role, and `test_modal_worker_writes` writes the Modal worker role's
+`test_service_writes` creates a row in every table the service writes but the
+two household run tables as the service's role, `test_household_run_records`
+writes those two as that role, and `test_modal_worker_writes` writes the Modal
+worker role's
 runs and results as that role, each rolling its transaction back; neither
 role needs a login there, since the superuser takes each role for the
 transaction. The comparison in `test_public_api_schema` also needs
