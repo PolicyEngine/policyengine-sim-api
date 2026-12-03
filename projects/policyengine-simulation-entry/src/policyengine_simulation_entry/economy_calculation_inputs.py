@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
 
+from policyengine_simulation_contract.report_type import SINGLE_YEAR_REPORT_TYPE
 from policyengine_simulation_contract.stage12_execution import (
     BundleProvenance,
     DatasetArtifactMediaType,
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from datetime import datetime
     from uuid import UUID
 
+    from policyengine_simulation_contract.report_type import ReportType
     from policyengine_simulation_contract.stage12_bundle import Stage12Dataset
     from policyengine_simulation_contract.stage12_execution import CountryId
 
@@ -209,8 +211,13 @@ def report_run_calculation(  # noqa: PLR0913  # the runs, both policies and what
     run_ids: ReportRunIds,
     baseline_policy: dict[str, Any],
     reform_policy: dict[str, Any],
+    report_type: ReportType = SINGLE_YEAR_REPORT_TYPE,
 ) -> RunCalculation:
-    """Return the coordinator's report and context for the report run."""
+    """Return the coordinator's report and context for the report run.
+
+    ``report_type`` is ``budget_window_year`` for a budget window's first
+    year, whose later years copy it, and ``single_year`` for any other report.
+    """
     report_run_id = run_ids.report_run_id
     report = ReportExecutionInput(
         evaluation_id=report_run_id,
@@ -231,6 +238,7 @@ def report_run_calculation(  # noqa: PLR0913  # the runs, both policies and what
             policy=reform_policy,
         ),
         requested_aggregates=REPORT_AGGREGATES,
+        report_type=report_type,
     )
     context = _context(worker, origin, runs=run_ids)
     return RunCalculation(

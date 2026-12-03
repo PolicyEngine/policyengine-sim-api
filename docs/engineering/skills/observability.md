@@ -38,8 +38,17 @@ US segment worker, each a class method) also says which
 deployment served it, as the versioned app's workers do: its operation's
 `modal_app_name` names the v2 app, and its records' `service.version` is the
 bundle's policyengine.py version. Its `service.name` stays the worker's, such
-as `policyengine-stage12-us-worker`. The v2 coordinator's and household
-functions' records still carry the observability package's fallback version.
+as `policyengine-stage12-us-worker`. A v2 coordinator's call names its app and
+.py version the same way, under the service name
+`policyengine-stage12-coordinator`, and its operation also names the report it
+runs, read from its own request, under the attribute names and values API v1's
+`run_simulation` records use: `country`, `region` (the region code, such as
+`state/ca`), `breakdown` (`local_areas` for a UK report on the local-area
+dataset, otherwise absent), `scope` (`macro`), `simulation_year` and
+`report_type` (`budget_window_year` for one year of a budget window, which the
+simulation service names in each such year's request, otherwise
+`single_year`). The v2 household functions' records still carry the
+observability package's fallback version.
 
 `observability_id` is a canonical UUID string and has diagnostic meaning only.
 Do not use it for idempotency, authorization, database identity, routing, or

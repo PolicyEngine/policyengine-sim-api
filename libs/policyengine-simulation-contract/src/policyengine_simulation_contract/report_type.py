@@ -6,9 +6,16 @@ segmented run's children copy it into theirs. The budget-window batch names
 each year it starts ``budget_window_year``; the worker names every other
 request ``single_year``. Callers can't send the field: the gateway's request
 models refuse fields they don't declare.
+
+API v2's coordinator request (``ReportExecutionInput``) carries the same
+field and values: the simulation service names each year of a budget window
+``budget_window_year``, and the coordinator records the request's value on
+its run record, ``single_year`` when the request names none.
 """
 
 from __future__ import annotations
+
+from typing import Literal
 
 REPORT_TYPE_PARAM = "report_type"
 
@@ -16,3 +23,6 @@ REPORT_TYPE_PARAM = "report_type"
 BUDGET_WINDOW_YEAR_REPORT_TYPE = "budget_window_year"
 # Any other annual simulation: a single-year report.
 SINGLE_YEAR_REPORT_TYPE = "single_year"
+
+# The report types a run record names.
+ReportType = Literal["single_year", "budget_window_year"]
