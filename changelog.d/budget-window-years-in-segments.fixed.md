@@ -1,0 +1,1 @@
+Each year of a US nationwide budget window now splits by region group under the same rule as a single-year request, instead of running in one container, and at most 4 such years run at once. State, UK and labour-supply-reform windows still run each year in one container, with the number of years at once that the request asks for.

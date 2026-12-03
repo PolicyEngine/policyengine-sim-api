@@ -1,7 +1,6 @@
 """Tests for budget-window batch context helpers."""
 
 import pytest
-
 from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
     PolicyEngineBundle,
