@@ -201,6 +201,23 @@ Rules:
 - The entry starts no Stage 12 comparison for a breakdown request (skip
   reason `unsupported_options`).
 
+## Budget-window batches
+
+`POST /simulate/economy/budget-window` runs one `run_simulation` request per
+year of the window. Each year splits by region group under the rule a
+single-year request follows (`should_run_segmented_national`): a plain US
+nationwide macro year runs one segment per region group on the segment
+worker pool. Every other year runs in one container: any region other than
+the whole US (a state, district or place), the UK, a non-macro `scope`,
+`segmented: false`, and labour-supply responses in the reform or the
+baseline. A budget-window request refuses `include_cliffs: true` with 422.
+
+When the years split, the batch record's `max_parallel` holds at most 4
+(`max_running_years`), because every running year uses one segment-pool
+container per region group, and single-year nationwide reports share that
+pool. The record's `request_payload` keeps the number the request asked for.
+A window whose years do not split runs as many years at once as it asked for.
+
 ## Image dependencies
 
 The Modal image installs with `uv_sync(frozen=True)` from this project's

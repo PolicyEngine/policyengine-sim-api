@@ -17,8 +17,16 @@ from policyengine_simulation_contract.gateway_models import (
     BudgetWindowResult,
     PolicyEngineBundle,
 )
+from policyengine_simulation_contract.job_run_kind import (
+    should_run_segmented_national,
+)
 
 logger = logging.getLogger(__name__)
+
+# Each year of a window that splits by region group uses one container per
+# group in the segment worker pool, which single-year nationwide reports
+# share. At most this many such years run at once.
+SPLIT_YEARS_MAX_RUNNING = 4
 
 _UNKNOWN_CHILD_JOB_ID = "unknown"
 
@@ -50,6 +58,23 @@ def _touch(state: BudgetWindowBatchState) -> BudgetWindowBatchState:
     return state
 
 
+def max_running_years(request: BudgetWindowBatchRequest) -> int:
+    """Return how many years of ``request``'s window may run at once.
+
+    A window whose years split by region group (``should_run_segmented_national``,
+    the rule a single-year request follows) runs at most
+    ``SPLIT_YEARS_MAX_RUNNING`` years at once. Any other window runs the
+    ``max_parallel`` it asked for. Every year of a window shares the fields
+    the rule reads, so the request decides for all of them.
+    """
+    year_fields = request.model_dump(
+        mode="json", exclude={"telemetry"}, exclude_none=True
+    )
+    if should_run_segmented_national(year_fields):
+        return min(request.max_parallel, SPLIT_YEARS_MAX_RUNNING)
+    return request.max_parallel
+
+
 @dataclass(frozen=True)
 class BatchRoute:
     """Where a budget-window batch runs: its reported version and its Modal app."""
@@ -69,7 +94,8 @@ def create_initial_batch_state(
     """Build the ``submitted`` state for a new batch, with every year queued.
 
     The stored request payload omits ``telemetry``, and all timestamps are set
-    to the current UTC time.
+    to the current UTC time. ``max_parallel`` is ``max_running_years``; the
+    stored request payload keeps the number the caller asked for.
     """
     years = _build_years(request.start_year, request.window_size)
     now = _utc_now_iso()
@@ -85,7 +111,7 @@ def create_initial_batch_state(
         policyengine_bundle=bundle,
         start_year=request.start_year,
         window_size=request.window_size,
-        max_parallel=request.max_parallel,
+        max_parallel=max_running_years(request),
         request_payload=request.model_dump(exclude={"telemetry"}, mode="json"),
         years=years,
         queued_years=list(years),

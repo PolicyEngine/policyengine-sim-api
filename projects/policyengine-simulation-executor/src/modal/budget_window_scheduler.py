@@ -16,6 +16,7 @@ from policyengine_simulation_contract.budget_window_state import (
     mark_child_completed,
     mark_child_failed,
     mark_child_started,
+    max_running_years,
     put_batch_job_seed,
     put_batch_job_state,
 )
@@ -86,10 +87,16 @@ def load_or_create_batch_state(
     *,
     runtime: ObservabilityRuntime,
 ) -> BudgetWindowBatchState:
-    """Return the batch's submit-time seed state, creating and storing it if absent."""
+    """Return the batch's submit-time seed state, creating and storing it if absent.
+
+    A seed's ``max_parallel`` is lowered to ``max_running_years``: a gateway
+    deployed before that limit stored the number the caller asked for.
+    """
     with runtime.span(BUDGET_WINDOW_STAGES.name(Stage.BUDGET_WINDOW_STATE_LOAD)):
         state = get_batch_job_seed(context.batch_job_id)
-    if state is None:
+    if state is not None:
+        state.max_parallel = min(state.max_parallel, max_running_years(context.request))
+    else:
         state = create_initial_batch_state(
             batch_job_id=context.batch_job_id,
             request=context.request,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from typing import Any
 
 import policyengine_simulation_contract.budget_window_state as state_module
 import pytest
@@ -10,6 +11,7 @@ import src.modal.budget_window_batch as batch_module
 import src.modal.budget_window_scheduler as scheduler_module
 from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
+    BudgetWindowBatchState,
     PolicyEngineBundle,
 )
 from src.modal.budget_window_batch import run_budget_window_batch_impl
@@ -168,13 +170,15 @@ def mock_batch_modal(monkeypatch):
     }
 
 
-def _build_parent_payload(*, window_size: int = 3):
+def _build_parent_payload(
+    *, window_size: int = 3, max_parallel: int = 2, region: str = "us"
+) -> tuple[BudgetWindowBatchRequest, dict[str, Any]]:
     request = BudgetWindowBatchRequest(
         country="us",
-        region="us",
+        region=region,
         start_year="2026",
         window_size=window_size,
-        max_parallel=2,
+        max_parallel=max_parallel,
         scope="macro",
         reform={},
         _telemetry={
@@ -527,3 +531,85 @@ def test_run_budget_window_batch_impl_fails_on_malformed_child_result(
     assert state is not None
     assert state.status == "failed"
     assert state.child_jobs["2026"].status == "failed"
+
+
+def _year_budget_result(year_index: int) -> dict:
+    return {
+        "budget": {
+            "tax_revenue_impact": 10 + year_index,
+            "state_tax_revenue_impact": 3,
+            "benefit_spending_impact": 5,
+            "budgetary_impact": 15 + year_index,
+        }
+    }
+
+
+def _run_six_year_window_asking_for_twenty(
+    mock_batch_modal, observability_runtime, *, region: str
+) -> tuple[SpawnTracker, BudgetWindowBatchState]:
+    """Run a 6-year window whose stored record allows 20 years at once.
+
+    The record is written the way a gateway deployed before the year limit
+    wrote it: with the requested 20. Return the spawn tracker and the stored
+    state after the run.
+    """
+    request, payload = _build_parent_payload(
+        window_size=6, max_parallel=20, region=region
+    )
+    older_gateway_seed = state_module.create_initial_batch_state(
+        batch_job_id=mock_batch_modal["parent_call_id"],
+        request=request,
+        route=state_module.BatchRoute(
+            version="1.500.0", app_name="policyengine-simulation-py4-10-0"
+        ),
+        bundle=PolicyEngineBundle(model_version="1.500.0"),
+    )
+    older_gateway_seed.max_parallel = 20
+    state_module.put_batch_job_seed(older_gateway_seed)
+
+    tracker = SpawnTracker()
+    years = [str(2026 + year_index) for year_index in range(6)]
+    run_simulation = MockRunSimulationFunction(
+        tracker=tracker,
+        results_by_year={
+            year: [_year_budget_result(year_index)]
+            for year_index, year in enumerate(years)
+        },
+        call_registry=mock_batch_modal["call_registry"],
+    )
+    mock_batch_modal["functions"][
+        ("policyengine-simulation-py4-10-0", "SimulationWorker.run_simulation")
+    ] = run_simulation
+
+    result = run_budget_window_batch_impl(payload, runtime=observability_runtime)
+
+    assert result["status"] == "complete"
+    assert run_simulation.spawned_years == years
+    stored_state = state_module.get_batch_job_state(mock_batch_modal["parent_call_id"])
+    assert stored_state is not None
+    return tracker, stored_state
+
+
+def test_a_window_of_split_years_runs_at_most_four_years_at_once(
+    mock_batch_modal,
+    observability_runtime,
+):
+    tracker, stored_state = _run_six_year_window_asking_for_twenty(
+        mock_batch_modal, observability_runtime, region="us"
+    )
+
+    assert tracker.max_active == 4
+    assert stored_state.max_parallel == 4
+    assert stored_state.request_payload["max_parallel"] == 20
+
+
+def test_a_window_of_unsplit_years_keeps_the_requested_number_at_once(
+    mock_batch_modal,
+    observability_runtime,
+):
+    tracker, stored_state = _run_six_year_window_asking_for_twenty(
+        mock_batch_modal, observability_runtime, region="state/ca"
+    )
+
+    assert tracker.max_active == 6
+    assert stored_state.max_parallel == 20
