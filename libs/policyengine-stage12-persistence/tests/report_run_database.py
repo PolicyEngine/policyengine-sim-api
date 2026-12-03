@@ -51,6 +51,8 @@ SEEDED_TABLES = (
     "local_authority_impacts",
     "households",
     "household_jobs",
+    "household_run_variables",
+    "household_run_calculations",
 )
 NOW = datetime(2026, 11, 4, tzinfo=UTC)
 VERSIONS = {"country_package_version": "1.0.0", "policyengine_version": "6.12.0"}
