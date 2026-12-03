@@ -1,5 +1,7 @@
 """Tests for budget-window batch context helpers."""
 
+from typing import Any
+
 import pytest
 from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
@@ -20,7 +22,9 @@ LABOR_SUPPLY_REFORM = {
 }
 
 
-def _build_parent_payload(**request_overrides):
+def _build_parent_payload(
+    **request_overrides: Any,
+) -> tuple[BudgetWindowBatchRequest, dict[str, Any]]:
     request_fields = {
         "country": "us",
         "region": "us",
@@ -89,7 +93,7 @@ def test_build_child_simulation_request_removes_batch_only_fields():
     assert "_metadata" not in child_request.payload
 
 
-def _year_request(**request_overrides) -> dict:
+def _year_request(**request_overrides: Any) -> dict[str, Any]:
     """Return the 2028 year request of a window built with ``request_overrides``."""
     _, payload = _build_parent_payload(**request_overrides)
     context = build_batch_context(payload, batch_job_id="parent-123")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
+from typing import Any
 
 import policyengine_simulation_contract.budget_window_state as state_module
 import pytest
@@ -171,7 +172,7 @@ def mock_batch_modal(monkeypatch):
 
 def _build_parent_payload(
     *, window_size: int = 3, max_parallel: int = 2, region: str = "us"
-):
+) -> tuple[BudgetWindowBatchRequest, dict[str, Any]]:
     request = BudgetWindowBatchRequest(
         country="us",
         region=region,

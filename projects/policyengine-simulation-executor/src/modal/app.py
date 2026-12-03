@@ -339,7 +339,8 @@ def _job_progress_reporter() -> "JobProgressReporter":
 
     Budget-window children are ordinary ``run_simulation`` calls, so each
     writes a record under its own call id. ``/budget-window-jobs`` does not
-    read those records yet; the writes are a few small Dict puts per year.
+    read those records yet; the writes are a few small Dict puts per year,
+    plus one per region group for a year that splits by region group.
     """
     from policyengine_simulation_contract.job_progress_state import (  # noqa: PLC0415  # resolved per call so tests can patch job_progress_state
         get_job_progress,

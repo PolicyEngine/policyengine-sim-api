@@ -108,9 +108,10 @@ def build_child_simulation_request(
     Batch-only fields are stripped, and ``report_type`` names the request a
     year of a multi-year report. The year splits by region group under the
     rule a single-year request follows (``should_run_segmented_national``).
-    ``segmented`` is set on every year to the rule's answer: ``true`` for a
-    plain US nationwide year, ``false`` for every other year, as before. The
-    batch runs at most ``max_running_years`` years at once.
+    ``segmented`` is set on every year to the rule's answer: ``true`` when
+    the year splits (a plain US nationwide year without labour-supply
+    responses or ``segmented: false``), ``false`` for every other year, as
+    before. The batch runs at most ``max_running_years`` years at once.
     """
     payload = build_child_payload(
         context.raw_params,
