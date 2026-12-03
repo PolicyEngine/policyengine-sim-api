@@ -341,6 +341,32 @@ the service's identity and the operation's name, kind and outcome, and each
 call number would make another series. `container_start` has three values.
 Records from apps deployed before these attributes carry neither.
 
+## Runtime lifetime in Modal functions
+
+Each v2 Modal function call builds its own observability runtime and shuts it
+down before returning, except the household functions (`calculate_household_us`
+and `calculate_household_uk`). Shutting down waits up to 2 s for the call's
+logs to be written and up to 3 s for its spans and metrics to be exported, and
+each new runtime builds its Cloud Logging client and OpenTelemetry exporters
+again. A household call answers in a few seconds, so that added about 2.8 s to
+a warm US call on production.
+
+A household function's runtime is its container's instead
+(`ContainerObservability` in `src/modal/container_observability.py`): the
+container's first call builds it, later calls reuse it, and no call shuts it
+down. It sends from background threads without holding an answer: logs as
+they arrive, spans every 5 s and metrics every 60 s. Python's exit handlers
+shut it down, sending what is left, when Modal stops the container. A
+container that ends without a normal Python exit (out of memory, a crash, a
+forced stop) loses what was still queued: at most a few seconds of logs and
+spans, and up to a minute of metrics.
+
+Build a kept runtime inside a call, never in a memory snapshot hook: a
+runtime built before the snapshot holds threads and connections that a
+restored container doesn't have. The simulation workers, whose containers
+restore from a snapshot, build theirs per call for that reason, and so each
+restored container reports its own process identity.
+
 ## Metric resource identity
 
 Every process that emits OpenTelemetry metrics must have a unique

@@ -1,0 +1,1 @@
+API v2's household calculation functions keep one observability runtime for each Modal container instead of building one for each call and waiting for its logs, spans and metrics to be sent before answering, which took about 2.8 s of a warm US calculation.
