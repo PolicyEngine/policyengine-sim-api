@@ -254,6 +254,7 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
     *,
     environment: str,
     manifest_name: str,
+    default_min_containers: int,  # noqa: ARG001  # placeholder until the change
     open_manifest: Callable[[str, str], V2ManifestStore],
     list_apps: Callable[[str], str],
     lookup: FunctionLookup,
@@ -314,6 +315,8 @@ def _argument_parser() -> argparse.ArgumentParser:
         required=True,
         help="The v2 version manifest's Modal Dict.",
     )
+    # Placeholder until the change.
+    parser.add_argument("--default-min-containers", type=int, required=True)
     return parser
 
 
@@ -332,6 +335,7 @@ def main(
     return lower_replaced_household_containers(
         environment=args.environment,
         manifest_name=args.manifest_name,
+        default_min_containers=args.default_min_containers,
         open_manifest=open_manifest,
         list_apps=list_apps,
         lookup=lookup,

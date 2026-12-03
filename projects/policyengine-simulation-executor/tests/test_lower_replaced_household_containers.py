@@ -1,12 +1,14 @@
-"""Tests for the script that stops replaced v2 apps' household containers.
+"""Tests for the script that keeps household containers only in the v2 default.
 
 A production deploy keeps one container running for each household function
 of the v2 app it deploys, and every .py version's app stays deployed. Once
-the deploy has moved the v2 manifest's default, the script sets the minimum
-to 0 on the household functions of every other deployed v2 app in the
-environment. Each test runs it against a manifest store held in memory, the
-JSON ``modal app list --json`` prints, and fake Modal functions that record
-each ``update_autoscaler`` call, so no test reaches Modal.
+the deploy has moved the v2 manifest's default, the script sets the default's
+household functions to the environment's minimum, in case an earlier run set
+them to 0, and the minimum to 0 on the household functions of every other
+deployed v2 app in the environment. Each test runs it against a manifest
+store held in memory, the JSON ``modal app list --json`` prints, and fake
+Modal functions that record each ``autoscaler.update`` call, so no test
+reaches Modal.
 """
 
 from __future__ import annotations
@@ -165,7 +167,7 @@ def _app_list(*entries: dict[str, object]) -> str:
 class FakeModal:
     """The manifest Dict, ``modal app list`` and Modal functions, recording each use."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913  # one keyword for each Modal answer a test sets
         self,
         *,
         store: dict[str, object] | None,
@@ -173,16 +175,22 @@ class FakeModal:
         missing: frozenset[tuple[str, str]] = frozenset(),
         missing_at_lookup: frozenset[tuple[str, str]] = frozenset(),
         failing: frozenset[tuple[str, str]] = frozenset(),
+        returned_minimums: dict[tuple[str, str], int | None] | None = None,
     ) -> None:
         self.store = store
         self.app_list = app_list
         self.missing = missing
         self.missing_at_lookup = missing_at_lookup
         self.failing = failing
+        # The minimum Modal reports after an update, where it isn't the one
+        # requested.
+        self.returned_minimums = returned_minimums or {}
         self.manifests_opened: list[tuple[str, str]] = []
         self.app_lists: list[str] = []
         self.lookups: list[tuple[str, str, str]] = []
         self.updates: list[tuple[str, str, str, dict[str, object]]] = []
+        # Each update Modal accepted: the function and the minimum it reported.
+        self.applied: list[tuple[str, str, int | None]] = []
 
     def open_manifest(self, manifest_name: str, environment: str):
         self.manifests_opened.append((manifest_name, environment))
@@ -201,26 +209,45 @@ class FakeModal:
             msg = f"Function '{application_name}.{function_name}' not found"
             raise NotFoundError(msg)
 
-        def update_autoscaler(**settings: object) -> None:
+        def update(**settings: object) -> SimpleNamespace:
+            """Stand in for ``Function.autoscaler.update``."""
             self.updates.append(
                 (application_name, function_name, environment, settings)
             )
-            if (application_name, function_name) in self.missing:
+            function = (application_name, function_name)
+            if function in self.missing:
                 msg = f"Function '{application_name}.{function_name}' not found"
                 raise NotFoundError(msg)
-            if (application_name, function_name) in self.failing:
+            if function in self.failing:
                 msg = "the autoscaler update was refused"
                 raise RuntimeError(msg)
+            minimum = self.returned_minimums.get(function, settings["min_containers"])
+            self.applied.append((application_name, function_name, minimum))
+            # Modal's FunctionAutoscalerSettings after the update.
+            return SimpleNamespace(
+                min_containers=minimum,
+                max_containers=20,
+                scaledown_window=600,
+                buffer_containers=None,
+            )
 
-        return SimpleNamespace(update_autoscaler=update_autoscaler)
+        # Only the current API: the deprecated update_autoscaler is absent.
+        return SimpleNamespace(autoscaler=SimpleNamespace(update=update))
 
     def lowered(self) -> list[tuple[str, str]]:
-        """Return each function whose update set the minimum to 0 and succeeded."""
+        """Return each function whose update Modal reports left a minimum of 0."""
         return [
             (application_name, function_name)
-            for application_name, function_name, _environment, settings in self.updates
-            if settings == {"min_containers": 0}
-            and (application_name, function_name) not in self.missing | self.failing
+            for application_name, function_name, minimum in self.applied
+            if not minimum
+        ]
+
+    def set_on(self, application_name: str) -> list[tuple[str, dict[str, object]]]:
+        """Return each update requested for ``application_name``'s functions."""
+        return [
+            (function_name, settings)
+            for name, function_name, _environment, settings in self.updates
+            if name == application_name
         ]
 
 
@@ -228,6 +255,8 @@ def _run(fake: FakeModal, environment: str = "main", **overrides) -> int:
     return lowering.lower_replaced_household_containers(
         environment=environment,
         manifest_name=overrides.pop("manifest_name", V2_VERSION_MANIFEST_NAME),
+        # Production's minimum unless a test gives another.
+        default_min_containers=overrides.pop("default_min_containers", 1),
         open_manifest=fake.open_manifest,
         list_apps=fake.list_apps,
         lookup=fake.lookup,
@@ -259,16 +288,63 @@ def test_every_replaced_v2_app_stops_keeping_household_containers(capsys):
 
     assert _run(fake) == 0
 
-    # Only the minimum changes, to 0, in the deploy's Modal environment;
-    # oldest first, so a run's output reads the same each time.
+    # Only the minimum changes, in the deploy's Modal environment: first the
+    # default's functions, to the environment's minimum, then each replaced
+    # app's, to 0, oldest first, so a run's output reads the same each time.
     assert fake.updates == [
+        (application_name, function_name, "main", {"min_containers": 1})
+        for application_name, function_name in _both_functions(NEWEST)
+    ] + [
         (application_name, function_name, "main", {"min_containers": 0})
         for application_name, function_name in _both_functions(OLDEST, OLDER)
     ]
     output = capsys.readouterr().out
-    assert f"kept: {v2_application_name(NEWEST)}, the v2 default" in output
+    assert f"the v2 default: {v2_application_name(NEWEST)}" in output
+    for application_name, function_name in _both_functions(NEWEST):
+        assert f"set: {application_name}.{function_name}: minimum 1" in output
     for application_name, function_name in _both_functions(OLDEST, OLDER):
         assert f"lowered: {application_name}.{function_name}" in output
+
+
+def test_a_default_an_earlier_run_lowered_gets_its_containers_back():
+    """Re-running a deployment's failed jobs can make a lowered app the default.
+
+    A later deployment's run set that app's functions to 0, and the rerun
+    doesn't deploy it again, so the script sets them back.
+    """
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(OLDER)), _app(v2_application_name(NEWEST))
+        ),
+    )
+
+    assert _run(fake) == 0
+
+    assert fake.set_on(v2_application_name(NEWEST)) == [
+        (function_name, {"min_containers": 1}) for function_name in HOUSEHOLD_FUNCTIONS
+    ]
+    assert [
+        (application_name, function_name)
+        for application_name, function_name, minimum in fake.applied
+        if minimum == 1
+    ] == _both_functions(NEWEST)
+
+
+def test_staging_sets_the_default_to_its_own_minimum():
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+    )
+
+    assert _run(fake, environment="staging", default_min_containers=0) == 0
+
+    assert fake.set_on(v2_application_name(NEWEST)) == [
+        (function_name, {"min_containers": 0}) for function_name in HOUSEHOLD_FUNCTIONS
+    ]
+    assert fake.lowered() == _both_functions(NEWEST, OLDER)
 
 
 DEFAULT_APPLICATION = v2_application_name(PRERELEASE)
@@ -295,10 +371,18 @@ def test_the_default_app_is_never_lowered(default_names):
     assert _run(fake) == 0
 
     assert fake.lowered() == _both_functions(OLDER)
-    assert not [
+    # The default's functions get only the environment's minimum, under the
+    # name the manifest gives its app.
+    assert [
         lookup
         for lookup in fake.lookups
         if lookup[0].casefold() == DEFAULT_APPLICATION.casefold()
+    ] == [
+        (DEFAULT_APPLICATION, function_name, "main")
+        for function_name in HOUSEHOLD_FUNCTIONS
+    ]
+    assert fake.set_on(DEFAULT_APPLICATION) == [
+        (function_name, {"min_containers": 1}) for function_name in HOUSEHOLD_FUNCTIONS
     ]
 
 
@@ -361,7 +445,10 @@ def test_only_v2_worker_apps_are_touched(application_name):
 
     # The replaced v2 app beside it is still lowered.
     assert fake.lowered() == _both_functions(OLDER)
-    assert {lookup[0] for lookup in fake.lookups} == {v2_application_name(OLDER)}
+    assert {lookup[0] for lookup in fake.lookups} == {
+        v2_application_name(NEWEST),
+        v2_application_name(OLDER),
+    }
 
 
 @pytest.mark.parametrize(
@@ -424,7 +511,7 @@ def test_the_run_reads_and_changes_only_its_own_modal_environment(environment):
     assert {update[2] for update in fake.updates} == {environment}
 
 
-def test_with_no_replaced_app_nothing_changes(capsys):
+def test_with_no_replaced_app_only_the_default_is_set(capsys):
     fake = FakeModal(
         store=_manifest_store(versions=(NEWEST,), default=NEWEST),
         app_list=_app_list(_app(v2_application_name(NEWEST))),
@@ -432,7 +519,10 @@ def test_with_no_replaced_app_nothing_changes(capsys):
 
     assert _run(fake) == 0
 
-    assert fake.lookups == []
+    assert fake.updates == [
+        (v2_application_name(NEWEST), function_name, "main", {"min_containers": 1})
+        for function_name in HOUSEHOLD_FUNCTIONS
+    ]
     assert "no replaced v2 app is deployed" in capsys.readouterr().out
 
 
@@ -482,9 +572,99 @@ def test_a_failed_update_fails_the_run_after_every_other_function_is_tried(capsy
         f"failed: {failed[0]}.{failed[1]}: "
         "RuntimeError: the autoscaler update was refused"
     ) in output
+    assert f"1 household function was not changed: {failed[0]}.{failed[1]}" in output
+
+
+@pytest.mark.parametrize("where", ["lookup", "update"])
+def test_a_default_without_household_functions_fails_the_run(where, capsys):
+    """The simulation service calls the default's household functions."""
+    default_functions = frozenset(_both_functions(NEWEST))
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        missing=default_functions if where == "update" else frozenset(),
+        missing_at_lookup=default_functions if where == "lookup" else frozenset(),
+    )
+
+    assert _run(fake) == 1
+
+    # The replaced app is still lowered.
+    assert fake.lowered() == _both_functions(OLDER)
+    output = capsys.readouterr().out
+    for application_name, function_name in _both_functions(NEWEST):
+        assert (
+            f"failed: {application_name}.{function_name}: NotFoundError: "
+            f"Function '{application_name}.{function_name}' not found"
+        ) in output
+    assert "2 household functions were not changed: " in output
+
+
+def test_a_failed_update_of_the_default_fails_the_run(capsys):
+    failed = (v2_application_name(NEWEST), "calculate_household_uk")
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        failing=frozenset({failed}),
+    )
+
+    assert _run(fake) == 1
+
+    assert fake.lowered() == _both_functions(OLDER)
+    assert f"1 household function was not changed: {failed[0]}.{failed[1]}" in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize(
+    ("function", "returned", "requested"),
+    [
+        ((v2_application_name(OLDER), "calculate_household_us"), 1, 0),
+        ((v2_application_name(NEWEST), "calculate_household_uk"), 0, 1),
+        ((v2_application_name(NEWEST), "calculate_household_us"), None, 1),
+    ],
+    ids=["replaced-still-kept", "default-left-at-0", "default-without-minimum"],
+)
+def test_an_update_modal_reports_as_not_applied_fails_the_run(
+    function, returned, requested, capsys
+):
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        returned_minimums={function: returned},
+    )
+
+    assert _run(fake) == 1
+
+    output = capsys.readouterr().out
     assert (
-        f"1 household function still keeps its containers: {failed[0]}.{failed[1]}"
+        f"failed: {function[0]}.{function[1]}: Modal reports a minimum of "
+        f"{returned or 0}, not {requested}"
     ) in output
+    assert f"1 household function was not changed: {function[0]}.{function[1]}" in (
+        output
+    )
+
+
+def test_modal_reporting_no_minimum_after_lowering_counts_as_0():
+    """Modal's settings give None for a minimum it holds as unset, which is 0."""
+    function = (v2_application_name(OLDER), "calculate_household_uk")
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        returned_minimums={function: None},
+    )
+
+    assert _run(fake) == 0
+
+    assert fake.lowered() == _both_functions(OLDER)
 
 
 @pytest.mark.parametrize(
@@ -539,6 +719,34 @@ def test_an_unreadable_app_list_lowers_nothing(app_list):
     )
 
     with pytest.raises(lowering.HouseholdContainerLoweringError):
+        _run(fake)
+
+    assert fake.lookups == []
+
+
+@pytest.mark.parametrize(
+    "default_entries",
+    [
+        [],
+        [_app(v2_application_name(NEWEST), state="stopped")],
+        # A state text other than the one this client prints, as a change of
+        # the client's output would give.
+        [_app(v2_application_name(NEWEST), state="Deployed")],
+        [_app(v2_application_name(NEWEST), state="deployed (v2)")],
+    ],
+    ids=["not-listed", "listed-as-stopped", "other-letter-case", "other-text"],
+)
+def test_without_the_default_listed_as_deployed_nothing_changes(default_entries):
+    """The default's app is deployed, so a list without it can't be trusted."""
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(*default_entries, _app(v2_application_name(OLDER))),
+    )
+
+    with pytest.raises(
+        lowering.HouseholdContainerLoweringError,
+        match=f"does not list the v2 default's app {v2_application_name(NEWEST)}",
+    ):
         _run(fake)
 
     assert fake.lookups == []
@@ -683,24 +891,49 @@ def test_main_runs_with_the_arguments_the_workflow_passes():
     )
 
     result = lowering.main(
-        ["--environment", "main", "--manifest-name", V2_VERSION_MANIFEST_NAME],
+        [
+            "--environment",
+            "main",
+            "--manifest-name",
+            V2_VERSION_MANIFEST_NAME,
+            "--default-min-containers",
+            "1",
+        ],
         open_manifest=fake.open_manifest,
         list_apps=fake.list_apps,
         lookup=fake.lookup,
     )
 
     assert result == 0
+    assert fake.set_on(v2_application_name(NEWEST)) == [
+        (function_name, {"min_containers": 1}) for function_name in HOUSEHOLD_FUNCTIONS
+    ]
     assert fake.lowered() == _both_functions(OLDER)
+
+
+MANIFEST_ARGUMENTS = ["--manifest-name", V2_VERSION_MANIFEST_NAME]
+MINIMUM_ARGUMENTS = ["--default-min-containers", "1"]
 
 
 @pytest.mark.parametrize(
     "arguments",
     [
         [],
-        ["--environment", "main"],
-        ["--manifest-name", V2_VERSION_MANIFEST_NAME],
-        ["--environment", "", "--manifest-name", V2_VERSION_MANIFEST_NAME],
-        ["--environment", "  ", "--manifest-name", V2_VERSION_MANIFEST_NAME],
+        ["--environment", "main", *MINIMUM_ARGUMENTS],
+        [*MANIFEST_ARGUMENTS, *MINIMUM_ARGUMENTS],
+        ["--environment", "", *MANIFEST_ARGUMENTS, *MINIMUM_ARGUMENTS],
+        ["--environment", "  ", *MANIFEST_ARGUMENTS, *MINIMUM_ARGUMENTS],
+        ["--environment", "main", *MANIFEST_ARGUMENTS],
+        *(
+            [
+                "--environment",
+                "main",
+                *MANIFEST_ARGUMENTS,
+                "--default-min-containers",
+                value,
+            ]
+            for value in ("", "-1", "one", " 1", "1.0", "+1", "٢")
+        ),
     ],
     ids=[
         "nothing",
@@ -708,9 +941,17 @@ def test_main_runs_with_the_arguments_the_workflow_passes():
         "no-environment",
         "empty-environment",
         "blank-environment",
+        "no-default-minimum",
+        "empty-minimum",
+        "negative-minimum",
+        "minimum-not-a-number",
+        "minimum-with-a-space",
+        "minimum-not-whole",
+        "minimum-with-a-sign",
+        "minimum-in-other-digits",
     ],
 )
-def test_main_refuses_a_missing_environment_or_manifest_name(arguments):
+def test_main_refuses_missing_or_invalid_arguments(arguments):
     fake = FakeModal(store=None, app_list="[]")
 
     with pytest.raises(SystemExit) as exited:

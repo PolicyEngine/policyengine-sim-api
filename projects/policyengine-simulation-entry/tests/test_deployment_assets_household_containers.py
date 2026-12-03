@@ -5,7 +5,8 @@ container count and idle window for the household functions: production
 keeps one container per country, with extra containers stopped after ten
 idle minutes; staging keeps none, with Modal's 60 seconds. Every .py
 version's v2 app stays deployed, so once the v2 default has moved, a job of
-its own sets the minimum to 0 on every other v2 app's household functions.
+its own sets the default's household functions to the environment's minimum
+again and every other v2 app's to 0.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ SCALEDOWN_WINDOW_INPUT = "household_function_scaledown_window_seconds"
 V2_DEPLOY_STEP = "Deploy the additional versioned v2 Modal application"
 DEFAULT_JOB = "publish_stage12_v2_default"
 LOWERING_JOB = "lower_replaced_household_containers"
-LOWERING_STEP = "Stop keeping household containers in replaced v2 apps"
+LOWERING_STEP = "Keep household containers running only in the v2 default's app"
 LOWERING_MODULE = "src.modal.utils.lower_replaced_household_containers"
 EXECUTOR_DIRECTORY = "projects/policyengine-simulation-executor"
 
@@ -176,10 +177,12 @@ def test_the_lowering_step_runs_the_script_in_the_deploys_modal_environment():
     job = _lowering_job()
     step = _step(job, LOWERING_STEP)
 
+    # The default's functions get the minimum the deploy gave the v2 app.
     assert step["run"] == (
         f"uv run --frozen python -m {LOWERING_MODULE} "
         '--environment "${{ inputs.modal_environment }}" '
-        "--manifest-name simulation-api-v2-version-manifest"
+        "--manifest-name simulation-api-v2-version-manifest "
+        f'--default-min-containers "${{{{ inputs.{MIN_CONTAINERS_INPUT} }}}}"'
     )
     assert step["working-directory"] == EXECUTOR_DIRECTORY
     # Only Modal's tokens: the script reads the manifest and changes the
