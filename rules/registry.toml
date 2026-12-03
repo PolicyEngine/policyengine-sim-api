@@ -809,9 +809,9 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.household-containers-follow-the-default"
 category = "deployment"
-statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household functions for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the minimum to 0 on the household functions of every other deployed v2 app, so a failure there never puts the previous default back."
+statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household functions for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household functions to that minimum and every other deployed v2 app's to 0, so a failure there never puts the previous default back."
 rationale = "projects/policyengine-simulation-executor/README.md#household-containers"
-scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/workflows/simulation-deploy.yml", ".github/workflows/stage12-deploy.yml", "projects/policyengine-simulation-executor/src/modal/v2_household_scaling.py", "projects/policyengine-simulation-executor/src/modal/utils/lower_replaced_household_containers.py"]
+scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/workflows/simulation-deploy.yml", ".github/workflows/stage12-deploy.yml", "projects/policyengine-simulation-executor/src/modal/v2_app.py", "projects/policyengine-simulation-executor/src/modal/v2_household_scaling.py", "projects/policyengine-simulation-executor/src/modal/utils/lower_replaced_household_containers.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
@@ -842,6 +842,8 @@ nodes = [
   "projects/policyengine-simulation-executor/tests/test_v2_household_scaling.py::test_an_invalid_setting_stops_the_v2_app_deploy",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_household_functions_are_both_countries",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_every_replaced_v2_app_stops_keeping_household_containers",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_default_an_earlier_run_lowered_gets_its_containers_back",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_staging_sets_the_default_to_its_own_minimum",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_default_app_is_never_lowered",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_default_is_read_from_the_stored_manifest",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_v2_app_the_manifest_does_not_name_is_lowered",
@@ -849,11 +851,16 @@ nodes = [
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_only_deployed_apps_are_lowered",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_an_app_listed_as_stopped_and_deployed_is_lowered_once",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_run_reads_and_changes_only_its_own_modal_environment",
-  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_with_no_replaced_app_nothing_changes",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_with_no_replaced_app_only_the_default_is_set",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_an_app_without_household_functions_is_skipped",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_failed_update_fails_the_run_after_every_other_function_is_tried",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_default_without_household_functions_fails_the_run",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_failed_update_of_the_default_fails_the_run",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_an_update_modal_reports_as_not_applied_fails_the_run",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_modal_reporting_no_minimum_after_lowering_counts_as_0",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_without_a_valid_manifest_nothing_is_listed_or_lowered",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_an_unreadable_app_list_lowers_nothing",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_without_the_default_listed_as_deployed_nothing_changes",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_v1_routing_state_is_never_read_as_the_manifest",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_app_list_comes_from_modal_app_list_as_json",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_failed_modal_app_list_is_an_error",
@@ -861,7 +868,7 @@ nodes = [
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_modal_functions_are_looked_up_in_the_given_environment",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_manifest_is_opened_without_creating_it",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_main_runs_with_the_arguments_the_workflow_passes",
-  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_main_refuses_a_missing_environment_or_manifest_name",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_main_refuses_missing_or_invalid_arguments",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"

@@ -1250,15 +1250,19 @@ jobs:
         run: ../../.github/scripts/stage12-v2-default-restore.sh
 
   lower_replaced_household_containers:
-    name: Stop keeping household containers in replaced v2 apps
+    name: Keep household containers running only in the v2 default's app
     # Each .py version's v2 app stays deployed, and a deploy gives its
     # household functions the environment's minimum container count, one in
     # production. The simulation service calls only the v2 default's, so once
-    # the default has moved, this sets the minimum to 0 on every other
-    # deployed v2 app's household functions. Its own job, after the default
-    # job succeeded, so a failed run puts back no Stage 12 default. A failure
+    # the default has moved, this sets the default's household functions to
+    # that minimum (an earlier run may have set them to 0, and a rerun of
+    # failed jobs can make them the default without deploying them) and every
+    # other deployed v2 app's to 0. Its own job, after the default job
+    # succeeded, so a failed run puts back no Stage 12 default. A failure
     # fails this workflow call, so in the beta deployment it skips the
-    # production deployment, as a failed runtime estimates deploy does.
+    # production deployment and the client publishing, as a failed runtime
+    # estimates deploy does; in the production deployment it fails the run,
+    # which also stops the client publishing.
     if: >-
       ${{
         !cancelled() &&
@@ -1287,13 +1291,14 @@ jobs:
         run: uv sync --frozen
 
       # Reads the default from the environment's v2 manifest and lists the
-      # environment's apps with modal app list; only Modal's tokens.
-      - name: Stop keeping household containers in replaced v2 apps
+      # environment's apps with modal app list; only Modal's tokens. The
+      # default's functions get the minimum the v2 deploy step gave the app.
+      - name: Keep household containers running only in the v2 default's app
         working-directory: projects/policyengine-simulation-executor
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: uv run --frozen python -m src.modal.utils.lower_replaced_household_containers --environment "${{ inputs.modal_environment }}" --manifest-name simulation-api-v2-version-manifest
+        run: uv run --frozen python -m src.modal.utils.lower_replaced_household_containers --environment "${{ inputs.modal_environment }}" --manifest-name simulation-api-v2-version-manifest --default-min-containers "${{ inputs.household_function_min_containers }}"
 
   deploy_runtime_estimates:
     name: Deploy the scheduled runtime estimates app after every check

@@ -1,28 +1,40 @@
-"""Stop keeping household containers running in replaced v2 apps.
+"""Keep household containers running only in the v2 default's app.
 
 The simulation service sends household calculations only to the household
 functions of the v2 version manifest's default worker. A deploy of
 ``src/modal/v2_app.py`` gives each household function its environment's
 minimum container count (``src/modal/v2_household_scaling.py``; one in
 production), and every .py version's v2 app stays deployed. So once a deploy
-has moved the default, the deploy workflow runs this, which sets the minimum
-to 0 on the household functions of every other deployed v2 app in the
-environment, through Modal's ``update_autoscaler``. A later ``modal deploy``
-of such an app gives its functions the deploy's minimum again.
+has moved the default, the deploy workflow runs this, which, through Modal's
+``Function.autoscaler.update``:
 
-- **The app it keeps** is the default worker's, read from the manifest as
-  stored. No app whose name matches it, ignoring letter case, is changed.
-- **The apps it changes** are those ``modal app list --json`` lists as
+1. sets the default's household functions to the environment's minimum
+   (``--default-min-containers``), since an earlier run may have set them to
+   0 while the app wasn't the default, and a rerun of a deployment's failed
+   jobs can make it the default without deploying it again;
+2. sets the minimum to 0 on the household functions of every other deployed
+   v2 app in the environment.
+
+A later ``modal deploy`` of an app gives its functions the deploy's minimum
+again.
+
+- **The default** is the default worker's app, read from the manifest as
+  stored. ``modal app list`` must list it as deployed, or the list can't be
+  trusted (another format, or another environment's), and nothing changes.
+  No other app whose name matches it, ignoring letter case, is lowered.
+- **The apps it lowers** are those ``modal app list --json`` lists as
   deployed under a v2 worker app's name (``policyengine-simulation-v2-py``
   and a version), including any whose deploy failed before the manifest
   named it. The v1 apps and every other app are left alone.
 - **Only the minimum changes**: an app's idle window and container limit
-  stay as deployed.
+  stay as deployed. An update counts only when the settings Modal returns
+  hold the minimum requested.
 
-Exit status 0 when every household function of those apps was lowered, or
-doesn't exist (an app from before the household functions); 1 when any
-update failed, after every other function was tried. When the manifest or
-the app list can't be read, it raises before changing anything.
+Exit status 0 when every change was made, a replaced app without household
+functions (an app from before them) included; 1 when any update failed, a
+default's function was missing, or Modal reported another minimum, after
+every other function was tried. When the manifest or the app list can't be
+read, it raises before changing anything.
 """
 
 from __future__ import annotations
@@ -57,6 +69,7 @@ HOUSEHOLD_FUNCTION_NAMES: tuple[str, ...] = tuple(
 )
 # The minimum a replaced app's household functions keep.
 REPLACED_MIN_CONTAINERS = 0
+_WHOLE_NUMBER = re.compile(r"[0-9]+")
 # The state ``modal app list --json`` gives an app that is deployed.
 DEPLOYED_STATE = "deployed"
 # A v2 worker app's name: the prefix and a version with its dots and plus
@@ -72,11 +85,29 @@ class HouseholdContainerLoweringError(RuntimeError):
     """The manifest or the app list could not be opened or read; nothing changed."""
 
 
+class AutoscalerSettings(Protocol):
+    """A function's autoscaler settings, as Modal returns them after an update."""
+
+    @property
+    def min_containers(self) -> int | None:
+        """The minimum container count; None when Modal holds none, which is 0."""
+        ...
+
+
+class FunctionAutoscaler(Protocol):
+    """A deployed function's autoscaler, ``Function.autoscaler`` in Modal."""
+
+    def update(self, *, min_containers: int) -> AutoscalerSettings:
+        """Change the minimum container count until the app's next deploy."""
+        ...
+
+
 class AutoscaledFunction(Protocol):
     """A deployed Modal function whose autoscaler settings can be changed."""
 
-    def update_autoscaler(self, *, min_containers: int) -> object:
-        """Change the function's minimum container count until its next deploy."""
+    @property
+    def autoscaler(self) -> FunctionAutoscaler:
+        """The function's autoscaler."""
         ...
 
 
@@ -91,12 +122,23 @@ class FunctionLookup(Protocol):
 
 
 @dataclass(frozen=True)
-class LoweringOutcome:
-    """What happened to one household function of one replaced app."""
+class MinimumChange:
+    """A minimum container count to give one household function."""
 
     application_name: str
     function_name: str
-    result: Literal["lowered", "no such function", "failed"]
+    min_containers: int
+    # The default's functions must exist: the simulation service calls them.
+    of_default: bool
+
+
+@dataclass(frozen=True)
+class MinimumOutcome:
+    """What happened to one household function's minimum."""
+
+    application_name: str
+    function_name: str
+    result: Literal["set", "lowered", "no such function", "failed"]
     detail: str = ""
 
     def line(self) -> str:
@@ -127,7 +169,8 @@ def replaced_v2_applications(app_list: str, *, default_application: str) -> list
 
     ``app_list`` is what ``modal app list --json`` prints. The names come
     sorted, each once. Raises HouseholdContainerLoweringError when it isn't a
-    JSON list of objects that each have a text name and state.
+    JSON list of objects that each have a text name and state, or doesn't
+    list the default's app as deployed.
     """
     try:
         entries = json.loads(app_list)
@@ -138,6 +181,7 @@ def replaced_v2_applications(app_list: str, *, default_application: str) -> list
         msg = "modal app list did not print a JSON list"
         raise HouseholdContainerLoweringError(msg)
     replaced: set[str] = set()
+    default_listed = False
     for entry in entries:
         if not (
             isinstance(entry, dict)
@@ -147,47 +191,99 @@ def replaced_v2_applications(app_list: str, *, default_application: str) -> list
             msg = f"modal app list printed an entry without a name and state: {entry!r}"
             raise HouseholdContainerLoweringError(msg)
         name = entry["description"]
-        if (
-            entry["state"] == DEPLOYED_STATE
-            and _V2_WORKER_APPLICATION.fullmatch(name)
-            and name.casefold() != default_application.casefold()
-        ):
+        if entry["state"] != DEPLOYED_STATE:
+            continue
+        if name.casefold() == default_application.casefold():
+            default_listed = True
+        elif _V2_WORKER_APPLICATION.fullmatch(name):
             replaced.add(name)
+    if not default_listed:
+        msg = (
+            f"modal app list does not list the v2 default's app "
+            f"{default_application} as deployed, so the list can't be trusted"
+        )
+        raise HouseholdContainerLoweringError(msg)
     return sorted(replaced)
 
 
-def lower_household_functions(
-    applications: Iterable[str], *, environment: str, lookup: FunctionLookup
-) -> list[LoweringOutcome]:
-    """Set the minimum to 0 on each household function of ``applications``.
+def planned_changes(
+    default_application: str,
+    replaced_applications: Iterable[str],
+    *,
+    default_min_containers: int,
+) -> list[MinimumChange]:
+    """Return the default's functions at ``default_min_containers``, then the rest at 0.
 
-    Every function is tried, whatever happened to the ones before it.
+    The default comes first, so its containers start before any other app's
+    stop.
     """
     return [
-        _lower(application_name, function_name, environment, lookup)
-        for application_name in applications
+        MinimumChange(
+            default_application, function_name, default_min_containers, of_default=True
+        )
+        for function_name in HOUSEHOLD_FUNCTION_NAMES
+    ] + [
+        MinimumChange(
+            application_name,
+            function_name,
+            REPLACED_MIN_CONTAINERS,
+            of_default=False,
+        )
+        for application_name in replaced_applications
         for function_name in HOUSEHOLD_FUNCTION_NAMES
     ]
 
 
-def _lower(
-    application_name: str, function_name: str, environment: str, lookup: FunctionLookup
-) -> LoweringOutcome:
+def apply_changes(
+    changes: Iterable[MinimumChange], *, environment: str, lookup: FunctionLookup
+) -> list[MinimumOutcome]:
+    """Make each change; every one is tried, whatever happened to those before it."""
+    return [
+        _apply(change, environment=environment, lookup=lookup) for change in changes
+    ]
+
+
+def _apply(
+    change: MinimumChange, *, environment: str, lookup: FunctionLookup
+) -> MinimumOutcome:
+    application_name, function_name = change.application_name, change.function_name
     try:
-        lookup(application_name, function_name, environment).update_autoscaler(
-            min_containers=REPLACED_MIN_CONTAINERS
-        )
-    except modal.exception.NotFoundError:
-        return LoweringOutcome(application_name, function_name, "no such function")
-    # Each failure is reported, and the other functions are still lowered.
+        settings = lookup(
+            application_name, function_name, environment
+        ).autoscaler.update(min_containers=change.min_containers)
+    except modal.exception.NotFoundError as error:
+        if change.of_default:
+            return MinimumOutcome(
+                application_name,
+                function_name,
+                "failed",
+                f"{type(error).__name__}: {error}",
+            )
+        return MinimumOutcome(application_name, function_name, "no such function")
+    # Each failure is reported, and the other functions are still changed.
     except Exception as error:  # noqa: BLE001
-        return LoweringOutcome(
+        return MinimumOutcome(
             application_name,
             function_name,
             "failed",
             f"{type(error).__name__}: {error}",
         )
-    return LoweringOutcome(application_name, function_name, "lowered")
+    reported = settings.min_containers or 0
+    if reported != change.min_containers:
+        return MinimumOutcome(
+            application_name,
+            function_name,
+            "failed",
+            f"Modal reports a minimum of {reported}, not {change.min_containers}",
+        )
+    if change.of_default:
+        return MinimumOutcome(
+            application_name,
+            function_name,
+            "set",
+            f"minimum {change.min_containers}",
+        )
+    return MinimumOutcome(application_name, function_name, "lowered")
 
 
 def list_applications(
@@ -237,7 +333,11 @@ def list_applications(
 def modal_function(
     application_name: str, function_name: str, environment: str
 ) -> AutoscaledFunction:
-    """Return the deployed Modal function, found when it is first used."""
+    """Return the deployed Modal function, found when it is first used.
+
+    Its ``autoscaler.update`` raises NotFoundError for a missing app or
+    function.
+    """
     return modal.Function.from_name(
         application_name, function_name, environment_name=environment
     )
@@ -254,18 +354,21 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
     *,
     environment: str,
     manifest_name: str,
-    default_min_containers: int,  # noqa: ARG001  # placeholder until the change
+    default_min_containers: int,
     open_manifest: Callable[[str, str], V2ManifestStore],
     list_apps: Callable[[str], str],
     lookup: FunctionLookup,
     report: Callable[[str], object] = print,
 ) -> int:
-    """Lower every replaced v2 app's household functions; return the exit status.
+    """Set the default's household functions, lower the rest; return the exit status.
 
     Reads the default before listing the apps, and changes nothing unless
     both could be read. Raises ValueError for a manifest name that is empty
-    or names the v1 routing state.
+    or names the v1 routing state, or a negative ``default_min_containers``.
     """
+    if default_min_containers < 0:
+        msg = f"the default's minimum must be 0 or more, not {default_min_containers}"
+        raise ValueError(msg)
     assert_separate_manifest_names(v1_name=V1_ROUTING_STATE_NAME, v2_name=manifest_name)
     try:
         store = open_manifest(manifest_name, environment)
@@ -276,12 +379,17 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
     applications = replaced_v2_applications(
         list_apps(environment), default_application=default_application
     )
-    report(f"kept: {default_application}, the v2 default")
+    report(f"the v2 default: {default_application}")
     if not applications:
         report("no replaced v2 app is deployed")
-        return 0
-    outcomes = lower_household_functions(
-        applications, environment=environment, lookup=lookup
+    outcomes = apply_changes(
+        planned_changes(
+            default_application,
+            applications,
+            default_min_containers=default_min_containers,
+        ),
+        environment=environment,
+        lookup=lookup,
     )
     for outcome in outcomes:
         report(outcome.line())
@@ -292,19 +400,17 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
         f"{outcome.application_name}.{outcome.function_name}" for outcome in failed
     )
     if len(failed) == 1:
-        report(f"1 household function still keeps its containers: {names}")
+        report(f"1 household function was not changed: {names}")
     else:
-        report(
-            f"{len(failed)} household functions still keep their containers: {names}"
-        )
+        report(f"{len(failed)} household functions were not changed: {names}")
     return 1
 
 
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Set the minimum container count to 0 on the household functions "
-            "of every deployed v2 app but the v2 default's."
+            "Set the v2 default's household functions to the environment's "
+            "minimum container count, and every other deployed v2 app's to 0."
         )
     )
     parser.add_argument(
@@ -315,9 +421,21 @@ def _argument_parser() -> argparse.ArgumentParser:
         required=True,
         help="The v2 version manifest's Modal Dict.",
     )
-    # Placeholder until the change.
-    parser.add_argument("--default-min-containers", type=int, required=True)
+    parser.add_argument(
+        "--default-min-containers",
+        required=True,
+        type=_container_count,
+        help="The minimum the deploy gave the v2 app's household functions.",
+    )
     return parser
+
+
+def _container_count(value: str) -> int:
+    """Return ``value`` as a whole number of containers, in ASCII digits only."""
+    if not _WHOLE_NUMBER.fullmatch(value):
+        msg = f"must be a whole number of 0 or more, not {value!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return int(value)
 
 
 def main(

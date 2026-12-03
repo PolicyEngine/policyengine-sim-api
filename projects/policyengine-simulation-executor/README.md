@@ -314,36 +314,45 @@ Every policyengine.py version's v2 app stays deployed, and the simulation
 service calls only the default worker's household functions. So after
 `publish_stage12_v2_default` succeeds, the job
 `lower_replaced_household_containers` runs
-`src/modal/utils/lower_replaced_household_containers.py`: it reads the
-default from the manifest, lists the Modal environment's apps with
-`modal app list --json`, and sets the minimum to 0 (`update_autoscaler`) on
-the household functions of every other deployed v2 worker app, including one
-whose deploy failed before the manifest named it. It leaves the idle window,
-the container limit and every other app as they are. A failed update fails
-the job, after every other function has been tried, and so the deployment;
-the default stays where it moved. A later `modal deploy` of a lowered app
-gives its functions the deploy's minimum again.
+`src/modal/utils/lower_replaced_household_containers.py`, which changes only
+minimums, through Modal's `Function.autoscaler.update`:
 
-Two cases leave containers running until the next deployment whose default
+1. It reads the default from the manifest and lists the Modal environment's
+   apps with `modal app list --json`. If the list doesn't show the default's
+   app as deployed, it can't be trusted, and nothing changes.
+2. It sets the default's household functions to the environment's minimum,
+   the same input the v2 deploy step uses. An earlier run may have set them
+   to 0 while the app wasn't the default, and "Re-run failed jobs" on an
+   older deployment can make that app the default again without deploying
+   it.
+3. It sets the minimum to 0 on the household functions of every other
+   deployed v2 worker app, including one whose deploy failed before the
+   manifest named it.
+
+It leaves the idle window, the container limit and every other app as they
+are. A failed update, a default without household functions, or a minimum
+Modal reports other than the one requested fails the job, after every other
+function has been tried, and so the deployment; the default stays where it
+moved. A later `modal deploy` of an app gives its functions the deploy's
+minimum again.
+
+Two cases leave the minimums wrong until the next deployment whose default
 job succeeds:
 
 - **A deployment that fails after deploying its v2 app**, before or during
-  the default move, keeps that app's household containers, because the
-  lowering runs only after a successful move.
+  the default move, keeps that app's household containers, because the job
+  runs only after a successful move.
 - **A default an operator moves by hand**, with `--restore-plan` or a
-  publication, leaves the new default's functions at the lowered minimum, 0,
-  and the app it replaced at the deploy's minimum. To change one function's
-  minimum until
-  its app's next deploy, with Modal credentials for the workspace, run
-  `modal.Function.from_name("<app>", "<function>",
-  environment_name="<modal environment>").update_autoscaler(min_containers=<n>)`
-  from Python in `projects/policyengine-simulation-executor`.
+  publication, keeps the minimums the last run gave: 0 on the new default's
+  functions, and the deploy's minimum on the app it replaced. To put them
+  right before the next deployment, run the script by hand.
 
-To lower the replaced apps by hand, from
+To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run
 `uv run --frozen python -m src.modal.utils.lower_replaced_household_containers
 --environment <modal environment> --manifest-name
-simulation-api-v2-version-manifest`.
+simulation-api-v2-version-manifest --default-min-containers <n>`, with the
+environment's minimum: 1 for `main`, 0 for `staging`.
 
 ## Baseline artifact pipeline (precompute → store → image fetch)
 

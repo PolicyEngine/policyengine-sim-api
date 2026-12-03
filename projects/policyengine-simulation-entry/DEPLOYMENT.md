@@ -107,10 +107,10 @@ stops extra containers after ten idle minutes; staging keeps none, with
 Modal's 60 seconds. Each caller of the reusable deploy sets these with the
 `household_function_min_containers` and
 `household_function_scaledown_window_seconds` inputs. After the default
-moves, `lower_replaced_household_containers` sets the minimum to 0 on every
-other deployed v2 app's household functions, so only the default's
-containers keep running. The executor's README describes the job and the
-cases it leaves to the next deployment.
+moves, `lower_replaced_household_containers` sets the default's household
+functions to that minimum and every other deployed v2 app's to 0, so only
+the default's containers keep running. The executor's README describes the
+job and the cases it leaves to the next deployment.
 
 ### The staging household check
 
