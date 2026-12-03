@@ -336,16 +336,18 @@ function has been tried, and so the deployment; the default stays where it
 moved. A later `modal deploy` of an app gives its functions the deploy's
 minimum again.
 
-Two cases leave the minimums wrong until the next deployment whose default
-job succeeds:
+Three cases leave the minimums wrong until the next deployment whose default
+job succeeds, or until someone runs the script by hand (below):
 
 - **A deployment that fails after deploying its v2 app**, before or during
   the default move, keeps that app's household containers, because the job
   runs only after a successful move.
+- **A run cancelled after the default moved, or a failed run of this job**,
+  leaves the previous default's household containers running, and possibly
+  the new default's functions at 0.
 - **A default an operator moves by hand**, with `--restore-plan` or a
   publication, keeps the minimums the last run gave: 0 on the new default's
-  functions, and the deploy's minimum on the app it replaced. To put them
-  right before the next deployment, run the script by hand.
+  functions, and the deploy's minimum on the app it replaced.
 
 To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run

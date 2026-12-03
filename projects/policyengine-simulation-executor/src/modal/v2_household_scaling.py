@@ -14,8 +14,9 @@ neither, the functions keep no container and use Modal's idle window. An
 invalid value raises ValueError, so the deploy stops.
 
 Every .py version's v2 app stays deployed, so once the v2 default has moved,
-``src/modal/utils/lower_replaced_household_containers.py`` sets the minimum to
-0 on every other app's household functions.
+``src/modal/utils/lower_replaced_household_containers.py`` sets the default's
+household functions to the environment's minimum again and every other
+app's to 0.
 """
 
 from __future__ import annotations
