@@ -257,15 +257,19 @@ values API v1's `run_simulation` records use
 
 - **`country` and `region`:** the request's country, `us` or `uk`, and its
   region code, such as `us`, `state/ca` or `uk`.
-- **`scope`:** `macro` for a report on a dataset, `household` for a report on
-  one household.
-- **`simulation_year`:** the request's year, an integer.
+- **`scope`:** `macro` for a report on a dataset. A request naming one
+  household records `household`, but the coordinator's simulation workers
+  refuse it, so that value appears only on failed calls.
+- **`simulation_year`:** the request's year, an integer. API v1's segmented
+  national runs record it as a string, so cast it before comparing.
 - **`report_type`:** `budget_window_year` for one year of a budget window,
   otherwise `single_year`. The simulation service sets the request's
   `report_type` field on a window's first year, and every later year's request
-  copies it from the year before (`year_calculation`). The request's JSON
-  leaves the field out when it is `single_year`, so a v2 app deployed before
-  the field still accepts every single-year report.
+  is copied from an earlier year's (`year_calculation`), so it keeps the
+  value. The request's JSON leaves the field out when it is `single_year`, so
+  a v2 app deployed before the field still accepts every single-year report.
+  This is the run record's report type, not the `report_type` API v2 stores
+  on a report (`economy`, `budget_window` or `household`).
 - **`breakdown`:** `local_areas` for a UK-wide or nation report on the dataset
   the release sends constituency and local-authority results to, otherwise
   absent. The work it names differs between the APIs: an API v1 `local_areas`
@@ -276,14 +280,21 @@ values API v1's `run_simulation` records use
 - **Which calls are API v2 reports:** shadow calls (`execution_mode: shadow`,
   a second calculation of an API v1 job) and operator direct submissions
   (`execution_mode: authoritative` with no `database_table`) carry the same
-  fields, with `single_year`. Select API v2 report runs by
+  fields, with `single_year`. Household report runs also name
+  `database_table = report_runs`. Select API v2 report runs by the operation
+  name `stage12_coordinator_execution` together with
   `database_table = report_runs`, not by `execution_mode`.
+- **More than one record per report run:** a call that finds its report run
+  already held by another call, or already finished, returns `deduplicated`
+  within seconds and writes a successful record with the same fields; a
+  preempted call's retry writes its own record too. A summary of run times
+  must keep one record per report run (`database_row_id`).
 - **Calls without them:** calls served by a v2 app deployed before these
   attributes name none of them, and their `service.version` is the
   observability package's fallback. A budget window whose first year was
   requested before the simulation service sent the field records every year
   as `single_year`, including years that run after the deploy, because each
-  later year copies its request from the first.
+  later year's request is copied from an earlier year's.
 
 ### Preemptions
 

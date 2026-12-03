@@ -180,11 +180,11 @@ class ReportExecutionInput(StrictContractModel):
     baseline: SimulationExecutionInput
     reform: SimulationExecutionInput
     requested_aggregates: Annotated[tuple[ReportAggregate, ...], Field(min_length=1)]
-    # The simulation service names each year of a budget window
-    # ``budget_window_year``, and every later year copies it from the first
-    # (``year_calculation``). Left out of the JSON when ``single_year``: a v2
-    # application deployed before the field refuses it, even with that value,
-    # so every other report keeps its JSON.
+    # The simulation service names a budget window's first year
+    # ``budget_window_year``, and every later year's request is copied from
+    # an earlier year's (``year_calculation``). Left out of the JSON when
+    # ``single_year``: a v2 application deployed before the field refuses it,
+    # even with that value, so every other report keeps its JSON.
     report_type: ReportType = Field(
         default=SINGLE_YEAR_REPORT_TYPE,
         exclude_if=lambda value: value == SINGLE_YEAR_REPORT_TYPE,
