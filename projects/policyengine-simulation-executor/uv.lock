@@ -1769,7 +1769,7 @@ wheels = [
 
 [[package]]
 name = "policyengine"
-version = "6.20.5"
+version = "6.21.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "h5py" },
@@ -1781,9 +1781,9 @@ dependencies = [
     { name = "pydantic" },
     { name = "requests" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c3/25/06d21a495fdb08d5ca28c2fce7a3c02fa054a65647d3a64f5d882261590c/policyengine-6.20.5.tar.gz", hash = "sha256:9ae71e19ba440bedede2e0b61b42a64cb969749df808dba50c28ef14874a441f", size = 1871654, upload-time = "2026-12-02T20:46:20.663Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ca/56/06efc0ee315d0c74782403f2fd40e5d33f48b55e5c3c4dd909c130c79588/policyengine-6.21.0.tar.gz", hash = "sha256:3b84202617325815bad25beff8c9ba09159ca7f9db3d5abb265e960d75392068", size = 1987239, upload-time = "2026-12-03T19:31:52.78Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/53/a0/6dcb72b7925453eeb322d340f9c5de4a5ffbfd0b711c12f57cb757ed0193/policyengine-6.20.5-py3-none-any.whl", hash = "sha256:ed35016f2bc62a6176e2da3c8ad34dd6f386b424369fc71a9ea3d05e387cfc54", size = 775369, upload-time = "2026-12-02T20:46:18.59Z" },
+    { url = "https://files.pythonhosted.org/packages/6b/2b/a5955f6c2213e7860f21b3363b5027fb4b7a7a6a3e023843fe69af37264d/policyengine-6.21.0-py3-none-any.whl", hash = "sha256:50cbeef7945924c54f9b5d7d2848546a835ac9296349ece521e0dad8b6386b11", size = 786295, upload-time = "2026-12-03T19:31:51.007Z" },
 ]
 
 [package.optional-dependencies]
@@ -1982,7 +1982,7 @@ requires-dist = [
     { name = "openapi-python-client", marker = "extra == 'build'", specifier = ">=0.21.6" },
     { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.65b0,<0.66" },
     { name = "opentelemetry-instrumentation-sqlalchemy", specifier = ">=0.65b0,<0.66" },
-    { name = "policyengine", extras = ["models"], specifier = "==6.20.5" },
+    { name = "policyengine", extras = ["models"], specifier = "==6.21.0" },
     { name = "policyengine-fastapi", editable = "../../libs/policyengine-fastapi" },
     { name = "policyengine-observability", extras = ["fastapi", "google", "otlp-grpc"], specifier = ">=3.0.7,<4" },
     { name = "policyengine-simulation-contract", extras = ["modal"], editable = "../../libs/policyengine-simulation-contract" },
@@ -2012,7 +2012,7 @@ modal-simulation-image = [
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "google-cloud-storage", specifier = ">=2" },
     { name = "huggingface-hub", specifier = ">=1,<2" },
-    { name = "policyengine", extras = ["models"], specifier = "==6.20.5" },
+    { name = "policyengine", extras = ["models"], specifier = "==6.21.0" },
     { name = "policyengine-observability", extras = ["fastapi", "google", "otlp-grpc"], specifier = ">=3.0.7,<4" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
     { name = "pyarrow", specifier = ">=20,<24" },
