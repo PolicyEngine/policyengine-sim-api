@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 
 from policyengine_simulation_persistence.definition_keys import KEY_VERSION
 from policyengine_simulation_persistence.economy_run_records import (
+    BUDGET_WINDOW_REPORT_TYPE,
     ECONOMY_REPORT_TYPE,
     references_checked,
     simulation_run_row,
@@ -501,12 +502,19 @@ def economy_report_row(  # noqa: PLR0913  # the definition, then each column it 
     """Return a keyed economy report or budget window as inserted.
 
     It names its sides' simulations (a window's first year's), on
-    ``population``'s catalog rows (a window's first year's).
+    ``population``'s catalog rows (a window's first year's). Its ``type`` is
+    ``budget_window`` when the definition has a window size, and ``economy``
+    otherwise; the definition key hashes ``economy`` for both.
     """
+    report_type = (
+        ECONOMY_REPORT_TYPE
+        if definition.budget_window_size is None
+        else BUDGET_WINDOW_REPORT_TYPE
+    )
     return {
         "id": report_id,
         "country": definition.country,
-        "type": ECONOMY_REPORT_TYPE,
+        "type": report_type,
         "tax_benefit_model_id": tax_benefit_model_id,
         "policy_id": definition.reform.policy_id,
         "baseline_simulation_id": simulation_ids["baseline"],

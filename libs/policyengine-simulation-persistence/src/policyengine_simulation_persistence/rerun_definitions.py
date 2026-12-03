@@ -12,7 +12,7 @@ instead, so its first re-run is its first calculation.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import aliased
@@ -22,6 +22,7 @@ from policyengine_simulation_persistence.definition_keys import (
     EconomyReportDefinition,
 )
 from policyengine_simulation_persistence.economy_run_records import (
+    BUDGET_WINDOW_REPORT_TYPE,
     ECONOMY_REPORT_TYPE,
     SimulationChoice,
 )
@@ -59,6 +60,13 @@ if TYPE_CHECKING:
 # report or simulation, or anything else, such as a simulation of a filtered
 # population.
 type RecordKind = Literal["economy", "budget_window", "household", "unsupported"]
+
+# Each report kind a re-run reads, by the ``reports.type`` that names it.
+_REPORT_KINDS: Final[dict[str | None, RecordKind]] = {
+    ECONOMY_REPORT_TYPE: "economy",
+    BUDGET_WINDOW_REPORT_TYPE: "budget_window",
+    HOUSEHOLD_REPORT_TYPE: "household",
+}
 
 
 @dataclass(frozen=True)
@@ -315,11 +323,21 @@ def _window_years(
 def _report_kind(
     report_type: str | None, household_id: UUID | None, budget_window_size: int | None
 ) -> RecordKind:
-    if household_id is not None or report_type == HOUSEHOLD_REPORT_TYPE:
-        return "household"
-    if report_type != ECONOMY_REPORT_TYPE:
+    """Return the report's kind, as its ``type`` names it.
+
+    A type that disagrees with the report's window size or household is
+    ``unsupported``, so it is not re-run: a budget window stored before sim
+    wrote ``budget_window`` still names ``economy`` until API v1's revision
+    rewrites it, and that revision's check then keeps every row agreeing.
+    """
+    kind = _REPORT_KINDS.get(report_type, "unsupported")
+    names_a_window = budget_window_size is not None
+    names_a_household = household_id is not None
+    if (kind == "budget_window") != names_a_window or (
+        (kind == "household") != names_a_household
+    ):
         return "unsupported"
-    return "economy" if budget_window_size is None else "budget_window"
+    return kind
 
 
 def _side(
