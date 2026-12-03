@@ -41,14 +41,8 @@ bundle's policyengine.py version. Its `service.name` stays the worker's, such
 as `policyengine-stage12-us-worker`. A v2 coordinator's call names its app and
 .py version the same way, under the service name
 `policyengine-stage12-coordinator`, and its operation also names the report it
-runs, read from its own request, under the attribute names and values API v1's
-`run_simulation` records use: `country`, `region` (the region code, such as
-`state/ca`), `breakdown` (`local_areas` for a UK report on the local-area
-dataset, otherwise absent), `scope` (`macro`), `simulation_year` and
-`report_type` (`budget_window_year` for one year of a budget window, which the
-simulation service names in each such year's request, otherwise
-`single_year`). The v2 household functions' records still carry the
-observability package's fallback version.
+runs (see "API v2 coordinator report fields" below). The v2 household
+functions' records still carry the observability package's fallback version.
 
 `observability_id` is a canonical UUID string and has diagnostic meaning only.
 Do not use it for idempotency, authorization, database identity, routing, or
@@ -253,6 +247,43 @@ report the job belongs to:
   attribute, including the years their batches spawn. In those, a
   budget-window year shows only as a request with `segmented: false` and no
   `job_queue_seconds`.
+
+### API v2 coordinator report fields
+
+A v2 coordinator's call (`coordinate_report`) records the report it runs, read
+from its own request (`ReportExecutionInput`), under the attribute names and
+values API v1's `run_simulation` records use
+(`report_record_attributes` in `stage12_runtime`):
+
+- **`country` and `region`:** the request's country, `us` or `uk`, and its
+  region code, such as `us`, `state/ca` or `uk`.
+- **`scope`:** `macro` for a report on a dataset, `household` for a report on
+  one household.
+- **`simulation_year`:** the request's year, an integer.
+- **`report_type`:** `budget_window_year` for one year of a budget window,
+  otherwise `single_year`. The simulation service sets the request's
+  `report_type` field on a window's first year, and every later year's request
+  copies it from the year before (`year_calculation`). The request's JSON
+  leaves the field out when it is `single_year`, so a v2 app deployed before
+  the field still accepts every single-year report.
+- **`breakdown`:** `local_areas` for a UK-wide or nation report on the dataset
+  the release sends constituency and local-authority results to, otherwise
+  absent. The work it names differs between the APIs: an API v1 `local_areas`
+  job computes only the constituency and local-authority results, with the UK
+  or nation result as a separate job, while an API v2 call on that dataset
+  computes the full report and both area levels. Run times grouped by
+  `breakdown` compare different work across the two APIs.
+- **Which calls are API v2 reports:** shadow calls (`execution_mode: shadow`,
+  a second calculation of an API v1 job) and operator direct submissions
+  (`execution_mode: authoritative` with no `database_table`) carry the same
+  fields, with `single_year`. Select API v2 report runs by
+  `database_table = report_runs`, not by `execution_mode`.
+- **Calls without them:** calls served by a v2 app deployed before these
+  attributes name none of them, and their `service.version` is the
+  observability package's fallback. A budget window whose first year was
+  requested before the simulation service sent the field records every year
+  as `single_year`, including years that run after the deploy, because each
+  later year copies its request from the first.
 
 ### Preemptions
 

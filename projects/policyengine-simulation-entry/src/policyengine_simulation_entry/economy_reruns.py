@@ -60,6 +60,7 @@ from uuid import uuid4
 
 from policyengine_simulation_contract.report_type import (
     BUDGET_WINDOW_YEAR_REPORT_TYPE,
+    SINGLE_YEAR_REPORT_TYPE,
 )
 from policyengine_simulation_contract.stage12_execution import ReportRunIds
 from policyengine_simulation_persistence import (
@@ -374,6 +375,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
                     ),
                     baseline_policy=inputs.baseline.reform,
                     reform_policy=inputs.reform.reform,
+                    report_type=SINGLE_YEAR_REPORT_TYPE,
                 ),
                 report_id=report_id,
                 run_id=rerun.run_id,

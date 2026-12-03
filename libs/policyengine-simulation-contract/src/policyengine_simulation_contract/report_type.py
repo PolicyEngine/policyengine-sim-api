@@ -15,14 +15,14 @@ its run record, ``single_year`` when the request names none.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Final, Literal
+
+# The report types a run record names.
+ReportType = Literal["single_year", "budget_window_year"]
 
 REPORT_TYPE_PARAM = "report_type"
 
 # One year inside a multi-year (budget-window) report.
-BUDGET_WINDOW_YEAR_REPORT_TYPE = "budget_window_year"
+BUDGET_WINDOW_YEAR_REPORT_TYPE: Final[ReportType] = "budget_window_year"
 # Any other annual simulation: a single-year report.
-SINGLE_YEAR_REPORT_TYPE = "single_year"
-
-# The report types a run record names.
-ReportType = Literal["single_year", "budget_window_year"]
+SINGLE_YEAR_REPORT_TYPE: Final[ReportType] = "single_year"

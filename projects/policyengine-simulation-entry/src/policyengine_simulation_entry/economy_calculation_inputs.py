@@ -24,7 +24,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
 
-from policyengine_simulation_contract.report_type import SINGLE_YEAR_REPORT_TYPE
 from policyengine_simulation_contract.stage12_execution import (
     BundleProvenance,
     DatasetArtifactMediaType,
@@ -211,7 +210,7 @@ def report_run_calculation(  # noqa: PLR0913  # the runs, both policies and what
     run_ids: ReportRunIds,
     baseline_policy: dict[str, Any],
     reform_policy: dict[str, Any],
-    report_type: ReportType = SINGLE_YEAR_REPORT_TYPE,
+    report_type: ReportType,
 ) -> RunCalculation:
     """Return the coordinator's report and context for the report run.
 

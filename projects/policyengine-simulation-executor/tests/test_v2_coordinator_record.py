@@ -22,6 +22,7 @@ import pytest
 from fixtures.fake_modal import install_fake_modal
 from policyengine_simulation_contract.stage12_execution import (
     BundleProvenance,
+    CountryId,
     DatasetArtifactMediaType,
     DatasetArtifactReference,
     DatasetPopulationInput,
@@ -33,7 +34,10 @@ from policyengine_simulation_contract.stage12_execution import (
     SimulationRole,
 )
 from policyengine_simulation_executor import stage12_runtime
-from policyengine_simulation_executor.stage12_runtime import local_area_datasets
+from policyengine_simulation_executor.stage12_runtime import (
+    local_area_datasets,
+    operation_records,
+)
 
 COORDINATOR_RESULT = {"ok": True}
 REPORT_RUN_ID = UUID("00000000-0000-4000-8000-0000000000a1")
@@ -89,7 +93,7 @@ def v2_app(monkeypatch):
 
 
 def _side(
-    role: SimulationRole, *, country: str, region: str, dataset: str
+    role: SimulationRole, *, country: CountryId, region: str, dataset: str
 ) -> SimulationExecutionInput:
     dataset_uri = f"hf://policyengine/data/{dataset}.h5@revision"
     return SimulationExecutionInput(
@@ -124,7 +128,7 @@ def _side(
 
 def _report_payload(
     *,
-    country: str = "us",
+    country: CountryId = "us",
     region: str = "state/ca",
     dataset: str = "enhanced_cps_2024",
     report_type: str | None = None,
@@ -209,12 +213,16 @@ def test_a_budget_window_years_record_names_its_report_type(v2_app, monkeypatch)
     assert attributes.get("report_type") == "budget_window_year"
 
 
-def test_a_uk_local_area_reports_record_names_api_v1s_breakdown(v2_app, monkeypatch):
-    """A report on the local-area dataset is API v1's ``local_areas`` breakdown."""
+def _route_uk_areas_to_the_local_area_dataset(monkeypatch) -> None:
     monkeypatch.setattr(local_area_datasets, "uk_area_regions_routed", lambda: True)
     monkeypatch.setattr(
         local_area_datasets, "routed_uk_area_dataset_name", lambda: LOCAL_AREA_DATASET
     )
+
+
+def test_a_uk_local_area_reports_record_names_api_v1s_breakdown(v2_app, monkeypatch):
+    """A report on the local-area dataset is API v1's ``local_areas`` breakdown."""
+    _route_uk_areas_to_the_local_area_dataset(monkeypatch)
 
     _, _, attributes = _coordinator_call(
         v2_app,
@@ -230,10 +238,7 @@ def test_a_uk_local_area_reports_record_names_api_v1s_breakdown(v2_app, monkeypa
 
 
 def test_a_uk_wide_report_on_its_own_dataset_names_no_breakdown(v2_app, monkeypatch):
-    monkeypatch.setattr(local_area_datasets, "uk_area_regions_routed", lambda: True)
-    monkeypatch.setattr(
-        local_area_datasets, "routed_uk_area_dataset_name", lambda: LOCAL_AREA_DATASET
-    )
+    _route_uk_areas_to_the_local_area_dataset(monkeypatch)
 
     _, _, attributes = _coordinator_call(
         v2_app,
@@ -258,14 +263,44 @@ def test_a_request_that_cannot_be_read_still_runs_naming_none_of_them(
     assert attributes["runner_name"] == "stage12"
 
 
+def test_a_local_area_check_that_fails_still_runs_naming_no_breakdown(
+    v2_app, monkeypatch
+):
+    """The coordinator decides the local-area work again when it aggregates."""
+
+    def failing_local_area_check(_report):
+        message = "release manifest unreadable"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(
+        operation_records, "is_local_area_report", failing_local_area_check
+    )
+
+    result, _, attributes = _coordinator_call(
+        v2_app,
+        monkeypatch,
+        _report_payload(country="uk", region="uk", dataset=LOCAL_AREA_DATASET),
+    )
+
+    assert result == COORDINATOR_RESULT
+    assert "breakdown" not in attributes
+    assert (attributes.get("country"), attributes.get("region")) == ("uk", "uk")
+
+
 def test_the_report_attributes_reach_the_operation_record(
     v2_app, monkeypatch, recorded_observability_runtime
 ):
     runtime, written_records = recorded_observability_runtime
     monkeypatch.setattr(v2_app, "init_process_observability", lambda **_: runtime)
+    _route_uk_areas_to_the_local_area_dataset(monkeypatch)
 
     v2_app.coordinate_report(
-        _report_payload(report_type="budget_window_year"),
+        _report_payload(
+            country="uk",
+            region="uk",
+            dataset=LOCAL_AREA_DATASET,
+            report_type="budget_window_year",
+        ),
         _report_run_context(),
         observability_context=None,
     )
@@ -277,12 +312,10 @@ def test_the_report_attributes_reach_the_operation_record(
     ]
     # Read after the package's attribute filter, which drops some key names.
     recorded = completion["attributes"]
-    assert {
-        name: recorded.get(name)
-        for name in ("country", "region", "scope", "simulation_year", "report_type")
-    } == {
-        "country": "us",
-        "region": "state/ca",
+    assert {name: recorded.get(name) for name in REPORT_ATTRIBUTE_NAMES} == {
+        "country": "uk",
+        "region": "uk",
+        "breakdown": "local_areas",
         "scope": "macro",
         "simulation_year": 2026,
         "report_type": "budget_window_year",
