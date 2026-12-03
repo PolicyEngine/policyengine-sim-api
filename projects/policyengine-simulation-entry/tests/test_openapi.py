@@ -847,12 +847,17 @@ def test_a_household_runs_extra_calculations_declare_every_answer():
         responses["404"]["description"].replace(",", " ").replace(")", " ").split()
     )
     assert "report_run_not_current" in responses["409"]["description"]
+    assert "report_run_failed" in responses["409"]["description"]
     assert "household_calculations_not_available" in responses["422"]["description"]
     assert "household_not_calculable" in responses["422"]["description"]
     codes = set(
         spec["components"]["schemas"]["EconomyError"]["properties"]["code"]["enum"]
     )
-    assert {"unknown_report_run", "report_run_not_current"} <= codes
+    assert {
+        "unknown_report_run",
+        "report_run_not_current",
+        "report_run_failed",
+    } <= codes
     names = operation_ids(cast("OpenAPIDocument", spec))
     assert names[("POST", EXTRA_CALCULATIONS_PATH)] == (
         "create_household_run_calculations"

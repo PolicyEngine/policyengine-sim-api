@@ -434,6 +434,30 @@ def test_a_run_on_other_versions_than_the_default_workers_is_refused() -> None:
     assert (store.proposals, caller.calls) == ([], [])
 
 
+def test_a_failed_run_is_refused_until_the_report_is_re_run() -> None:
+    """Anthony's answer to D2 · 3c's decision 3: a failed run has no extras."""
+    store = FakeCalculationStore(run=replace(STORED_RUN, status=ReportRunStatus.FAILED))
+    caller = FakeCalculationCaller()
+
+    with pytest.raises(EconomyRerunConflictError) as refused:
+        _create(_service(store, caller))
+
+    assert refused.value.code == "report_run_failed"
+    assert (store.reads, store.proposals, caller.calls) == ([], [], [])
+
+
+@pytest.mark.parametrize(
+    "status",
+    [ReportRunStatus.PENDING, ReportRunStatus.RUNNING, ReportRunStatus.SUCCEEDED],
+)
+def test_an_unfailed_run_gets_extra_calculations(status) -> None:
+    store = FakeCalculationStore(run=replace(STORED_RUN, status=status))
+
+    created = _create(_service(store))
+
+    assert created.baseline == _state(BASELINE_CALCULATION_ID, BASELINE_RUN_ID)
+
+
 def test_a_stored_household_the_contract_cannot_read_is_located_at_the_report() -> None:
     store = FakeCalculationStore(document={"people": "not a list of people"})
 
@@ -492,13 +516,14 @@ def test_a_calculation_modal_refuses_is_failed_and_answered_failed() -> None:
         {},
         {"variables": []},
         {"variables": ["age", "age"]},
+        {"variables": ["age\x00"]},
         {"variables": ["age"], "add_missing_variables": True},
         {
             "variables": ["age"],
             "axes": [[{"name": "employment_income", "count": 0, "min": 0, "max": 1}]],
         },
     ],
-    ids=["no-list", "empty", "repeated", "unknown-field", "no-points"],
+    ids=["no-list", "empty", "repeated", "nul", "unknown-field", "no-points"],
 )
 def test_a_malformed_extra_calculation_is_refused(body) -> None:
     with pytest.raises(ValidationError):

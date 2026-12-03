@@ -92,10 +92,16 @@ def test_a_household_report_may_list_the_variables_to_calculate() -> None:
 
 
 @pytest.mark.parametrize(
-    "variables", [[], ["age", "age"], [""]], ids=["empty", "repeated", "unnamed"]
+    "variables",
+    [[], ["age", "age"], [""], ["age\x00"]],
+    ids=["empty", "repeated", "unnamed", "nul"],
 )
 def test_an_empty_or_repeated_variable_list_is_refused(variables) -> None:
-    """Both tables refuse an empty list, and the contract a repeated name."""
+    """Both tables refuse an empty list, and the contract a repeated name.
+
+    A name with a NUL character is refused as ``/v2/household-calculations``
+    refuses it (Anthony's answer to D2 · 3c's decision 2).
+    """
     with pytest.raises(ValidationError) as refused_create:
         household_report_request(variables=variables)
     with pytest.raises(ValidationError) as refused_rerun:
@@ -206,9 +212,7 @@ def test_a_household_report_without_keys_records_its_list_on_its_forced_runs():
     """A report created before keys is always re-run as forced runs."""
     households = FakeHouseholdReportStore()
     service = rerun_service(
-        FakeRerunStore(
-            report_definition=replace(STORED_HOUSEHOLD_REPORT, keyed=False)
-        ),
+        FakeRerunStore(report_definition=replace(STORED_HOUSEHOLD_REPORT, keyed=False)),
         household_reports=household_rerun_service(households),
     )
 
