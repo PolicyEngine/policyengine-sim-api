@@ -274,11 +274,13 @@ def insert_report_of(  # noqa: PLR0913  # the report's sides and what else it ma
     inputs: dict[str, Any] | None = None,
     budget_window_size: int | None = None,
     household_id: UUID | None = None,
+    report_type: str | None = "economy",
 ) -> UUID:
     """Insert an economy report naming the two runs' simulations, as the superuser.
 
     ``compared`` holds the baseline's run, then the reform's. The report is
-    on ``economy``'s region and dataset in 2026. Return its ID.
+    on ``economy``'s region and dataset in 2026, with ``report_type`` in its
+    ``type``. Return its ID.
     """
     baseline, reform = compared
     report_id = uuid4()
@@ -286,7 +288,7 @@ def insert_report_of(  # noqa: PLR0913  # the report's sides and what else it ma
         insert(Report).values(
             id=report_id,
             country=economy.catalog.country,
-            type="economy",
+            type=report_type,
             tax_benefit_model_id=economy.catalog.model_id,
             baseline_simulation_id=baseline.simulation_id,
             reform_simulation_id=reform.simulation_id,
