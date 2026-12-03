@@ -10,6 +10,17 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.34.2] - 2026-12-03
+
+### Changed
+
+- API v2 runs at most four years of a budget window at once instead of five: the simulation service starts up to a new window's first four years, and each year's coordinator, when its year ends, starts the earliest waiting years until four are under way (running, or started and not yet running). The container limits of API v2's Modal functions are unchanged, so they now have room for three windows at four years each beside 13 other reports.
+
+### Fixed
+
+- Each year of a US nationwide budget window now splits by region group under the same rule as a single-year request, instead of running in one container, and at most 4 such years run at once. State, UK, labour-supply-reform and `segmented: false` windows still run each year in one container, with the number of years at once that the request asks for.
+
+
 ## [0.34.1] - 2026-12-03
 
 ### Changed
