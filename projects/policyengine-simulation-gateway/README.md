@@ -206,10 +206,11 @@ Rules:
 `POST /simulate/economy/budget-window` runs one `run_simulation` request per
 year of the window. Each year splits by region group under the rule a
 single-year request follows (`should_run_segmented_national`): a plain US
-nationwide year runs one segment per region group on the segment worker
-pool, and any other year (a US state or district, the UK, `segmented: false`
-or a reform with labour-supply responses) runs in one container. A
-budget-window request refuses `include_cliffs: true` with 422.
+nationwide macro year runs one segment per region group on the segment
+worker pool. Every other year runs in one container: any region other than
+the whole US (a state, district or place), the UK, a non-macro `scope`,
+`segmented: false`, and labour-supply responses in the reform or the
+baseline. A budget-window request refuses `include_cliffs: true` with 422.
 
 When the years split, the batch record's `max_parallel` holds at most 4
 (`max_running_years`), because every running year uses one segment-pool

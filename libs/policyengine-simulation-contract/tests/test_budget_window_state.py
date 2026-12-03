@@ -1,5 +1,7 @@
 """Tests for budget-window batch state helpers."""
 
+from typing import Any
+
 import pytest
 from policyengine_simulation_contract.budget_window_state import (
     BatchRoute,
@@ -68,7 +70,7 @@ LABOR_SUPPLY_REFORM = {
 }
 
 
-def _ten_year_window_state(**request_overrides) -> BudgetWindowBatchState:
+def _ten_year_window_state(**request_overrides: Any) -> BudgetWindowBatchState:
     """Return the initial state of a 10-year window asking for 20 years at once.
 
     The request matches what API v1 sends for a US nationwide window;
