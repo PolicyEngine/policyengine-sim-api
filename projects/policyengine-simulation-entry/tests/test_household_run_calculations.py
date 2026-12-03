@@ -110,7 +110,9 @@ STORED_RUN = StoredReportRun(
     report_id=REPORT_ID,
     status=ReportRunStatus.SUCCEEDED,
     versions=CURRENT_VERSIONS,
-    baseline=SideRun(simulation_id=BASELINE_SIMULATION_ID, simulation_run_id=BASELINE_RUN_ID),
+    baseline=SideRun(
+        simulation_id=BASELINE_SIMULATION_ID, simulation_run_id=BASELINE_RUN_ID
+    ),
     reform=SideRun(simulation_id=REFORM_SIMULATION_ID, simulation_run_id=REFORM_RUN_ID),
 )
 
@@ -297,8 +299,18 @@ def test_each_sides_run_gets_an_extra_calculation_and_its_call() -> None:
         ]
     ]
     assert caller.calls == [
-        (WORKER, _side_payload(BASELINE_CALCULATION_ID, {}), BASELINE_CALCULATION_ID, CONTEXT),
-        (WORKER, _side_payload(REFORM_CALCULATION_ID, REFORM), REFORM_CALCULATION_ID, CONTEXT),
+        (
+            WORKER,
+            _side_payload(BASELINE_CALCULATION_ID, {}),
+            BASELINE_CALCULATION_ID,
+            CONTEXT,
+        ),
+        (
+            WORKER,
+            _side_payload(REFORM_CALCULATION_ID, REFORM),
+            REFORM_CALCULATION_ID,
+            CONTEXT,
+        ),
     ]
     for _, payload, _, _ in caller.calls:
         HouseholdExecutionRequest.model_validate(payload)
@@ -360,8 +372,10 @@ def test_a_policy_compared_with_itself_names_one_calculation_on_both_sides() -> 
     ((proposed,),) = store.proposals
     assert proposed.simulation_run_id == BASELINE_RUN_ID
     assert len(caller.calls) == 1
-    assert created.baseline == created.reform == _state(
-        BASELINE_CALCULATION_ID, BASELINE_RUN_ID
+    assert (
+        created.baseline
+        == created.reform
+        == _state(BASELINE_CALCULATION_ID, BASELINE_RUN_ID)
     )
 
 
@@ -420,9 +434,7 @@ def test_a_run_on_other_versions_than_the_default_workers_is_refused() -> None:
     assert (store.proposals, caller.calls) == ([], [])
 
 
-def test_a_stored_household_the_contract_cannot_read_is_located_at_the_report() -> (
-    None
-):
+def test_a_stored_household_the_contract_cannot_read_is_located_at_the_report() -> None:
     store = FakeCalculationStore(document={"people": "not a list of people"})
 
     with pytest.raises(EconomySubmissionUnprocessableError) as refused:
@@ -446,7 +458,9 @@ def test_an_unreadable_database_answers_503() -> None:
 
 def test_a_run_deleted_after_its_read_is_answered_as_unknown() -> None:
     store = FakeCalculationStore(
-        create_failure=EconomyRecordReferenceError("simulation_run_id")
+        create_failure=EconomyRecordReferenceError(
+            "household_run_calculations", "simulation_run_id"
+        )
     )
 
     with pytest.raises(ReportRunNotFoundError):
@@ -527,7 +541,9 @@ def _client(monkeypatch, calculations: FakeCalculations | None) -> TestClient:
     )
     return TestClient(
         create_app(
-            settings=make_settings(), backend=FakeBackend(), auth_dependency=lambda: None
+            settings=make_settings(),
+            backend=FakeBackend(),
+            auth_dependency=lambda: None,
         )
     )
 

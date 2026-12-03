@@ -26,7 +26,9 @@ def _foreign_keys(table: Table) -> dict[str, tuple[tuple[str, ...], str, str]]:
     for constraint in table.constraints:
         if not isinstance(constraint, ForeignKeyConstraint):
             continue
-        named_columns = ", ".join(element.column.name for element in constraint.elements)
+        named_columns = ", ".join(
+            element.column.name for element in constraint.elements
+        )
         keys[str(constraint.name)] = (
             tuple(constraint.column_keys),
             f"{constraint.referred_table.name}({named_columns})",
@@ -50,7 +52,7 @@ def test_both_tables_are_among_the_tables_the_service_creates_rows_in() -> None:
 
 
 def test_each_row_names_a_household_run_and_goes_with_it() -> None:
-    """Each table names its run with the run's simulation, and that simulation's type."""
+    """Each table names its run with the run's simulation, and the simulation's type."""
     for model in (HouseholdRunVariables, HouseholdRunCalculation):
         table = model.__table__
         table_name = table.name

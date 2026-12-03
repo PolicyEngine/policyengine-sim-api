@@ -891,7 +891,9 @@ def test_household_functions_record_the_extra_calculation_their_call_names(
     def run_household_run_calculation(
         calculation_id, payload, calculate_request, **keywords
     ):
-        recorded.append({"calculation_id": calculation_id, "payload": payload, **keywords})
+        recorded.append(
+            {"calculation_id": calculation_id, "payload": payload, **keywords}
+        )
         request = HouseholdExecutionRequest.model_validate(payload)
         return {"status": "succeeded", "outcome": str(calculate_request(request))}
 
@@ -922,9 +924,7 @@ def test_household_functions_record_the_extra_calculation_their_call_names(
     assert call["required_country"] == country
     (operation,) = runtime.operations
     assert operation["name"] == "v2_household_execution"
-    assert {
-        key: operation["attributes"][key] for key in OPERATION_RECORD_KEYS
-    } == {
+    assert {key: operation["attributes"][key] for key in OPERATION_RECORD_KEYS} == {
         "database_table": "household_run_calculations",
         "database_row_id": HOUSEHOLD_RUN_CALCULATION_ID,
         "modal_call_id": "fc-extra-calculation",

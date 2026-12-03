@@ -101,7 +101,7 @@ def _household(connection: Connection) -> UUID:
     )
 
 
-def _keyed_report(  # noqa: PLR0913  # what the request names, then its list
+def _keyed_report(  # what the request names, then its list
     catalog: CatalogVersion,
     household_id: UUID,
     *,
@@ -506,7 +506,10 @@ def test_a_report_run_is_read_with_each_sides_simulation_and_run(
         act_as_the_service(connection)
 
         stored = in_session(
-            connection, read_report_run, report_id=report.id, report_run_id=report.run_id
+            connection,
+            read_report_run,
+            report_id=report.id,
+            report_run_id=report.run_id,
         )
         of_another_report = in_session(
             connection, read_report_run, report_id=other.id, report_run_id=report.run_id
