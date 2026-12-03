@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.34.0] - 2026-12-03
+
+### Added
+
+- Every `run_simulation` log record names its report type in the attribute `report_type`: `budget_window_year` for a year that a budget-window batch starts, and `single_year` for any other request. The children of a segmented run copy it into their records.
+
+
 ## [0.33.3] - 2026-12-03
 
 ### Changed
