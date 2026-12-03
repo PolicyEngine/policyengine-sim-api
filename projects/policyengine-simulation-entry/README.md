@@ -466,8 +466,10 @@ fields as the create, naming the run.
 A re-run is refused before anything is written: 404 (`unknown_report`,
 `unknown_simulation`) for a record that doesn't exist; 409
 `rerun_not_supported` for a household simulation (re-run only
-through its report), a budget window whose newest window run
-lacks a year, or that has no window run and no simulation for each year
+through its report), a report whose `type` disagrees with its window size
+or household (a budget window stored as `economy` before the service wrote
+`budget_window`, until API v1's revision rewrites its type), a budget window
+whose newest window run lacks a year, or that has no window run and no simulation for each year
 under its key, or a record that names no region, dataset, year, simulation,
 household or country the service calculates (a household report names no
 region or dataset); and the create's 400 and 422 codes when the stored rows

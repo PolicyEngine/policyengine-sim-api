@@ -90,8 +90,8 @@ class ReportDefinition:
     A keyed window with no budget-window run, as a create without a run
     leaves it, has each year's simulations found by their keys instead,
     when its stored key is still its own and every year's simulations
-    exist; otherwise ``window_years`` is empty. ``household_id`` is a
-    household report's stored household, None for any other report.
+    exist; otherwise ``window_years`` is empty. ``household_id`` is the
+    report's stored household, or None when it names none.
     """
 
     id: UUID
