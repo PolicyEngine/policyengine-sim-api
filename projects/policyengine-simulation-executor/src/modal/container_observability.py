@@ -12,12 +12,16 @@ and OpenTelemetry exporters again.
 A ``ContainerObservability`` builds the runtime at the container's first call
 and keeps it for the calls after. The kept runtime sends from background
 threads, without holding any call's answer: logs as they arrive (its log
-thread reads its queue every 0.2 s), spans every 5 s and metrics every 60 s,
-the policyengine-observability 3.0.7 defaults. Python's exit handlers shut it
-down, sending what is left, when Modal stops the container: Modal 1.6.4's
-container entrypoint returns from ``main`` on a normal stop, so Python exits
-normally. A container that ends without a normal exit (out of memory, a crash,
-or a forced stop) loses what was still queued.
+thread wakes for each record and writes what is queued, up to 100 records at
+a time, to Cloud Logging), spans every 5 s and metrics every 60 s, the
+policyengine-observability 3.0.7 defaults. Python's exit handlers shut it
+down, sending what is left, when the container's Python process exits
+normally. Modal 1.6.4's container entrypoint exits normally when its input
+stream ends (``main`` returns) and when a SIGINT stops it (it catches the
+``KeyboardInterrupt``); which signal Modal sends to stop an idle container,
+and how long it waits before killing it, isn't in its client's source and
+hasn't been checked on Modal. A container that ends without a normal exit
+(out of memory, a crash, a SIGTERM or SIGKILL) loses what was still queued.
 """
 
 from __future__ import annotations
