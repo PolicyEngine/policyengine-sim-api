@@ -1254,7 +1254,7 @@ class TestModalRunSimulation:
             {"country": "us", JOB_SUBMITTED_AT_PARAM: T0.isoformat()}
         )
 
-        assert dispatched_params == [{"country": "us"}]
+        assert dispatched_params == [{"country": "us", "report_type": "single_year"}]
 
     def test__the_operation_record_carries_the_queue_time(
         self, modal_app, monkeypatch, recorded_observability_runtime
@@ -1288,6 +1288,64 @@ class TestModalRunSimulation:
         # Read after the package's attribute filter, which drops some key names.
         assert completion["attributes"]["job_queue_seconds"] == 7.25
         assert JOB_SUBMITTED_AT_PARAM not in completion["attributes"]
+
+    def _run_and_record(
+        self, modal_app, monkeypatch, recorded_observability_runtime, request
+    ):
+        """Run ``request``; return the dispatched parameters and completion record."""
+        runtime, written_records = recorded_observability_runtime
+        dispatched_params = []
+
+        def dispatch(params, *, app_name, runtime, progress):
+            dispatched_params.append(params)
+            return {"ok": True}
+
+        self._wire_reporter_started_at(modal_app, monkeypatch, dispatch, started_at=T0)
+        monkeypatch.setattr(
+            modal_app,
+            "_configure_modal_observability",
+            lambda *, service_role: runtime,
+        )
+
+        modal_app.SimulationWorker().run_simulation(request)
+
+        [completion] = [
+            record
+            for record in written_records
+            if record.get("event.name") == "operation.completed"
+        ]
+        return dispatched_params, completion
+
+    def test__a_request_without_a_report_type_runs_as_a_single_year_report(
+        self, modal_app, monkeypatch, recorded_observability_runtime
+    ):
+        # Gateway requests carry no report type. The label goes into the
+        # parameters, so a segmented run's children copy it into their records.
+        dispatched_params, completion = self._run_and_record(
+            modal_app,
+            monkeypatch,
+            recorded_observability_runtime,
+            {"country": "us"},
+        )
+
+        assert dispatched_params == [{"country": "us", "report_type": "single_year"}]
+        assert completion["attributes"]["report_type"] == "single_year"
+
+    def test__a_budget_window_year_keeps_its_report_type(
+        self, modal_app, monkeypatch, recorded_observability_runtime
+    ):
+        # The budget-window batch labels each year's request.
+        request = {"country": "us", "report_type": "budget_window_year"}
+
+        dispatched_params, completion = self._run_and_record(
+            modal_app,
+            monkeypatch,
+            recorded_observability_runtime,
+            request,
+        )
+
+        assert dispatched_params == [request]
+        assert completion["attributes"]["report_type"] == "budget_window_year"
 
     def test__no_call_id_means_no_reporting(self, modal_app, monkeypatch):
         def missing_call_id():

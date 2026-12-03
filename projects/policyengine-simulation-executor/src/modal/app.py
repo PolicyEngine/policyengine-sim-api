@@ -22,6 +22,10 @@ from policyengine_simulation_contract.job_progress import (
 from policyengine_simulation_contract.job_stage_telemetry import (
     job_stage_seconds_attribute,
 )
+from policyengine_simulation_contract.report_type import (
+    REPORT_TYPE_PARAM,
+    SINGLE_YEAR_REPORT_TYPE,
+)
 from policyengine_simulation_executor.hf_access_validation import (
     HF_MODAL_SECRET_NAME,
     HF_RUNTIME_ENV_NAME,
@@ -394,6 +398,20 @@ def _without_submission_time(params: dict) -> tuple[dict, object]:
     return remaining, submitted_at
 
 
+def _with_report_type(params: dict) -> dict:
+    """Return ``params`` naming its report type: ``single_year`` when it names none.
+
+    The budget-window batch names each year it starts ``budget_window_year``;
+    every other request arrives without a report type. The label goes into
+    the parameters, not only the run's record, so a segmented run's children
+    copy it into their records. Parameters that aren't a dict pass through
+    unchanged, for the calculation to report.
+    """
+    if not isinstance(params, dict) or params.get(REPORT_TYPE_PARAM) is not None:
+        return params
+    return {**params, REPORT_TYPE_PARAM: SINGLE_YEAR_REPORT_TYPE}
+
+
 def _record_queue_seconds(
     runtime: "ObservabilityRuntime",
     progress: "JobProgressReporter",
@@ -433,6 +451,7 @@ def _run_simulation(
     progress = _job_progress_reporter()
     progress.start()
     params, submitted_at = _without_submission_time(params)
+    params = _with_report_type(params)
     runtime = _configure_modal_observability(service_role="simulation_worker")
 
     # We deliberately avoid sending full ``params`` or ``result`` blobs to

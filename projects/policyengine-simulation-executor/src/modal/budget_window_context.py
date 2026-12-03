@@ -9,6 +9,10 @@ from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
     PolicyEngineBundle,
 )
+from policyengine_simulation_contract.report_type import (
+    BUDGET_WINDOW_YEAR_REPORT_TYPE,
+    REPORT_TYPE_PARAM,
+)
 from src.modal.fanout import build_child_payload
 
 BATCH_ONLY_FIELDS = {
@@ -105,6 +109,9 @@ def build_child_simulation_request(
         context.raw_params,
         strip_fields=BATCH_ONLY_FIELDS,
         overrides={
+            # Recorded with the year's run, which the run-times summary then
+            # leaves out of the single-year rows.
+            REPORT_TYPE_PARAM: BUDGET_WINDOW_YEAR_REPORT_TYPE,
             "time_period": simulation_year,
             # Budget-window children stay monolithic for now: a national
             # child would otherwise fan out again (years x 21 containers).

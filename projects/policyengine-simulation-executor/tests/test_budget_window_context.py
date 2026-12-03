@@ -1,5 +1,6 @@
 """Tests for budget-window batch context helpers."""
 
+import pytest
 from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
     PolicyEngineBundle,
@@ -10,10 +11,10 @@ from src.modal.budget_window_context import (
 )
 
 
-def _build_parent_payload():
+def _build_parent_payload(*, country="us", region="us"):
     request = BudgetWindowBatchRequest(
-        country="us",
-        region="us",
+        country=country,
+        region=region,
         start_year="2026",
         window_size=3,
         max_parallel=2,
@@ -92,3 +93,28 @@ def test_build_child_simulation_request_pins_children_monolithic():
     )
 
     assert child_request.payload["segmented"] is False
+
+
+@pytest.mark.parametrize(
+    ("country", "region"),
+    [("us", "us"), ("us", "state/ca"), ("uk", "uk")],
+    ids=["us-national", "us-state", "uk"],
+)
+def test_build_child_simulation_request_marks_every_year_as_a_budget_window_year(
+    country, region
+):
+    """Each year's run record names it a year of a multi-year report.
+
+    The worker records the request's ``report_type``, and the run-times
+    summary leaves ``budget_window_year`` records out, whatever the window's
+    country or region and whether or not the year runs in segments.
+    """
+    _, payload = _build_parent_payload(country=country, region=region)
+    context = build_batch_context(payload, batch_job_id="parent-123")
+
+    child_request = build_child_simulation_request(
+        context,
+        simulation_year="2028",
+    )
+
+    assert child_request.payload.get("report_type") == "budget_window_year"
