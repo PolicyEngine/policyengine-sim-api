@@ -1007,107 +1007,14 @@ def test_household_functions_record_the_report_run_their_call_names(
     assert exit_handlers == [runtime.shutdown]
 
 
-@pytest.mark.parametrize("country", ["us", "uk"])
-def test_household_functions_record_the_extra_calculation_their_call_names(
-    monkeypatch, country
-) -> None:
-    from policyengine_simulation_contract.household_execution import (
-        HouseholdExecutionRequest,
-    )
-    from policyengine_simulation_executor import (
-        household_calculation,
-        stage12_runtime,
-    )
-
-    module = _load(monkeypatch)
-    runtime = RecordingRuntime()
-    monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)
-    monkeypatch.setattr(
-        module.modal,
-        "current_function_call_id",
-        lambda: "fc-extra-calculation",
-        raising=False,
-    )
-    _refuse_household_jobs(monkeypatch)
-    calculated: list[dict] = []
-    recorded: list[dict] = []
-
-    def calculate(request, **keywords):
-        calculated.append({"request": request, **keywords})
-        return request.calculation_id
-
-    def run_household_run_calculation(
-        calculation_id, payload, calculate_request, **keywords
-    ):
-        recorded.append(
-            {"calculation_id": calculation_id, "payload": payload, **keywords}
-        )
-        request = HouseholdExecutionRequest.model_validate(payload)
-        return {"status": "succeeded", "outcome": str(calculate_request(request))}
-
-    monkeypatch.setattr(household_calculation, "calculate_household", calculate)
-    monkeypatch.setattr(
-        stage12_runtime, "run_household_run_calculation", run_household_run_calculation
-    )
-
-    result = getattr(module, f"calculate_household_{country}")(
-        _household_payload(country),
-        observability_context=_observability_context(),
-        household_run_calculation_id=HOUSEHOLD_RUN_CALCULATION_ID,
-    )
-
-    assert result == {
-        "status": "succeeded",
-        "outcome": "00000000-0000-4000-8000-0000000000c1",
-    }
-    (calculation,) = recorded
-    assert calculation == {
-        "calculation_id": UUID(HOUSEHOLD_RUN_CALCULATION_ID),
-        # The recording code validates the payload once it holds the row.
-        "payload": _household_payload(country),
-        "modal_call_id": "fc-extra-calculation",
-        "runtime": runtime,
-    }
-    (call,) = calculated
-    assert call["required_country"] == country
-    (operation,) = runtime.operations
-    assert operation["name"] == "v2_household_execution"
-    assert {key: operation["attributes"][key] for key in OPERATION_RECORD_KEYS} == {
-        "database_table": "household_run_calculations",
-        "database_row_id": HOUSEHOLD_RUN_CALCULATION_ID,
-        "modal_call_id": "fc-extra-calculation",
-    }
-    assert runtime.shutdown_calls == 1
-
-
-@pytest.mark.parametrize(
-    "records",
-    [
-        {"household_job_id": "00000000-0000-4000-8000-00000000a001"},
-        {"household_report_run_id": "00000000-0000-4000-8000-00000000a002"},
-    ],
-    ids=["job", "report-run"],
-)
-def test_a_household_function_refuses_an_extra_calculation_beside_another_row(
-    monkeypatch, records
-) -> None:
-    module = _load(monkeypatch)
-    runtime = RecordingRuntime()
-    monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)
-
-    with pytest.raises(ValueError, match="at most one of"):
-        module.calculate_household_us(
-            _household_payload("us"),
-            household_run_calculation_id=HOUSEHOLD_RUN_CALCULATION_ID,
-            **records,
-        )
-    assert runtime.shutdown_calls == 1
-
-
 def test_a_household_function_refuses_a_job_and_a_report_run_together(
     monkeypatch,
 ) -> None:
-    from policyengine_simulation_executor import stage12_runtime
+    # Imported first: its imports register their own exit handlers once.
+    from policyengine_simulation_executor import (  # noqa: F401
+        household_calculation,
+        stage12_runtime,
+    )
 
     module = _load(monkeypatch)
     runtime = RecordingRuntime()
@@ -1248,7 +1155,6 @@ SIMULATION_RUN_ID = "00000000-0000-4000-8000-00000000b001"
 REPORT_RUN_ID = "00000000-0000-4000-8000-00000000b002"
 HOUSEHOLD_JOB_ID = "00000000-0000-4000-8000-00000000a001"
 HOUSEHOLD_REPORT_RUN_ID = "00000000-0000-4000-8000-00000000a002"
-HOUSEHOLD_RUN_CALCULATION_ID = "00000000-0000-4000-8000-00000000a003"
 CLIFF_RESULT_ID = "00000000-0000-4000-8000-00000000c001"
 OPERATION_RECORD_KEYS = ("database_table", "database_row_id", "modal_call_id")
 

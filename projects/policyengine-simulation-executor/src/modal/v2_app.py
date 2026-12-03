@@ -665,38 +665,22 @@ def _run_household_calculation(  # noqa: PLR0913  # the country, the payload and
     def calculate() -> HouseholdExecutionResult | HouseholdExecutionFailure:
         return calculate_request(HouseholdExecutionRequest.model_validate(payload))
 
-    named_rows = (
-        household_job_id,
-        household_report_run_id,
-        household_run_calculation_id,
-    )
-    if sum(row_id is not None for row_id in named_rows) > 1:
-        msg = (
-            "a household call names at most one of a household job, a "
-            "report run and an extra calculation"
-        )
+    row_ids = [household_job_id, household_report_run_id, household_run_calculation_id]
+    if sum(row_id is not None for row_id in row_ids) > 1:
+        msg = "a household call names at most one of a job, report run or calculation"
         raise ValueError(msg)
     propagated = normalize_observability_context(observability_context)
     modal_call_id = modal.current_function_call_id()
     # A household report run is a ``report_runs`` row.
     if household_report_run_id is not None:
-        record_attributes = stage12_runtime.operation_record_attributes(
-            "report_runs",
-            stage12_runtime.row_id_or_none(household_report_run_id),
-            modal_call_id,
-        )
+        table, row_id = "report_runs", household_report_run_id
     elif household_run_calculation_id is not None:
-        record_attributes = stage12_runtime.operation_record_attributes(
-            "household_run_calculations",
-            stage12_runtime.row_id_or_none(household_run_calculation_id),
-            modal_call_id,
-        )
+        table, row_id = "household_run_calculations", household_run_calculation_id
     else:
-        record_attributes = stage12_runtime.operation_record_attributes(
-            "household_jobs",
-            stage12_runtime.row_id_or_none(household_job_id),
-            modal_call_id,
-        )
+        table, row_id = "household_jobs", household_job_id
+    record_attributes = stage12_runtime.operation_record_attributes(
+        table, stage12_runtime.row_id_or_none(row_id), modal_call_id
+    )
     result = None
     with runtime.operation(
         V2_HOUSEHOLD_STAGES.name(Stage.V2_HOUSEHOLD_EXECUTION),
