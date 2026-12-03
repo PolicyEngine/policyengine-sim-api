@@ -1,30 +1,43 @@
 """Tests for budget-window batch context helpers."""
 
+import pytest
+
 from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
     PolicyEngineBundle,
+)
+from policyengine_simulation_contract.job_run_kind import (
+    should_run_segmented_national,
 )
 from src.modal.budget_window_context import (
     build_batch_context,
     build_child_simulation_request,
 )
 
+LABOR_SUPPLY_REFORM = {
+    "gov.simulation.labor_supply_responses.elasticities.income.all": {
+        "2026-01-01.2100-12-31": -0.05
+    }
+}
 
-def _build_parent_payload():
-    request = BudgetWindowBatchRequest(
-        country="us",
-        region="us",
-        start_year="2026",
-        window_size=3,
-        max_parallel=2,
-        scope="macro",
-        reform={},
-        _telemetry={
+
+def _build_parent_payload(**request_overrides):
+    request_fields = {
+        "country": "us",
+        "region": "us",
+        "start_year": "2026",
+        "window_size": 3,
+        "max_parallel": 2,
+        "scope": "macro",
+        "reform": {},
+        "_telemetry": {
             "submission_claim_id": "proc-123",
             "capture_mode": "disabled",
         },
-    )
-    payload = request.model_dump(mode="json", exclude={"telemetry"})
+    }
+    request = BudgetWindowBatchRequest(**{**request_fields, **request_overrides})
+    # The gateway leaves unset fields out of the batch payload.
+    payload = request.model_dump(mode="json", exclude={"telemetry"}, exclude_none=True)
     payload["version"] = "1.500.0"
     payload["_telemetry"] = request.telemetry.model_dump(mode="json")
     payload["_metadata"] = {
@@ -77,18 +90,36 @@ def test_build_child_simulation_request_removes_batch_only_fields():
     assert "_metadata" not in child_request.payload
 
 
-def test_build_child_simulation_request_pins_children_monolithic():
-    """A national budget-window child must not fan out again.
-
-    Fanning out would cost years x 21 containers; enabling nested
-    segmentation is a deliberate follow-up.
-    """
-    _, payload = _build_parent_payload()
+def _year_request(**request_overrides) -> dict:
+    """Return the 2028 year request of a window built with ``request_overrides``."""
+    _, payload = _build_parent_payload(**request_overrides)
     context = build_batch_context(payload, batch_job_id="parent-123")
+    return build_child_simulation_request(context, simulation_year="2028").payload
 
-    child_request = build_child_simulation_request(
-        context,
-        simulation_year="2028",
-    )
 
-    assert child_request.payload["segmented"] is False
+def test_a_plain_us_national_year_runs_in_segments():
+    """A year follows the same split rule as a single-year nationwide report.
+
+    Like the gateway does for a single-year request, the year's request says
+    ``segmented: true``, so its run record shows the split.
+    """
+    year_request = _year_request()
+
+    assert year_request["segmented"] is True
+    assert should_run_segmented_national(year_request) is True
+
+
+@pytest.mark.parametrize(
+    "request_overrides",
+    [
+        pytest.param({"region": "state/ca"}, id="state"),
+        pytest.param({"country": "uk", "region": "uk"}, id="uk"),
+        pytest.param({"segmented": False}, id="segmented-false"),
+        pytest.param({"reform": LABOR_SUPPLY_REFORM}, id="labour-supply-reform"),
+    ],
+)
+def test_a_year_the_split_rule_excludes_runs_in_one_container(request_overrides):
+    year_request = _year_request(**request_overrides)
+
+    assert year_request["segmented"] is False
+    assert should_run_segmented_national(year_request) is False

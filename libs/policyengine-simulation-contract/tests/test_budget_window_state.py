@@ -17,6 +17,7 @@ from policyengine_simulation_contract.budget_window_state import (
 from policyengine_simulation_contract.gateway_models import (
     BudgetWindowAnnualImpact,
     BudgetWindowBatchRequest,
+    BudgetWindowBatchState,
     BudgetWindowResult,
     BudgetWindowTotals,
     PolicyEngineBundle,
@@ -58,6 +59,69 @@ def test_create_initial_batch_state_builds_queued_years_and_observability_id():
     assert state.request_payload["scope"] == "macro"
     assert state.request_payload["reform"] == {}
     assert state.observability_id == "00000000-0000-4000-8000-000000000001"
+
+
+LABOR_SUPPLY_REFORM = {
+    "gov.simulation.labor_supply_responses.elasticities.income.all": {
+        "2026-01-01.2100-12-31": -0.05
+    }
+}
+
+
+def _ten_year_window_state(**request_overrides) -> BudgetWindowBatchState:
+    """Return the initial state of a 10-year window asking for 20 years at once.
+
+    The request matches what API v1 sends for a US nationwide window;
+    ``request_overrides`` replaces any of its fields.
+    """
+    request_fields = {
+        "country": "us",
+        "region": "us",
+        "start_year": "2026",
+        "window_size": 10,
+        "max_parallel": 20,
+        "scope": "macro",
+        "reform": {},
+    }
+    request = BudgetWindowBatchRequest(**{**request_fields, **request_overrides})
+    return create_initial_batch_state(
+        batch_job_id="fc-parent-123",
+        request=request,
+        route=BatchRoute(
+            version="1.500.0", app_name="policyengine-simulation-py4-10-0"
+        ),
+        bundle=PolicyEngineBundle(model_version="1.500.0"),
+    )
+
+
+def test_a_window_of_split_years_runs_at_most_four_years_at_once():
+    state = _ten_year_window_state()
+
+    assert state.max_parallel == 4
+    # The stored request keeps the number the caller asked for.
+    assert state.request_payload["max_parallel"] == 20
+
+
+def test_a_window_of_split_years_asking_for_fewer_than_four_keeps_its_number():
+    state = _ten_year_window_state(max_parallel=2)
+
+    assert state.max_parallel == 2
+
+
+@pytest.mark.parametrize(
+    "request_overrides",
+    [
+        pytest.param({"region": "state/ca"}, id="state"),
+        pytest.param({"country": "uk", "region": "uk"}, id="uk"),
+        pytest.param({"segmented": False}, id="segmented-false"),
+        pytest.param({"reform": LABOR_SUPPLY_REFORM}, id="labour-supply-reform"),
+        pytest.param({"scope": None}, id="no-macro-scope"),
+    ],
+)
+def test_a_window_of_unsplit_years_keeps_the_requested_number(request_overrides):
+    state = _ten_year_window_state(**request_overrides)
+
+    assert state.max_parallel == 20
 
 
 def test_build_batch_status_response_computes_progress_from_completed_years():
