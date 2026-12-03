@@ -29,6 +29,14 @@ on:
       entrypoint_max_instances:
         required: true
         type: number
+      household_function_min_containers:
+        required: true
+        type: number
+        description: "Containers each v2 household function keeps running"
+      household_function_scaledown_window_seconds:
+        required: true
+        type: number
+        description: "Seconds an extra v2 household container stays idle before Modal stops it"
       promote_entrypoint:
         required: true
         type: boolean
@@ -645,6 +653,11 @@ jobs:
           OBSERVABILITY_GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ vars.OBSERVABILITY_GOOGLE_SERVICE_ACCOUNT_EMAIL }}
           OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OBSERVABILITY_OTLP_ENDPOINT }}
           POLICYENGINE_OTEL_GOOGLE_AUDIENCE: ${{ vars.OBSERVABILITY_OTLP_GOOGLE_AUDIENCE }}
+          # The containers each household function keeps running, and how
+          # long extra ones stay idle, read when the app is deployed
+          # (src/modal/v2_household_scaling.py).
+          HOUSEHOLD_FUNCTION_MIN_CONTAINERS: ${{ inputs.household_function_min_containers }}
+          HOUSEHOLD_FUNCTION_SCALEDOWN_WINDOW_SECONDS: ${{ inputs.household_function_scaledown_window_seconds }}
         run: uv run --frozen modal deploy --env="${{ inputs.modal_environment }}" src/modal/v2_app.py
 
       - name: Validate installed bundles, secrets, datasets, and calculations
@@ -1235,6 +1248,57 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           MODAL_ENVIRONMENT: ${{ inputs.modal_environment }}
         run: ../../.github/scripts/stage12-v2-default-restore.sh
+
+  lower_replaced_household_containers:
+    name: Keep household containers running only in the v2 default's app
+    # Each .py version's v2 app stays deployed, and a deploy gives its
+    # household functions the environment's minimum container count, one in
+    # production. The simulation service calls only the v2 default's, so once
+    # the default has moved, this sets the default's household functions to
+    # that minimum (an earlier run may have set them to 0, and a rerun of
+    # failed jobs can make them the default without deploying them) and every
+    # other deployed v2 app's to 0. Its own job, after the default job
+    # succeeded, so a failed run puts back no Stage 12 default. A failure
+    # fails this workflow call, so in the beta deployment it skips the
+    # production deployment and the client publishing, as a failed runtime
+    # estimates deploy does; in the production deployment it fails the run,
+    # which also stops the client publishing.
+    if: >-
+      ${{
+        !cancelled() &&
+        inputs.deploy_stage12_v2 &&
+        needs.publish_stage12_v2_default.result == 'success'
+      }}
+    needs: [publish_stage12_v2_default]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    environment: ${{ inputs.release_environment }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - uses: astral-sh/setup-uv@v8.1.0
+        with:
+          version: "0.13.6"
+
+      - name: Install the household container script's dependencies
+        working-directory: projects/policyengine-simulation-executor
+        run: uv sync --frozen
+
+      # Reads the default from the environment's v2 manifest and lists the
+      # environment's apps with modal app list; only Modal's tokens. The
+      # default's functions get the minimum the v2 deploy step gave the app.
+      - name: Keep household containers running only in the v2 default's app
+        working-directory: projects/policyengine-simulation-executor
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: uv run --frozen python -m src.modal.utils.lower_replaced_household_containers --environment "${{ inputs.modal_environment }}" --manifest-name simulation-api-v2-version-manifest --default-min-containers "${{ inputs.household_function_min_containers }}"
 
   deploy_runtime_estimates:
     name: Deploy the scheduled runtime estimates app after every check

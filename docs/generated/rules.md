@@ -8,11 +8,11 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 66 | 0 | 0 | 14 | 80 |
+| mechanical | 67 | 0 | 0 | 14 | 81 |
 | metric | 1 | 0 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 67 of 81 rules.
+**Blocking:** 68 of 82 rules.
 
 ## Gaps
 
@@ -43,6 +43,7 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 - `sim.contracts.full-integration-beta-only`
 - `sim.contracts.gateway-openapi-golden`
 - `sim.deploy.gcloud-without-terraform`
+- `sim.deploy.household-containers-follow-the-default`
 - `sim.deploy.latest-moves-after-checks`
 - `sim.deploy.numerical-sentinel-gate`
 - `sim.deploy.permission-enforcement-wired`
@@ -173,6 +174,7 @@ flowchart LR
 | `sim.deploy.container-context-minimal` | Container builds exclude local environments and unrelated projects but include every local library the entrypoint installs, and the entrypoint container builds for the requested target platform. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_cloud_run.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py` | `pr.yml:test` | yes |
 | `sim.deploy.docker-images-build` | The simulation entry and executor Docker images build. | mechanical | enforced | yes | CI job `docker-build` | `pr.yml:docker-build` | — |
 | `sim.deploy.gcloud-without-terraform` | Deployment uses the gcloud-based workflow, not Terraform. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets.py` | `pr.yml:test` | **unproven** |
+| `sim.deploy.household-containers-follow-the-default` | Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household functions for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household functions to that minimum and every other deployed v2 app's to 0, so a failure there never puts the previous default back. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_scaling.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.image-smoke-covers-every-image-lib` | The image smoke path filter includes every library mounted into a Modal image, so a change to any of them runs the smoke. | mechanical | doc-only | no | nothing | — | — |
 | `sim.deploy.latest-moves-after-checks` | A deployment publishes its release's routes before its checks without moving latest (unless no release is latest yet), and moves latest only after every check and the Cloud Run promotion pass, then checks that unpinned requests reach the release and puts latest back if a later step fails; no job that runs after the routes job is upstream of it, so rerunning jobs that failed after it never republishes the routes. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_latest.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.modal-image-smoke` | App entrypoints import inside the real Modal images before merge, whenever a library baked into an image changes. | mechanical | enforced | yes | CI job `image-smoke` | `pr-image-smoke.yml:image-smoke` | — |
@@ -201,6 +203,8 @@ flowchart LR
   j_CI_pr_yml_docker_build["CI pr.yml:docker-build"]
   r_sim_deploy_gcloud_without_terraform("sim.deploy.gcloud-without-terraform (enforced)")
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets.py"]
+  r_sim_deploy_household_containers_follow_the_default("sim.deploy.household-containers-follow-the-default (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_household_containers_py__projects_policyengine_simulation_executor_tests_test_lower_replaced_household_containers_py__projects_policyengine_simulation_executor_tests_test_v2_household_scaling_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_household_containers.py, projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py, projects/policyengine-simulation-executor/tests/test_v2_household_scaling.py"]
   r_sim_deploy_image_smoke_covers_every_image_lib("sim.deploy.image-smoke-covers-every-image-lib (doc-only)")
   gap_unenforced>"not enforced"]
   r_sim_deploy_latest_moves_after_checks("sim.deploy.latest-moves-after-checks (enforced)")
@@ -222,22 +226,14 @@ flowchart LR
   r_sim_deploy_routing_publication_journaled("sim.deploy.routing-publication-journaled (enforced)")
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_release_gates_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_routing_py__projects_policyengine_simulation_entry_tests_test_routing_and_sentinel_scripts_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_release_gates.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_routing.py, projects/policyengine-simulation-entry/tests/test_routing_and_sentinel_scripts.py"]
   r_sim_deploy_shell_scripts_valid("sim.deploy.shell-scripts-valid (enforced)")
-  r_sim_deploy_smoke_tests_strict("sim.deploy.smoke-tests-strict (enforced)")
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py__projects_policyengine_simulation_entry_tests_test_simulation_database_deployment_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets.py, projects/policyengine-simulation-entry/tests/test_simulation_database_deployment.py"]
-  r_sim_deploy_stage12_default_moves_after_checks("sim.deploy.stage12-default-moves-after-checks (enforced)")
-  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_default_py__projects_policyengine_simulation_entry_tests_test_stage12_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py["pytest libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py, projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py"]
-  r_sim_deploy_stage12_manifest_read_daily("sim.deploy.stage12-manifest-read-daily (enforced)")
-  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py["pytest libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py"]
-  r_sim_deploy_staging_promotes_tested_revision("sim.deploy.staging-promotes-tested-revision (enforced)")
-  r_sim_deploy_traffic_changes_exact("sim.deploy.traffic-changes-exact (enforced)")
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py"]
-  r_sim_deploy_workflow_shell_safety("sim.deploy.workflow-shell-safety (enforced)")
   r_sim_deploy_container_context_minimal --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py --> j_CI_pr_yml_test
   r_sim_deploy_docker_images_build --> e_CI_job_docker_build
   e_CI_job_docker_build --> j_CI_pr_yml_docker_build
   r_sim_deploy_gcloud_without_terraform --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py --> j_CI_pr_yml_test
+  r_sim_deploy_household_containers_follow_the_default --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_household_containers_py__projects_policyengine_simulation_executor_tests_test_lower_replaced_household_containers_py__projects_policyengine_simulation_executor_tests_test_v2_household_scaling_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_household_containers_py__projects_policyengine_simulation_executor_tests_test_lower_replaced_household_containers_py__projects_policyengine_simulation_executor_tests_test_v2_household_scaling_py --> j_CI_pr_yml_test
   r_sim_deploy_image_smoke_covers_every_image_lib -.-> gap_unenforced
   r_sim_deploy_latest_moves_after_checks --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_latest_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_latest_py --> j_CI_pr_yml_test
@@ -257,6 +253,23 @@ flowchart LR
   r_sim_deploy_routing_publication_journaled --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_release_gates_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_routing_py__projects_policyengine_simulation_entry_tests_test_routing_and_sentinel_scripts_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_release_gates_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_routing_py__projects_policyengine_simulation_entry_tests_test_routing_and_sentinel_scripts_py --> j_CI_pr_yml_test
   r_sim_deploy_shell_scripts_valid --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py
+```
+
+```mermaid
+flowchart LR
+  r_sim_deploy_smoke_tests_strict("sim.deploy.smoke-tests-strict (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py__projects_policyengine_simulation_entry_tests_test_simulation_database_deployment_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets.py, projects/policyengine-simulation-entry/tests/test_simulation_database_deployment.py"]
+  j_CI_pr_yml_test["CI pr.yml:test"]
+  r_sim_deploy_stage12_default_moves_after_checks("sim.deploy.stage12-default-moves-after-checks (enforced)")
+  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_default_py__projects_policyengine_simulation_entry_tests_test_stage12_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py["pytest libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py, projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py"]
+  r_sim_deploy_stage12_manifest_read_daily("sim.deploy.stage12-manifest-read-daily (enforced)")
+  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py["pytest libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py"]
+  r_sim_deploy_staging_promotes_tested_revision("sim.deploy.staging-promotes-tested-revision (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_promotion.py"]
+  r_sim_deploy_traffic_changes_exact("sim.deploy.traffic-changes-exact (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py"]
+  r_sim_deploy_workflow_shell_safety("sim.deploy.workflow-shell-safety (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_cloud_run.py"]
   r_sim_deploy_smoke_tests_strict --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py__projects_policyengine_simulation_entry_tests_test_simulation_database_deployment_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py__projects_policyengine_simulation_entry_tests_test_simulation_database_deployment_py --> j_CI_pr_yml_test
   r_sim_deploy_stage12_default_moves_after_checks --> e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_default_py__projects_policyengine_simulation_entry_tests_test_stage12_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py
@@ -264,9 +277,11 @@ flowchart LR
   r_sim_deploy_stage12_manifest_read_daily --> e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py
   e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py --> j_CI_pr_yml_test
   r_sim_deploy_staging_promotes_tested_revision --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py --> j_CI_pr_yml_test
   r_sim_deploy_traffic_changes_exact --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py --> j_CI_pr_yml_test
   r_sim_deploy_workflow_shell_safety --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py --> j_CI_pr_yml_test
 ```
 
 ## API contracts and integration
