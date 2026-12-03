@@ -50,12 +50,14 @@ class HouseholdReportRequest(_Request):
 
     ``reform`` is null, or omitted, for a report of the baseline alone. The
     report calculates the household's ``default_year``. Without
-    ``variables``, each side's calculation adds every yearly, monthly and
-    eternal variable the household lacks, as API v1's
-    stored-household route does, so the report holds every value. With it,
-    each side calculates the listed variables alone; each simulation run the
-    request creates records the list, sorted, and a run it joins keeps its
-    own. The list is no part of the report's key. A household's saved SPM
+    ``variables``, each simulation run the request creates adds every
+    yearly, monthly and eternal variable the household lacks, as API v1's
+    stored-household route does. With it, each simulation run the request
+    creates calculates the listed variables alone and records the list,
+    sorted. The list is no part of the report's key: a run the request
+    joins, which an identical side of another request created, keeps its
+    own list, or every variable without one, so which variables a side
+    holds is read from ``household_run_variables``. A household's saved SPM
     selection is applied, or the bundle's certified defaults without one.
     """
 

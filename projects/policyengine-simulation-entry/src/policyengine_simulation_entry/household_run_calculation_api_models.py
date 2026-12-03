@@ -22,7 +22,8 @@ from policyengine_simulation_entry.economy_api_models import ReportVariables
 class HouseholdRunCalculationRequest(BaseModel):
     """The variables to calculate on each side's run, and any axes to vary.
 
-    ``variables`` names at least one variable, each once. ``axes`` varies
+    ``variables`` names at least one variable, each once and none with a NUL
+    character. ``axes`` varies
     inputs across points as a household calculation's axes do; without it,
     the household is calculated as stored. Identical requests, whatever
     their order of variables, share one calculation per run that hasn't

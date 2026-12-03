@@ -16,16 +16,19 @@ one on other versions than the default worker's, and 422 for a report that
 is not a household report or a calculation the household contract refuses;
 then nothing is written. The other answers are a household report re-run's: 400
 when a row the stored report names is missing, 503 with ``Retry-After``
-before any write, and the JSON 500.
+before any write, and the JSON 500, which says when the calculations
+may have been written.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
+from policyengine_simulation_observability.log_records import log_extra
 
 from policyengine_simulation_entry.economy_api_models import (
     EconomyError,
@@ -51,6 +54,7 @@ from policyengine_simulation_entry.household_run_calculation_api_models import (
     HouseholdRunCalculationsCreated,
 )
 from policyengine_simulation_entry.household_run_calculations import (
+    HouseholdRunCalculationsOutcomeUnknownError,
     ReportRunNotFoundError,
 )
 from policyengine_simulation_entry.route_support import observability_context
@@ -60,6 +64,8 @@ if TYPE_CHECKING:
 
     from policyengine_simulation_entry.auth import AuthorizationDependency
     from policyengine_simulation_entry.entry_runtime import EntryRuntime
+
+logger = logging.getLogger(__name__)
 
 HOUSEHOLD_RUN_CALCULATIONS_PATH = (
     "/reports/{report_id}/runs/{report_run_id}/household-calculations"
@@ -127,8 +133,9 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     },
     500: {
         "description": (
-            "The service failed unexpectedly (internal_error), possibly after "
-            "creating calculations; an identical request finds them"
+            "The service failed unexpectedly, or could not confirm the "
+            "calculations were written (internal_error), possibly after "
+            "creating them; an identical request finds them"
         ),
         **ERROR_ANSWER,
     },
@@ -163,7 +170,35 @@ def _failure_response(
             status.HTTP_409_CONFLICT,
             EconomyError(code=error.code, detail=error.detail),
         )
+    if isinstance(error, HouseholdRunCalculationsOutcomeUnknownError):
+        return _outcome_unknown_response(error)
     return submission_failure_response(error, "report")
+
+
+def _outcome_unknown_response(
+    error: HouseholdRunCalculationsOutcomeUnknownError,
+) -> JSONResponse:
+    """Answer calculations whose commit can't be confirmed with the JSON 500.
+
+    The log is the fixed event ``household_run_calculations_outcome_unknown``
+    with the commit error's type, never its text, as
+    ``economy_record_outcome_unknown`` logs.
+    """
+    logger.error(
+        "household_run_calculations_outcome_unknown",
+        extra=log_extra(error_type=error.error_type),
+    )
+    return error_response(
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        EconomyError(
+            code="internal_error",
+            detail=(
+                "The service may have created the report run's extra "
+                "calculations, but could not confirm they were written. An "
+                "identical request finds them."
+            ),
+        ),
+    )
 
 
 _FAILURES = (
@@ -171,6 +206,7 @@ _FAILURES = (
     EconomyRecordNotFoundError,
     ReportRunNotFoundError,
     EconomyRerunConflictError,
+    HouseholdRunCalculationsOutcomeUnknownError,
 )
 
 

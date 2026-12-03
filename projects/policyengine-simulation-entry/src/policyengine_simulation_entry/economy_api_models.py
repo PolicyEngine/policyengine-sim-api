@@ -149,7 +149,9 @@ EconomyUnprocessableCode = Literal[
     # (include_cliffs: true), which neither calculates; located at the field.
     "cliffs_not_available",
     # An economy or budget-window report's re-run lists variables to
-    # calculate, which only a household report's runs do; located at the field.
+    # calculate, which only a household report's runs do, or a household
+    # report created without a run lists them, which no run records; located
+    # at the field.
     "variables_not_available",
     # An extra calculation of a report run names a report that is not a
     # household report, whose runs calculate no household; located at the

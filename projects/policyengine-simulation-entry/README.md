@@ -424,7 +424,9 @@ body finds the same report and simulations. It reads the default worker
 from the v2 version manifest and the catalog version for its .py version,
 and checks what `POST /reports` checks before writing, so it refuses with
 the same 400 and 422 codes before anything is written; `include_cliffs:
-true` is refused with 422 `cliffs_not_available`. A report found keeps
+true` is refused with 422 `cliffs_not_available`, and a household report's
+`variables` with 422 `variables_not_available`, since no run records them:
+the report's first run lists its own. A report found keeps
 whatever runs it has, and nothing is started either way. It answers 201
 with `report_id`, `report_type`, `baseline_simulation_id` and
 `reform_simulation_id` (null only for a household report of the baseline

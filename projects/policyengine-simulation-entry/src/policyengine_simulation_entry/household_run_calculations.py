@@ -47,6 +47,7 @@ from policyengine_simulation_observability.log_records import (
     log_extra,
 )
 from policyengine_simulation_persistence import (
+    EconomyRecordOutcomeUnknownError,
     EconomyRecordReferenceError,
     HouseholdRunCalculationStore,
     NewHouseholdRunCalculation,
@@ -137,6 +138,21 @@ class ReportRunNotFoundError(LookupError):
         """Keep the run's ID."""
         super().__init__(f"no report run {report_run_id}")
         self.report_run_id = report_run_id
+
+
+class HouseholdRunCalculationsOutcomeUnknownError(Exception):
+    """The calculations may have been written, but that can't be confirmed.
+
+    The commit failed after the rows were inserted, or after they were
+    found. The route answers 500, which API v1 reads as rows that may
+    exist, never a 503, which it reads as nothing created; an identical
+    request finds them. No call was started.
+    """
+
+    def __init__(self, *, error_type: str) -> None:
+        """Keep the commit error's type."""
+        super().__init__("the extra calculations may have been created")
+        self.error_type = error_type
 
 
 class HouseholdRunCalculationRows(HouseholdInputReads, Protocol):
@@ -248,7 +264,8 @@ class HouseholdRunCalculationService:
         (422), or EconomySubmissionRefusedError (400) and
         EconomySubmissionUnavailableError (503) as a household report's
         re-run does, all before anything is written but a run deleted after
-        its read (404).
+        its read (404); and HouseholdRunCalculationsOutcomeUnknownError
+        (500) when the calculations' commit can't be confirmed.
         """
         stored, run = await self._read_report_run(report_id, report_run_id)
         if run.status is ReportRunStatus.FAILED:
@@ -365,6 +382,11 @@ class HouseholdRunCalculationService:
             )
         except EconomyRecordReferenceError:
             raise ReportRunNotFoundError(report_run_id) from None
+        except EconomyRecordOutcomeUnknownError as error:
+            # The route logs it, with the commit error's type.
+            raise HouseholdRunCalculationsOutcomeUnknownError(
+                error_type=type(error.__cause__).__name__
+            ) from None
         # A calculation kept failing between a lookup's insert and its read;
         # its transaction wrote nothing, so the caller may ask again.
         except (SharedRowNotSettledError, SQLAlchemyError) as error:
