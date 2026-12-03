@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import importlib
 import re
 import sys
@@ -669,6 +670,26 @@ def _household_payload(country: str) -> dict:
     }
 
 
+def _record_exit_handlers(monkeypatch) -> list:
+    """Keep what code registers to run at Python's exit, instead of registering it."""
+    handlers: list = []
+
+    def register(handler, *arguments, **keywords):
+        handlers.append(handler)
+        return handler
+
+    monkeypatch.setattr(atexit, "register", register)
+    return handlers
+
+
+class _SucceededOutcome:
+    """A household calculation's outcome, as the household code returns it."""
+
+    def model_dump(self, *, mode):
+        assert mode == "json"
+        return {"status": "succeeded"}
+
+
 @pytest.mark.parametrize("country", ["us", "uk"])
 def test_household_functions_calculate_their_own_country_with_telemetry(
     monkeypatch, country
@@ -678,6 +699,7 @@ def test_household_functions_calculate_their_own_country_with_telemetry(
     module = _load(monkeypatch)
     runtime = RecordingRuntime()
     monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
     calls: list[dict] = []
 
     class Outcome:
@@ -707,7 +729,129 @@ def test_household_functions_calculate_their_own_country_with_telemetry(
     assert operation["name"] == "v2_household_execution"
     assert operation["attributes"] == {"country": country}
     assert operation["remote_context"]["observability_id"] == OBSERVABILITY_ID
+    # The call answers without waiting for its telemetry to be sent: the
+    # runtime is the container's, shut down only when Python exits.
+    assert runtime.shutdown_calls == 0
+    assert exit_handlers == [runtime.shutdown]
+
+
+@pytest.mark.parametrize("country", ["us", "uk"])
+def test_household_functions_build_one_runtime_per_container_and_keep_it_open(
+    monkeypatch, country
+) -> None:
+    from policyengine_simulation_executor import household_calculation
+
+    module = _load(monkeypatch)
+    built: list[dict] = []
+    runtime = RecordingRuntime()
+
+    def build_runtime(**options):
+        built.append(options)
+        return runtime
+
+    monkeypatch.setattr(module, "init_process_observability", build_runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
+    monkeypatch.setattr(
+        household_calculation,
+        "calculate_household",
+        lambda *_, **__: _SucceededOutcome(),
+    )
+    calculate_household = getattr(module, f"calculate_household_{country}")
+
+    # Loading the app, as Modal's deploy and each container do, builds none.
+    assert built == []
+    for _ in range(3):
+        assert calculate_household(
+            _household_payload(country),
+            observability_context=_observability_context(),
+        ) == {"status": "succeeded"}
+
+    # The container's first call builds the runtime and later calls reuse it.
+    assert [options["service_name"] for options in built] == [
+        f"policyengine-v2-household-{country}-worker"
+    ]
+    assert len(runtime.operations) == 3
+    # No call waits for the runtime's logs, spans and metrics to be sent.
+    assert runtime.shutdown_calls == 0
+    # When Modal stops the container, Python's exit handlers send what is left.
+    assert exit_handlers == [runtime.shutdown]
+    exit_handlers[0]()
     assert runtime.shutdown_calls == 1
+
+
+def test_each_household_function_builds_its_own_countrys_runtime(
+    monkeypatch,
+) -> None:
+    from policyengine_simulation_executor import household_calculation
+
+    module = _load(monkeypatch)
+    built: dict[str, RecordingRuntime] = {}
+
+    def build_runtime(*, service_name, **_options):
+        built[service_name] = RecordingRuntime()
+        return built[service_name]
+
+    monkeypatch.setattr(module, "init_process_observability", build_runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
+    monkeypatch.setattr(
+        household_calculation,
+        "calculate_household",
+        lambda *_, **__: _SucceededOutcome(),
+    )
+
+    for country in ("us", "uk", "us", "uk"):
+        getattr(module, f"calculate_household_{country}")(_household_payload(country))
+
+    # A Modal container serves one function, so each function's runtime is
+    # its container's, named after that function's country.
+    assert sorted(built) == [
+        "policyengine-v2-household-uk-worker",
+        "policyengine-v2-household-us-worker",
+    ]
+    assert all(len(runtime.operations) == 2 for runtime in built.values())
+    # Each runtime is shut down once, when Python exits.
+    assert len(exit_handlers) == 2
+    assert {handler.__self__ for handler in exit_handlers} == set(built.values())
+    assert {handler.__name__ for handler in exit_handlers} == {"shutdown"}
+
+
+def test_a_household_runtime_that_fails_to_build_is_built_again_next_call(
+    monkeypatch,
+) -> None:
+    from policyengine_simulation_executor import household_calculation
+
+    module = _load(monkeypatch)
+    runtime = RecordingRuntime()
+    build_attempts: list[str] = []
+
+    def build_runtime(**_options):
+        build_attempts.append("attempt")
+        if len(build_attempts) == 1:
+            msg = "observability configuration failure"
+            raise RuntimeError(msg)
+        return runtime
+
+    monkeypatch.setattr(module, "init_process_observability", build_runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
+    monkeypatch.setattr(
+        household_calculation,
+        "calculate_household",
+        lambda *_, **__: _SucceededOutcome(),
+    )
+
+    with pytest.raises(RuntimeError, match="observability configuration failure"):
+        module.calculate_household_us(_household_payload("us"))
+    for _ in range(2):
+        assert module.calculate_household_us(_household_payload("us")) == {
+            "status": "succeeded"
+        }
+
+    # The failed build is not kept: the next call builds again, and that
+    # runtime serves the calls after it.
+    assert build_attempts == ["attempt", "attempt"]
+    assert len(runtime.operations) == 2
+    assert runtime.shutdown_calls == 0
+    assert exit_handlers == [runtime.shutdown]
 
 
 def _refuse_household_jobs(monkeypatch) -> None:
@@ -733,6 +877,7 @@ def test_household_functions_record_the_job_their_call_names(
     module = _load(monkeypatch)
     runtime = RecordingRuntime()
     monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
     monkeypatch.setattr(
         module.modal,
         "current_function_call_id",
@@ -776,7 +921,8 @@ def test_household_functions_record_the_job_their_call_names(
     # The claim, the calculation and the record are one operation.
     (operation,) = runtime.operations
     assert operation["name"] == "v2_household_execution"
-    assert runtime.shutdown_calls == 1
+    assert runtime.shutdown_calls == 0
+    assert exit_handlers == [runtime.shutdown]
 
 
 def _household_report_payload(country: str) -> dict:
@@ -803,6 +949,7 @@ def test_household_functions_record_the_report_run_their_call_names(
     module = _load(monkeypatch)
     runtime = RecordingRuntime()
     monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
     monkeypatch.setattr(
         module.modal,
         "current_function_call_id",
@@ -856,7 +1003,8 @@ def test_household_functions_record_the_report_run_their_call_names(
     # The claims, both calculations and the records are one operation.
     (operation,) = runtime.operations
     assert operation["name"] == "v2_household_execution"
-    assert runtime.shutdown_calls == 1
+    assert runtime.shutdown_calls == 0
+    assert exit_handlers == [runtime.shutdown]
 
 
 def test_a_household_function_refuses_a_job_and_a_report_run_together(
@@ -867,6 +1015,7 @@ def test_a_household_function_refuses_a_job_and_a_report_run_together(
     module = _load(monkeypatch)
     runtime = RecordingRuntime()
     monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
     _refuse_household_jobs(monkeypatch)
 
     def refuse(*_args, **_keywords):
@@ -881,7 +1030,8 @@ def test_a_household_function_refuses_a_job_and_a_report_run_together(
             household_job_id="00000000-0000-4000-8000-00000000a001",
             household_report_run_id="00000000-0000-4000-8000-00000000a002",
         )
-    assert runtime.shutdown_calls == 1
+    assert runtime.shutdown_calls == 0
+    assert exit_handlers == [runtime.shutdown]
 
 
 def test_household_functions_given_no_job_record_none(monkeypatch) -> None:
@@ -907,15 +1057,38 @@ def test_household_functions_given_no_job_record_none(monkeypatch) -> None:
     }
 
 
-def test_household_functions_close_runtime_after_an_error(monkeypatch) -> None:
+def test_household_functions_keep_the_runtime_open_after_an_error(
+    monkeypatch,
+) -> None:
+    from policyengine_simulation_executor import household_calculation
+
     module = _load(monkeypatch)
-    runtime = RecordingRuntime()
-    monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)
+    built: list[RecordingRuntime] = []
+
+    def build_runtime(**_options):
+        built.append(RecordingRuntime())
+        return built[-1]
+
+    monkeypatch.setattr(module, "init_process_observability", build_runtime)
+    exit_handlers = _record_exit_handlers(monkeypatch)
+    monkeypatch.setattr(
+        household_calculation,
+        "calculate_household",
+        lambda *_, **__: _SucceededOutcome(),
+    )
 
     with pytest.raises(ValueError, match="validation error"):
         module.calculate_household_us({"country": "us"})
+    assert module.calculate_household_us(_household_payload("us")) == {
+        "status": "succeeded"
+    }
 
-    assert runtime.shutdown_calls == 1
+    # The failed call's runtime serves the next call, and stays open.
+    assert len(built) == 1
+    runtime = built[0]
+    assert len(runtime.operations) == 2
+    assert runtime.shutdown_calls == 0
+    assert exit_handlers == [runtime.shutdown]
 
 
 @pytest.mark.parametrize(

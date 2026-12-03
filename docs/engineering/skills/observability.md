@@ -364,6 +364,36 @@ the service's identity and the operation's name, kind and outcome, and each
 call number would make another series. `container_start` has three values.
 Records from apps deployed before these attributes carry neither.
 
+## Runtime lifetime in Modal functions
+
+The v2 coordinator, simulation workers and segment workers build an
+observability runtime at the start of each call and shut it down before
+returning; the worker validation functions build none. The household
+functions (`calculate_household_us` and `calculate_household_uk`) don't build
+one per call. Shutting down waits up to 2 s for the call's
+logs to be written and up to 3 s for its spans and metrics to be exported, and
+each new runtime builds its Cloud Logging client and OpenTelemetry exporters
+again. A household call answers in a few seconds, so that added about 2.8 s to
+a warm US call on production.
+
+A household function's runtime is its container's instead
+(`ContainerObservability` in `src/modal/container_observability.py`): the
+container's first call builds it, later calls reuse it, and no call shuts it
+down. It sends from background threads without holding an answer: logs as
+they arrive, spans every 5 s and metrics every 60 s. Python's exit handlers
+shut it down, sending what is left, when the container's Python process exits
+normally, which Modal 1.6.4's container entrypoint does when its input stream
+ends or a SIGINT stops it. Which signal Modal sends to stop an idle container
+hasn't been checked on Modal. A container that ends without a normal Python
+exit (out of memory, a crash, a SIGTERM or SIGKILL) loses what was still
+queued: at most a few seconds of logs and spans, and up to a minute of
+metrics.
+
+Build a kept runtime inside a call, never in a memory snapshot hook: a
+runtime built before the snapshot holds threads and connections that a
+restored container doesn't have, and the package's `restart_after_snapshot`
+would have to rebuild them after each restore.
+
 ## Metric resource identity
 
 Every process that emits OpenTelemetry metrics must have a unique
