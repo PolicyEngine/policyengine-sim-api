@@ -277,6 +277,97 @@ def test_a_reruns_list_is_recorded_for_each_run_it_inserts(
     assert recorded == dict.fromkeys(rerun.simulation_run_ids, RECORDED)
 
 
+NEXT_VERSIONS = replace(VERSIONS, country_package_version="1.764.7")
+
+
+def _unforced_rerun(
+    report: StoredHouseholdReport,
+    catalog: CatalogVersion,
+    *,
+    versions: RunVersions,
+    variables: tuple[str, ...],
+) -> NewHouseholdReportRerun:
+    """Return a keyed report's re-run of both sides, proposing fresh run IDs."""
+    assert report.reform is not None
+    return NewHouseholdReportRerun(
+        report_id=report.id,
+        run_id=uuid4(),
+        tax_benefit_model_version_id=catalog.version_id,
+        year=2026,
+        versions=versions,
+        baseline=HouseholdRerunSide(
+            simulation_id=report.baseline.simulation_id, simulation_run_id=uuid4()
+        ),
+        reform=HouseholdRerunSide(
+            simulation_id=report.reform.simulation_id, simulation_run_id=uuid4()
+        ),
+        forced=False,
+        variables=variables,
+    )
+
+
+def _fail(connection: Connection, table: str, row_id: UUID) -> None:
+    """Fail a run as the superuser, then act as the service again."""
+    connection.execute(text("RESET ROLE"))
+    connection.execute(
+        text(
+            f"UPDATE public.{table} SET status = 'failed', "  # noqa: S608  # a test's own table name
+            "error_message = 'failed', completed_at = now() WHERE id = :id"
+        ),
+        {"id": row_id},
+    )
+    act_as_the_service(connection)
+
+
+def test_an_unforced_reruns_list_is_recorded_only_for_runs_it_inserts(
+    public_api_database_url,
+) -> None:
+    """A re-run joining the report's run, or a side's run, records nothing on it."""
+    with rolled_back_transaction(public_api_database_url) as connection:
+        catalog = _catalog(connection)
+        report = _stored_report(connection, catalog)
+        act_as_the_service(connection)
+        # The report's run on VERSIONS hasn't failed, so the re-run joins it.
+        joined = in_session(
+            connection,
+            insert_household_report_rerun,
+            _unforced_rerun(report, catalog, versions=VERSIONS, variables=LISTED),
+        )
+        recorded_after_joining = _recorded_variables(connection)
+        inserted = in_session(
+            connection,
+            insert_household_report_rerun,
+            _unforced_rerun(report, catalog, versions=NEXT_VERSIONS, variables=LISTED),
+        )
+        recorded_after_inserting = _recorded_variables(connection)
+        # That report run and its reform's run fail; its baseline's run hasn't.
+        assert inserted.reform_simulation_run_id is not None
+        _fail(connection, "report_runs", inserted.id)
+        _fail(connection, "simulation_runs", inserted.reform_simulation_run_id)
+        mixed = in_session(
+            connection,
+            insert_household_report_rerun,
+            _unforced_rerun(
+                report, catalog, versions=NEXT_VERSIONS, variables=("age",)
+            ),
+        )
+        recorded_after_mixing = _recorded_variables(connection)
+
+    assert (joined.inserted, recorded_after_joining) == (False, {})
+    assert inserted.inserted is True
+    assert recorded_after_inserting == {
+        inserted.baseline_simulation_run_id: RECORDED,
+        inserted.reform_simulation_run_id: RECORDED,
+    }
+    assert mixed.inserted is True
+    assert mixed.baseline_simulation_run_id == inserted.baseline_simulation_run_id
+    assert mixed.reform_simulation_run_id is not None
+    assert recorded_after_mixing == {
+        **recorded_after_inserting,
+        mixed.reform_simulation_run_id: ["age"],
+    }
+
+
 def test_a_calculation_key_names_the_sorted_variables_and_the_axes() -> None:
     """The key is the SHA-256 of the two as canonical JSON, the list sorted."""
     canonical = json.dumps(

@@ -51,7 +51,12 @@ referenced row before adding the row that names it.
 service creates rows in: `Simulation`, `Report`, `SimulationRun`, `ReportRun`,
 `BudgetWindowRun`, `HouseholdJob` and `CliffImpact`, for `simulations`,
 `reports`, `simulation_runs`, `report_runs`, `budget_window_runs`,
-`household_jobs` and `cliff_impacts`.
+`household_jobs` and `cliff_impacts`. `household_run_tables.py` models the
+two tables of household runs, `HouseholdRunVariables` and
+`HouseholdRunCalculation`, for `household_run_variables` (the variables a
+household report's simulation run calculates) and
+`household_run_calculations` (a run's extra calculations of other variables,
+or across axes).
 They derive from `ServiceBase` in `orm_base.py`, and their tables are in
 `service_metadata`, which names the `public` schema so writes reach those
 tables whatever the role's `search_path`.
@@ -472,11 +477,12 @@ uv run pytest tests/ -m public_api_schema
 `SERVICE_TABLE_PRIVILEGES` lists the table privileges the service's role
 needs: `SELECT` and `INSERT` on the tables it creates rows in
 (`simulations`, `reports`, `simulation_runs`, `report_runs`,
-`budget_window_runs`, `household_jobs` and `cliff_impacts`, a simulation
-run's cliff calculations), and `SELECT` on the policy, dynamic, household and
-catalog tables a run reads. `SERVICE_UPDATABLE_COLUMNS` lists the columns it
-may `UPDATE` on `simulation_runs`, `report_runs`, `household_jobs` and
-`cliff_impacts`: `status`, `modal_call_id`, `error_message`, `completed_at`
+`budget_window_runs`, `household_jobs`, `cliff_impacts`, a simulation
+run's cliff calculations, `household_run_variables` and
+`household_run_calculations`), and `SELECT` on the policy, dynamic, household
+and catalog tables a run reads. `SERVICE_UPDATABLE_COLUMNS` lists the columns
+it may `UPDATE` on `simulation_runs`, `report_runs`, `household_jobs`,
+`cliff_impacts` and `household_run_calculations`: `status`, `modal_call_id`, `error_message`, `completed_at`
 and `updated_at`, to record a Modal call's ID once Modal accepts the call, or
 to fail the run when Modal refuses it. On `budget_window_runs` it lists
 `status`, `error_message`, `completed_at` and `updated_at`, to fail a window
@@ -486,15 +492,16 @@ refuses any other change to a run. The Public API's privilege manifest grants
 them all.
 
 `MODAL_WORKER_TABLE_PRIVILEGES` and `MODAL_WORKER_UPDATABLE_COLUMNS` list what
-the Modal worker role needs: `SELECT` on the four run tables and
-`cliff_impacts`, `SELECT` and `INSERT` on every result table, because a
+the Modal worker role needs: `SELECT` on the four run tables,
+`cliff_impacts`, `household_run_variables` and `household_run_calculations`,
+`SELECT` and `INSERT` on every result table, because a
 session's insert reads the row's server defaults back, and `UPDATE` of each
-run's and cliff calculation's state (`status`, `modal_call_id`,
+run's, cliff calculation's and extra calculation's state (`status`, `modal_call_id`,
 `error_message`, `started_at`, `completed_at` and `updated_at`; a budget-window
 run has no call of its own) and of the results its own row holds: a report
 run's `spm_provenance` and `data_version`, a simulation run's output file and
-`household_result`, a household job's `result`, and a cliff calculation's
-`cliff_gap` and `cliff_share`. A report run's cliff impact is its two
+`household_result`, a household job's `result`, a cliff calculation's
+`cliff_gap` and `cliff_share`, and an extra calculation's `result`. A report run's cliff impact is its two
 simulation runs' cliff results. API v1's manifest grants these privileges;
 `test_modal_worker_writes` checks that in CI.
 
