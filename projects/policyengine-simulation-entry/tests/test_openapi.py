@@ -824,16 +824,25 @@ def test_a_household_runs_extra_calculations_declare_every_answer():
     unprocessable = {"$ref": "#/components/schemas/EconomyRequestUnprocessable"}
     responses = _responses(spec, "post", EXTRA_CALCULATIONS_PATH)
 
-    assert set(responses) == {"201", "403", "404", "409", "422", "500", "503"}
+    # 400 is a household report re-run's: a row the stored report names is
+    # missing.
+    assert set(responses) == {
+        "201",
+        "400",
+        "403",
+        "404",
+        "409",
+        "422",
+        "500",
+        "503",
+    }
     assert _response_schema(responses["201"]) == {
         "$ref": "#/components/schemas/HouseholdRunCalculationsCreated"
     }
-    for status_code in ("404", "409", "500", "503"):
+    for status_code in ("400", "404", "409", "500", "503"):
         assert _response_schema(responses[status_code]) == error
     assert _response_schema(responses["422"]) == unprocessable
-    assert responses["503"]["headers"]["Retry-After"]["schema"] == {
-        "type": "integer"
-    }
+    assert responses["503"]["headers"]["Retry-After"]["schema"] == {"type": "integer"}
     assert {"unknown_report", "unknown_report_run"} <= set(
         responses["404"]["description"].replace(",", " ").replace(")", " ").split()
     )
