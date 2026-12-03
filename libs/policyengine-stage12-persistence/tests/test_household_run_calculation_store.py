@@ -85,7 +85,7 @@ def _insert_calculation(
                 simulation_id=_simulation_of(seeder, simulation_run_id),
                 simulation_type="household",
                 variables=VARIABLES,
-                axes=None,
+                # No axes: left out, so the column is SQL NULL, not JSON null.
                 key_version=1,
                 calculation_key="a" * 64,
                 status="pending",

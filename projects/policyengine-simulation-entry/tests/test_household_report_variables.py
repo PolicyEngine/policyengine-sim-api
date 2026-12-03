@@ -96,10 +96,18 @@ def test_a_household_report_may_list_the_variables_to_calculate() -> None:
 )
 def test_an_empty_or_repeated_variable_list_is_refused(variables) -> None:
     """Both tables refuse an empty list, and the contract a repeated name."""
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as refused_create:
         household_report_request(variables=variables)
-    with pytest.raises(ValidationError):
+    with pytest.raises(ValidationError) as refused_rerun:
         ReportRerunRequest(variables=variables)
+
+    for refused in (refused_create, refused_rerun):
+        ((location, error_type),) = {
+            (error["loc"][0], error["type"]) for error in refused.value.errors()
+        }
+        # The list itself is refused, not an unknown field.
+        assert location == "variables"
+        assert error_type != "extra_forbidden"
 
 
 def test_a_listed_report_records_its_variables_and_each_side_calculates_them():
