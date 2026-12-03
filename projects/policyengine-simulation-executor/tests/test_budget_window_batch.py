@@ -10,6 +10,7 @@ import src.modal.budget_window_batch as batch_module
 import src.modal.budget_window_scheduler as scheduler_module
 from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
+    BudgetWindowBatchState,
     PolicyEngineBundle,
 )
 from src.modal.budget_window_batch import run_budget_window_batch_impl
@@ -544,7 +545,7 @@ def _year_budget_result(year_index: int) -> dict:
 
 def _run_six_year_window_asking_for_twenty(
     mock_batch_modal, observability_runtime, *, region: str
-) -> tuple[SpawnTracker, object]:
+) -> tuple[SpawnTracker, BudgetWindowBatchState]:
     """Run a 6-year window whose stored record allows 20 years at once.
 
     The record is written the way a gateway deployed before the year limit
@@ -584,6 +585,7 @@ def _run_six_year_window_asking_for_twenty(
     assert result["status"] == "complete"
     assert run_simulation.spawned_years == years
     stored_state = state_module.get_batch_job_state(mock_batch_modal["parent_call_id"])
+    assert stored_state is not None
     return tracker, stored_state
 
 
