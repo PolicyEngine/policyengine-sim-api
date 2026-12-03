@@ -486,7 +486,7 @@ class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
     # the production-result wait, and time to finish and record the report.
     timeout=COORDINATOR_TIMEOUT_SECONDS,
     retries=0,
-    # Three budget windows at five years each, and ten other reports.
+    # Three budget windows at four years each, and 13 other reports.
     max_containers=25,
     secrets=report_run_writer_secrets,
 )

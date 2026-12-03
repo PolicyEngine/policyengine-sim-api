@@ -10,7 +10,7 @@ each year's report run on its sides' runs, found or inserted
 (``find_or_create_budget_window``), all pending with no Modal call. Only
 for a window run it created does the service then advance the window as
 its own role (``BudgetWindowStore.advance_window``): under the window
-run's row lock, up to the earliest five years' coordinators are started
+run's row lock, up to the earliest four years' coordinators are started
 and their calls recorded. Each year's coordinator starts the next ones when
 its year ends. A joined window run is answered as it is.
 
@@ -135,7 +135,7 @@ class BudgetWindowAdvancer(Protocol):
         now: datetime,
         start_year: YearStarter | None = None,
     ) -> WindowAdvance:
-        """Start the earliest waiting years, at most five under way."""
+        """Start the earliest waiting years, at most four under way."""
         ...
 
 

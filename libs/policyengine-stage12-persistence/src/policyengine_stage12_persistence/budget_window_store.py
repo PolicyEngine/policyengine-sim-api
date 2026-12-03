@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 
 # The most years of one budget window under way at once: running, or started
 # with a Modal call recorded and waiting for Modal to run it.
-BUDGET_WINDOW_MAX_RUNNING_YEARS = 5
+BUDGET_WINDOW_MAX_RUNNING_YEARS = 4
 
 # Each failure records a fixed code, then a summary that holds no
 # calculation detail; a failed year's own message stays on that year's run.

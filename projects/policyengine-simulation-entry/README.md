@@ -294,7 +294,7 @@ that hasn't failed and isn't a recalculation, or else creates one
 (recording its .py version) and, for each year, a report run naming it and
 the year, on each side's simulation run of that year, found or inserted.
 Only for a window run it created does it then start up to the earliest
-five years, as its own role, under the window run's row lock
+four years, as its own role, under the window run's row lock
 (`BudgetWindowStore.advance_window`): the first year's coordinator input is
 built as an economy report's, and each later year's is derived from it. A
 joined window run is answered as it is, with no new call.
@@ -441,7 +441,7 @@ A window created by key with no window run, as `POST /reports/without-run`
 creates one, has each year's simulations found by their keys instead, when
 the report's stored key is still the key its stored fields give, so its
 first re-run is its first calculation.
-Only a window run the re-run created has its first years started. Up to five years start at once, as a new window's do (a later year
+Only a window run the re-run created has its first years started. Up to four years start at once, as a new window's do (a later year
 Modal doesn't confirm in time waits for an earlier year's coordinator); it
 answers 201 with the budget-window create's fields, naming the window run
 and every year.

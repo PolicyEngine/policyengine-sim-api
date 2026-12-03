@@ -95,12 +95,12 @@ def test_an_advance_starts_the_earliest_waiting_years(
     assert advance == WindowAdvance(
         status=RunStatus.PENDING,
         changed=False,
-        started_years=(2026, 2027, 2028, 2029, 2030),
+        started_years=(2026, 2027, 2028, 2029),
     )
-    assert starter.started == [2026, 2027, 2028, 2029, 2030]
+    assert starter.started == [2026, 2027, 2028, 2029]
     years = windows.year_rows(window)
     assert years[2026]["modal_call_id"].startswith("fc-started-2026")
-    assert years[2031]["modal_call_id"] is None
+    assert years[2030]["modal_call_id"] is None
     assert statements.commits == 1
     [lock] = [sent for sent in statements.sent if sent.endswith("FOR UPDATE")]
     assert "public.budget_window_runs" in lock
@@ -122,13 +122,13 @@ def test_concurrent_advances_start_each_year_once(
     with ThreadPoolExecutor(max_workers=advancers) as executor:
         list(executor.map(advance, range(advancers)))
 
-    assert sorted(starter.started) == [2026, 2027, 2028, 2029, 2030]
+    assert sorted(starter.started) == [2026, 2027, 2028, 2029]
     started = [
         year
         for year, row in windows.year_rows(window).items()
         if row["modal_call_id"] is not None
     ]
-    assert sorted(started) == [2026, 2027, 2028, 2029, 2030]
+    assert sorted(started) == [2026, 2027, 2028, 2029]
 
 
 def test_a_refused_start_fails_the_year_and_the_window(store, windows, window) -> None:

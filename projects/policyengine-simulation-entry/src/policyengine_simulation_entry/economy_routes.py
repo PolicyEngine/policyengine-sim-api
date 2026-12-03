@@ -10,7 +10,7 @@
   ``budget_window`` it finds or creates a budget-window report by key, each
   year's simulations by their year's keys, and joins its window run on the
   current versions or creates one with a report run per year, starting up
-  to the first five years only of a window run it created, answering 201
+  to the first four years only of a window run it created, answering 201
   with the report, the first year's run, the window run, its status and
   every year's runs. With
   ``household`` it finds or creates a household report and a household
@@ -563,7 +563,7 @@ def _submission_routes(
             "include_cliffs is never stored or keyed. "
             "A budget-window report (report_type budget_window) compares them "
             "in each year of a window of 1 to 75 years, with a report run per "
-            "year, at most five running at once, found or created by key as "
+            "year, at most four running at once, found or created by key as "
             "an economy report is: its window run on the current versions is "
             "joined, and each year's sides join their simulations' runs, which "
             "a single-year report of that year shares. "
