@@ -3,7 +3,7 @@
 A budget window's years are report runs naming its budget-window run. The
 simulation service creates them all pending and starts the first ones; each
 year's coordinator, when its year ends, starts the earliest years still
-waiting, keeping at most five under way, and the last year to end marks the
+waiting, keeping at most four under way, and the last year to end marks the
 window. These run against a disposable Postgres that the Public API's v2
 migrations created (see ``report_run_database``).
 """
@@ -116,22 +116,22 @@ def _succeeded(windows, window, years) -> None:
     )
 
 
-def test_the_window_runs_at_most_five_years_at_once() -> None:
-    assert BUDGET_WINDOW_MAX_RUNNING_YEARS == 5
+def test_the_window_runs_at_most_four_years_at_once() -> None:
+    assert BUDGET_WINDOW_MAX_RUNNING_YEARS == 4
 
 
-def test_the_first_advance_starts_the_five_earliest_years(
+def test_the_first_advance_starts_the_four_earliest_years(
     store, windows, window
 ) -> None:
     starter = RecordingStarter()
 
     advance = store.advance_window(window.window_run_id, now=LATER, start_year=starter)
 
-    assert starter.started == _run_ids(window, range(2026, 2031))
+    assert starter.started == _run_ids(window, range(2026, 2030))
     assert advance == WindowAdvance(
         status=RunStatus.PENDING,
         changed=False,
-        started_years=(2026, 2027, 2028, 2029, 2030),
+        started_years=(2026, 2027, 2028, 2029),
     )
     rows = windows.year_rows(window)
     assert [rows[year]["modal_call_id"] for year in ALL_YEARS] == [
@@ -139,12 +139,12 @@ def test_the_first_advance_starts_the_five_earliest_years(
         "fc-started-2",
         "fc-started-3",
         "fc-started-4",
-        "fc-started-5",
+        None,
         None,
         None,
     ]
     assert {rows[year]["status"] for year in ALL_YEARS} == {"pending"}
-    assert [rows[year]["updated_at"] for year in range(2026, 2031)] == [LATER] * 5
+    assert [rows[year]["updated_at"] for year in range(2026, 2030)] == [LATER] * 4
     assert windows.window_row(window)["status"] == "pending"
 
 
@@ -177,9 +177,30 @@ def test_an_advance_fills_only_the_free_places(store, windows, window) -> None:
 
     advance = store.advance_window(window.window_run_id, now=LATER, start_year=starter)
 
-    assert starter.started == _run_ids(window, [2030, 2031])
-    assert advance.started_years == (2030, 2031)
-    assert windows.year_rows(window)[2032]["modal_call_id"] is None
+    # Three years are under way, so one place is free.
+    assert starter.started == _run_ids(window, [2030])
+    assert advance.started_years == (2030,)
+    rows = windows.year_rows(window)
+    assert [rows[year]["modal_call_id"] for year in (2031, 2032)] == [None, None]
+
+
+def test_an_advance_with_more_years_under_way_than_the_limit_starts_none(
+    store, windows, window
+) -> None:
+    # Coordinator calls already running when the limit dropped from five
+    # may have started one year more than the limit.
+    under_way = range(2026, 2026 + BUDGET_WINDOW_MAX_RUNNING_YEARS + 1)
+    windows.set_years(window, under_way, status="running", modal_call_id="fc-run")
+    starter = RecordingStarter()
+
+    advance = store.advance_window(window.window_run_id, now=LATER, start_year=starter)
+
+    assert starter.started == []
+    assert advance == WindowAdvance(status=RunStatus.PENDING, changed=False)
+    rows = windows.year_rows(window)
+    waiting = [year for year in ALL_YEARS if year not in under_way]
+    assert waiting
+    assert [rows[year]["modal_call_id"] for year in waiting] == [None] * len(waiting)
 
 
 def test_an_advance_without_a_starter_starts_nothing(store, windows, window) -> None:
@@ -391,7 +412,7 @@ def test_a_start_that_fails_after_its_call_claimed_the_year_keeps_the_year(
     assert advance == WindowAdvance(
         status=RunStatus.PENDING,
         changed=False,
-        started_years=(2026, 2027, 2028, 2029, 2030),
+        started_years=(2026, 2027, 2028, 2029),
     )
     rows = windows.year_rows(window)
     assert (rows[2026]["status"], rows[2026]["modal_call_id"]) == ("running", "fc-late")
@@ -471,13 +492,12 @@ def test_two_advances_at_once_start_each_year_once(store, windows, window) -> No
     with ThreadPoolExecutor(max_workers=2) as pool:
         advances = list(pool.map(lambda _: advance(), range(2)))
 
-    assert sorted(starter.started) == sorted(_run_ids(window, range(2026, 2031)))
+    assert sorted(starter.started) == sorted(_run_ids(window, range(2026, 2030)))
     assert sorted(year for finished in advances for year in finished.started_years) == [
         2026,
         2027,
         2028,
         2029,
-        2030,
     ]
 
 
@@ -648,8 +668,8 @@ def test_a_reports_later_window_run_starts_only_its_own_years(
 
     advance = store.advance_window(rerun.window_run_id, now=LATER, start_year=starter)
 
-    assert starter.started == _run_ids(rerun, range(2026, 2031))
-    assert advance.started_years == (2026, 2027, 2028, 2029, 2030)
+    assert starter.started == _run_ids(rerun, range(2026, 2030))
+    assert advance.started_years == (2026, 2027, 2028, 2029)
     assert windows.window_row(window)["status"] == "succeeded"
     assert {row["status"] for row in windows.year_rows(window).values()} == {
         "succeeded"

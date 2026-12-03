@@ -27,7 +27,7 @@ simulation submission or polling contracts.
   report starts 40 region-group calculation calls. These are invocations;
   Modal may reuse a warm container for more than one invocation.
 - The report coordinator has a Modal `max_containers` value of 25: three
-  budget windows at five years each, and ten other reports. Each
+  budget windows at four years each, and 13 other reports. Each
   country-specific single-simulation function has 50, both simulations of
   every coordinator call, and the separate US region-group function has
   1,000, every segment of every US simulation call, so calculation work
@@ -521,9 +521,9 @@ single-year report's runs, and the reverse.
   input and context from the first year's: only the year, its three runs, the
   artifact prefix (`report_run_artifact_prefix`) and the call's creation time
   differ.
-- **At most five at once.** `BudgetWindowStore.advance_window` locks the
+- **At most four at once.** `BudgetWindowStore.advance_window` locks the
   window run's row, then starts the earliest waiting years (pending with no
-  call) until five are under way (running, or started with a call recorded),
+  call) until four are under way (running, or started with a call recorded),
   recording each call while the year is still pending with no call. The lock
   makes advances that run at once start each year once; a year a duplicate
   call reaches is claimed by only one call.
@@ -549,7 +549,7 @@ single-year report's runs, and the reverse.
   when they have all ended, or as stalled (`budget_window_stalled`) when years
   are still waiting.
 
-The coordinator may run 25 calls at once (three windows at five years, and ten
+The coordinator may run 25 calls at once (three windows at four years, and 13
 other reports), so each simulation worker may run 50 and the US segment
 function 1,000.
 

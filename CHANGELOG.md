@@ -10,6 +10,25 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.34.2] - 2026-12-03
+
+### Changed
+
+- API v2 runs at most four years of a budget window at once instead of five: the simulation service starts up to a new window's first four years, and each year's coordinator, when its year ends, starts the earliest waiting years until four are under way (running, or started and not yet running). The container limits of API v2's Modal functions are unchanged, so they now have room for three windows at four years each beside 13 other reports.
+
+### Fixed
+
+- Each year of a US nationwide budget window now splits by region group under the same rule as a single-year request, instead of running in one container, and at most 4 such years run at once. State, UK, labour-supply-reform and `segmented: false` windows still run each year in one container, with the number of years at once that the request asks for.
+
+
+## [0.34.1] - 2026-12-03
+
+### Changed
+
+- API v2's household calculation functions keep one observability runtime for each Modal container instead of building one for each call and waiting for its logs, spans and metrics to be sent before answering, which took about 2.8 s of a warm US calculation.
+- In production, the API v2 simulation app's household calculation functions (`calculate_household_us` and `calculate_household_uk`) keep one container running at all times, so a household calculation after a quiet period doesn't wait for a container to start, and extra containers stop after ten idle minutes instead of one; staging keeps none, as before. After each deploy moves the v2 default, a new deploy job sets the default's household functions to that minimum and every other deployed v2 app's to 0, so only the default's containers keep running (about $92 a month per container at list price).
+
+
 ## [0.34.0] - 2026-12-03
 
 ### Added

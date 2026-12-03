@@ -9,6 +9,9 @@ from policyengine_simulation_contract.gateway_models import (
     BudgetWindowBatchRequest,
     PolicyEngineBundle,
 )
+from policyengine_simulation_contract.job_run_kind import (
+    should_run_segmented_national,
+)
 from policyengine_simulation_contract.report_type import (
     BUDGET_WINDOW_YEAR_REPORT_TYPE,
     REPORT_TYPE_PARAM,
@@ -102,8 +105,13 @@ def build_child_simulation_request(
 ) -> ChildSimulationRequest:
     """Build the single-year child request for ``simulation_year``.
 
-    Batch-only fields are stripped and the child is pinned to a monolithic
-    (non-segmented) run.
+    Batch-only fields are stripped, and ``report_type`` names the request a
+    year of a multi-year report. The year splits by region group under the
+    rule a single-year request follows (``should_run_segmented_national``).
+    ``segmented`` is set on every year to the rule's answer: ``true`` when
+    the year splits (a plain US nationwide year without labour-supply
+    responses or ``segmented: false``), ``false`` for every other year, as
+    before. The batch runs at most ``max_running_years`` years at once.
     """
     payload = build_child_payload(
         context.raw_params,
@@ -113,12 +121,9 @@ def build_child_simulation_request(
             # leaves out of the single-year rows.
             REPORT_TYPE_PARAM: BUDGET_WINDOW_YEAR_REPORT_TYPE,
             "time_period": simulation_year,
-            # Budget-window children stay monolithic for now: a national
-            # child would otherwise fan out again (years x 21 containers).
-            # Enabling nested segmentation is a deliberate follow-up.
-            "segmented": False,
         },
     )
+    payload["segmented"] = should_run_segmented_national(payload)
 
     return ChildSimulationRequest(
         simulation_year=simulation_year,

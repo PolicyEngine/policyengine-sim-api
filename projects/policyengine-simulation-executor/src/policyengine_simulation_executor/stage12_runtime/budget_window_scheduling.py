@@ -4,8 +4,9 @@ A budget window's years are report runs naming its budget-window run. The
 simulation service creates every year and starts the first ones. A year's
 coordinator call marks the window running before it claims its year and,
 once the year has ended, advances the window: it starts the earliest waiting years
-in its own Modal application, so that at most five are under way, or marks
-the window failed or succeeded (see ``BudgetWindowStore``).
+in its own Modal application, so that at most ``BUDGET_WINDOW_MAX_RUNNING_YEARS``
+are under way, or marks the window failed or succeeded (see
+``BudgetWindowStore``).
 
 Neither step changes the year's own outcome. A failed write is logged,
 without the error's text, and the stuck-run sweep finishes a window that
@@ -127,9 +128,10 @@ def coordinate_window_year[CoordinatorResult](
     years in this application. A pre-emption advances nothing: Modal runs
     the call again, and the restarted call advances when it ends, even when
     it finds its year already finished. Advancing more than once is safe,
-    because an advance starts only waiting years and never more than five
-    under way. A report run outside any window, a call naming no report run,
-    or a store that cannot be built makes no window writes. When the lookup
+    because an advance starts only waiting years and never more than
+    ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` under way. A report run outside any
+    window, a call naming no report run, or a store that cannot be built
+    makes no window writes. When the lookup
     itself fails, nothing is marked and the window is looked up again once
     the year ends.
     """

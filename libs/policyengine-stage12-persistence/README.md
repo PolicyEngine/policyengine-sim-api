@@ -69,7 +69,7 @@ and ends the process with a failure if the check runs for 15 minutes.
   advances the window. An advance locks the window run's row, then fails the
   window and its waiting years when a year failed, marks it succeeded when
   every year succeeded, or starts the earliest waiting years until
-  `BUDGET_WINDOW_MAX_RUNNING_YEARS` (five) are under way, recording each
+  `BUDGET_WINDOW_MAX_RUNNING_YEARS` (four) are under way, recording each
   call while the year is still pending with no call. A year's coordinator
   call marks its window running. The stuck-run sweep leaves a waiting year
   to its window, fails the window of a year it fails, and settles a window

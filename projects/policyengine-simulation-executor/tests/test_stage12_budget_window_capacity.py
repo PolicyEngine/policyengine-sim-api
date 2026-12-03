@@ -17,9 +17,9 @@ from policyengine_stage12_persistence import BUDGET_WINDOW_MAX_RUNNING_YEARS
 from test_stage12_modal_app import _load, declared_modal_options
 
 # Budget windows the coordinator has room for at once, each at its cap,
-# beside the coordinator calls it had for other reports.
+# beside coordinator calls for other reports.
 WINDOWS_AT_ONCE = 3
-OTHER_REPORTS = 10
+OTHER_REPORTS = 13
 SIMULATIONS_PER_REPORT = 2
 
 
