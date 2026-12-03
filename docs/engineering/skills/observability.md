@@ -268,15 +268,15 @@ values API v1's `run_simulation` records use
   is copied from an earlier year's (`year_calculation`), so it keeps the
   value. The request's JSON leaves the field out when it is `single_year`, so
   a v2 app deployed before the field still accepts every single-year report.
-  This is the run record's report type, not the `report_type` API v2 stores
-  on a report (`economy`, `budget_window` or `household`).
+  This is the run record's report type, not the `type` of API v2's `reports`
+  row (`economy` or `household`).
 - **`breakdown`:** `local_areas` for a UK-wide or nation report on the dataset
-  the release sends constituency and local-authority results to, otherwise
-  absent. The work it names differs between the APIs: an API v1 `local_areas`
-  job computes only the constituency and local-authority results, with the UK
-  or nation result as a separate job, while an API v2 call on that dataset
-  computes the full report and both area levels. Run times grouped by
-  `breakdown` compare different work across the two APIs.
+  the release routes the constituency and local-authority regions to,
+  otherwise absent. The work it names differs between the APIs: an API v1
+  `local_areas` job computes only the constituency and local-authority
+  results, with the UK or nation result as a separate job, while an API v2
+  call on that dataset computes the full report and both area levels. Run
+  times grouped by `breakdown` compare different work across the two APIs.
 - **Which calls are API v2 reports:** shadow calls (`execution_mode: shadow`,
   a second calculation of an API v1 job) and operator direct submissions
   (`execution_mode: authoritative` with no `database_table`) carry the same
@@ -287,8 +287,9 @@ values API v1's `run_simulation` records use
 - **More than one record per report run:** a call that finds its report run
   already held by another call, or already finished, returns `deduplicated`
   within seconds and writes a successful record with the same fields; a
-  preempted call's retry writes its own record too. A summary of run times
-  must keep one record per report run (`database_row_id`).
+  preempted call's retry writes its own record too. Nothing marks the
+  deduplicated call's record, so a summary of run times keeps the longest
+  successful record of each report run (`database_row_id`).
 - **Calls without them:** calls served by a v2 app deployed before these
   attributes name none of them, and their `service.version` is the
   observability package's fallback. A budget window whose first year was
