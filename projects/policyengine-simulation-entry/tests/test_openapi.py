@@ -787,6 +787,7 @@ def test_a_report_without_a_run_takes_a_reports_body_and_declares_its_answers():
     assert "modal_call_refused" not in responses["503"]["description"]
     assert "manifest" in responses["503"]["description"]
     assert "cliffs_not_available" in responses["422"]["description"]
+    assert "variables_not_available" in responses["422"]["description"]
     created = schemas["ReportWithoutRunCreated"]
     assert set(created["properties"]) == {
         "report_id",

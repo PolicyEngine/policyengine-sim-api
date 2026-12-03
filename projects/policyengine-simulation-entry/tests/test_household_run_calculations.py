@@ -51,6 +51,7 @@ from policyengine_simulation_entry.household_run_calculations import (
 )
 from policyengine_simulation_entry.simulation_database import SimulationDatabase
 from policyengine_simulation_persistence import (
+    EconomyRecordOutcomeUnknownError,
     EconomyRecordReferenceError,
     FoundHouseholdRunCalculation,
     NewHouseholdRunCalculation,
@@ -558,7 +559,10 @@ class FakeCalculations:
         )
 
 
-def _client(monkeypatch, calculations: FakeCalculations | None) -> TestClient:
+def _client(
+    monkeypatch,
+    calculations: FakeCalculations | HouseholdRunCalculationService | None,
+) -> TestClient:
     monkeypatch.setattr(
         app_module,
         "household_run_calculations_for",
@@ -613,6 +617,36 @@ def test_the_route_answers_404_for_an_unknown_report_or_run(
 
     assert result.status_code == 404
     assert result.json()["code"] == code
+
+
+def test_the_route_answers_an_unconfirmed_commit_as_possibly_written(
+    monkeypatch, caplog
+) -> None:
+    """As other creates answer it: a 500 that may follow a write, never a 503."""
+    commit_failed = EconomyRecordOutcomeUnknownError("the commit failed")
+    commit_failed.__cause__ = DATABASE_ERROR
+    caller = FakeCalculationCaller()
+    service = _service(FakeCalculationStore(create_failure=commit_failed), caller)
+
+    with _client(monkeypatch, service) as client:
+        result = client.post(PATH, json={"variables": LISTED})
+
+    assert result.status_code == 500
+    assert result.json() == {
+        "code": "internal_error",
+        "detail": (
+            "The service may have created the report run's extra calculations, "
+            "but could not confirm they were written. An identical request "
+            "finds them."
+        ),
+    }
+    (logged,) = [
+        record
+        for record in caplog.records
+        if record.getMessage() == "household_run_calculations_outcome_unknown"
+    ]
+    assert logged.__dict__["error_type"] == "OperationalError"
+    assert caller.calls == []
 
 
 def test_the_route_answers_409_for_a_run_on_other_versions(monkeypatch) -> None:
