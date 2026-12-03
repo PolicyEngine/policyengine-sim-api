@@ -59,6 +59,7 @@ from policyengine_simulation_observability.telemetry import (
 from src.modal.container_calls import ContainerCalls
 from src.modal.country_model_preload import preload_country_models
 from src.modal.interrupted_inputs import stop_fetching_inputs_after_interruption
+from src.modal.v2_household_scaling import household_function_scaling
 from src.modal.v2_images import (
     BUNDLE_VALUES,
     RESOLVED_BUNDLE,
@@ -578,6 +579,12 @@ def coordinate_report(
 HOUSEHOLD_FUNCTION_CPU = 2.0
 HOUSEHOLD_FUNCTION_MEMORY_MIB = (4096, 16384)
 HOUSEHOLD_FUNCTION_MAX_CONTAINERS = 20
+# The containers each household function keeps running, and how long extra
+# ones stay idle, from the deploy's settings for its environment
+# (src/modal/v2_household_scaling.py): one per country in production.
+HOUSEHOLD_FUNCTION_SCALING = household_function_scaling(
+    os.environ, max_containers=HOUSEHOLD_FUNCTION_MAX_CONTAINERS
+)
 
 
 def _run_household_calculation(
@@ -696,6 +703,7 @@ def _run_household_calculation(
     timeout=HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
     retries=0,
     max_containers=HOUSEHOLD_FUNCTION_MAX_CONTAINERS,
+    **HOUSEHOLD_FUNCTION_SCALING,
     secrets=[modal_worker_database_secret],
 )
 def calculate_household_us(
@@ -727,6 +735,7 @@ def calculate_household_us(
     timeout=HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
     retries=0,
     max_containers=HOUSEHOLD_FUNCTION_MAX_CONTAINERS,
+    **HOUSEHOLD_FUNCTION_SCALING,
     secrets=[modal_worker_database_secret],
 )
 def calculate_household_uk(

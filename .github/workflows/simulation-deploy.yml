@@ -99,6 +99,10 @@ jobs:
       entrypoint_revision_prefix: s-
       entrypoint_min_instances: 0
       entrypoint_max_instances: 2
+      # Staging keeps no household container running, with Modal's
+      # 60-second idle window.
+      household_function_min_containers: 0
+      household_function_scaledown_window_seconds: 60
       # Staging's stable URL must serve the revision this deployment tested,
       # because staging callers such as the Public API's staging service use
       # that URL. Only a run from main promotes: a manual run from another
@@ -127,6 +131,11 @@ jobs:
       entrypoint_revision_prefix: p-
       entrypoint_min_instances: 1
       entrypoint_max_instances: 20
+      # One household container per country stays running, so a
+      # calculation after idle doesn't wait for one to start; extra
+      # containers stop after ten idle minutes.
+      household_function_min_containers: 1
+      household_function_scaledown_window_seconds: 600
       promote_entrypoint: true
       run_full_integration: false
       deploy_existing_stack: true
