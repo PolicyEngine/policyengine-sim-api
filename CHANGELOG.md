@@ -10,6 +10,14 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.34.1] - 2026-12-03
+
+### Changed
+
+- API v2's household calculation functions keep one observability runtime for each Modal container instead of building one for each call and waiting for its logs, spans and metrics to be sent before answering, which took about 2.8 s of a warm US calculation.
+- In production, the API v2 simulation app's household calculation functions (`calculate_household_us` and `calculate_household_uk`) keep one container running at all times, so a household calculation after a quiet period doesn't wait for a container to start, and extra containers stop after ten idle minutes instead of one; staging keeps none, as before. After each deploy moves the v2 default, a new deploy job sets the default's household functions to that minimum and every other deployed v2 app's to 0, so only the default's containers keep running (about $92 a month per container at list price).
+
+
 ## [0.34.0] - 2026-12-03
 
 ### Added
