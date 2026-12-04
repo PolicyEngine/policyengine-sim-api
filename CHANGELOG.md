@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.35.0] - 2026-12-04
+
+### Added
+
+- API v2's report coordinator now names each report's country, region, breakdown, scope, simulation year and report type on its run record, with the Modal app and the .py version serving it, under the attribute names API v1's run records use. The simulation service names each year of a budget window `budget_window_year` in the coordinator's request, as API v1's budget-window batch does, and later years carry it.
+
+
 ## [0.34.4] - 2026-12-04
 
 ### Changed
