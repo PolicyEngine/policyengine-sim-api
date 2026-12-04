@@ -323,8 +323,9 @@ class Report(ServiceBase):
         ),
         # API v1's check: a report's type is one of the three the service
         # writes (``ECONOMY_REPORT_TYPE``, ``HOUSEHOLD_REPORT_TYPE`` and
-        # ``BUDGET_WINDOW_REPORT_TYPE``), a household report names its
-        # household, and a budget window has a size.
+        # ``BUDGET_WINDOW_REPORT_TYPE``), ``household`` exactly when the
+        # report names a household, and ``budget_window`` exactly when it has
+        # a window size.
         CheckConstraint(
             "type IN ('economy', 'household', 'budget_window') "
             "AND (type = 'household') = (household_id IS NOT NULL) "
