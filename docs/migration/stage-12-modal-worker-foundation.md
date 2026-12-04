@@ -977,15 +977,17 @@ A call can instead name a household report run, with the
 `HouseholdReportRunCalculation`
 (`policyengine_simulation_contract.household_report_execution`): the
 baseline's `HouseholdExecutionRequest` and, optionally, the reform's, each
-request's calculation ID naming its simulation run. A call names a job or a
-report run, never both. The function then:
+request's calculation ID naming its simulation run. A call names at most
+one of a job, a report run and an extra calculation. The function then:
 
 1. claims the report run under its own Modal call ID, as a report run's
    coordinator does, and reads which baseline and reform simulation runs it
    names;
 2. validates the payload and checks that its runs are those;
-3. for each side, claims the side's simulation run, calculates it, and
-   writes its `HouseholdExecutionResult`, or its `HouseholdExecutionFailure`
+3. for each side, claims the side's simulation run, calculates it with the
+   variables its run records in `household_run_variables` (every variable
+   without a row, whatever the payload lists, since identical requests
+   share runs), and writes its `HouseholdExecutionResult`, or its `HouseholdExecutionFailure`
    and one-line summary, to the run's `household_result` and
    `error_message`;
 4. marks the report run succeeded only if every side's run did, or fails it
@@ -1025,6 +1027,31 @@ year. The service starts one call for a run it created, as for a new
 household report, and the function claims and calculates it as it would a
 new report's run.
 
+A call can instead name an extra calculation of a household report run's
+simulation run, with the `household_run_calculation_id` keyword argument,
+and then takes that calculation's `HouseholdExecutionRequest`, whose
+calculation ID is the calculation's. The service inserts the
+`household_run_calculations` row pending, starts the call, and records its
+ID (`POST /reports/{report_id}/runs/{report_run_id}/household-calculations`).
+The function claims the row under its own Modal call ID, calculates the
+request, and records the `HouseholdExecutionResult` as its `result`, or the
+failure's one-line summary as its `error_message`, as for a household job: a
+row another call holds, or one already finished, returns `deduplicated`, the
+calculation's ID and its status, without calculating; any other error or
+Modal's cancellation fails it with a summary naming only the error's type;
+a pre-emption records nothing.
+
+API v1's revision that adds `household_run_variables` and
+`household_run_calculations` must be applied in an environment before this
+release deploys there: the service's `/ready` privilege check names both,
+every household report side reads `household_run_variables`, and the
+stuck-run sweep lists `household_run_calculations` on every pass. Between the
+promotion of the Simulation Entrypoint and the move of the v2 default, the
+entry may start the previous default's household function with the new
+keyword, which that function does not take: the call fails before any claim
+and the stuck-run sweep fails the row once it is ten minutes old. Nothing calls the
+route until API v1 does.
+
 The stuck-run sweep (`src/modal/run_sweep_app.py`) fails household jobs
 nothing will finish by the rule it applies to report runs and simulation
 runs (a household report run and its simulation runs are judged as any
@@ -1033,8 +1060,8 @@ creation: a pending job with no call
 recorded ten minutes after its creation, a pending or running job once
 Modal reports its recorded call ended, and any job still unfinished 24 hours
 after its creation, whatever Modal reports. It judges simulation runs' cliff
-results last, by the same rule, counting from a result's first claim or,
-while it is pending, its creation.
+results, then household runs' extra calculations, last, by the same rule,
+counting from a row's first claim or, while it is pending, its creation.
 
 - Image: the CA store, the frozen `modal-simulation-image` dependency group
   and the source packages, without the bundle's datasets or the Stage 12

@@ -24,6 +24,7 @@ from economy_output import (
 from policyengine_simulation_contract.stage12_execution import ReportRunIds
 from policyengine_simulation_persistence import (
     HouseholdJobStatus,
+    HouseholdRunCalculation,
     ReportRunStatus,
     SimulationStatus,
     engine,
@@ -63,6 +64,9 @@ def test_the_run_stores_write_the_shared_run_table_models() -> None:
     assert RUN_MODELS[RunKind.SIMULATION_RUN] is shared_tables.SimulationRun
     assert RUN_MODELS[RunKind.HOUSEHOLD_JOB] is shared_tables.HouseholdJob
     assert RUN_MODELS[RunKind.CLIFF_RESULT] is shared_tables.CliffImpact
+    assert (
+        RUN_MODELS[RunKind.HOUSEHOLD_RUN_CALCULATION] is HouseholdRunCalculation
+    )
     assert cliff_result_store.CliffImpact is shared_tables.CliffImpact
     assert report_run_store.BudgetWindowRun is shared_tables.BudgetWindowRun
 
@@ -76,6 +80,9 @@ def test_the_budget_window_store_writes_the_shared_run_table_models() -> None:
 def test_the_household_report_store_writes_the_shared_run_table_models() -> None:
     assert household_report_run_store.ReportRun is shared_tables.ReportRun
     assert household_report_run_store.SimulationRun is shared_tables.SimulationRun
+    assert household_report_run_store.HouseholdRunCalculation is (
+        HouseholdRunCalculation
+    )
 
 
 def test_every_table_the_library_names_is_shared_or_a_comparison_table() -> None:

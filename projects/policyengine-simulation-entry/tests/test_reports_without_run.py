@@ -265,6 +265,23 @@ def test_a_report_without_a_run_asking_for_cliffs_is_refused_before_any_read() -
     assert (store.report_reads, store.reports_without_run) == ([], [])
 
 
+def test_a_household_report_without_a_run_listing_variables_is_refused() -> None:
+    """A list is recorded on a run, and none is created, as cliffs are refused."""
+    store = FakeHouseholdStoreWithoutRun()
+
+    with pytest.raises(EconomySubmissionUnprocessableError) as refused:
+        asyncio.run(
+            _household_service(store).create_report_without_run(
+                household_report_request(variables=["household_net_income"])
+            )
+        )
+
+    assert refused.value.code == "variables_not_available"
+    (reason,) = refused.value.reasons
+    assert reason.loc == ("body", "variables")
+    assert (store.reads, store.reports_without_run) == ([], [])
+
+
 def test_a_report_without_a_run_needs_the_version_manifest() -> None:
     store = FakeEconomyStoreWithoutRun()
     workers = FakeWorkers(failure=VersionManifestUnavailableError("unreadable"))

@@ -18,7 +18,9 @@ rows and creates its run.
 
 A request asking for cliffs is refused (422 ``cliffs_not_available``)
 before anything is read: cliffs are a simulation run's calculation, and
-there is none.
+there is none. So is a household report listing ``variables`` (422
+``variables_not_available``): each simulation run records the list, and
+the report's first run lists its own.
 
 The services are built apart from those that create runs
 (``economy_reports_without_run_for``, ``household_reports_without_run_for``),
@@ -130,6 +132,25 @@ def refuse_cliffs_without_run(request: EconomyReportRequest) -> None:
     )
 
 
+def refuse_variables_without_run(request: HouseholdReportRequest) -> None:
+    """Refuse a household report without a run that lists variables (422)."""
+    if request.variables is None:
+        return
+    raise EconomySubmissionUnprocessableError(
+        code="variables_not_available",
+        reasons=(
+            UnprocessableReason(
+                loc=("body", "variables"),
+                msg=(
+                    "A report created without a run calculates no variables. "
+                    "Leave variables out, and list them on the report's first run."
+                ),
+                type="variables_not_available",
+            ),
+        ),
+    )
+
+
 def report_without_run_created(
     found: FoundReportWithoutRun,
     report_type: Literal["economy", "household"],
@@ -217,10 +238,13 @@ class HouseholdReportWithoutRunService[
     ) -> ReportWithoutRunCreated:
         """Find or create the report and its simulations by key, starting nothing.
 
-        Raise the errors ``submit_report`` raises before writing anything,
-        and EconomySubmissionOutcomeUnknownError (500) when the create's
-        commit failed after its rows were inserted.
+        Raise EconomySubmissionUnprocessableError (422) for a request listing
+        variables, before anything is read; otherwise the errors
+        ``submit_report`` raises before writing anything, and
+        EconomySubmissionOutcomeUnknownError (500) when the create's commit
+        failed after its rows were inserted.
         """
+        refuse_variables_without_run(request)
         report = (await self._prepare_report(request)).report
         found = await self._create(
             lambda: self._store.find_or_create_report_without_run(report.without_run)

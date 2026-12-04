@@ -43,6 +43,9 @@ WRITTEN_TABLES = (
     "household_jobs",
     # Each simulation run's cliff calculations, which the service starts.
     "cliff_impacts",
+    # The variables a household run calculates, and its extra calculations.
+    "household_run_variables",
+    "household_run_calculations",
 )
 READ_TABLES = (
     "policies",
@@ -90,6 +93,7 @@ def test_the_service_updates_only_the_call_state_of_each_run() -> None:
         "household_jobs": CALL_START_COLUMNS,
         "budget_window_runs": WINDOW_FAILURE_COLUMNS,
         "cliff_impacts": CALL_START_COLUMNS,
+        "household_run_calculations": CALL_START_COLUMNS,
     }
 
 
@@ -107,6 +111,7 @@ MODAL_WORKER_RUN_TABLES = (
     "household_jobs",
     "budget_window_runs",
     "cliff_impacts",
+    "household_run_calculations",
 )
 # A run's state, which the Modal call holding it records.
 RUN_STATE_COLUMNS = frozenset(
@@ -129,6 +134,8 @@ def test_the_modal_worker_role_reads_its_runs_and_inserts_their_results() -> Non
         # Each deploy deletes the finished jobs of households given in the
         # request whose versions it replaced.
         "household_jobs": frozenset({"SELECT", "DELETE"}),
+        # A household function reads the variables its run calculates.
+        "household_run_variables": frozenset({"SELECT"}),
         # A session's insert also reads the row's server defaults back.
         **dict.fromkeys(result_tables, frozenset({"SELECT", "INSERT"})),
     }
@@ -147,6 +154,7 @@ def test_the_modal_worker_role_updates_its_runs_state_and_results() -> None:
         "household_jobs": RUN_STATE_COLUMNS | {"result"},
         "budget_window_runs": RUN_STATE_COLUMNS - {"modal_call_id"},
         "cliff_impacts": RUN_STATE_COLUMNS | {"cliff_gap", "cliff_share"},
+        "household_run_calculations": RUN_STATE_COLUMNS | {"result"},
     }
 
 
@@ -535,10 +543,10 @@ def test_only_the_public_schemas_columns_count(disposable_database):
     ]
 
 
-def _granted_privileges(fixture: Path) -> list[tuple[str, ...]]:
+def _left_out_grants(fixture: Path) -> set[tuple[str, ...]]:
     """Read ``<PRIVILEGE> <table> [<column>]`` lines, skipping comments."""
     lines = fixture.read_text(encoding="utf-8").splitlines()
-    return [tuple(line.split()) for line in lines if line and not line.startswith("#")]
+    return {tuple(line.split()) for line in lines if line and not line.startswith("#")}
 
 
 @pytest.mark.postgres
@@ -557,18 +565,15 @@ def test_rule_proof_missing_privileges_reported(
 ):
     """Proof for rule sim.persistence.missing-privileges-reported.
 
-    The bad grants leave out ``INSERT`` on ``simulation_runs`` and ``UPDATE``
-    on ``report_runs.modal_call_id``; the good ones hold every privilege the
-    service needs.
+    The role is granted every privilege the service needs but those its
+    fixture names, so a table the service starts using changes no fixture.
+    The bad fixture leaves out ``INSERT`` on ``simulation_runs`` and
+    ``UPDATE`` on ``report_runs.modal_call_id``; the good one leaves out none.
     """
+    left_out = _left_out_grants(PROOF_FIXTURES / fixture_name)
+    assert left_out <= set(_required_grants())
     _create_tables(disposable_database, SERVICE_TABLE_PRIVILEGES)
-    _grant(
-        disposable_database,
-        [
-            _grant_statement(grant)
-            for grant in _granted_privileges(PROOF_FIXTURES / fixture_name)
-        ],
-    )
+    _grant_every_required_privilege(disposable_database, except_for=left_out)
 
     assert _missing_privileges_as_the_service(disposable_database) == expected_missing
 

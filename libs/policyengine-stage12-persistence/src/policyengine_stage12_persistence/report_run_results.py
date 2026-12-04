@@ -7,7 +7,8 @@ two simulation runs where the table names them, and poverty and inequality
 keyed by each simulation run. The SPM receipts and data version are columns
 of the report run itself, which its completion sets. A cliff impact is not
 stored here: each simulation run has its own cliff result, which the
-worker that calculates it writes.
+worker that calculates it writes. ``result_inserts`` inserts the rows in
+the transaction that completes the report run.
 
 The result tables' models are the simulation service library's
 (``policyengine_simulation_persistence.result_tables``), which the CI
@@ -17,7 +18,7 @@ comparison checks against the Public API's tables.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
 from uuid import uuid4
 
 from policyengine_simulation_contract.macro_output import (
@@ -38,9 +39,11 @@ from policyengine_simulation_persistence.result_tables import (
     ProgramStatistics,
     WithheldAreaCode,
 )
+from sqlalchemy import insert
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from policyengine_simulation_contract.macro_output import (
         AgePovertyOutput,
@@ -56,6 +59,7 @@ if TYPE_CHECKING:
     )
     from policyengine_simulation_contract.stage12_execution import ReportRunIds
     from policyengine_simulation_persistence.orm_base import ResultBase
+    from sqlalchemy.orm import Session
 
 # The household variable each headline budget figure totals, and the column
 # its figure goes in. ``budgetary_impact`` is tax minus benefits, as the
@@ -601,3 +605,35 @@ def _sides(run_ids: ReportRunIds) -> tuple[tuple[str, Any], ...]:
         ("baseline", run_ids.baseline_simulation_run_id),
         ("reform", run_ids.reform_simulation_run_id),
     )
+
+
+# A bulk insert otherwise leaves out each column a row sets to None. Every row
+# names the same columns, so the insert stays one statement that sets them NULL.
+_EVERY_NAMED_COLUMN: Final = {"render_nulls": True}
+
+
+def result_inserts(result: ReportRunResult) -> Callable[[Session], None]:
+    """Return the step that inserts ``result``'s rows in an open transaction."""
+
+    def insert_rows(session: Session) -> None:
+        for result_rows in result.rows:
+            if not result_rows.rows:
+                continue
+            statement = (
+                postgresql_insert(result_rows.model).on_conflict_do_nothing()
+                if result_rows.shared_by_reports
+                else insert(result_rows.model)
+            )
+            session.execute(
+                statement,
+                _uniform_rows(result_rows.rows),
+                execution_options=_EVERY_NAMED_COLUMN,
+            )
+
+    return insert_rows
+
+
+def _uniform_rows(rows: tuple[dict[str, Any], ...]) -> list[dict[str, Any]]:
+    """Give every row the same columns, unset ones null, for one batched insert."""
+    columns = {name for row in rows for name in row}
+    return [dict.fromkeys(columns) | row for row in rows]

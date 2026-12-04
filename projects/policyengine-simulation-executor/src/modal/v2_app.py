@@ -575,7 +575,8 @@ def coordinate_report(
 # Household function sizing. A call holds one country model and a simulation
 # of the household, under one policy, at every axis point; a household report
 # run's call calculates its baseline and then its reform, which the
-# simulation service builds without axes. Each container
+# simulation service builds without axes, and an extra calculation's call
+# calculates one side's household, with or without axes. Each container
 # reserves 4 GiB and may use up to 16 GiB before Modal stops it, so a large
 # household calculated with every variable at many axis points still fits.
 # The timeout (stage12_timeouts.HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS) is three
@@ -613,13 +614,14 @@ _HOUSEHOLD_OBSERVABILITY = {
 }
 
 
-def _run_household_calculation(
+def _run_household_calculation(  # noqa: PLR0913  # the country, the payload and each row a call may name
     country: CountryId,
     payload: dict,
     *,
     observability_context: dict | None,
     household_job_id: str | None,
     household_report_run_id: str | None = None,
+    household_run_calculation_id: str | None = None,
 ) -> dict:
     """Calculate one household request for ``country`` and return its outcome.
 
@@ -633,9 +635,12 @@ def _run_household_calculation(
     report run and each side's simulation run it can, calculates and records
     those sides, waits for a side another call holds, and returns the runs'
     statuses
-    (``stage12_runtime.run_household_report``). A call names at most one of
-    the two; without either, the call touches no database. The call uses its
-    container's observability runtime and leaves it open.
+    (``stage12_runtime.run_household_report``). With
+    ``household_run_calculation_id``, the call claims that extra calculation
+    of a household run and records the outcome on it, as for a household
+    job (``stage12_runtime.run_household_run_calculation``). A call names at
+    most one of the three; without any, the call touches no database. The
+    call uses its container's observability runtime and leaves it open.
     """
     from policyengine_simulation_contract.household_execution import (  # noqa: PLC0415  # Modal function body: loaded in the worker container, not at deploy time
         HouseholdExecutionRequest,
@@ -665,24 +670,21 @@ def _run_household_calculation(
     def calculate() -> HouseholdExecutionResult | HouseholdExecutionFailure:
         return calculate_request(HouseholdExecutionRequest.model_validate(payload))
 
-    if household_job_id is not None and household_report_run_id is not None:
-        msg = "a household call names either a household job or a report run"
+    row_ids = [household_job_id, household_report_run_id, household_run_calculation_id]
+    if sum(row_id is not None for row_id in row_ids) > 1:
+        msg = "a household call names at most one of a job, report run or calculation"
         raise ValueError(msg)
     propagated = normalize_observability_context(observability_context)
     modal_call_id = modal.current_function_call_id()
     # A household report run is a ``report_runs`` row.
-    record_attributes = (
-        stage12_runtime.operation_record_attributes(
-            "report_runs",
-            stage12_runtime.row_id_or_none(household_report_run_id),
-            modal_call_id,
-        )
-        if household_report_run_id is not None
-        else stage12_runtime.operation_record_attributes(
-            "household_jobs",
-            stage12_runtime.row_id_or_none(household_job_id),
-            modal_call_id,
-        )
+    if household_report_run_id is not None:
+        table, row_id = "report_runs", household_report_run_id
+    elif household_run_calculation_id is not None:
+        table, row_id = "household_run_calculations", household_run_calculation_id
+    else:
+        table, row_id = "household_jobs", household_job_id
+    record_attributes = stage12_runtime.operation_record_attributes(
+        table, stage12_runtime.row_id_or_none(row_id), modal_call_id
     )
     result = None
     with runtime.operation(
@@ -695,6 +697,16 @@ def _run_household_calculation(
             # the report run, so a refused payload fails the run.
             result = stage12_runtime.run_household_report(
                 UUID(household_report_run_id),
+                payload,
+                calculate_request,
+                modal_call_id=modal_call_id,
+                runtime=runtime,
+            )
+        elif household_run_calculation_id is not None:
+            # As for a report run, the payload is validated once the call
+            # holds the calculation.
+            result = stage12_runtime.run_household_run_calculation(
+                UUID(household_run_calculation_id),
                 payload,
                 calculate_request,
                 modal_call_id=modal_call_id,
@@ -731,12 +743,15 @@ def calculate_household_us(
     observability_context: dict | None = None,
     household_job_id: str | None = None,
     household_report_run_id: str | None = None,
+    household_run_calculation_id: str | None = None,
 ) -> dict:
     """Calculate one US household under the request's policy.
 
     With ``household_job_id``, record the calculation on that household job.
     With ``household_report_run_id``, ``payload`` is that household report
     run's calculation: calculate and record each side, then the report run.
+    With ``household_run_calculation_id``, record the calculation on that
+    extra calculation of a household run.
     """
     return _run_household_calculation(
         "us",
@@ -744,6 +759,7 @@ def calculate_household_us(
         observability_context=observability_context,
         household_job_id=household_job_id,
         household_report_run_id=household_report_run_id,
+        household_run_calculation_id=household_run_calculation_id,
     )
 
 
@@ -763,12 +779,15 @@ def calculate_household_uk(
     observability_context: dict | None = None,
     household_job_id: str | None = None,
     household_report_run_id: str | None = None,
+    household_run_calculation_id: str | None = None,
 ) -> dict:
     """Calculate one UK household under the request's policy.
 
     With ``household_job_id``, record the calculation on that household job.
     With ``household_report_run_id``, ``payload`` is that household report
     run's calculation: calculate and record each side, then the report run.
+    With ``household_run_calculation_id``, record the calculation on that
+    extra calculation of a household run.
     """
     return _run_household_calculation(
         "uk",
@@ -776,4 +795,5 @@ def calculate_household_uk(
         observability_context=observability_context,
         household_job_id=household_job_id,
         household_report_run_id=household_report_run_id,
+        household_run_calculation_id=household_run_calculation_id,
     )

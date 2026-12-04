@@ -13,7 +13,10 @@ insert did nothing, by a read of the row that won:
 - a budget-window run by report, catalog version and .py version, among
   window runs that haven't failed and aren't recalculations (answer 8);
 - a simulation run's cliff calculation (``CliffImpact``) by its run, among
-  calculations that haven't failed (answer 4b).
+  calculations that haven't failed (answer 4b);
+- a household run's extra calculation (``HouseholdRunCalculation``) by its
+  run and the key of its variables and axes, among calculations that
+  haven't failed.
 
 Under READ COMMITTED an insert that conflicts with another transaction's
 uncommitted row waits until that transaction ends. Once it commits, the
@@ -39,6 +42,9 @@ from typing import TYPE_CHECKING, Any, Final
 from sqlalchemy import Index, select
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 
+from policyengine_simulation_persistence.household_run_tables import (
+    HouseholdRunCalculation,
+)
 from policyengine_simulation_persistence.tables import (
     BudgetWindowRun,
     CliffImpact,
@@ -59,7 +65,13 @@ if TYPE_CHECKING:
 
 # The classes a lookup inserts into.
 type SharedRowModel = type[
-    Simulation | Report | SimulationRun | ReportRun | BudgetWindowRun | CliffImpact
+    Simulation
+    | Report
+    | SimulationRun
+    | ReportRun
+    | BudgetWindowRun
+    | CliffImpact
+    | HouseholdRunCalculation
 ]
 
 # How many times a lookup inserts before giving up on a row that keeps
@@ -437,6 +449,32 @@ def find_or_insert_side_cliffs(
         baseline=found[baseline_simulation_run_id],
         reform=found[reform_simulation_run_id],
     )
+
+
+_UNFAILED_HOUSEHOLD_RUN_CALCULATION: Final = _partial_index(
+    HouseholdRunCalculation,
+    "uq_household_run_calculations_unfailed",
+    (HouseholdRunCalculation.status != SimulationStatus.FAILED,),
+)
+
+
+def find_or_insert_household_run_calculation(
+    session: Session, values: Mapping[str, Any]
+) -> tuple[UUID, bool, SimulationStatus]:
+    """Return a household run's extra calculation like ``values``, or insert it.
+
+    ``values`` is the whole row, its run, key version and calculation key
+    included. A calculation of the run with the same key that hasn't
+    failed, pending, running or succeeded, is found instead. Return its ID,
+    whether this call inserted it, and its status.
+    """
+    row, inserted = _find_or_insert(
+        session,
+        _UNFAILED_HOUSEHOLD_RUN_CALCULATION,
+        values,
+        (HouseholdRunCalculation.status,),
+    )
+    return row.id, inserted, SimulationStatus(row.status)
 
 
 def _refuse_forced(values: Mapping[str, Any]) -> None:

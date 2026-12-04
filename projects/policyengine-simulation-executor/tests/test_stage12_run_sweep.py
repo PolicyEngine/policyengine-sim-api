@@ -149,20 +149,25 @@ def test_the_sweep_lists_runs_older_than_its_minimum_age() -> None:
         minimum_age=timedelta(minutes=15),
     )
 
-    # Report runs, simulation runs, household jobs and cliff results.
-    assert store.cutoffs == [NOW - timedelta(minutes=15)] * 4
+    # Report runs, simulation runs, household jobs, cliff results and
+    # household runs' extra calculations.
+    assert store.cutoffs == [NOW - timedelta(minutes=15)] * 5
 
 
 def test_report_runs_are_swept_before_simulation_runs_are_listed() -> None:
     # A simulation run is listed only once no report run naming it is
     # running, so failing a dead coordinator's report run first lets the same
     # sweep reach its children. Household jobs and simulation runs' cliff
-    # calculations, which no run names, follow.
+    # calculations and household runs' extra calculations, which no run
+    # names, follow.
     report_run = _run("fc-coordinator", RunKind.REPORT_RUN)
     simulation_run = _run("fc-worker")
     household_job = _run("fc-household", RunKind.HOUSEHOLD_JOB)
     cliff_result = _run("fc-cliffs", RunKind.CLIFF_RESULT)
-    store = FakeSweepStore([cliff_result, household_job, simulation_run, report_run])
+    extra = _run("fc-extra", RunKind.HOUSEHOLD_RUN_CALCULATION)
+    store = FakeSweepStore(
+        [extra, cliff_result, household_job, simulation_run, report_run]
+    )
 
     sweep_stuck_runs(store, call_state=lambda _: CallState.ENDED, now=NOW)
 
@@ -171,6 +176,7 @@ def test_report_runs_are_swept_before_simulation_runs_are_listed() -> None:
         "list-expired:simulation_run",
         "list-expired:household_job",
         "list-expired:cliff_result",
+        "list-expired:household_run_calculation",
         "list:report_run",
         "fail:report_run",
         "list:simulation_run",
@@ -179,7 +185,29 @@ def test_report_runs_are_swept_before_simulation_runs_are_listed() -> None:
         "fail:household_job",
         "list:cliff_result",
         "fail:cliff_result",
+        "list:household_run_calculation",
+        "fail:household_run_calculation",
     ]
+
+
+def test_household_run_calculations_are_judged_as_cliff_results_are() -> None:
+    """A dead extra calculation fails, so a later request starts another one."""
+    kind = RunKind.HOUSEHOLD_RUN_CALCULATION
+    never_started = _run(None, kind, RunStatus.PENDING)
+    ended_running = _run("fc-ended", kind)
+    still_running = _run("fc-running", kind)
+    store = FakeSweepStore([never_started, ended_running, still_running])
+    states = {"fc-ended": CallState.ENDED, "fc-running": CallState.RUNNING}
+
+    summary = sweep_stuck_runs(store, call_state=states.__getitem__, now=NOW)
+
+    failed = {run: message for run, message, _ in store.failed}
+    assert set(failed) == {never_started, ended_running}
+    assert failed[never_started].startswith("run_not_started: ")
+    assert failed[ended_running].startswith("modal_call_ended: ")
+    assert summary == SweepSummary(
+        checked=3, failed=1, running=1, unknown=0, failed_without_call=1
+    )
 
 
 def test_cliff_results_are_judged_as_runs_are() -> None:
@@ -440,9 +468,9 @@ def test_the_age_limit_fails_a_simulation_run_whatever_report_runs_name_it() -> 
     sweep_stuck_runs(store, call_state=lambda _: CallState.ENDED, now=NOW)
 
     assert [run for run, _, _ in store.failed] == [expired, judged]
-    # The age limit's four listings and its failure ignore report runs; the
-    # minimum age's four listings and failure don't.
-    assert store.listed_regardless == [True] * 4 + [False] * 4
+    # The age limit's five listings and its failure ignore report runs; the
+    # minimum age's five listings and failure don't.
+    assert store.listed_regardless == [True] * 5 + [False] * 5
     assert store.failed_regardless == [True, False]
 
 
@@ -474,8 +502,8 @@ def test_the_age_limit_is_checked_first_with_its_own_cutoff() -> None:
         maximum_age=timedelta(hours=24),
     )
 
-    assert store.expired_cutoffs == [NOW - timedelta(hours=24)] * 4
-    assert store.cutoffs == [NOW - timedelta(minutes=10)] * 4
+    assert store.expired_cutoffs == [NOW - timedelta(hours=24)] * 5
+    assert store.cutoffs == [NOW - timedelta(minutes=10)] * 5
     # Every kind's age check comes before any lookup.
     assert asked == [
         (
@@ -485,6 +513,7 @@ def test_the_age_limit_is_checked_first_with_its_own_cutoff() -> None:
                 "list-expired:simulation_run",
                 "list-expired:household_job",
                 "list-expired:cliff_result",
+                "list-expired:household_run_calculation",
                 "list:report_run",
             ],
         )

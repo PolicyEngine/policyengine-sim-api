@@ -41,6 +41,7 @@ EXPECTED_ROUTES = {
     ("POST", "/ping"),
     ("POST", "/reports"),
     ("POST", "/reports/{report_id}/runs"),
+    ("POST", "/reports/{report_id}/runs/{report_run_id}/household-calculations"),
     ("POST", "/reports/without-run"),
     ("POST", "/simulate/economy/budget-window"),
     ("POST", "/simulate/economy/comparison"),
@@ -91,6 +92,7 @@ ECONOMY_PATHS = (
     "/reports",
     "/reports/{report_id}",
     "/reports/{report_id}/runs",
+    "/reports/{report_id}/runs/{report_run_id}/household-calculations",
     "/reports/without-run",
     "/simulations",
     "/simulations/{simulation_id}",
@@ -113,6 +115,9 @@ ECONOMY_SCHEMAS = (
     "HouseholdPolicyChoice",
     "HouseholdReportCreated",
     "HouseholdReportRequest",
+    "HouseholdRunCalculationRequest",
+    "HouseholdRunCalculationState",
+    "HouseholdRunCalculationsCreated",
     "PolicyChoice",
     "ReportCliffs",
     "ReportRerunRequest",
@@ -554,8 +559,10 @@ def test_rerun_routes_declare_every_answer():
     assert "cliffs_not_available" in report_answers["422"]["description"]
     simulation_answers = _responses(spec, "post", "/simulations/{simulation_id}/runs")
     assert "cliffs_not_available" not in simulation_answers["422"]["description"]
+    # Only a household report's re-run lists the variables its runs calculate.
+    assert "variables_not_available" in report_answers["422"]["description"]
     report_rerun = spec["components"]["schemas"]["ReportRerunRequest"]
-    assert set(report_rerun["properties"]) == {"force", "include_cliffs"}
+    assert set(report_rerun["properties"]) == {"force", "include_cliffs", "variables"}
     assert (
         "requestBody" not in spec["paths"]["/simulations/{simulation_id}/runs"]["post"]
     )
@@ -660,8 +667,8 @@ def test_a_report_request_is_an_economy_report_a_budget_window_or_a_household():
 def test_a_household_report_names_its_household_and_each_sides_policy():
     schemas = create_app().openapi()["components"]["schemas"]
 
-    # No year, region, dataset, version or record ID, and no option: a
-    # household report always adds the household's missing variables.
+    # No year, region, dataset, version or record ID, and no option but the
+    # variables to calculate: without them, every variable.
     household_report = schemas["HouseholdReportRequest"]
     assert set(household_report["properties"]) == {
         "country",
@@ -671,6 +678,7 @@ def test_a_household_report_names_its_household_and_each_sides_policy():
         "household_id",
         "baseline",
         "reform",
+        "variables",
     }
     assert set(household_report["required"]) == {
         "country",
@@ -779,6 +787,7 @@ def test_a_report_without_a_run_takes_a_reports_body_and_declares_its_answers():
     assert "modal_call_refused" not in responses["503"]["description"]
     assert "manifest" in responses["503"]["description"]
     assert "cliffs_not_available" in responses["422"]["description"]
+    assert "variables_not_available" in responses["422"]["description"]
     created = schemas["ReportWithoutRunCreated"]
     assert set(created["properties"]) == {
         "report_id",
@@ -802,4 +811,76 @@ def test_a_report_without_a_run_takes_a_reports_body_and_declares_its_answers():
         "year",
         "baseline_simulation_id",
         "reform_simulation_id",
+    }
+
+
+EXTRA_CALCULATIONS_PATH = (
+    "/reports/{report_id}/runs/{report_run_id}/household-calculations"
+)
+
+
+def test_a_household_runs_extra_calculations_declare_every_answer():
+    spec = create_app().openapi()
+    error = {"$ref": "#/components/schemas/EconomyError"}
+    unprocessable = {"$ref": "#/components/schemas/EconomyRequestUnprocessable"}
+    responses = _responses(spec, "post", EXTRA_CALCULATIONS_PATH)
+
+    # 400 is a household report re-run's: a row the stored report names is
+    # missing.
+    assert set(responses) == {
+        "201",
+        "400",
+        "403",
+        "404",
+        "409",
+        "422",
+        "500",
+        "503",
+    }
+    assert _response_schema(responses["201"]) == {
+        "$ref": "#/components/schemas/HouseholdRunCalculationsCreated"
+    }
+    for status_code in ("400", "404", "409", "500", "503"):
+        assert _response_schema(responses[status_code]) == error
+    assert _response_schema(responses["422"]) == unprocessable
+    assert responses["503"]["headers"]["Retry-After"]["schema"] == {"type": "integer"}
+    assert {"unknown_report", "unknown_report_run"} <= set(
+        responses["404"]["description"].replace(",", " ").replace(")", " ").split()
+    )
+    assert "report_run_not_current" in responses["409"]["description"]
+    assert "report_run_failed" in responses["409"]["description"]
+    assert "household_calculations_not_available" in responses["422"]["description"]
+    assert "household_not_calculable" in responses["422"]["description"]
+    codes = set(
+        spec["components"]["schemas"]["EconomyError"]["properties"]["code"]["enum"]
+    )
+    assert {
+        "unknown_report_run",
+        "report_run_not_current",
+        "report_run_failed",
+    } <= codes
+    names = operation_ids(cast("OpenAPIDocument", spec))
+    assert names[("POST", EXTRA_CALCULATIONS_PATH)] == (
+        "create_household_run_calculations"
+    )
+
+
+def test_an_extra_calculation_names_its_variables_and_any_axes():
+    schemas = create_app().openapi()["components"]["schemas"]
+
+    request = schemas["HouseholdRunCalculationRequest"]
+    assert set(request["properties"]) == {"variables", "axes"}
+    assert request["required"] == ["variables"]
+    assert request["additionalProperties"] is False
+    created = schemas["HouseholdRunCalculationsCreated"]
+    assert set(created["properties"]) == {
+        "report_id",
+        "report_run_id",
+        "baseline",
+        "reform",
+    }
+    assert set(schemas["HouseholdRunCalculationState"]["properties"]) == {
+        "household_run_calculation_id",
+        "simulation_run_id",
+        "status",
     }

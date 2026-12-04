@@ -92,6 +92,12 @@ from policyengine_simulation_entry.household_routes import (
     HouseholdCalculations,
     add_household_calculation_routes,
 )
+from policyengine_simulation_entry.household_run_calculation_routes import (
+    add_household_run_calculation_routes,
+)
+from policyengine_simulation_entry.household_run_calculations import (
+    household_run_calculations_for,
+)
 from policyengine_simulation_entry.household_workers import (
     ManifestHouseholdWorkers,
     ModalHouseholdFunctionCaller,
@@ -514,20 +520,6 @@ def _register_simulation_routes(
         )
 
 
-def _register_household_calculation_routes(
-    app: FastAPI,
-    entry: EntryRuntime,
-    calculations: HouseholdCalculations | None,
-    *,
-    submitter: AuthorizationDependency,
-    reader: AuthorizationDependency,
-) -> None:
-    """Add the routes that submit household calculations and read their jobs."""
-    add_household_calculation_routes(
-        app, entry, calculations, submitter=submitter, reader=reader
-    )
-
-
 def household_calculations_for(
     settings: Settings, database: SimulationDatabaseConnection | None
 ) -> HouseholdCalculations | None:
@@ -764,7 +756,7 @@ def create_app(
         submitter=simulation_submitter,
         reader=simulation_reader,
     )
-    _register_household_calculation_routes(
+    add_household_calculation_routes(
         app,
         entry,
         household_calculations_for(runtime_settings, runtime_database),
@@ -782,6 +774,12 @@ def create_app(
         household_reports,
         submitter=simulation_submitter,
         reader=simulation_reader,
+    )
+    add_household_run_calculation_routes(
+        app,
+        entry,
+        household_run_calculations_for(runtime_settings, runtime_database),
+        submitter=simulation_submitter,
     )
     # Kept apart from the services above, so removing it touches nothing else.
     add_report_without_run_routes(

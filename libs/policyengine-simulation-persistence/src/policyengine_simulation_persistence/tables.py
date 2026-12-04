@@ -10,8 +10,7 @@ to rows API v1 itself writes name the classes in ``referenced_tables``.
 from __future__ import annotations
 
 from datetime import datetime  # noqa: TC003  # SQLAlchemy reads Mapped annotations
-from enum import StrEnum
-from typing import TYPE_CHECKING, Any, ClassVar, Final
+from typing import TYPE_CHECKING, Any, ClassVar
 from uuid import UUID  # noqa: TC003  # SQLAlchemy reads Mapped annotations at run time
 
 from sqlalchemy import (
@@ -50,53 +49,22 @@ from policyengine_simulation_persistence.referenced_tables import (
     ReferencedTaxBenefitModel,
     ReferencedTaxBenefitModelVersion,
 )
+from policyengine_simulation_persistence.table_values import (
+    DEFINITION_KEY_LENGTH,
+    LATEST_YEAR,
+    MAX_BUDGET_WINDOW_YEARS,
+    MODAL_CALL_ID_LENGTH,
+    OUTPUT_URI_LENGTH,
+    SHA256_LENGTH,
+    VERSION_LENGTH,
+    HouseholdJobStatus,
+    ReportRunStatus,
+    SimulationStatus,
+    SimulationType,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import InstrumentedAttribute, MappedColumn
-
-VERSION_LENGTH: Final = 128
-# A report's budget window covers at most this many years.
-MAX_BUDGET_WINDOW_YEARS: Final = 75
-LATEST_YEAR: Final = 2200
-MODAL_CALL_ID_LENGTH: Final = 255
-OUTPUT_URI_LENGTH: Final = 2048
-SHA256_LENGTH: Final = 64
-# A definition key is a SHA-256 in lowercase hexadecimal.
-DEFINITION_KEY_LENGTH: Final = 64
-
-
-class SimulationType(StrEnum):
-    """Whether a simulation runs on one household or on a population dataset."""
-
-    HOUSEHOLD = "household"
-    ECONOMY = "economy"
-
-
-class SimulationStatus(StrEnum):
-    """Lifecycle state of a simulation run."""
-
-    PENDING = "pending"
-    RUNNING = "running"
-    SUCCEEDED = "succeeded"
-    FAILED = "failed"
-
-
-class ReportRunStatus(StrEnum):
-    """Lifecycle state of a report run or a budget window's calculation."""
-
-    PENDING = "pending"
-    RUNNING = "running"
-    SUCCEEDED = "succeeded"
-    FAILED = "failed"
-
-
-class HouseholdJobStatus(StrEnum):
-    """Lifecycle state of a household job."""
-
-    PENDING = "pending"
-    RUNNING = "running"
-    SUCCEEDED = "succeeded"
-    FAILED = "failed"
 
 
 def _completion_required(table_name: str) -> CheckConstraint:
@@ -235,6 +203,8 @@ class Simulation(ServiceBase):
             "definition_key",
             name="uq_simulations_key_version_definition_key",
         ),
+        # Named with its type by a household run's variables and calculations.
+        UniqueConstraint("id", "simulation_type", name="uq_simulations_id_type"),
         Index(
             "ix_simulations_tax_benefit_model_version_id",
             "tax_benefit_model_version_id",
@@ -413,6 +383,11 @@ class SimulationRun(ServiceBase):
         ),
         _completion_required("simulation_runs"),
         _year_between("simulation_runs", nullable=False),
+        # Named with its simulation by a household run's variables and
+        # calculations.
+        UniqueConstraint(
+            "id", "simulation_id", name="uq_simulation_runs_id_simulation"
+        ),
         Index(
             "ix_simulation_runs_current_output",
             "simulation_id",
@@ -795,3 +770,20 @@ class CliffImpact(ServiceBase):
 
 
 service_metadata = ServiceBase.metadata
+
+
+# The column limits and run states moved to table_values; their names stay
+# importable here.
+__all__ = [
+    "DEFINITION_KEY_LENGTH",
+    "LATEST_YEAR",
+    "MAX_BUDGET_WINDOW_YEARS",
+    "MODAL_CALL_ID_LENGTH",
+    "OUTPUT_URI_LENGTH",
+    "SHA256_LENGTH",
+    "VERSION_LENGTH",
+    "HouseholdJobStatus",
+    "ReportRunStatus",
+    "SimulationStatus",
+    "SimulationType",
+]
