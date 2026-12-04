@@ -86,9 +86,12 @@ year's report run names that row and its year, and belongs to the same report.
 A report's `type` names its kind: `economy` for a single-year economy report
 (`ECONOMY_REPORT_TYPE`), `budget_window` for a budget window
 (`BUDGET_WINDOW_REPORT_TYPE`) and `household` for a household report
-(`HOUSEHOLD_REPORT_TYPE`). The service writes it on every report it creates;
-a report's definition key keeps its own `report_type`, `economy` for a budget
-window too, so the type changes no key.
+(`HOUSEHOLD_REPORT_TYPE`). The service writes it on every report it creates,
+and API v1's table requires it: `ck_reports_type` allows only those three, and
+requires `household` exactly when the report names a household and
+`budget_window` exactly when it has a `budget_window_size`. A report's
+definition key keeps its own `report_type`, `economy` for a budget window too,
+so the type changes no key.
 
 `CliffImpact` is one cliff calculation of a simulation run. The service inserts
 a row pending and records the Modal call it starts; the Modal worker role claims
@@ -308,9 +311,13 @@ version, dataset and region it calculates on.
   record calculates: its kind (`economy`, `budget_window`, `household` or
   `unsupported`), country, year, its region's code and dataset's name, and
   each simulation's policy and dynamic. A report's kind is its `type`; a
-  type that disagrees with its window size or household, such as a budget
-  window stored as `economy` before the service wrote `budget_window`, is
-  `unsupported`, so it is not re-run.
+  type the service doesn't write, no type, or a type that disagrees with its
+  window size or household, such as a budget window stored as `economy` before
+  the service wrote `budget_window`, is `unsupported`, so it is not re-run.
+  Such a row exists only where API v1's revision `24b571d7d079` has not run
+  yet: it sets every report whose type differs from the one its household and
+  window size give to that type, and its check `ck_reports_type` refuses such
+  a row from then on.
 - `insert_report_rerun` joins the report's run on the re-run's versions
   that hasn't failed and wasn't forced (pending, running or succeeded),
   creating nothing, or else creates the report's new run, each side joining

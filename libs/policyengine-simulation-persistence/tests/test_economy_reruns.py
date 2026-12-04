@@ -209,54 +209,6 @@ def test_a_budget_window_or_household_report_is_read_as_its_stored_type(
     assert (window.kind, household.kind) == ("budget_window", "household")
 
 
-@pytest.mark.parametrize(
-    ("report_type", "budget_window_size", "names_a_household"),
-    [
-        # A budget window stored before sim wrote ``budget_window``, until
-        # API v1's revision rewrites it.
-        pytest.param("economy", 3, False, id="economy-with-a-window"),
-        pytest.param("budget_window", None, False, id="window-without-a-window"),
-        pytest.param("household", None, False, id="household-without-a-household"),
-        pytest.param("economy", None, True, id="economy-with-a-household"),
-        pytest.param(None, None, True, id="no-type-with-a-household"),
-    ],
-)
-def test_a_report_whose_type_disagrees_with_its_columns_is_unsupported(
-    public_api_database_url,
-    report_type: str | None,
-    budget_window_size: int | None,
-    names_a_household: bool,  # noqa: FBT001  # a parametrized case's flag
-) -> None:
-    with rolled_back_transaction(public_api_database_url) as connection:
-        economy = insert_economy_catalog(connection)
-        population = economy.population()
-        sides = (
-            insert_simulation_run(connection, population),
-            insert_simulation_run(connection, population),
-        )
-        household_id = (
-            insert_household(
-                connection, country="us", default_year=2026, document={"people": {}}
-            )
-            if names_a_household
-            else None
-        )
-        report_id = insert_report_of(
-            connection,
-            economy,
-            sides,
-            budget_window_size=budget_window_size,
-            household_id=household_id,
-            report_type=report_type,
-        )
-        act_as_the_service(connection)
-
-        definition = in_session(connection, read_report_definition, report_id)
-
-    assert definition is not None
-    assert definition.kind == "unsupported"
-
-
 def test_an_unknown_report_or_simulation_has_no_definition(
     public_api_database_url,
 ) -> None:
@@ -829,24 +781,6 @@ def _insert_catalog_of(connection: Connection, model_id: UUID) -> EconomyCatalog
         connection, catalog, "everywhere", default_dataset_id=dataset_id
     )
     return EconomyCatalog(catalog=catalog, dataset_id=dataset_id, region_id=region_id)
-
-
-def test_a_report_of_another_type_is_read_as_unsupported(
-    public_api_database_url,
-) -> None:
-    with rolled_back_transaction(public_api_database_url) as connection:
-        economy = insert_economy_catalog(connection)
-        stored = _stored_report(connection, economy)
-        connection.execute(
-            text("UPDATE public.reports SET type = 'custom_total' WHERE id = :id"),
-            {"id": stored.report_id},
-        )
-        act_as_the_service(connection)
-
-        definition = in_session(connection, read_report_definition, stored.report_id)
-
-    assert definition is not None
-    assert definition.kind == "unsupported"
 
 
 def test_a_rerun_of_a_deleted_report_or_simulation_says_the_record_is_gone(
