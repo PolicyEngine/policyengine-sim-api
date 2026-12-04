@@ -44,24 +44,46 @@ def _hf_token() -> str | None:
     return os.environ.get("HUGGING_FACE_TOKEN")
 
 
+def is_valid_dataset_revision(revision: str) -> bool:
+    """Return whether the revision can be used as a trailing URI pin."""
+    return (
+        bool(revision)
+        and "@" not in revision
+        and not any(char.isspace() for char in revision)
+    )
+
+
 def parse_hf_dataset_uri(dataset_uri: str) -> HFDatasetReference | None:
     """Parse an ``hf://`` dataset artifact URI.
 
     PolicyEngine release manifests use ``hf://org/repo/path@revision``. The
     Hub API needs ``org/repo`` and ``revision`` separately, while path
-    validation needs the artifact path within the repo.
+    validation needs the artifact path within the repo. The scheme is
+    spelled ``hf://`` and the final raw ``@`` introduces the revision. A path
+    containing a literal ``@`` needs an explicit pin, such as ``@main``.
     """
-    if not dataset_uri.startswith("hf://"):
+    stripped_uri = dataset_uri.strip()
+    if not stripped_uri.startswith("hf://"):
         return None
 
-    without_scheme = dataset_uri.removeprefix("hf://")
+    without_scheme = stripped_uri.removeprefix("hf://")
     path_with_repo, revision = (
         without_scheme.rsplit("@", maxsplit=1)
         if "@" in without_scheme
         else (without_scheme, None)
     )
     parts = path_with_repo.split("/", maxsplit=2)
-    if len(parts) != _URI_ORG_REPO_PATH_PART_COUNT or not all(parts):
+    valid_location = (
+        len(parts) == _URI_ORG_REPO_PATH_PART_COUNT
+        and all(parts[:2])
+        and not any(char.isspace() for char in "/".join(parts[:2]))
+        and all(part.strip() for part in parts[2].split("/"))
+    )
+    if (
+        stripped_uri != dataset_uri
+        or not valid_location
+        or (revision is not None and not is_valid_dataset_revision(revision))
+    ):
         msg = f"Invalid Hugging Face dataset URI: {dataset_uri!r}"
         raise HuggingFaceDatasetReferenceError(msg)
     return HFDatasetReference(
@@ -138,9 +160,17 @@ def validate_hf_dataset_uri(dataset_uri: str) -> str:
     return dataset_uri
 
 
+def with_hf_revision_unvalidated(dataset_uri: str, revision: str) -> str:
+    """Pin an HF artifact without looking up its revision on the Hub."""
+    parsed = parse_hf_dataset_uri(dataset_uri)
+    if parsed is None:
+        return dataset_uri
+    if not is_valid_dataset_revision(revision):
+        msg = f"Invalid dataset revision: {revision!r}"
+        raise HuggingFaceDatasetReferenceError(msg)
+    return f"hf://{parsed.repo_id}/{parsed.path}@{revision}"
+
+
 def with_hf_revision(dataset_uri: str, revision: str) -> str:
     """Return ``dataset_uri`` pinned to ``revision`` and validate it on the Hub."""
-    if not dataset_uri.startswith("hf://"):
-        return dataset_uri
-    without_revision = dataset_uri.rsplit("@", maxsplit=1)[0]
-    return validate_hf_dataset_uri(f"{without_revision}@{revision}")
+    return validate_hf_dataset_uri(with_hf_revision_unvalidated(dataset_uri, revision))
