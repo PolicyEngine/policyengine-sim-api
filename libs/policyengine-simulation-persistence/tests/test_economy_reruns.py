@@ -172,7 +172,7 @@ def test_a_stored_economy_reports_definition_is_read(public_api_database_url) ->
     )
 
 
-def test_a_budget_window_or_household_report_is_read_as_its_kind(
+def test_a_budget_window_or_household_report_is_read_as_its_stored_type(
     public_api_database_url,
 ) -> None:
     with rolled_back_transaction(public_api_database_url) as connection:
@@ -182,12 +182,22 @@ def test_a_budget_window_or_household_report_is_read_as_its_kind(
             insert_simulation_run(connection, population),
             insert_simulation_run(connection, population),
         )
-        window_id = insert_report_of(connection, economy, sides, budget_window_size=3)
+        window_id = insert_report_of(
+            connection,
+            economy,
+            sides,
+            budget_window_size=3,
+            report_type="budget_window",
+        )
         household_id = insert_household(
             connection, country="us", default_year=2026, document={"people": {}}
         )
         household_report_id = insert_report_of(
-            connection, economy, sides, household_id=household_id
+            connection,
+            economy,
+            sides,
+            household_id=household_id,
+            report_type="household",
         )
         act_as_the_service(connection)
 
@@ -771,24 +781,6 @@ def _insert_catalog_of(connection: Connection, model_id: UUID) -> EconomyCatalog
         connection, catalog, "everywhere", default_dataset_id=dataset_id
     )
     return EconomyCatalog(catalog=catalog, dataset_id=dataset_id, region_id=region_id)
-
-
-def test_a_report_of_another_type_is_read_as_unsupported(
-    public_api_database_url,
-) -> None:
-    with rolled_back_transaction(public_api_database_url) as connection:
-        economy = insert_economy_catalog(connection)
-        stored = _stored_report(connection, economy)
-        connection.execute(
-            text("UPDATE public.reports SET type = 'custom_total' WHERE id = :id"),
-            {"id": stored.report_id},
-        )
-        act_as_the_service(connection)
-
-        definition = in_session(connection, read_report_definition, stored.report_id)
-
-    assert definition is not None
-    assert definition.kind == "unsupported"
 
 
 def test_a_rerun_of_a_deleted_report_or_simulation_says_the_record_is_gone(

@@ -264,7 +264,13 @@ class Simulation(ServiceBase):
 
 
 class Report(ServiceBase):
-    """What one report compares; its calculations are ``ReportRun`` rows."""
+    """What one report compares; its calculations are ``ReportRun`` rows.
+
+    ``type`` names what it compares: ``economy``, ``budget_window`` or
+    ``household``. The service writes it on every report, and
+    ``ck_reports_type`` keeps it in step with ``household_id`` and
+    ``budget_window_size``.
+    """
 
     __tablename__ = "reports"
     __table_args__: ClassVar = (
@@ -317,6 +323,17 @@ class Report(ServiceBase):
             f"year IS NOT NULL AND year + budget_window_size - 1 <= {LATEST_YEAR})",
             name="ck_reports_budget_window_size",
         ),
+        # API v1's check: a report's type is one of the three the service
+        # writes (``ECONOMY_REPORT_TYPE``, ``HOUSEHOLD_REPORT_TYPE`` and
+        # ``BUDGET_WINDOW_REPORT_TYPE``), ``household`` exactly when the
+        # report names a household, and ``budget_window`` exactly when it has
+        # a window size.
+        CheckConstraint(
+            "type IN ('economy', 'household', 'budget_window') "
+            "AND (type = 'household') = (household_id IS NOT NULL) "
+            "AND (type = 'budget_window') = (budget_window_size IS NOT NULL)",
+            name="ck_reports_type",
+        ),
         _year_between("reports", nullable=True),
         *_key_checks("reports", "definition_key", "dataset_independent_key"),
         CheckConstraint(
@@ -341,7 +358,7 @@ class Report(ServiceBase):
     created_at: Mapped[datetime] = server_timestamp_column()
     updated_at: Mapped[datetime] = server_timestamp_column()
     country: Mapped[str] = mapped_column(String(16))
-    type: Mapped[str | None] = mapped_column(String(128))
+    type: Mapped[str] = mapped_column(String(128))
     tax_benefit_model_id: Mapped[UUID] = mapped_column(Uuid)
     policy_id: Mapped[UUID | None] = mapped_column(Uuid)
     baseline_simulation_id: Mapped[UUID | None] = mapped_column(Uuid)

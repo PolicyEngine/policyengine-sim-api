@@ -10,6 +10,20 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.34.4] - 2026-12-04
+
+### Changed
+
+- Sim's model of `reports` declares `type` as required, with API v1's check `ck_reports_type`: a report's type is `economy`, `household` or `budget_window`, `household` exactly when it names a household and `budget_window` exactly when it has a window size. The API v1 commit the models are compared with moves to the one that adds them.
+
+
+## [0.34.3] - 2026-12-04
+
+### Changed
+
+- A budget window's report is stored with type `budget_window` in `reports.type` (it was `economy`), and a re-run reads a report's kind from its type alone. A report whose type disagrees with its window size or household, such as a budget window stored as `economy` before this change, is refused with 409 `rerun_not_supported` until API v1's migration rewrites its type. Report definition keys are unchanged.
+
+
 ## [0.34.2] - 2026-12-03
 
 ### Changed

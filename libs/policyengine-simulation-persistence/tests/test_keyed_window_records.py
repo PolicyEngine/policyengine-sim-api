@@ -178,6 +178,7 @@ def test_a_keyed_window_is_created_with_each_years_simulations_and_runs(
     assert {
         name: report[name]
         for name in (
+            "type",
             "budget_window_size",
             "year",
             "key_version",
@@ -185,6 +186,7 @@ def test_a_keyed_window_is_created_with_each_years_simulations_and_runs(
             "dataset_independent_key",
         )
     } == {
+        "type": "budget_window",
         "budget_window_size": 3,
         "year": FIRST_YEAR,
         "key_version": KEY_VERSION,

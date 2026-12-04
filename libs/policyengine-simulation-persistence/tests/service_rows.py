@@ -163,6 +163,7 @@ def insert_service_rows(
         insert(Report)
         .values(
             country="us",
+            type="budget_window",
             tax_benefit_model_id=public_api_rows.tax_benefit_model_id,
             baseline_simulation_id=baseline_simulation_id,
             reform_simulation_id=reform_simulation_id,

@@ -89,6 +89,7 @@ class BudgetWindowSeeder:
                 insert(table("reports")).values(
                     id=report_id,
                     country="us",
+                    type="budget_window",
                     tax_benefit_model_id=model_id,
                     baseline_simulation_id=simulation_ids[0],
                     reform_simulation_id=simulation_ids[1],

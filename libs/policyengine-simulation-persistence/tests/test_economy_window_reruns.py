@@ -101,9 +101,10 @@ def _insert_window_rows(
 ) -> StoredWindow:
     """Insert a window with no key, as the service created one before keys.
 
-    Each year has its own current-law simulations, with a pending run each;
-    the report names its first year's; its window run and each year's report
-    run are pending.
+    Its ``type`` is ``budget_window``, as API v1's revision rewrites such a
+    window's. Each year has its own current-law simulations, with a pending
+    run each; the report names its first year's; its window run and each
+    year's report run are pending.
     """
     pending = RunShape(status=SimulationStatus.PENDING)
     years = tuple(
@@ -125,6 +126,7 @@ def _insert_window_rows(
         economy,
         (first_year.baseline, first_year.reform),
         budget_window_size=len(years),
+        report_type="budget_window",
     )
     window_run_id = uuid4()
     connection.execute(

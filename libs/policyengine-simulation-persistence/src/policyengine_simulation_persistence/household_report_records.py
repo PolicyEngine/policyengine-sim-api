@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
     from policyengine_simulation_persistence.economy_run_records import RunVersions
 
-# A report's type, as API v1 reads it.
+# A household report's type, in ``reports.type``.
 HOUSEHOLD_REPORT_TYPE: Final = "household"
 
 
