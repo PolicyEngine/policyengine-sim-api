@@ -9,6 +9,7 @@ import pytest
 from economy_fixtures import STATE_DATASET, economy_manifest
 from economy_service_fakes import CATALOG, report_request
 from household_fixtures import POLICYENGINE_VERSION
+from policyengine_simulation_contract.report_type import SINGLE_YEAR_REPORT_TYPE
 from policyengine_simulation_contract.stage12_execution import (
     ReportAggregate,
     ReportExecutionInput,
@@ -126,6 +127,7 @@ def test_a_report_run_is_named_by_its_run_ids_with_no_evaluation_record() -> Non
         run_ids=RUN_IDS,
         baseline_policy={},
         reform_policy=REFORM,
+        report_type=SINGLE_YEAR_REPORT_TYPE,
     )
 
     report = ReportExecutionInput.model_validate(calculation.payload)
@@ -179,6 +181,7 @@ def test_the_contexts_the_service_sends_name_no_cliff_result() -> None:
         run_ids=RUN_IDS,
         baseline_policy={},
         reform_policy=REFORM,
+        report_type=SINGLE_YEAR_REPORT_TYPE,
     )
     standalone = simulation_run_calculation(
         worker,

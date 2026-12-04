@@ -54,6 +54,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4
 
+from policyengine_simulation_contract.report_type import SINGLE_YEAR_REPORT_TYPE
 from policyengine_simulation_contract.stage12_execution import ReportRunIds
 from policyengine_simulation_observability.log_records import (
     database_row_attributes,
@@ -326,6 +327,7 @@ class EconomySubmissionService[Store: EconomyRuns = EconomyRuns]:
                 ),
                 baseline_policy=inputs.baseline.reform,
                 reform_policy=inputs.reform.reform,
+                report_type=SINGLE_YEAR_REPORT_TYPE,
             )
             status = await self._start_report_run(
                 worker,

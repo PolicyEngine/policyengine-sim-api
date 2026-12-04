@@ -30,6 +30,7 @@ from .household_job_recording import run_household_job
 from .household_report_recording import run_household_report
 from .operation_records import (
     operation_record_attributes,
+    report_record_attributes,
     report_run_named_by,
     row_id_or_none,
     simulation_run_named_by,
@@ -88,6 +89,7 @@ __all__ = [
     "merge_segment_results",
     "operation_record_attributes",
     "redacted_failure_detail",
+    "report_record_attributes",
     "report_run_named_by",
     "row_id_or_none",
     "run_household_job",

@@ -18,6 +18,11 @@ simulation, a release validation's household calculation) names only its
 Modal call. So does a US region-group segment of a cliff calculation: the
 segment's record can name only a simulation run, and its cliff result is named
 by the simulation worker's operation, which its trace context leads to.
+
+A coordinator's operation also names the report it runs, read from its own
+request, under the attribute names API v1's ``run_simulation`` records use:
+``country``, ``region``, ``breakdown``, ``scope``, ``simulation_year`` and
+``report_type`` (``report_record_attributes``).
 """
 
 from __future__ import annotations
@@ -26,10 +31,17 @@ from collections.abc import Mapping
 from typing import Literal
 from uuid import UUID
 
+from policyengine_simulation_contract.local_area_breakdown import (
+    LOCAL_AREAS_BREAKDOWN,
+)
+from policyengine_simulation_contract.stage12_execution import ReportExecutionInput
 from policyengine_simulation_observability.log_records import (
     MODAL_CALL_ID_ATTRIBUTE,
     database_row_attributes,
 )
+from pydantic import ValidationError
+
+from .local_area_datasets import is_local_area_report
 
 # The tables a v2 Modal function's call works on.
 OperationTable = Literal[
@@ -52,6 +64,44 @@ def operation_record_attributes(
     if modal_call_id:
         attributes[MODAL_CALL_ID_ATTRIBUTE] = modal_call_id
     return attributes
+
+
+def report_record_attributes(payload: object) -> dict[str, str | int]:
+    """Return what a coordinator call's record names about the report it runs.
+
+    Read from the call's own request, under API v1's ``run_simulation``
+    attribute names and values: the country, the region code (``us``,
+    ``state/ca``), the scope (``macro`` for a dataset's population,
+    ``household`` for one household), the simulation year, the report type
+    (``single_year``, or ``budget_window_year`` for one year of a budget
+    window) and, for a UK report on the local-area dataset, the
+    ``local_areas`` breakdown. A request that can't be read names none of
+    them: the coordinator refuses it itself, and telemetry never fails a
+    call.
+    """
+    try:
+        report = ReportExecutionInput.model_validate(payload)
+    except ValidationError:
+        return {}
+    simulation = report.baseline
+    attributes: dict[str, str | int] = {
+        "country": simulation.geography.country,
+        "region": simulation.geography.region,
+        "scope": "macro" if simulation.population.kind == "dataset" else "household",
+        "simulation_year": simulation.year,
+        "report_type": report.report_type,
+    }
+    if _is_local_area_report(report):
+        attributes["breakdown"] = LOCAL_AREAS_BREAKDOWN
+    return attributes
+
+
+def _is_local_area_report(report: ReportExecutionInput) -> bool:
+    """Whether ``report`` is on the local-area dataset; False if unreadable."""
+    try:
+        return is_local_area_report(report)
+    except Exception:  # noqa: BLE001  # telemetry never fails a call; aggregation decides it again
+        return False
 
 
 def row_id_or_none(value: object) -> UUID | None:

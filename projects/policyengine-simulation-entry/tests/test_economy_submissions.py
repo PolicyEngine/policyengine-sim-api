@@ -238,6 +238,21 @@ def test_a_side_whose_run_already_exists_is_named_and_answered_reused() -> None:
     assert created.baseline_simulation_run_id == REUSED.simulation_run_id
 
 
+def test_a_report_is_started_as_a_single_year_report() -> None:
+    """Its request names no report type, which the coordinator reads as single-year."""
+    store = FakeStore(
+        found_report=_found_report(run_inserted=True, status=ReportRunStatus.PENDING)
+    )
+    caller = FakeCaller()
+
+    _submit_report(service(store, caller=caller))
+
+    payload = caller.report_runs[0][1]
+    assert "report_type" not in payload
+    report = ReportExecutionInput.model_validate(payload)
+    assert getattr(report, "report_type", None) == "single_year"
+
+
 def test_the_same_policy_on_both_sides_names_one_simulation_run_twice() -> None:
     store = FakeStore()
     caller = FakeCaller()

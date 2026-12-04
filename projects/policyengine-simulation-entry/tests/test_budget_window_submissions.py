@@ -327,6 +327,18 @@ def test_each_later_year_is_derived_from_the_first() -> None:
         assert context == derived_context.model_dump(mode="json")
 
 
+def test_every_year_of_a_window_is_started_as_a_budget_window_year() -> None:
+    """As API v1's batch names each year it starts; later years copy the first's."""
+    store = FakeWindowStore()
+    caller = FakeCaller()
+
+    _submit(_service(store, caller=caller), budget_window_size=3)
+
+    assert [
+        payload.get("report_type") for (_, payload, _, _) in caller.report_runs
+    ] == ["budget_window_year"] * 3
+
+
 def test_a_year_names_its_own_years_run_another_report_created() -> None:
     """Answer 8: a window year and a single-year report share runs."""
     store = FakeWindowStore(joined_year_runs={(2027, "baseline"): JOINED_RUN_IN_2027})

@@ -157,6 +157,19 @@ def test_a_report_with_no_keys_is_rerun_as_forced_runs_on_the_current_versions()
     }
 
 
+def test_a_report_rerun_is_started_as_a_single_year_report() -> None:
+    """Its request names no report type, which the coordinator reads as single-year."""
+    store = FakeRerunStore()
+    caller = FakeCaller()
+
+    _rerun_report(rerun_service(store, caller=caller))
+
+    ((_, payload, _, _),) = caller.report_runs
+    assert "report_type" not in payload
+    report = ReportExecutionInput.model_validate(payload)
+    assert getattr(report, "report_type", None) == "single_year"
+
+
 def test_a_forced_rerun_recalculates_both_simulations() -> None:
     store = FakeRerunStore()
 
@@ -944,6 +957,17 @@ def test_a_budget_window_is_rerun_as_a_new_window_run_and_its_first_years_starte
             for window_year in window.years
         ],
     }
+
+
+def test_every_year_of_a_window_rerun_is_started_as_a_budget_window_year() -> None:
+    store = FakeRerunStore(report_definition=STORED_WINDOW)
+    caller = FakeCaller()
+
+    _rerun_report(rerun_service(store, caller=caller, advancer=FakeAdvancer(store)))
+
+    assert [
+        payload.get("report_type") for (_, payload, _, _) in caller.report_runs
+    ] == ["budget_window_year"] * 3
 
 
 def test_a_forced_window_rerun_recalculates_every_year() -> None:
