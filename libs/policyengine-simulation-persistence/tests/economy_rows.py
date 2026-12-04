@@ -274,7 +274,7 @@ def insert_report_of(  # noqa: PLR0913  # the report's sides and what else it ma
     inputs: dict[str, Any] | None = None,
     budget_window_size: int | None = None,
     household_id: UUID | None = None,
-    report_type: str | None = "economy",
+    report_type: str = "economy",
 ) -> UUID:
     """Insert an economy report naming the two runs' simulations, as the superuser.
 
