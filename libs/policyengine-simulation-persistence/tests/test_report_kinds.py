@@ -43,3 +43,7 @@ def test_a_report_whose_type_disagrees_with_its_columns_is_unsupported(
 
 def test_a_report_of_another_type_is_read_as_unsupported() -> None:
     assert _report_kind("custom_total", None, None) == "unsupported"
+
+
+def test_a_report_with_no_type_is_read_as_unsupported() -> None:
+    assert _report_kind(None, None, None) == "unsupported"
