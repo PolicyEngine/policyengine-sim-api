@@ -1,1 +1,0 @@
-Sim's model of `reports` declares `type` as required, with API v1's check `ck_reports_type`: a report's type is `economy`, `household` or `budget_window`, `household` exactly when it names a household and `budget_window` exactly when it has a window size. The API v1 commit the models are compared with moves to the one that adds them.
