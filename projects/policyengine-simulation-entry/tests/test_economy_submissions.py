@@ -291,6 +291,49 @@ def test_a_report_without_spm_settings_stores_none() -> None:
     assert payload.reform.options == {}
 
 
+def test_economy_report_keys_ignore_request_uuid_case():
+    store = FakeStore()
+    submissions = service(store)
+    for transform in (str.lower, str.upper):
+        _submit_report(
+            submissions,
+            report_request(
+                include_cliffs=False,
+                reform={
+                    "policy_id": transform(str(POLICY_ID)),
+                    "dynamic_id": transform(str(DYNAMIC_ID)),
+                },
+            ),
+        )
+
+    lower, upper = (report.definition for report in store.reports)
+    assert (lower.definition_key, lower.dataset_independent_key) == (
+        upper.definition_key,
+        upper.dataset_independent_key,
+    )
+    for side in ("baseline", "reform"):
+        assert (
+            lower.simulation(side).definition_key
+            == upper.simulation(side).definition_key
+        )
+
+
+def test_standalone_simulation_key_ignores_request_uuid_case():
+    store = FakeStore()
+    submissions = service(store)
+    for transform in (str.lower, str.upper):
+        _submit_simulation(
+            submissions,
+            simulation_request(
+                policy_id=transform(str(POLICY_ID)),
+                dynamic_id=transform(str(DYNAMIC_ID)),
+            ),
+        )
+
+    lower, upper = (simulation.definition for simulation in store.simulations)
+    assert lower.definition_key == upper.definition_key
+
+
 def _started_cliff_calculations(caller: FakeCaller) -> dict[UUID, UUID]:
     """Return each cliff calculation the service started, by its simulation run."""
     started: dict[UUID, UUID] = {}
