@@ -56,7 +56,9 @@ two tables of household runs, `HouseholdRunVariables` and
 `HouseholdRunCalculation`, for `household_run_variables` (the variables a
 household report's simulation run calculates) and
 `household_run_calculations` (a run's extra calculations of other variables,
-or across axes).
+or across axes). `table_values.py` holds the column limits and run states the
+models use, such as `MODAL_CALL_ID_LENGTH` and `SimulationStatus`;
+`tables.py` re-exports them.
 They derive from `ServiceBase` in `orm_base.py`, and their tables are in
 `service_metadata`, which names the `public` schema so writes reach those
 tables whatever the role's `search_path`.
