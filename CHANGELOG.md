@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.34.3] - 2026-12-04
+
+### Changed
+
+- A budget window's report is stored with type `budget_window` in `reports.type` (it was `economy`), and a re-run reads a report's kind from its type alone. A report whose type disagrees with its window size or household, such as a budget window stored as `economy` before this change, is refused with 409 `rerun_not_supported` until API v1's migration rewrites its type. Report definition keys are unchanged.
+
+
 ## [0.34.2] - 2026-12-03
 
 ### Changed
