@@ -543,10 +543,10 @@ def test_only_the_public_schemas_columns_count(disposable_database):
     ]
 
 
-def _granted_privileges(fixture: Path) -> list[tuple[str, ...]]:
+def _left_out_grants(fixture: Path) -> set[tuple[str, ...]]:
     """Read ``<PRIVILEGE> <table> [<column>]`` lines, skipping comments."""
     lines = fixture.read_text(encoding="utf-8").splitlines()
-    return [tuple(line.split()) for line in lines if line and not line.startswith("#")]
+    return {tuple(line.split()) for line in lines if line and not line.startswith("#")}
 
 
 @pytest.mark.postgres
@@ -565,18 +565,15 @@ def test_rule_proof_missing_privileges_reported(
 ):
     """Proof for rule sim.persistence.missing-privileges-reported.
 
-    The bad grants leave out ``INSERT`` on ``simulation_runs`` and ``UPDATE``
-    on ``report_runs.modal_call_id``; the good ones hold every privilege the
-    service needs.
+    The role is granted every privilege the service needs but those its
+    fixture names, so a table the service starts using changes no fixture.
+    The bad fixture leaves out ``INSERT`` on ``simulation_runs`` and
+    ``UPDATE`` on ``report_runs.modal_call_id``; the good one leaves out none.
     """
+    left_out = _left_out_grants(PROOF_FIXTURES / fixture_name)
+    assert left_out <= set(_required_grants())
     _create_tables(disposable_database, SERVICE_TABLE_PRIVILEGES)
-    _grant(
-        disposable_database,
-        [
-            _grant_statement(grant)
-            for grant in _granted_privileges(PROOF_FIXTURES / fixture_name)
-        ],
-    )
+    _grant_every_required_privilege(disposable_database, except_for=left_out)
 
     assert _missing_privileges_as_the_service(disposable_database) == expected_missing
 
