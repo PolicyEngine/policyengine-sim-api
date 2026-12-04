@@ -27,6 +27,8 @@ from policyengine_simulation_persistence import (
     Household,
     HouseholdJob,
     HouseholdJobStatus,
+    HouseholdRunCalculation,
+    HouseholdRunVariables,
     Inequality,
     InputBase,
     IntraDecileImpact,
@@ -75,6 +77,8 @@ SERVICE_CLASSES = {
     "report_runs": ReportRun,
     "household_jobs": HouseholdJob,
     "cliff_impacts": CliffImpact,
+    "household_run_variables": HouseholdRunVariables,
+    "household_run_calculations": HouseholdRunCalculation,
 }
 REFERENCED_CLASSES = {
     "datasets": referenced_tables.ReferencedDataset,
@@ -124,6 +128,8 @@ TABLE_NAME_MODULES = [
     pytest.param(input_tables, INPUT_CLASSES, id="input"),
     pytest.param(result_tables, RESULT_CLASSES, id="result"),
 ]
+# API v1 keys a household run's variables by the run, one row per run.
+PRIMARY_KEYS = {HouseholdRunVariables: ["simulation_run_id"]}
 ALL_CLASSES = [
     *SERVICE_CLASSES.values(),
     *REFERENCED_CLASSES.values(),
@@ -196,9 +202,12 @@ def test_each_annotation_states_whether_its_column_allows_null(mapped_class) -> 
 
 @pytest.mark.parametrize("mapped_class", ALL_CLASSES, ids=lambda item: item.__name__)
 def test_each_class_is_identified_by_the_id_column(mapped_class) -> None:
+    """Each class but those in ``PRIMARY_KEYS`` is identified by ``id``."""
     primary_key = inspect(mapped_class).primary_key
 
-    assert [column.name for column in primary_key] == ["id"]
+    assert [column.name for column in primary_key] == PRIMARY_KEYS.get(
+        mapped_class, ["id"]
+    )
 
 
 def test_the_keys_to_api_v1s_tables_name_the_referenced_classes() -> None:

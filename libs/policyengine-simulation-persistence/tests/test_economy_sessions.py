@@ -55,6 +55,8 @@ from policyengine_simulation_persistence import (
     EconomyRequest,
     EconomyRunStore,
     EconomySimulationDefinition,
+    HouseholdRunCalculation,
+    HouseholdRunVariables,
     KeyedBudgetWindow,
     KeyedEconomyReport,
     KeyedEconomySimulation,
@@ -510,6 +512,8 @@ def test_each_refused_key_is_known_by_its_table_and_column() -> None:
             ReportRun,
             BudgetWindowRun,
             CliffImpact,
+            HouseholdRunVariables,
+            HouseholdRunCalculation,
         )
         for constraint in model.__table__.constraints
         if isinstance(constraint, ForeignKeyConstraint)
