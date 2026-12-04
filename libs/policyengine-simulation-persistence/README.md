@@ -314,8 +314,9 @@ version, dataset and region it calculates on.
   type that disagrees with its window size or household, such as a budget
   window stored as `economy` before the service wrote `budget_window`, or no
   type, is `unsupported`, so it is not re-run. Such a row exists only where
-  API v1's revision `24b571d7d079` has not run yet: it rewrites every report's
-  type, and its check `ck_reports_type` refuses such a row from then on.
+  API v1's revision `24b571d7d079` has not run yet: it sets each report's type
+  from its household and window size where the two disagree or the type is
+  missing, and its check `ck_reports_type` refuses such a row from then on.
 - `insert_report_rerun` joins the report's run on the re-run's versions
   that hasn't failed and wasn't forced (pending, running or succeeded),
   creating nothing, or else creates the report's new run, each side joining
