@@ -268,8 +268,8 @@ values API v1's `run_simulation` records use
   is copied from an earlier year's (`year_calculation`), so it keeps the
   value. The request's JSON leaves the field out when it is `single_year`, so
   a v2 app deployed before the field still accepts every single-year report.
-  This is the run record's report type, not the `type` of API v2's `reports`
-  row (`economy` or `household`).
+  This is the run record's report type, not the report's own `type` on API
+  v2's `reports` row, which names the kind of report.
 - **`breakdown`:** `local_areas` for a UK-wide or nation report on the dataset
   the release routes the constituency and local-authority regions to,
   otherwise absent. The work it names differs between the APIs: an API v1
