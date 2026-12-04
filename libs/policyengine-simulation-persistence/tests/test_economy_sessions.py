@@ -306,7 +306,11 @@ def _insert_stored_records(
         connection, report_id, compared, ReportRunOutcome(status=ReportRunStatus.FAILED)
     )
     window_report_id = insert_report_of(
-        connection, economy, compared, budget_window_size=len(WINDOW_YEARS)
+        connection,
+        economy,
+        compared,
+        budget_window_size=len(WINDOW_YEARS),
+        report_type="budget_window",
     )
     return _StoredRecords(
         economy=economy,

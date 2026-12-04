@@ -83,6 +83,13 @@ household report with only a baseline). A report with a `budget_window_size`
 is calculated as a `budget_window_runs` row with one report run per year; each
 year's report run names that row and its year, and belongs to the same report.
 
+A report's `type` names its kind: `economy` for a single-year economy report
+(`ECONOMY_REPORT_TYPE`), `budget_window` for a budget window
+(`BUDGET_WINDOW_REPORT_TYPE`) and `household` for a household report
+(`HOUSEHOLD_REPORT_TYPE`). The service writes it on every report it creates;
+a report's definition key keeps its own `report_type`, `economy` for a budget
+window too, so the type changes no key.
+
 `CliffImpact` is one cliff calculation of a simulation run. The service inserts
 a row pending and records the Modal call it starts; the Modal worker role claims
 it and records the run's cliff gap and cliff share, or the failure. A run has at
@@ -300,7 +307,10 @@ version, dataset and region it calculates on.
 - `read_report_definition` and `read_simulation_definition` read what the
   record calculates: its kind (`economy`, `budget_window`, `household` or
   `unsupported`), country, year, its region's code and dataset's name, and
-  each simulation's policy and dynamic.
+  each simulation's policy and dynamic. A report's kind is its `type`; a
+  type that disagrees with its window size or household, such as a budget
+  window stored as `economy` before the service wrote `budget_window`, is
+  `unsupported`, so it is not re-run.
 - `insert_report_rerun` joins the report's run on the re-run's versions
   that hasn't failed and wasn't forced (pending, running or succeeded),
   creating nothing, or else creates the report's new run, each side joining

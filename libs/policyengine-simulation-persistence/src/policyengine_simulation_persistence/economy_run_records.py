@@ -74,8 +74,10 @@ type RunModel = type[SimulationRun | ReportRun | CliffImpact]
 
 # PostgreSQL's SQLSTATE for a row naming one that does not exist.
 FOREIGN_KEY_VIOLATION: Final = "23503"
-# A report's type, as API v1 reads it.
+# A report's type, in ``reports.type``: a single-year economy report's, and
+# a budget window's.
 ECONOMY_REPORT_TYPE: Final = "economy"
+BUDGET_WINDOW_REPORT_TYPE: Final = "budget_window"
 # These classes' statuses use these values.
 _PENDING: Final = SimulationStatus.PENDING.value
 _FAILED: Final = SimulationStatus.FAILED.value

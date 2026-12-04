@@ -147,6 +147,18 @@ def test_a_report_key_object_names_its_sides_and_what_they_share() -> None:
     assert _report_n().definition_key[:16] == "1072f5d1cc18140f"
 
 
+def test_a_budget_windows_key_keeps_the_economy_report_type() -> None:
+    """A window's key hashes ``economy``, whatever its row's ``type`` holds.
+
+    Sim stores ``budget_window`` in a window's ``reports.type``; the key
+    keeps its own value, so no stored window's key changes.
+    """
+    window = _report_n(budget_window_size=10)
+
+    assert window.key_object()["report_type"] == "economy"
+    assert window.definition_key[:16] == "bea9b090f281acc2"
+
+
 def test_each_part_of_a_report_definition_changes_its_key() -> None:
     variants = [
         _report_n(),
