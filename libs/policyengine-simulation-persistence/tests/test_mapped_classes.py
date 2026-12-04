@@ -201,8 +201,8 @@ def test_each_annotation_states_whether_its_column_allows_null(mapped_class) -> 
 
 
 @pytest.mark.parametrize("mapped_class", ALL_CLASSES, ids=lambda item: item.__name__)
-def test_each_class_is_identified_by_the_id_column(mapped_class) -> None:
-    """Each class but those in ``PRIMARY_KEYS`` is identified by ``id``."""
+def test_each_class_is_identified_by_id_or_its_listed_primary_key(mapped_class) -> None:
+    """A class in ``PRIMARY_KEYS`` is identified by its listed key, others by id."""
     primary_key = inspect(mapped_class).primary_key
 
     assert [column.name for column in primary_key] == PRIMARY_KEYS.get(
