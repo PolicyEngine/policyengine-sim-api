@@ -502,6 +502,22 @@ def test_calculation_time_geography_conflict_is_not_swallowed() -> None:
     assert "Incompatible geographic inputs during calculation" in outcome.error.message
 
 
+def test_wrapped_calculation_time_geography_conflict_preserves_message() -> None:
+    geo_error = type("GeographyConflictError", (ValueError,), {})(
+        "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
+    )
+    wrapped = RuntimeError("formula failed")
+    wrapped.__cause__ = geo_error
+    outcome = _calculate_with_stand_in(_stand_in_simulation({"net_income": wrapped}))
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "invalid_household"
+    assert (
+        "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
+        in outcome.error.message
+    )
+    assert "formula failed" not in outcome.error.message
+
+
 @pytest.mark.parametrize(
     ("country", "settings", "spm_code"),
     [

@@ -206,23 +206,30 @@ def _spm_failure(error: BaseException) -> _CalculationFailedError | None:
     )
 
 
-def _is_geography_conflict(error: BaseException) -> bool:
-    """Return True if ``error`` (or its cause/context) is a GeographyConflictError."""
+def _find_geography_conflict(error: BaseException) -> BaseException | None:
+    """Return the underlying ``GeographyConflictError`` in ``error``'s chain, if any."""
     seen: set[int] = set()
     current: BaseException | None = error
     while current is not None and id(current) not in seen:
         seen.add(id(current))
         if type(current).__name__ == "GeographyConflictError":
-            return True
+            return current
         current = current.__cause__ or current.__context__
-    return False
+    return None
+
+
+def _is_geography_conflict(error: BaseException) -> bool:
+    """Return True if ``error`` (or its cause/context) is a GeographyConflictError."""
+    return _find_geography_conflict(error) is not None
 
 
 def _invalid_household_failure(
     error: BaseException,
 ) -> _CalculationFailedError:
     """Report a household the country model cannot read, as the Public API does."""
-    return _failure("invalid_household", f"Invalid household payload: {error}")
+    conflict = _find_geography_conflict(error)
+    detail = conflict if conflict is not None else error
+    return _failure("invalid_household", f"Invalid household payload: {detail}")
 
 
 def _bundle_mismatch_failure(
