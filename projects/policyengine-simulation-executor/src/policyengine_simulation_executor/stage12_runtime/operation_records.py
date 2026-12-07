@@ -7,7 +7,8 @@ was working on:
 
 - ``database_table``: the table holding that row, ``household_jobs``,
   ``report_runs`` (a report run, or a household report run),
-  ``simulation_runs`` or ``cliff_impacts``;
+  ``simulation_runs``, ``cliff_impacts`` or ``household_run_calculations``
+  (a household run's extra calculation);
 - ``database_row_id``: the row's UUID;
 - ``modal_call_id``: the function's own Modal function call ID.
 
@@ -45,7 +46,11 @@ from .local_area_datasets import is_local_area_report
 
 # The tables a v2 Modal function's call works on.
 OperationTable = Literal[
-    "cliff_impacts", "household_jobs", "report_runs", "simulation_runs"
+    "cliff_impacts",
+    "household_jobs",
+    "household_run_calculations",
+    "report_runs",
+    "simulation_runs",
 ]
 
 

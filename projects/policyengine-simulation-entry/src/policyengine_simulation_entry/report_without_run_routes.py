@@ -13,7 +13,8 @@ whatever runs it has (``reports_without_run``).
 It refuses what ``POST /reports`` refuses, with the same codes, before
 writing anything: 400 for a row the request names, or a function it needs,
 that is missing; 422 for fields or stored values that cannot be calculated,
-and for ``include_cliffs: true`` (``cliffs_not_available``); 503 with
+for ``include_cliffs: true`` (``cliffs_not_available``) and for a household
+report's ``variables`` (``variables_not_available``); 503 with
 ``Retry-After`` when the service is not configured or the v2 version
 manifest or the database cannot be read. A 500 (``internal_error``) may
 follow a write, as ``POST /reports``' does.
@@ -82,8 +83,9 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
         "description": (
             "The request's fields, or the stored policies and dynamics it "
             "names, cannot be calculated; nothing was written. Stored values "
-            "carry POST /reports' codes, and include_cliffs: true is refused "
-            "with cliffs_not_available"
+            "carry POST /reports' codes; include_cliffs: true is refused "
+            "with cliffs_not_available, and a household report's variables "
+            "with variables_not_available"
         ),
         "model": EconomyRequestUnprocessable,
     },

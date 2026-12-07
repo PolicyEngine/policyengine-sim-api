@@ -118,6 +118,36 @@ def refuse_cliffs_for(kind: RecordKind) -> None:
     )
 
 
+# The reports whose runs calculate no household variables, as answers name them.
+_REPORTS_WITHOUT_HOUSEHOLDS: Final[dict[RecordKind, str]] = {
+    "economy": "An economy report",
+    "budget_window": "A budget-window report",
+}
+
+
+def refuse_variables_for(kind: RecordKind) -> None:
+    """Refuse a re-run listing variables of a report whose runs calculate none.
+
+    Only a household report's runs calculate household variables. A report
+    of a kind the service doesn't re-run is answered as such later.
+    """
+    report = _REPORTS_WITHOUT_HOUSEHOLDS.get(kind)
+    if report is None:
+        return
+    raise EconomySubmissionUnprocessableError(
+        code="variables_not_available",
+        reasons=(
+            UnprocessableReason(
+                loc=("body", "variables"),
+                msg=(
+                    f"{report} calculates no household variables. Leave out variables."
+                ),
+                type="variables_not_available",
+            ),
+        ),
+    )
+
+
 def asks_for_cliffs(*, include_cliffs: bool, stored_inputs: Mapping[str, Any]) -> bool:
     """Return whether a report's re-run asks for its runs' cliffs.
 

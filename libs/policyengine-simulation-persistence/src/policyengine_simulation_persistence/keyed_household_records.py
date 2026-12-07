@@ -17,7 +17,10 @@ transaction:
    found or inserted, then the report run naming them
    (``find_or_insert_report_run_on_sides``). A report run another request
    inserted after step 3 is joined, and the savepoint takes back this
-   request's simulation runs.
+   request's simulation runs;
+5. for a request listing the variables to calculate, each simulation run it
+   inserted records the list (``record_household_run_variables``). A run it
+   joined keeps its own.
 
 A household simulation run may be another report run's, pending, running
 or succeeded: the household function waits for a run another call holds
@@ -42,6 +45,9 @@ from policyengine_simulation_persistence.economy_run_records import (
 from policyengine_simulation_persistence.household_report_records import (
     HOUSEHOLD_REPORT_TYPE,
     household_simulation_run_row,
+)
+from policyengine_simulation_persistence.household_run_records import (
+    record_household_run_variables,
 )
 from policyengine_simulation_persistence.keyed_economy_records import (
     FoundReportWithoutRun,
@@ -119,7 +125,9 @@ class KeyedHouseholdReport:
 
     ``reform`` is None exactly when the definition has no reform (a report
     of the baseline alone). The runs calculate on the catalog version
-    ``tax_benefit_model_version_id``.
+    ``tax_benefit_model_version_id``. ``variables`` lists the variables each
+    simulation run the request inserts calculates, or is None for every
+    variable; it is no part of the report's key.
     """
 
     definition: HouseholdReportDefinition
@@ -130,6 +138,7 @@ class KeyedHouseholdReport:
     tax_benefit_model_id: UUID
     tax_benefit_model_version_id: UUID
     versions: RunVersions
+    variables: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         """Refuse a reform side for a report without a reform, or none for one."""
@@ -210,6 +219,16 @@ def find_or_create_household_report(
             },
         )
         inserted = {found.id for found in runs.values() if found.inserted}
+        if request.variables is not None:
+            record_household_run_variables(
+                session,
+                {
+                    found.id: simulation_ids[side]
+                    for side, found in runs.items()
+                    if found.inserted
+                },
+                request.variables,
+            )
         return _found(report.id, report.inserted, run, simulation_ids, inserted)
 
 

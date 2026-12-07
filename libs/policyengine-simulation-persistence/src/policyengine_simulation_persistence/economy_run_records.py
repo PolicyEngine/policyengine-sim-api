@@ -44,6 +44,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import IntegrityError
 
+from policyengine_simulation_persistence.household_run_tables import (
+    HouseholdRunCalculation,
+    HouseholdRunVariables,
+)
 from policyengine_simulation_persistence.input_tables import (
     MODEL_NAME_PREFIX,
     UK_AREA_REGION_TYPES,
@@ -69,8 +73,9 @@ if TYPE_CHECKING:
     from sqlalchemy import ColumnElement
     from sqlalchemy.orm import Session
 
-# The classes whose rows a Modal call calculates: runs and cliff calculations.
-type RunModel = type[SimulationRun | ReportRun | CliffImpact]
+# The classes whose rows a Modal call calculates: runs, cliff calculations and
+# household runs' extra calculations.
+type RunModel = type[SimulationRun | ReportRun | CliffImpact | HouseholdRunCalculation]
 
 # PostgreSQL's SQLSTATE for a row naming one that does not exist.
 FOREIGN_KEY_VIOLATION: Final = "23503"
@@ -92,6 +97,8 @@ _KEY_COLUMNS: Final = {
         ReportRun,
         BudgetWindowRun,
         CliffImpact,
+        HouseholdRunVariables,
+        HouseholdRunCalculation,
     )
     for constraint in model.__table_args__
     if isinstance(constraint, ForeignKeyConstraint)
@@ -373,6 +380,20 @@ def record_cliff_calculation_call(
     return None if status is None else SimulationStatus(status)
 
 
+def record_household_run_calculation_call(
+    session: Session, *, household_run_calculation_id: UUID, modal_call_id: str
+) -> SimulationStatus | None:
+    """Record an extra calculation's Modal call ID while it is pending with none.
+
+    Return its status afterwards, or None when there is no such row. One
+    the household function has claimed already keeps its claim.
+    """
+    status = _record_call(
+        session, HouseholdRunCalculation, household_run_calculation_id, modal_call_id
+    )
+    return None if status is None else SimulationStatus(status)
+
+
 def _record_call(
     session: Session, model: RunModel, run_id: UUID, modal_call_id: str
 ) -> str | None:
@@ -433,6 +454,20 @@ def fail_unstarted_cliff_calculation(
     the worker has claimed, is left as it is.
     """
     return _fail_unstarted(session, CliffImpact, cliff_result_id, error_message)
+
+
+def fail_unstarted_household_run_calculation(
+    session: Session, *, household_run_calculation_id: UUID, error_message: str
+) -> bool:
+    """Fail an extra calculation at once while it is pending with no Modal call ID.
+
+    Return whether it was failed: one a call has been recorded for, or one
+    the household function has claimed, is left as it is. A failed one never
+    counts, so the next identical request inserts another.
+    """
+    return _fail_unstarted(
+        session, HouseholdRunCalculation, household_run_calculation_id, error_message
+    )
 
 
 def _fail_unstarted(

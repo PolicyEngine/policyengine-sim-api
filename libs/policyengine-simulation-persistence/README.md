@@ -51,7 +51,14 @@ referenced row before adding the row that names it.
 service creates rows in: `Simulation`, `Report`, `SimulationRun`, `ReportRun`,
 `BudgetWindowRun`, `HouseholdJob` and `CliffImpact`, for `simulations`,
 `reports`, `simulation_runs`, `report_runs`, `budget_window_runs`,
-`household_jobs` and `cliff_impacts`.
+`household_jobs` and `cliff_impacts`. `household_run_tables.py` models the
+two tables of household runs, `HouseholdRunVariables` and
+`HouseholdRunCalculation`, for `household_run_variables` (the variables a
+household report's simulation run calculates) and
+`household_run_calculations` (a run's extra calculations of other variables,
+or across axes). `table_values.py` holds the column limits and run states the
+models use, such as `MODAL_CALL_ID_LENGTH` and `SimulationStatus`;
+`tables.py` re-exports them.
 They derive from `ServiceBase` in `orm_base.py`, and their tables are in
 `service_metadata`, which names the `public` schema so writes reach those
 tables whatever the role's `search_path`.
@@ -435,7 +442,9 @@ the read-only input models' tables in another disposable database and
 requires every column they name to exist in the Public API's table with the
 same type and nullability; their other columns, defaults, constraints and
 indexes are the Public API's alone. `test_service_writes` creates a row in every table
-the service writes, as the service's role; `test_modal_worker_writes`, as the
+the service writes but the two household run tables, as the service's role,
+and `test_household_run_records` writes those two as that role;
+`test_modal_worker_writes`, as the
 Modal worker role, checks the role's privileges, records a run's state in
 each run table, inserts a row in every result table and reads back that a
 `None` JSON result is SQL `NULL`. Another test, outside the rule, requires the modelled
@@ -489,11 +498,12 @@ uv run pytest tests/ -m public_api_schema
 `SERVICE_TABLE_PRIVILEGES` lists the table privileges the service's role
 needs: `SELECT` and `INSERT` on the tables it creates rows in
 (`simulations`, `reports`, `simulation_runs`, `report_runs`,
-`budget_window_runs`, `household_jobs` and `cliff_impacts`, a simulation
-run's cliff calculations), and `SELECT` on the policy, dynamic, household and
-catalog tables a run reads. `SERVICE_UPDATABLE_COLUMNS` lists the columns it
-may `UPDATE` on `simulation_runs`, `report_runs`, `household_jobs` and
-`cliff_impacts`: `status`, `modal_call_id`, `error_message`, `completed_at`
+`budget_window_runs`, `household_jobs`, `cliff_impacts`, a simulation
+run's cliff calculations, `household_run_variables` and
+`household_run_calculations`), and `SELECT` on the policy, dynamic, household
+and catalog tables a run reads. `SERVICE_UPDATABLE_COLUMNS` lists the columns
+it may `UPDATE` on `simulation_runs`, `report_runs`, `household_jobs`,
+`cliff_impacts` and `household_run_calculations`: `status`, `modal_call_id`, `error_message`, `completed_at`
 and `updated_at`, to record a Modal call's ID once Modal accepts the call, or
 to fail the run when Modal refuses it. On `budget_window_runs` it lists
 `status`, `error_message`, `completed_at` and `updated_at`, to fail a window
@@ -503,15 +513,16 @@ refuses any other change to a run. The Public API's privilege manifest grants
 them all.
 
 `MODAL_WORKER_TABLE_PRIVILEGES` and `MODAL_WORKER_UPDATABLE_COLUMNS` list what
-the Modal worker role needs: `SELECT` on the four run tables and
-`cliff_impacts`, `SELECT` and `INSERT` on every result table, because a
+the Modal worker role needs: `SELECT` on the four run tables,
+`cliff_impacts`, `household_run_variables` and `household_run_calculations`,
+`SELECT` and `INSERT` on every result table, because a
 session's insert reads the row's server defaults back, and `UPDATE` of each
-run's and cliff calculation's state (`status`, `modal_call_id`,
+run's, cliff calculation's and extra calculation's state (`status`, `modal_call_id`,
 `error_message`, `started_at`, `completed_at` and `updated_at`; a budget-window
 run has no call of its own) and of the results its own row holds: a report
 run's `spm_provenance` and `data_version`, a simulation run's output file and
-`household_result`, a household job's `result`, and a cliff calculation's
-`cliff_gap` and `cliff_share`. A report run's cliff impact is its two
+`household_result`, a household job's `result`, a cliff calculation's
+`cliff_gap` and `cliff_share`, and an extra calculation's `result`. A report run's cliff impact is its two
 simulation runs' cliff results. API v1's manifest grants these privileges;
 `test_modal_worker_writes` checks that in CI.
 
@@ -545,8 +556,10 @@ rule's proof among them needs no database, and the others need one the
 Public API's own v2 migration chain built, with the privileges its manifest
 declares granted:
 set `PUBLIC_API_SCHEMA_DATABASE_URL` to that database's superuser URL.
-`test_service_writes` creates a row in every table the service writes as the
-service's role, and `test_modal_worker_writes` writes the Modal worker role's
+`test_service_writes` creates a row in every table the service writes but the
+two household run tables as the service's role, `test_household_run_records`
+writes those two as that role, and `test_modal_worker_writes` writes the Modal
+worker role's
 runs and results as that role, each rolling its transaction back; neither
 role needs a login there, since the superuser takes each role for the
 transaction. The comparison in `test_public_api_schema` also needs

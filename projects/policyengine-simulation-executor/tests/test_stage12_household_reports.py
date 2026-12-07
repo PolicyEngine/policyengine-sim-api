@@ -142,6 +142,9 @@ class FakeHouseholdReportRuns:
     # Simulation runs whose claim raises, by run ID.
     simulation_claim_errors: dict[UUID, Exception] = field(default_factory=dict)
     record_result: RunWrite | None = None
+    # The variables each simulation run records; a run with none calculates
+    # every variable.
+    recorded_variables: dict[UUID, tuple[str, ...]] = field(default_factory=dict)
     writes: list[dict[str, Any]] = field(default_factory=list)
 
     def claim_report_run(self, report_run_id, *, modal_call_id, claimed_at):
@@ -168,6 +171,9 @@ class FakeHouseholdReportRuns:
 
     def get_simulation_run(self, simulation_run_id):
         return self.simulation_states[simulation_run_id]
+
+    def household_run_variables(self, simulation_run_id):
+        return self.recorded_variables.get(simulation_run_id)
 
     def complete_household_simulation_run(
         self, simulation_run_id, *, modal_call_id, household_result, completed_at
@@ -348,6 +354,38 @@ def test_a_report_of_the_baseline_alone_calculates_one_side() -> None:
     ]
     assert answer["status"] == "succeeded"
     assert len(answer["simulation_runs"]) == 1
+
+
+def test_each_side_calculates_the_variables_its_run_records() -> None:
+    """Identical requests share runs, so a run's list is the one it recorded.
+
+    The payload's own list may be another request's: a run with none recorded
+    calculates every variable.
+    """
+    runs = FakeHouseholdReportRuns(
+        recorded_variables={BASELINE_RUN_ID: ("age", "marginal_tax_rate")}
+    )
+    payload = _calculation().model_dump(mode="json")
+    for side in ("baseline", "reform"):
+        payload[side]["variables"] = ["household_net_income"]
+    calculated: dict[UUID, tuple[tuple[str, ...] | None, bool]] = {}
+
+    def calculate(request: HouseholdExecutionRequest) -> HouseholdExecutionResult:
+        calculated[request.calculation_id] = (
+            request.variables,
+            request.add_missing_variables,
+        )
+        return _succeeded(request)
+
+    answer = household_report_recording.run_household_report(
+        REPORT_RUN_ID, payload, calculate, modal_call_id=CALL_ID, writer=runs
+    )
+
+    assert answer["status"] == "succeeded"
+    assert calculated == {
+        BASELINE_RUN_ID: (("age", "marginal_tax_rate"), False),
+        REFORM_RUN_ID: (None, True),
+    }
 
 
 def test_a_failed_side_is_recorded_and_fails_the_report_run_after_both_sides() -> None:

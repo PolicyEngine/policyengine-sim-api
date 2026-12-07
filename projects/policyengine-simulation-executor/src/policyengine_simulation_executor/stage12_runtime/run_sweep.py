@@ -1,4 +1,4 @@
-"""The sweep that fails runs, household jobs and cliff results nothing will finish.
+"""The sweep that fails runs, household jobs and calculations nothing will finish.
 
 A coordinator or worker records the Modal call running each run it claims,
 and the simulation service is to record the call it starts on a pending
@@ -34,7 +34,9 @@ running, for both ages. A simulation run's cliff result, which the
 simulation service starts and a worker claims, is judged as a run is, from
 its first claim or, while pending, its creation. No run names it, so it is
 judged last; once failed it never counts, and the next request for its
-run's cliffs starts another calculation.
+run's cliffs starts another calculation. A household run's extra
+calculation, which the simulation service starts and a household function
+claims, is judged the same way, after the cliff results.
 
 A budget window's years are report runs naming its budget-window run. A
 year still pending with no call, in a window that hasn't finished, waits
@@ -166,18 +168,20 @@ class BudgetWindowSettler(Protocol):
 
 # The order the sweep judges each kind in: report runs before simulation
 # runs, which are listed only once no unfinished report run names them, then
-# household jobs and simulation runs' cliff results, which no run names.
+# household jobs, simulation runs' cliff results and household runs' extra
+# calculations, which no run names.
 SWEPT_KINDS = (
     RunKind.REPORT_RUN,
     RunKind.SIMULATION_RUN,
     RunKind.HOUSEHOLD_JOB,
     RunKind.CLIFF_RESULT,
+    RunKind.HOUSEHOLD_RUN_CALCULATION,
 )
 
 
 @dataclass(frozen=True)
 class SweepSummary:
-    """What the sweep did with the runs, household jobs and cliff results it listed.
+    """What the sweep did with the runs, jobs, cliff results and extra calculations.
 
     ``checked`` runs were judged after the minimum age: ``failed`` because
     their call ended, ``failed_without_call`` because they stayed pending with
@@ -344,9 +348,10 @@ def sweep_stuck_runs(  # noqa: PLR0913  # the stores, then keyword-only seams an
 ) -> SweepSummary:
     """Fail every listed run whose recorded Modal call has ended or was never started.
 
-    Household jobs and cliff results are judged as runs are. Runs older
-    than ``maximum_age`` are failed first, report runs, then simulation
-    runs, then household jobs, then cliff results, before any Modal lookup
+    Household jobs, cliff results and extra calculations are judged as runs
+    are. Runs older than ``maximum_age`` are failed first, report runs, then
+    simulation runs, then household jobs, then cliff results, then extra
+    calculations, before any Modal lookup
     can use up the scheduled function's time.
     Then, in the same order, so a dead coordinator's simulation runs are
     listed in the same sweep, each run older than ``minimum_age`` is judged:
