@@ -10,6 +10,11 @@ from uuid import UUID
 
 from pydantic import Field, field_validator, model_validator
 
+from policyengine_simulation_contract.report_type import (
+    SINGLE_YEAR_REPORT_TYPE,
+    ReportType,
+)
+
 # Models subclass these bases through the package's path, which ruff.toml
 # lists as runtime-evaluated; base.py binds them in the package first.
 from policyengine_simulation_contract.stage12_execution import (
@@ -164,6 +169,10 @@ class ReportExecutionInput(StrictContractModel):
     roles, and differ only in their policy. Their execution IDs differ, except
     in a report that names one simulation run on both sides, whose two inputs
     are then the same simulation, policy included.
+
+    ``report_type`` says whether the report is one year of a budget window
+    (``budget_window_year``) or a report on its own (``single_year``), as
+    API v1's run records do; the coordinator records it on its run record.
     """
 
     contract_version: Literal[1] = 1
@@ -171,6 +180,15 @@ class ReportExecutionInput(StrictContractModel):
     baseline: SimulationExecutionInput
     reform: SimulationExecutionInput
     requested_aggregates: Annotated[tuple[ReportAggregate, ...], Field(min_length=1)]
+    # The simulation service names a budget window's first year
+    # ``budget_window_year``, and every later year's request is copied from
+    # an earlier year's (``year_calculation``). Left out of the JSON when
+    # ``single_year``: a v2 application deployed before the field refuses it,
+    # even with that value, so every other report keeps its JSON.
+    report_type: ReportType = Field(
+        default=SINGLE_YEAR_REPORT_TYPE,
+        exclude_if=lambda value: value == SINGLE_YEAR_REPORT_TYPE,
+    )
 
     @model_validator(mode="after")
     def require_aligned_simulations(self) -> ReportExecutionInput:

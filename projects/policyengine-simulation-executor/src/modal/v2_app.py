@@ -486,8 +486,12 @@ class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
     # the production-result wait, and time to finish and record the report.
     timeout=COORDINATOR_TIMEOUT_SECONDS,
     retries=0,
-    # Three budget windows at four years each, and 13 other reports.
-    max_containers=25,
+    # As many reports at once as API v1's simulation worker runs: one US
+    # nationwide district map's 51 state reports, three budget windows at
+    # four years each, and 37 other reports. Until the comparison path is
+    # removed, the comparison reports the simulation service starts for
+    # API v1 requests share these containers.
+    max_containers=100,
     secrets=report_run_writer_secrets,
 )
 def coordinate_report(
@@ -507,7 +511,9 @@ def coordinate_report(
     record; a ``production_function_call_id`` in its ``context`` marks a
     shadow run whose result is compared with that production job's. A report
     run or evaluation record another call holds, or one already finished,
-    returns a ``deduplicated`` marker instead.
+    returns a ``deduplicated`` marker instead. Its record names the report's
+    country, region, breakdown, scope, year and report type, as API v1's run
+    records do, and the app and .py version serving it, as the workers' do.
     """
     coordinator_invocation_id = modal.current_function_call_id()
     if coordinator_invocation_id is None:
@@ -518,6 +524,7 @@ def coordinate_report(
         service_role="stage12_report_coordinator",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
+        service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
     )
     stage_plan = (
         STAGE12_SHADOW_REPORT_STAGES
@@ -530,11 +537,13 @@ def coordinate_report(
             stage_plan.name(Stage.STAGE12_COORDINATOR_EXECUTION),
             attributes={
                 "runner_name": "stage12",
+                "modal_app_name": APP_NAME,
                 "execution_mode": (
                     "shadow"
                     if context.get("production_function_call_id")
                     else "authoritative"
                 ),
+                **stage12_runtime.report_record_attributes(payload),
                 **stage12_runtime.operation_record_attributes(
                     "report_runs",
                     stage12_runtime.report_run_named_by(context),

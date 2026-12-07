@@ -12,6 +12,10 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
+from policyengine_simulation_contract.report_type import (
+    BUDGET_WINDOW_YEAR_REPORT_TYPE,
+    SINGLE_YEAR_REPORT_TYPE,
+)
 from policyengine_simulation_contract.stage12_execution import (
     BundleProvenance,
     DatasetArtifactMediaType,
@@ -172,6 +176,50 @@ def test_a_later_years_context_names_no_cliff_result_in_its_json() -> None:
     )
 
     assert "cliff_result_id" not in later_context.model_dump(mode="json")
+
+
+def test_a_report_naming_no_report_type_is_a_single_year_report() -> None:
+    """As API v1's worker names a request without one; its JSON stays as it was.
+
+    A v2 application deployed before the field refuses it, even as
+    ``single_year``, so only a budget window's year sends it.
+    """
+    report, _ = _first_year()
+
+    assert getattr(report, "report_type", None) == SINGLE_YEAR_REPORT_TYPE
+    assert "report_type" not in report.model_dump(mode="json")
+
+
+def test_a_budget_window_years_report_type_reaches_every_later_year() -> None:
+    """The simulation service names the first year; every later year copies it."""
+    report, context = _first_year()
+    first_year = ReportExecutionInput.model_validate(
+        {
+            **report.model_dump(mode="json"),
+            "report_type": BUDGET_WINDOW_YEAR_REPORT_TYPE,
+        }
+    )
+
+    later_report, _ = year_calculation(
+        first_year,
+        context,
+        year=2029,
+        run_ids=LATER_YEAR_RUNS,
+        created_at=LATER_CREATED_AT,
+    )
+
+    assert later_report.model_dump(mode="json").get("report_type") == (
+        BUDGET_WINDOW_YEAR_REPORT_TYPE
+    )
+
+
+def test_a_report_type_other_than_api_v1s_two_is_refused() -> None:
+    report, _ = _first_year()
+
+    with pytest.raises(ValueError, match="report_type"):
+        ReportExecutionInput.model_validate(
+            {**report.model_dump(mode="json"), "report_type": "economy"}
+        )
 
 
 def test_nothing_else_differs_between_the_years() -> None:

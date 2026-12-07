@@ -38,7 +38,10 @@ US segment worker, each a class method) also says which
 deployment served it, as the versioned app's workers do: its operation's
 `modal_app_name` names the v2 app, and its records' `service.version` is the
 bundle's policyengine.py version. Its `service.name` stays the worker's, such
-as `policyengine-stage12-us-worker`. The v2 coordinator's and household
+as `policyengine-stage12-us-worker`. A v2 coordinator's call names its app and
+.py version the same way, under the service name
+`policyengine-stage12-coordinator`, and its operation also names the report it
+runs (see "API v2 coordinator report fields" below). The v2 household
 functions' records still carry the observability package's fallback version.
 
 `observability_id` is a canonical UUID string and has diagnostic meaning only.
@@ -244,6 +247,55 @@ report the job belongs to:
   attribute, including the years their batches spawn. In those, a
   budget-window year shows only as a request with `segmented: false` and no
   `job_queue_seconds`.
+
+### API v2 coordinator report fields
+
+A v2 coordinator's call (`coordinate_report`) records the report it runs, read
+from its own request (`ReportExecutionInput`), under the attribute names and
+values API v1's `run_simulation` records use
+(`report_record_attributes` in `stage12_runtime`):
+
+- **`country` and `region`:** the request's country, `us` or `uk`, and its
+  region code, such as `us`, `state/ca` or `uk`.
+- **`scope`:** `macro` for a report on a dataset. A request naming one
+  household records `household`, but the coordinator's simulation workers
+  refuse it, so that value appears only on failed calls.
+- **`simulation_year`:** the request's year, an integer. API v1's segmented
+  national runs record it as a string, so cast it before comparing.
+- **`report_type`:** `budget_window_year` for one year of a budget window,
+  otherwise `single_year`. The simulation service sets the request's
+  `report_type` field on a window's first year, and every later year's request
+  is copied from an earlier year's (`year_calculation`), so it keeps the
+  value. The request's JSON leaves the field out when it is `single_year`, so
+  a v2 app deployed before the field still accepts every single-year report.
+  This is the run record's report type, not the report's own `type` on API
+  v2's `reports` row, which names the kind of report.
+- **`breakdown`:** `local_areas` for a UK-wide or nation report on the dataset
+  the release routes the constituency and local-authority regions to,
+  otherwise absent. The work it names differs between the APIs: an API v1
+  `local_areas` job computes only the constituency and local-authority
+  results, with the UK or nation result as a separate job, while an API v2
+  call on that dataset computes the full report and both area levels. Run
+  times grouped by `breakdown` compare different work across the two APIs.
+- **Which calls are API v2 reports:** shadow calls (`execution_mode: shadow`,
+  a second calculation of an API v1 job) and operator direct submissions
+  (`execution_mode: authoritative` with no `database_table`) carry the same
+  fields, with `single_year`. Household report runs also name
+  `database_table = report_runs`. Select API v2 report runs by the operation
+  name `stage12_coordinator_execution` together with
+  `database_table = report_runs`, not by `execution_mode`.
+- **More than one record per report run:** a call that finds its report run
+  already held by another call, or already finished, returns `deduplicated`
+  within seconds and writes a successful record with the same fields; a
+  preempted call's retry writes its own record too. Nothing marks the
+  deduplicated call's record, so a summary of run times keeps the longest
+  successful record of each report run (`database_row_id`).
+- **Calls without them:** calls served by a v2 app deployed before these
+  attributes name none of them, and their `service.version` is the
+  observability package's fallback. A budget window whose first year was
+  requested before the simulation service sent the field records every year
+  as `single_year`, including years that run after the deploy, because each
+  later year's request is copied from an earlier year's.
 
 ### Preemptions
 

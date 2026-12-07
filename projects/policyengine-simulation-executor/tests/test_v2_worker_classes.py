@@ -56,9 +56,10 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
         "cpu": 8.0,
         "memory": 32768,
         "retries": 0,
-        # Both simulations of every coordinator call that may run at once,
-        # and the runs the entry service starts directly.
-        "max_containers": 50,
+        # Both simulations of every coordinator call that may run at once;
+        # the simulation runs and cliff calculations the simulation service
+        # starts directly share these containers.
+        "max_containers": 200,
         "secrets": v2_app.report_run_writer_secrets,
     }
     return {

@@ -14,9 +14,11 @@ run's row lock, up to the earliest four years' coordinators are started
 and their calls recorded. Each year's coordinator starts the next ones when
 its year ends. A joined window run is answered as it is.
 
-The first year's coordinator input is built as a single-year report's is;
-every later year's is derived from it (``year_calculation``), so all years
-are calculated alike. A year Modal refuses fails the window, and so does
+The first year's coordinator input is built as a single-year report's is,
+naming its report type ``budget_window_year`` as API v1's budget-window batch
+names each year; every later year's is derived from it
+(``year_calculation``), so all years are calculated alike and carry that
+report type. A year Modal refuses fails the window, and so does
 the first year when Modal doesn't confirm it in time; the request is then
 answered 503 naming the report, as an economy report whose run Modal
 refused is. The first years share one wait for Modal, and a later year not
@@ -32,6 +34,9 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4
 
+from policyengine_simulation_contract.report_type import (
+    BUDGET_WINDOW_YEAR_REPORT_TYPE,
+)
 from policyengine_simulation_contract.stage12_execution import (
     ReportExecutionInput,
     ReportRunIds,
@@ -271,6 +276,7 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
                 run_ids=run_ids,
                 baseline_policy=inputs.baseline.reform,
                 reform_policy=inputs.reform.reform,
+                report_type=BUDGET_WINDOW_YEAR_REPORT_TYPE,
             )
 
         proposed_first_year = window.years[0]

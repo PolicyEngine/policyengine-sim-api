@@ -10,6 +10,20 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.35.1] - 2026-12-07
+
+### Changed
+
+- API v2 runs as many reports at once as API v1: the Modal report coordinator allows 100 containers, up from 25, and each country's simulation worker 200, up from 50. A US nationwide report's congressional district map, which runs one report per state, fits beside other reports. Until the comparison path is removed, the comparison reports started for API v1 requests also use the coordinator's containers. The US region-group workers keep their 1,000, room for 50 split US simulation calls at once: beyond that, a region-group call waits for a free container, and the wait comes out of its simulation worker's timeout.
+
+
+## [0.35.0] - 2026-12-04
+
+### Added
+
+- API v2's report coordinator now names each report's country, region, breakdown, scope, simulation year and report type on its run record, with the Modal app and the .py version serving it, under the attribute names API v1's run records use. The simulation service names each year of a budget window `budget_window_year` in the coordinator's request, as API v1's budget-window batch does, and later years carry it.
+
+
 ## [0.34.4] - 2026-12-04
 
 ### Changed
