@@ -9,8 +9,10 @@ report per state, the 50 states and DC, and a budget window runs at most
 call.
 
 A call queued behind a function's container limit counts against its
-caller's wait. Every coordinator call therefore has room for both of its
-simulation calls. The segment function has room for the segments of 25 US
+caller's wait. The simulation workers therefore have room for both
+simulation calls of every coordinator call; the runs the simulation service
+starts directly, and until the comparison path is removed its comparison
+reports, share these containers. The segment function has room for the segments of 25 US
 national reports at once, more than API v1's 15 (300 segment containers over
 20 region groups): beyond that, a segment waits for a free container, and the
 wait comes out of its simulation worker's timeout.

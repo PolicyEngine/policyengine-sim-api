@@ -488,7 +488,9 @@ class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
     retries=0,
     # As many reports at once as API v1's simulation worker runs: one US
     # nationwide district map's 51 state reports, three budget windows at
-    # four years each, and 37 other reports.
+    # four years each, and 37 other reports. Until the comparison path is
+    # removed, the comparison reports the simulation service starts for
+    # API v1 requests share these containers.
     max_containers=100,
     secrets=report_run_writer_secrets,
 )

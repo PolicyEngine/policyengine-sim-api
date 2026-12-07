@@ -30,8 +30,11 @@ simulation submission or polling contracts.
   reports at once as API v1's simulation worker runs: one US nationwide
   district map's 51 state reports, three budget windows at four years
   each, and 37 other reports. Each country-specific single-simulation
-  function has 200, both simulations of every coordinator call, so a
-  simulation never waits behind the coordinator calls collecting it. The
+  function has 200, both simulations of every coordinator call; the
+  simulation runs and cliff calculations the simulation service starts
+  directly share those containers. Until the comparison path is removed,
+  the comparison reports the simulation service starts for API v1
+  requests share the coordinator's containers as well. The
   separate US region-group function has 1,000, the segments of 25 US
   national reports at once; beyond that a segment waits for a free
   container, and the wait comes out of its simulation worker's timeout.
@@ -457,7 +460,7 @@ one that failed fails the report run with its recorded failure; one still
 unfinished under the call that ended is failed while it still records that call
 (`fail_simulation_run_held_by`, `modal_call_ended`), so every coordinator
 waiting for it stops. Each waiting report run holds a coordinator container
-(25 at most) while it waits, within its own wait window.
+(100 at most) while it waits, within its own wait window.
 
 **Interrupted worker inputs.** Modal runs a worker container's inputs one after
 another in one Python process, and a cancellation can stop an import partway
