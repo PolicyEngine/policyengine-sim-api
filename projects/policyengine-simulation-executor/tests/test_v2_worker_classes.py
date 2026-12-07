@@ -58,7 +58,7 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
         "retries": 0,
         # Both simulations of every coordinator call that may run at once,
         # and the runs the entry service starts directly.
-        "max_containers": 50,
+        "max_containers": 200,
         "secrets": v2_app.report_run_writer_secrets,
     }
     return {
