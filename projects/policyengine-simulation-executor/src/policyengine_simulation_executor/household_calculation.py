@@ -206,8 +206,20 @@ def _spm_failure(error: BaseException) -> _CalculationFailedError | None:
     )
 
 
+def _is_geography_conflict(error: BaseException) -> bool:
+    """Return True if ``error`` (or its cause/context) is a GeographyConflictError."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        if type(current).__name__ == "GeographyConflictError":
+            return True
+        current = current.__cause__ or current.__context__
+    return False
+
+
 def _invalid_household_failure(
-    error: SituationParsingError,
+    error: BaseException,
 ) -> _CalculationFailedError:
     """Report a household the country model cannot read, as the Public API does."""
     return _failure("invalid_household", f"Invalid household payload: {error}")
@@ -494,6 +506,8 @@ def _build_household_simulation(
     except SituationParsingError as error:
         raise _invalid_household_failure(error) from error
     except Exception as error:
+        if _is_geography_conflict(error):
+            raise _invalid_household_failure(error) from error
         raise _unexpected_failure(error) from error
     return _HouseholdSimulation(
         simulation=simulation,
@@ -529,6 +543,8 @@ def _calculate_under_policy(
             failure = _spm_failure(error) or _invalid_household_failure(error)
             raise failure from error
         except Exception as error:
+            if _is_geography_conflict(error):
+                raise _invalid_household_failure(error) from error
             raise _unexpected_failure(error) from error
     return HouseholdCalculationOutput(
         country=request.country,

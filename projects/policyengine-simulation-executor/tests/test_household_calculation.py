@@ -468,6 +468,13 @@ def test_an_spm_configuration_error_fails_even_an_inherited_measurement(
             "invalid_spm_selection",
             "bad SPM settings",
         ),
+        (
+            type("GeographyConflictError", (ValueError,), {})(
+                "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
+            ),
+            "invalid_household",
+            "Invalid household payload: Incompatible geographic inputs",
+        ),
     ],
 )
 def test_simulation_build_failures_use_public_api_messages(
