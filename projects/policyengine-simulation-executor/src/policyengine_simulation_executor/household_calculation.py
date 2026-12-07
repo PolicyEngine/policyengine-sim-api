@@ -439,6 +439,8 @@ class _HouseholdSimulation:
             try:
                 self._calculate_value(requested)
             except Exception as error:
+                if _is_geography_conflict(error):
+                    raise
                 detail = household_spm_error_detail(error)
                 # A chosen measurement reports its missing inputs. An
                 # inherited one leaves its dependants uncalculated, but only

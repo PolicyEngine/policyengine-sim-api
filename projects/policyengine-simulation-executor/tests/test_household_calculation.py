@@ -492,6 +492,16 @@ def test_simulation_build_failures_use_public_api_messages(
     assert outcome.calculation_id == CALCULATION_ID
 
 
+def test_calculation_time_geography_conflict_is_not_swallowed() -> None:
+    geo_error = type("GeographyConflictError", (ValueError,), {})(
+        "Incompatible geographic inputs during calculation"
+    )
+    outcome = _calculate_with_stand_in(_stand_in_simulation({"net_income": geo_error}))
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "invalid_household"
+    assert "Incompatible geographic inputs during calculation" in outcome.error.message
+
+
 @pytest.mark.parametrize(
     ("country", "settings", "spm_code"),
     [
