@@ -49,9 +49,10 @@ US_SEGMENTED_WORKER_OWN_WORK_SECONDS = 120
 # region-group calls, merges their results and writes its output file:
 # 3,600 s + 120 s + 2 x 540 s = 4,800 s. That holds the worker's own worst
 # case when its region-group calls start at once, as they do while at most
-# 25 US national reports run together (`SEGMENT_WORKER_RESOURCES`); beyond
-# that a region-group call waits for a free container, and the wait comes
-# out of this time. In a report the coordinator's child-wait window (below)
+# 50 split US simulation calls run together, from reports, direct runs and
+# cliff calculations alike (`SEGMENT_WORKER_RESOURCES`); beyond that a
+# region-group call waits for a free container, and the wait comes out of
+# this time. In a report the coordinator's child-wait window (below)
 # opens before the worker starts, so the coordinator's setup and the
 # worker's time queued in Modal also come out of it: about 61 s are left for
 # them when the region-group calls and both writes take their longest. A UK

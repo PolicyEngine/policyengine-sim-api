@@ -34,10 +34,12 @@ simulation submission or polling contracts.
   simulation runs and cliff calculations the simulation service starts
   directly share those containers. Until the comparison path is removed,
   the comparison reports the simulation service starts for API v1
-  requests share the coordinator's containers as well. The
-  separate US region-group function has 1,000, the segments of 25 US
-  national reports at once; beyond that a segment waits for a free
-  container, and the wait comes out of its simulation worker's timeout.
+  requests share the coordinator's containers as well. The separate US
+  region-group function has 1,000: 50 split US simulation calls at once,
+  from reports, direct runs and cliff calculations alike, which is the
+  segments of 25 US national reports when nothing else is split. Beyond
+  that a segment waits for a free container, and the wait comes out of its
+  simulation worker's timeout.
   These are per-function limits, not one shared quota.
 - Stage 12 owns its partition, request and result models, orchestration, merge,
   and cache implementation. It does not import the corresponding v1 modules.
@@ -558,7 +560,8 @@ single-year report's runs, and the reverse.
 The coordinator may run 100 calls at once (one US nationwide district map's
 51 state reports, three windows at four years, and 37 other reports), so
 each simulation worker may run 200. The US segment function's 1,000 holds
-the segments of 25 US national reports at once.
+50 split US simulation calls at once, from reports, direct runs and cliff
+calculations alike.
 
 ## Report output planning
 

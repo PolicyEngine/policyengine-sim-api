@@ -24,9 +24,10 @@ SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
     "memory": 12288,
     "timeout": US_SEGMENT_TIMEOUT_SECONDS,
     "retries": 0,
-    # The segments of 25 US national reports at once, 50 simulation calls of
-    # 20 region groups each. A segment queued behind this limit counts
-    # against its simulation worker's timeout.
+    # 50 split US simulation calls at once, 20 region groups each, from
+    # reports, direct runs and cliff calculations alike: the segments of 25
+    # US national reports when nothing else is split. A segment queued
+    # behind this limit counts against its simulation worker's timeout.
     "max_containers": 1000,
 }
 US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
