@@ -24,8 +24,9 @@ SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
     "memory": 12288,
     "timeout": US_SEGMENT_TIMEOUT_SECONDS,
     "retries": 0,
-    # Every segment of every US simulation call that may run at once: a
-    # segment queued behind this limit counts against its caller's wait.
+    # The segments of 25 US national reports at once, 50 simulation calls of
+    # 20 region groups each. A segment queued behind this limit counts
+    # against its simulation worker's timeout.
     "max_containers": 1000,
 }
 US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
@@ -36,7 +37,7 @@ US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
     # Both simulations of every coordinator call that may run at once. The
     # simulation runs and cliff calculations the simulation service starts
     # directly share the same containers.
-    "max_containers": 50,
+    "max_containers": 200,
 }
 UK_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
     **US_SIMULATION_WORKER_RESOURCES,

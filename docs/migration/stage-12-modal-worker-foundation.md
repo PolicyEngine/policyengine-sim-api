@@ -26,13 +26,16 @@ simulation submission or polling contracts.
   and reform are separate and start before either is awaited, an eligible
   report starts 40 region-group calculation calls. These are invocations;
   Modal may reuse a warm container for more than one invocation.
-- The report coordinator has a Modal `max_containers` value of 25: three
-  budget windows at four years each, and 13 other reports. Each
-  country-specific single-simulation function has 50, both simulations of
-  every coordinator call, and the separate US region-group function has
-  1,000, every segment of every US simulation call, so calculation work
-  cannot wait behind the parent calls that are collecting it. These are
-  per-function limits, not one shared quota.
+- The report coordinator has a Modal `max_containers` value of 100, as many
+  reports at once as API v1's simulation worker runs: one US nationwide
+  district map's 51 state reports, three budget windows at four years
+  each, and 37 other reports. Each country-specific single-simulation
+  function has 200, both simulations of every coordinator call, so a
+  simulation never waits behind the coordinator calls collecting it. The
+  separate US region-group function has 1,000, the segments of 25 US
+  national reports at once; beyond that a segment waits for a free
+  container, and the wait comes out of its simulation worker's timeout.
+  These are per-function limits, not one shared quota.
 - Stage 12 owns its partition, request and result models, orchestration, merge,
   and cache implementation. It does not import the corresponding v1 modules.
 - The v2 functions write canonical private artifacts and use a shared
@@ -549,9 +552,10 @@ single-year report's runs, and the reverse.
   when they have all ended, or as stalled (`budget_window_stalled`) when years
   are still waiting.
 
-The coordinator may run 25 calls at once (three windows at four years, and 13
-other reports), so each simulation worker may run 50 and the US segment
-function 1,000.
+The coordinator may run 100 calls at once (one US nationwide district map's
+51 state reports, three windows at four years, and 37 other reports), so
+each simulation worker may run 200. The US segment function's 1,000 holds
+the segments of 25 US national reports at once.
 
 ## Report output planning
 
