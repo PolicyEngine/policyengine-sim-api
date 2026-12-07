@@ -486,8 +486,12 @@ class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
     # the production-result wait, and time to finish and record the report.
     timeout=COORDINATOR_TIMEOUT_SECONDS,
     retries=0,
-    # Three budget windows at four years each, and 13 other reports.
-    max_containers=25,
+    # As many reports at once as API v1's simulation worker runs: one US
+    # nationwide district map's 51 state reports, three budget windows at
+    # four years each, and 37 other reports. Until the comparison path is
+    # removed, the comparison reports the simulation service starts for
+    # API v1 requests share these containers.
+    max_containers=100,
     secrets=report_run_writer_secrets,
 )
 def coordinate_report(
