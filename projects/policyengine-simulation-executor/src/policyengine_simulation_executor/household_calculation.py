@@ -290,17 +290,27 @@ def _serialize_scalar(value: object) -> object:
     return value
 
 
+def _serialize_enum_item(value: object) -> str:
+    if isinstance(value, Enum):
+        return value.name
+    if isinstance(value, bytes):
+        return value.decode("utf-8")
+    return str(value)
+
+
 def _serialize_axis_values(
     result: Any,  # noqa: ANN401  # a NumPy array or EnumArray from the country model
     value_type: type,
     entity_index: int,
     entity_count: int,
 ) -> list[object]:
-    if value_type == Enum:
+    if value_type == Enum and hasattr(result, "decode_to_str"):
         result = result.decode_to_str()
     entity_values: list[object] = (
         result.reshape((-1, entity_count)).T[entity_index].tolist()
     )
+    if value_type == Enum:
+        return [_serialize_enum_item(value) for value in entity_values]
     if value_type is float:
         return [_serialize_float(value) for value in entity_values]
     if value_type is str:
@@ -314,7 +324,9 @@ def _serialize_entity_value(
     entity_index: int,
 ) -> object:
     if value_type == Enum:
-        return result.decode()[entity_index].name
+        if hasattr(result, "decode"):
+            return result.decode()[entity_index].name
+        return _serialize_enum_item(result[entity_index])
     if value_type is float:
         return _serialize_float(result[entity_index])
     if value_type is str:

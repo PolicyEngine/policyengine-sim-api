@@ -1338,3 +1338,15 @@ def test_country_models_are_loaded_once_per_process() -> None:
     assert load_country_household_model("uk") is first
     assert first.metadata.entities["benunit"].plural == "benunits"
     assert "gov.hmrc.income_tax.rates.uk[0].rate" in first.metadata.parameters
+
+
+def test_serialize_decoded_string_enum_arrays_for_uk_scalar_and_axes() -> None:
+    from policyengine_core.enums import Enum
+
+    decoded = np.array(["SCOTLAND", "WALES"], dtype=object)
+    assert household_calculation._serialize_entity_value(decoded, Enum, 0) == "SCOTLAND"
+    assert household_calculation._serialize_entity_value(decoded, Enum, 1) == "WALES"
+    assert household_calculation._serialize_axis_values(decoded, Enum, 0, 1) == [
+        "SCOTLAND",
+        "WALES",
+    ]
