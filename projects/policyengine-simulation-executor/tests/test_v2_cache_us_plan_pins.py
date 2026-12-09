@@ -354,9 +354,10 @@ class TestUsPlan:
             "schema": "stage12-dv1",
             "baselines": [entry.digest for entry in us_plan.baselines],
         }
+        # 63f3756f…68a2aa before the plan held state baselines.
         assert precompute.determinism_record_path(us_plan.baselines) == (
             "determinism/us/"
-            "63f3756f4db271f26d4ed34ac49fb10609e00b05f2630b6e7cd7acc24f68a2aa.json"
+            "860e65c6c49b8c23e0ddab336566db1669dc5f4afc7770ad72da092d3d0b088c.json"
         )
 
     def test_selects_every_entry_of_a_cold_plan_in_plan_order(self, us_plan):
