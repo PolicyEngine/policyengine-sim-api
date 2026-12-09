@@ -230,12 +230,13 @@ def run_precompute(
         )
     for call in baseline_calls:
         BaselineBuildResult.model_validate(call.get())
-    # A run that computed baselines checks the first it computed of each
-    # level. A run that computed none still checks the first planned one of
-    # each level when no earlier run recorded a pass, so a failed check
-    # cannot be skipped by running again.
+    # A run that computed baselines checks one of each planned level: the
+    # first it computed of that level, else the level's first planned one,
+    # so the new determinism record covers every level. A run that computed
+    # none still checks one of each level when no earlier run recorded a
+    # pass, so a failed check cannot be skipped by running again.
     if work.baselines or not plan.determinism_verified:
-        probes = _determinism_probes(work.baselines or plan.baselines)
+        probes = _determinism_probes(work.baselines, plan.baselines)
         verdict = DeterminismVerdict.model_validate(
             functions.verify_determinism.remote(
                 bucket,
@@ -259,13 +260,21 @@ def run_precompute(
 
 
 def _determinism_probes(
-    baselines: Sequence[BaselinePlanEntry],
+    computed: Sequence[BaselinePlanEntry],
+    planned: Sequence[BaselinePlanEntry],
 ) -> list[BaselinePlanEntry]:
-    """Return the first of ``baselines`` at each level, in plan order."""
-    probes: dict[str, BaselinePlanEntry] = {}
-    for entry in baselines:
-        probes.setdefault(entry.level, entry)
-    return list(probes.values())
+    """Return one baseline of each planned level, in plan order.
+
+    Each level's first ``computed`` baseline, or its first ``planned`` one
+    when this run computed none of that level.
+    """
+    first_computed: dict[str, BaselinePlanEntry] = {}
+    for entry in computed:
+        first_computed.setdefault(entry.level, entry)
+    first_planned: dict[str, BaselinePlanEntry] = {}
+    for entry in planned:
+        first_planned.setdefault(entry.level, entry)
+    return [first_computed.get(level, entry) for level, entry in first_planned.items()]
 
 
 def _report_state_builds(

@@ -518,8 +518,9 @@ saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a
 determinism check of the planned baselines has a recorded pass. That check
-loads the first computed baseline of each level (a group of states and a
-state) and compares it with a fresh calculation. State baselines start only
+loads one baseline of each level (a group of states and a state): the first
+the run computed of that level, else the level's first planned one. It
+compares each with a fresh calculation. State baselines start only
 after the state year files are built, since each is computed on its own. Like the v2
 workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
