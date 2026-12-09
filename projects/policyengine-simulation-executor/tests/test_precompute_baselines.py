@@ -150,6 +150,7 @@ class TestComputeBaselineImpl:
 
         def load_dataset(_params, *, country_module, selection, data_folder):
             state.load_folder = data_folder
+            state.load_selection = selection
             return "dataset"
 
         monkeypatch.setattr(sr, "_load_dataset", load_dataset)
@@ -316,6 +317,84 @@ class TestComputeBaselineImpl:
             precompute.compute_baseline_impl("bucket-x", entry)
         assert cohort_stubs.configured == []
         assert cohort_stubs.uploads == []
+
+    def test_a_uk_wide_breakdown_baseline_is_computed_on_the_routed_dataset(
+        self, cohort_stubs, monkeypatch
+    ):
+        from policyengine_simulation_executor import simulation_runtime as sr
+        from policyengine_simulation_executor import uk_local_authority_metadata
+        from policyengine_simulation_executor.stage12_cache import levels_uk
+
+        national = sr.DatasetSelection("enhanced_frs", "hf://uk", is_default=True)
+        dense = sr.DatasetSelection("microcosm_dense", "hf://dense", is_default=False)
+        monkeypatch.setattr(
+            uk_local_authority_metadata,
+            "routed_uk_area_dataset_name",
+            lambda: dense.name,
+        )
+        monkeypatch.setattr(
+            sr,
+            "resolve_region",
+            lambda **_kwargs: sr.RegionResolution(
+                code="uk", dataset_reference=national.name
+            ),
+        )
+        monkeypatch.setattr(
+            sr,
+            "_resolve_dataset_selection",
+            lambda _params, *, region_resolution: (
+                dense if region_resolution.dataset_reference == dense.name else national
+            ),
+        )
+        built_on = []
+        monkeypatch.setattr(
+            sr,
+            "_build_simulation",
+            lambda _params, *, dataset_selection, **_kwargs: (
+                built_on.append(dataset_selection) or cohort_stubs.baseline
+            ),
+        )
+        monkeypatch.setattr(
+            levels_uk,
+            "configure_budget_total_variables",
+            lambda country, *simulations: cohort_stubs.configured.append(
+                (country, *simulations)
+            ),
+        )
+        folder = "prebuilt/uk/microcosm_dense/all"
+        cohort_stubs.prebuilt_folder = str(cohort_stubs.data_folder / folder)
+        entry = BaselinePlanEntry(
+            country="uk",
+            level=DatasetLevel.LOCAL_AREA,
+            year=2026,
+            region="national",
+            label="UK-wide local-area breakdown",
+            request={
+                "country": "uk",
+                "scope": "macro",
+                "region": "uk",
+                "time_period": 2026,
+                "breakdown": "local_areas",
+            },
+            year_file_path="year-files/uk/yf-dense/microcosm_dense_year_2026.h5",
+            year_file_filename="microcosm_dense_year_2026.h5",
+            folder=folder,
+            digest="bl-dense",
+            path="baselines/uk/bl-dense/bl3-cohort.h5",
+            simulation_id="bl3-cohort",
+            storage_id="bl3-cohort",
+            exists=False,
+        )
+
+        precompute_baselines._prepare_baseline("bucket-x", entry)
+
+        # The routed dataset is looked up, loaded and simulated, as a
+        # breakdown's run does; never the national dataset its region names.
+        assert [run.dataset for run, _data_folder in cohort_stubs.lookups] == [dense]
+        assert cohort_stubs.load_selection == dense
+        assert built_on == [dense]
+        assert cohort_stubs.load_folder == cohort_stubs.prebuilt_folder
+        assert cohort_stubs.configured == [("uk", cohort_stubs.baseline)]
 
     def test_refuses_a_plain_simulation(self, cohort_stubs):
         cohort_stubs.baseline = SimpleNamespace(id="bl3-cohort")

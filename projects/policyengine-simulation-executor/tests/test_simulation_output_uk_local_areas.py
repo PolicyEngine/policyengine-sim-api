@@ -407,6 +407,36 @@ def test_a_local_area_breakdown_runs_on_the_local_area_dataset_alone(monkeypatch
     assert run.dataset_load_attributes() == [{"dataset_role": "uk_area"}]
 
 
+@pytest.mark.parametrize("outcome", ["hit", "incomplete", "miss", None])
+def test_a_local_area_breakdown_records_its_baseline_artifact_outcome(
+    monkeypatch, outcome
+):
+    from policyengine_simulation_executor import simulation_runtime
+
+    run = _install_routed_uk_fakes(
+        monkeypatch, local_area_dataset=_routed_area_dataset()
+    )
+    build_fake = simulation_runtime._build_simulation
+
+    def build_with_outcome(params, **kwargs):
+        simulation = build_fake(params, **kwargs)
+        # The baseline is built first; a random-ID baseline has no outcome.
+        if len(run.builds) == 1 and outcome is not None:
+            simulation.artifact_outcome = outcome
+        return simulation
+
+    monkeypatch.setattr(simulation_runtime, "_build_simulation", build_with_outcome)
+
+    _run_simulation_impl_core(
+        {**_WALES_BREAKDOWN_PARAMS, "region": "uk"}, runtime=run.runtime
+    )
+
+    assert run.serialized == ["local_area_breakdown"]
+    assert [
+        value for name, value in run.runtime.context if name == "baseline_artifact"
+    ] == ([] if outcome is None else [outcome])
+
+
 def test_a_scotland_breakdown_resolves_against_the_installed_bundle(monkeypatch):
     # Only the dataset load, the simulations and the builder are faked: the
     # country module, region resolution, dataset selection, routing and the
