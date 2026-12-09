@@ -15,10 +15,10 @@ results already in memory:
   Face over one HTTPS request that closes when it returns;
 - the US data's certification. From .py 6.21.0 the US model certifies at its
   first data lookup rather than when imported, so the preload calls it: it
-  hashes the parameter and variable files of the installed policyengine-us
-  package (12,259 files in 2.2.2), which took 25 to 49 s on a laptop, then
-  reads the data release manifest over one HTTPS request that closes when it
-  returns;
+  hashes the installed policyengine-us package's parameters, variables,
+  entities, system and programs files (12,259 files in 2.2.2), which took 25
+  to 49 s on a laptop, then reads the data release manifest over one HTTPS
+  request that closes when it returns;
 - the certified SPM capability and its forecast, which the first US call
   would otherwise load.
 

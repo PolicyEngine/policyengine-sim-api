@@ -187,11 +187,11 @@ class ArtifactBaselineSimulation(StageReportingSimulation):
 
         Every request ensures its baseline more than once (the economic
         impact analysis and the decile impacts each call ``ensure()``), and
-        after a miss the later calls reuse the output the first call
-        computed — from the in-process cache, or from the file it saved when
-        .py kept an older cache entry it refuses — without the latch they
-        would overwrite a genuine ``miss`` with ``hit`` and blind the rollout
-        metric. The
+        after the first call computes the output (``miss`` or ``incomplete``)
+        the later calls reuse it — from the in-process cache, or from the
+        file it saved when .py kept an older cache entry it refuses — without
+        the latch they would overwrite the first outcome with ``hit`` and
+        blind the rollout metric. The
         runtime builds a fresh instance per request, so latching per
         instance is latching per request.
         """
@@ -206,7 +206,7 @@ class ArtifactBaselineSimulation(StageReportingSimulation):
         model runs, the result is saved and the in-process cache entry is
         replaced. When .py's ``ensure()`` runs the model although an artifact
         or cache entry was stored, .py refused it, and the outcome is
-        incomplete; .py then saves the new output and keeps the old cache
+        incomplete; .py then saves the new output and keeps any old cache
         entry. Records the hit/miss/incomplete outcome on first call.
         """
         # The wrapper restores selection metadata on load/cache hits. Keep the
