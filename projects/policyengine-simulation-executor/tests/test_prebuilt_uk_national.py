@@ -182,6 +182,22 @@ class TestWritingUkNationalYearFiles:
         with pytest.raises(RuntimeError, match="no file"):
             handler.write_year_files(2026, [_national_target()], tmp_path / "work")
 
+    def test_a_target_of_another_country_is_refused(self, uk_module, tmp_path):
+        uk_module.ensure_datasets = lambda **_keyword_arguments: None
+        us_target = YearFileTarget(
+            country="us",
+            level=DatasetLevel.NATIONAL,
+            dataset="populace_cps",
+            year=2026,
+            subset=None,
+            folder="prebuilt/us/populace_cps/all",
+        )
+
+        with pytest.raises(ValueError, match="national year file of uk"):
+            levels.handler_for(UK, DatasetLevel.NATIONAL).write_year_files(
+                2026, [us_target], tmp_path / "work"
+            )
+
     def test_a_target_of_another_level_is_refused(self, uk_module, tmp_path):
         uk_module.ensure_datasets = lambda **_keyword_arguments: None
         nation_target = YearFileTarget(
@@ -308,6 +324,22 @@ def _uk_reuse_check():
     reuse_check = getattr(state_datasets, "uk_year_file_reuse_problem", None)
     assert reuse_check is not None, "state_datasets has no UK reuse check"
     return reuse_check
+
+
+@pytest.mark.usefixtures("inputs")
+def test_an_unreadable_uk_year_file_is_not_read(tmp_path, uk_default):
+    # .py's UK check raises on a file it cannot open; the lookup then
+    # prepares the dataset as before instead of failing the request.
+    national = tmp_path / "prebuilt" / "uk" / UK_DATASET / "all"
+    national.mkdir(parents=True)
+    (national / "enhanced_frs_year_2026.h5").write_bytes(b"not an HDF file")
+
+    assert (
+        levels.prebuilt_dataset_folder(
+            _run(RegionResolution(code=UK), uk_default), str(tmp_path)
+        )
+        is None
+    )
 
 
 class TestUkReuseCheck:

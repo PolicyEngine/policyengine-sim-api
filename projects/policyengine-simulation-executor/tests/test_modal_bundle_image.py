@@ -366,6 +366,8 @@ def test_modal_image_fetches_artifacts_between_env_and_local_source(monkeypatch)
     monkeypatch.setenv("POLICYENGINE_US_VERSION", "1.700.0")
     monkeypatch.setenv("POLICYENGINE_UK_VERSION", "2.90.0")
     monkeypatch.setenv("POLICYENGINE_MANIFEST_DIGEST", "digest-abc")
+    # A UK digest exported in the shell must not reach this US-only test.
+    monkeypatch.delenv("POLICYENGINE_UK_MANIFEST_DIGEST", raising=False)
     monkeypatch.setenv("POLICYENGINE_ARTIFACT_BUCKET", "test-bucket")
 
     manifest = _fake_manifest()
@@ -463,6 +465,8 @@ def test_a_manifest_listing_state_datasets_reaches_the_fetch_layer(monkeypatch):
     monkeypatch.setenv("POLICYENGINE_US_VERSION", "1.700.0")
     monkeypatch.setenv("POLICYENGINE_UK_VERSION", "2.90.0")
     monkeypatch.setenv("POLICYENGINE_MANIFEST_DIGEST", "digest-abc")
+    # A UK digest exported in the shell must not reach this US-only test.
+    monkeypatch.delenv("POLICYENGINE_UK_MANIFEST_DIGEST", raising=False)
     monkeypatch.setenv("POLICYENGINE_ARTIFACT_BUCKET", "test-bucket")
 
     manifest = _fake_manifest()

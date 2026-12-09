@@ -447,8 +447,8 @@ Operational notes:
   explicit `data` dataset or pinning a `data_version` bypasses it (see
   `_load_dataset` in `simulation_runtime.py`).
 - Every run whose region has a dataset level (US national, group of states,
-  state or congressional district) reads its year file from its prebuilt
-  folder when the image has one for the requested year and .py's year-file
+  state or congressional district; UK-wide, group of nations or nation)
+  reads its year file from its prebuilt folder when the image has one for the requested year and .py's year-file
   reuse checks accept it (see `prebuilt_dataset_folder` in
   `stage12_cache/levels.py`). A district reads its state's file. Otherwise
   the run uses the folder it used before the prebuilt files: the data
