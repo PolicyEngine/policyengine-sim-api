@@ -11,13 +11,16 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .models import (
+    STATE_BASELINE_LEVEL,
     BaselineBuildResult,
+    BaselinePlanEntry,
     CacheManifest,
     CacheManifestEntry,
     DatasetBuildResult,
     DeterminismVerdict,
     ManifestArtifact,
     PrecomputePlan,
+    StateBaselineManifestArtifact,
     StateDatasetBuildResult,
     StateDatasetManifestArtifact,
 )
@@ -34,7 +37,7 @@ from .precompute_planning import (
 from .store import Stage12CacheStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     import modal
 
@@ -68,9 +71,16 @@ def manifest_digest_line(digest: str) -> str:
 def build_manifest(plan: PrecomputePlan, store: Stage12CacheStore) -> CacheManifest:
     """List every planned file with the digest and size the bucket reports.
 
-    Datasets, then baselines, then state datasets, each in plan order. Each
-    entry records the prebuilt folder the worker image places it in.
+    Datasets, then the region groups' baselines, then state datasets, then
+    state baselines, each in plan order. Each entry records the prebuilt
+    folder the worker image places it in.
     """
+    group_baselines = [
+        entry for entry in plan.baselines if entry.level != STATE_BASELINE_LEVEL
+    ]
+    state_baselines = [
+        entry for entry in plan.baselines if entry.level == STATE_BASELINE_LEVEL
+    ]
     artifacts: list[CacheManifestEntry] = []
     for entry in plan.datasets:
         stored = store.describe(entry.path)
@@ -86,7 +96,7 @@ def build_manifest(plan: PrecomputePlan, store: Stage12CacheStore) -> CacheManif
                 size_bytes=stored.size_bytes,
             )
         )
-    for entry in plan.baselines:
+    for entry in group_baselines:
         stored = store.describe(entry.path)
         artifacts.append(
             ManifestArtifact(
@@ -109,6 +119,22 @@ def build_manifest(plan: PrecomputePlan, store: Stage12CacheStore) -> CacheManif
                 filename=entry.filename,
                 folder=entry.folder,
                 state_code=entry.state_code,
+                year=entry.year,
+                identity_digest=entry.digest,
+                content_sha256=stored.content_sha256,
+                size_bytes=stored.size_bytes,
+            )
+        )
+    for entry in state_baselines:
+        stored = store.describe(entry.path)
+        artifacts.append(
+            StateBaselineManifestArtifact(
+                type="state_baseline",
+                path=entry.path,
+                filename=entry.filename,
+                folder=entry.folder,
+                state_code=entry.state_code or "",
+                region=entry.region_codes[0],
                 year=entry.year,
                 identity_digest=entry.digest,
                 content_sha256=stored.content_sha256,
@@ -159,11 +185,13 @@ def run_precompute(
     """Build the missing cache files, check determinism, publish the manifest.
 
     Missing datasets are built first, then missing baselines, in parallel
-    Modal calls. Missing state datasets are built alongside both, one call per
-    year and dataset, and waited for only before the manifest is published, so
-    the baselines never wait for them. Prints the manifest digest through
-    ``echo`` and returns it. Exits with ``SystemExit`` when the determinism
-    check fails.
+    Modal calls. Missing state datasets are built alongside, one call per
+    year and dataset. A region group's baseline never waits for them; a
+    state's baseline is computed on its state year file, so state baselines
+    start only once every state dataset build has finished. Without state
+    baselines to compute, the state builds are waited for only before the
+    manifest is published. Prints the manifest digest through ``echo`` and
+    returns it. Exits with ``SystemExit`` when the determinism check fails.
     """
     plan = PrecomputePlan.model_validate(functions.plan_artifacts.remote(bucket))
     work = select_work(plan)
@@ -184,20 +212,35 @@ def run_precompute(
     ]
     for call in dataset_calls:
         DatasetBuildResult.model_validate(call.get())
+    group_work = [
+        entry for entry in work.baselines if entry.level != STATE_BASELINE_LEVEL
+    ]
+    state_work = [
+        entry for entry in work.baselines if entry.level == STATE_BASELINE_LEVEL
+    ]
     baseline_calls = [
         functions.compute_baseline.spawn(bucket, entry.model_dump())
-        for entry in work.baselines
+        for entry in group_work
     ]
+    if state_work:
+        _report_state_builds(state_calls, echo)
+        baseline_calls.extend(
+            functions.compute_baseline.spawn(bucket, entry.model_dump())
+            for entry in state_work
+        )
     for call in baseline_calls:
         BaselineBuildResult.model_validate(call.get())
-    # A run that computed baselines checks one of them. A run that computed
-    # none still checks one when no earlier run recorded a pass, so a failed
-    # check cannot be skipped by running again.
+    # A run that computed baselines checks the first it computed of each
+    # level. A run that computed none still checks the first planned one of
+    # each level when no earlier run recorded a pass, so a failed check
+    # cannot be skipped by running again.
     if work.baselines or not plan.determinism_verified:
-        probe = work.baselines[0] if work.baselines else plan.baselines[0]
+        probes = _determinism_probes(work.baselines or plan.baselines)
         verdict = DeterminismVerdict.model_validate(
             functions.verify_determinism.remote(
-                bucket, plan.model_dump(), probe.model_dump()
+                bucket,
+                plan.model_dump(),
+                [probe.model_dump() for probe in probes],
             )
         )
         if not verdict.equal:
@@ -205,6 +248,30 @@ def run_precompute(
                 "Stage 12 cache determinism validation failed: "
                 + "; ".join(verdict.differences)
             )
+    if not state_work:
+        _report_state_builds(state_calls, echo)
+    digest = functions.publish_manifest.remote(bucket, plan.model_dump())
+    if not isinstance(digest, str) or not digest:
+        msg = "Stage 12 cache manifest publisher returned no digest"
+        raise RuntimeError(msg)
+    echo(manifest_digest_line(digest))
+    return digest
+
+
+def _determinism_probes(
+    baselines: Sequence[BaselinePlanEntry],
+) -> list[BaselinePlanEntry]:
+    """Return the first of ``baselines`` at each level, in plan order."""
+    probes: dict[str, BaselinePlanEntry] = {}
+    for entry in baselines:
+        probes.setdefault(entry.level, entry)
+    return list(probes.values())
+
+
+def _report_state_builds(
+    state_calls: list[tuple[int, str, Any]], echo: Callable[[str], None]
+) -> None:
+    """Wait for every state dataset build and print what each uploaded."""
     for year, dataset, call in state_calls:
         results = [
             StateDatasetBuildResult.model_validate(result) for result in call.get()
@@ -216,9 +283,3 @@ def run_precompute(
             f"({sum(result.size_bytes for result in uploaded)} bytes) in "
             f"{max((result.build_seconds for result in results), default=0.0)} s"
         )
-    digest = functions.publish_manifest.remote(bucket, plan.model_dump())
-    if not isinstance(digest, str) or not digest:
-        msg = "Stage 12 cache manifest publisher returned no digest"
-        raise RuntimeError(msg)
-    echo(manifest_digest_line(digest))
-    return digest

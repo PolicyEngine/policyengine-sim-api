@@ -13,8 +13,10 @@ from policyengine_simulation_executor.stage12_runtime import (
 )
 from policyengine_simulation_executor.stage12_runtime.cached_simulation import CACHE_HIT
 
-from .keys import collect_dataset_identity
+from .keys import collect_dataset_identity, collect_state_dataset_identity
+from .levels import DatasetLevel, handler_for
 from .models import (
+    STATE_BASELINE_LEVEL,
     BaselineBuildResult,
     BaselinePlanEntry,
     DeterminismVerdict,
@@ -26,6 +28,7 @@ from .precompute_planning import (
     determinism_record,
     determinism_record_path,
     scoped_planned_simulation,
+    state_planned_simulation,
 )
 from .store import Stage12CacheStore
 
@@ -33,6 +36,11 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     import pandas as pd
+    from policyengine_simulation_contract.stage12_execution import (
+        PlannedSimulationExecutionInput,
+    )
+
+    from .keys import Stage12DatasetCacheIdentity, Stage12StateDatasetCacheIdentity
 
 
 def _baseline_folder(expected: BaselinePlanEntry) -> Path:
@@ -40,17 +48,69 @@ def _baseline_folder(expected: BaselinePlanEntry) -> Path:
     return Path(simulation_runtime.resolve_data_folder()) / expected.folder
 
 
+def _planned_side(
+    expected: BaselinePlanEntry, *, reform: bool = False
+) -> PlannedSimulationExecutionInput:
+    """Return the planned baseline, or reform, of a group's or a state's baseline."""
+    country = bundle_country(expected.country)
+    if expected.level == STATE_BASELINE_LEVEL:
+        (region,) = expected.region_codes
+        return state_planned_simulation(
+            expected.year, region, reform=reform, country=country
+        )
+    return scoped_planned_simulation(
+        expected.year, tuple(expected.region_codes), reform=reform, country=country
+    )
+
+
+def _year_file_identity(
+    expected: BaselinePlanEntry,
+) -> Stage12DatasetCacheIdentity | Stage12StateDatasetCacheIdentity:
+    """Return the identity of the year file a planned baseline is computed on.
+
+    The default dataset's year file for a group; for a state, the state year
+    file its handler targets. Raises ``RuntimeError`` when the handler
+    targets no year file for the state.
+    """
+    resolved = load_stage12_bundle()
+    country = bundle_country(expected.country)
+    if expected.level != STATE_BASELINE_LEVEL:
+        return collect_dataset_identity(resolved, country=country, year=expected.year)
+    target = next(
+        (
+            target
+            for target in handler_for(
+                expected.country, DatasetLevel.STATE
+            ).year_file_targets(expected.year)
+            if target.subset is not None and target.subset.code == expected.state_code
+        ),
+        None,
+    )
+    if target is None or target.subset is None:
+        msg = (
+            f"No {expected.country} {expected.year} state year file is targeted "
+            f"for {expected.state_code}"
+        )
+        raise RuntimeError(msg)
+    return collect_state_dataset_identity(
+        resolved,
+        country=country,
+        year=expected.year,
+        dataset=target.dataset,
+        state_code=target.subset.code,
+        state_fips=target.subset.value,
+        filter_variable=target.subset.variable,
+    )
+
+
 def _ensure_year_file(bucket: str, expected: BaselinePlanEntry) -> None:
     """Download the baseline's year file into its prebuilt folder unless it is there.
 
-    The worker's prebuilt-folder lookup then loads the year file from that
+    The default dataset's year file for a group, the state's year file for a
+    state. The worker's prebuilt-folder lookup then loads it from that
     folder, and .py saves the computed baseline beside it.
     """
-    identity = collect_dataset_identity(
-        load_stage12_bundle(),
-        country=bundle_country(expected.country),
-        year=expected.year,
-    )
+    identity = _year_file_identity(expected)
     local_path = _baseline_folder(expected) / identity.filename
     if not local_path.exists():
         Stage12CacheStore(bucket).download_file(identity.store_path, local_path)
@@ -69,6 +129,7 @@ def compute_baseline_impl(
         expected.year,
         tuple(expected.region_codes),
         country=bundle_country(expected.country),
+        level=expected.level,
     )
     if identity.store_path != expected.path:
         msg = "planned and runtime Stage 12 baseline identities differ"
@@ -116,23 +177,52 @@ def _frame_differences(
 
 
 def verify_determinism_impl(
-    bucket: str, plan: PrecomputePlan, expected: BaselinePlanEntry
+    bucket: str, plan: PrecomputePlan, *probes: BaselinePlanEntry
 ) -> DeterminismVerdict:
-    """Compare a stored baseline with a fresh calculation and record a pass."""
-    if expected not in plan.baselines:
+    """Compare stored baselines with fresh calculations; record a pass if all match.
+
+    Each probe's stored file must load as a cache hit and equal a fresh
+    calculation of the same request. The pass for ``plan`` is written only
+    when every probe matches, so a later run can't skip a probe that failed.
+    Raises ``RuntimeError`` for no probes, a probe that is not planned, or a
+    stored file that did not load.
+    """
+    if not probes:
+        msg = "Stage 12 determinism check has no probe"
+        raise RuntimeError(msg)
+    if any(probe not in plan.baselines for probe in probes):
         msg = "Stage 12 determinism probe is not a planned baseline"
         raise RuntimeError(msg)
-    store = Stage12CacheStore(bucket)
-    group = tuple(expected.region_codes)
-    country = bundle_country(expected.country)
-    baseline = scoped_planned_simulation(expected.year, group, country=country)
-    reform = scoped_planned_simulation(
-        expected.year, group, reform=True, country=country
+    differences = []
+    for probe in probes:
+        differences.extend(
+            f"{_probe_label(probe)}: {difference}" if len(probes) > 1 else difference
+            for difference in _probe_differences(bucket, probe)
+        )
+    if not differences:
+        Stage12CacheStore(bucket).write_json(
+            determinism_record_path(plan.baselines),
+            determinism_record(plan.baselines),
+        )
+    return DeterminismVerdict(
+        equal=not differences,
+        differences=tuple(differences[:50]),
     )
+
+
+def _probe_label(probe: BaselinePlanEntry) -> str:
+    """Name a probe in a difference: its year and region group or state."""
+    return f"{probe.year} {'+'.join(probe.region_codes)}"
+
+
+def _probe_differences(bucket: str, expected: BaselinePlanEntry) -> list[str]:
+    """Load one stored baseline as a hit and list how it differs from a fresh run."""
+    baseline = _planned_side(expected)
+    reform = _planned_side(expected, reform=True)
     _ensure_year_file(bucket, expected)
     local_path = _baseline_folder(expected) / expected.filename
     if not local_path.exists():
-        store.download_file(expected.path, local_path)
+        Stage12CacheStore(bucket).download_file(expected.path, local_path)
     cached_calculation = stage12_simulation.calculate_simulation_frames(baseline)
     if cached_calculation.cache_outcome != CACHE_HIT:
         msg = (
@@ -141,13 +231,4 @@ def verify_determinism_impl(
         )
         raise RuntimeError(msg)
     fresh = stage12_simulation.calculate_simulation_frames(reform).frames
-    differences = _frame_differences(cached_calculation.frames, fresh)
-    if not differences:
-        store.write_json(
-            determinism_record_path(plan.baselines),
-            determinism_record(plan.baselines),
-        )
-    return DeterminismVerdict(
-        equal=not differences,
-        differences=tuple(differences[:50]),
-    )
+    return _frame_differences(cached_calculation.frames, fresh)

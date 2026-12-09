@@ -509,14 +509,18 @@ by the same correlation ID.
 
 Stage 12 deployments run `src/modal/stage12_precompute_app.py` against the
 dedicated `STAGE12_CACHE_BUCKET`. It publishes three annual datasets, 60
-current-law US baseline files and, for each state region whose requests load
-a dataset other than the bundle default, that dataset's year file filtered to
-the state's households (one per state and year), and emits
-`STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
+current-law US baseline files (one per year and group of states) and, for
+each state region whose requests load a dataset other than the bundle
+default, that dataset's year file filtered to the state's households and the
+state's current-law baseline computed on it (one of each per state and
+year), and emits `STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
 saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a
-determinism check of the planned baselines has a recorded pass. Like the v2
+determinism check of the planned baselines has a recorded pass. That check
+loads the first computed baseline of each level (a group of states and a
+state) and compares it with a fresh calculation. State baselines start only
+after the state year files are built, since each is computed on its own. Like the v2
 workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
@@ -527,20 +531,24 @@ the level handlers in `stage12_cache/levels*.py` and the cache's own levels in
 the manifest's files during image construction, each into the prebuilt folder
 its manifest entry names: the 63 national files into
 `prebuilt/us/<default dataset>/all/`, and each state dataset into
-`prebuilt/us/<dataset>/<state>/` under the year file's own name. The
-deploying machine passes the image build the years and file counts to expect
-(`expected_cache_contents`). The
-release validation checks the recorded manifest, hashes a baseline file, and
-requires a real calculation to load that file without recomputing it. Worker
+`prebuilt/us/<dataset>/<state>/` under the year file's own name, with the
+state's baseline (a `state_baseline` manifest entry) beside it. The
+deploying machine passes the image build the years and file counts to expect,
+and whether each state file has a baseline (`expected_cache_contents`). The
+release validation checks the recorded manifest, hashes the first year's
+first group baseline and first state baseline, and requires a real
+calculation to load each without recomputing it. The cache release it
+reports counts only the 3 national datasets and 60 group baselines. Worker
 validation also calculates a US household under a nonempty CTC reform using
 the frontend interval format `2026-01-01.2100-12-31`. The cache manifest
 digest is then stored in the separate v2 version manifest.
 
 The cache is an optimization, not required state for a calculation: an absent
 file causes a normal calculation, and a file missing planned output columns is
-recalculated. Only empty-policy baseline calculations of a group of states against
-the bundle's default dataset, at a level `cache_levels.py` lists, are eligible
-to read it. Reform calculations never
+recalculated. Only empty-policy baseline calculations at a level
+`cache_levels.py` lists are eligible to read it: a group of states against
+the bundle's default dataset, or a single state on its state year file (the
+state-level dataset), whose cache identity names that file's identity. Reform calculations never
 read a baseline file.
 
 ## Observability

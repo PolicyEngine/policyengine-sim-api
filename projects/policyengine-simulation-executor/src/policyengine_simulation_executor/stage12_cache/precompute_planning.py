@@ -46,6 +46,7 @@ from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
 from .cache_levels import cache_baseline_levels, cache_year_file_levels
 from .keys import (
     Stage12BaselineCacheIdentity,
+    Stage12StateDatasetCacheIdentity,
     canonical_digest,
     collect_dataset_identity,
     collect_state_dataset_identity,
@@ -130,17 +131,31 @@ def _bundle_identity(country: CountryId) -> CacheBundleIdentity:
 
 
 def _planned_pair(
-    year: int, country: CountryId = "us"
+    year: int, country: CountryId = "us", region: str | None = None
 ) -> tuple[PlannedSimulationExecutionInput, PlannedSimulationExecutionInput]:
+    """Return the planned baseline and reform of a cache request.
+
+    ``region`` None plans the whole country on its default dataset, which a
+    region group then scopes. A region plans that region as the entry
+    service sends it: on the dataset the bundle names for the region's type,
+    or the default dataset when it names none.
+    """
     resolved = load_stage12_bundle()
     country_bundle = next(
         item for item in resolved.bundle.countries if item.country == country
     )
+    dataset_identity = country_bundle.default_dataset
+    if region is not None:
+        dataset_identity = (
+            country_bundle.dataset_for_region(region) or country_bundle.default_dataset
+        )
     dataset = next(
-        item
-        for item in country_bundle.datasets
-        if item.identity == country_bundle.default_dataset
+        (item for item in country_bundle.datasets if item.identity == dataset_identity),
+        None,
     )
+    if dataset is None:
+        msg = f"Dataset {dataset_identity!r} is not in the installed {country} bundle"
+        raise RuntimeError(msg)
     provenance = BundleProvenance(
         policyengine_version=resolved.bundle.policyengine_version,
         country_package_name=country_bundle.country_package_name,
@@ -161,7 +176,10 @@ def _planned_pair(
             content_sha256=dataset.sha256,
         )
     )
-    evaluation_id = uuid5(NAMESPACE_URL, f"stage12-cache:{year}")
+    evaluation_id = uuid5(
+        NAMESPACE_URL,
+        f"stage12-cache:{year}" if region is None else f"stage12-cache:{year}:{region}",
+    )
 
     def simulation(role: SimulationRole) -> SimulationExecutionInput:
         return SimulationExecutionInput(
@@ -171,7 +189,9 @@ def _planned_pair(
             policy={},
             population=population,
             year=year,
-            geography=GeographySelection(country=country, region=country),
+            geography=GeographySelection(
+                country=country, region=country if region is None else region
+            ),
             bundle=provenance,
         )
 
@@ -200,19 +220,70 @@ def scoped_planned_simulation(
     return selected.model_copy(update={"options": {"region_group": list(group)}})
 
 
+def state_planned_simulation(
+    year: int,
+    region: str,
+    *,
+    reform: bool = False,
+    country: CountryId = "us",
+) -> PlannedSimulationExecutionInput:
+    """Return the year's planned baseline, or reform, of one state region.
+
+    It is the request a single-state report sends: the state's region code,
+    no region group, and the dataset the bundle names for states.
+    """
+    baseline, reform_input = _planned_pair(year, country, region)
+    return reform_input if reform else baseline
+
+
+def planned_simulation(  # the year, level and regions, then keyword choices
+    year: int,
+    level: DatasetLevel | str,
+    region_codes: tuple[str, ...],
+    *,
+    reform: bool = False,
+    country: CountryId = "us",
+) -> PlannedSimulationExecutionInput:
+    """Return the planned baseline, or reform, of a group or a state baseline.
+
+    A ``state_group`` level scopes the country to ``region_codes``; a
+    ``state`` level plans its one region. Raises ``RuntimeError`` for a
+    level the v2 cache has no key for, and ``ValueError`` for a state level
+    given other than one region.
+    """
+    if DatasetLevel(level) is DatasetLevel.STATE_GROUP:
+        return scoped_planned_simulation(
+            year, region_codes, reform=reform, country=country
+        )
+    if DatasetLevel(level) is DatasetLevel.STATE:
+        if len(region_codes) != 1:
+            msg = f"A state baseline names one region, not {list(region_codes)}"
+            raise ValueError(msg)
+        return state_planned_simulation(
+            year, region_codes[0], reform=reform, country=country
+        )
+    msg = f"The {country} cache has no v2 cache key for {level} baselines"
+    raise RuntimeError(msg)
+
+
 def baseline_identity(
-    year: int, group: tuple[str, ...], *, country: CountryId = "us"
+    year: int,
+    group: tuple[str, ...],
+    *,
+    country: CountryId = "us",
+    level: DatasetLevel | str = DatasetLevel.STATE_GROUP,
 ) -> tuple[PlannedSimulationExecutionInput, Stage12BaselineCacheIdentity]:
     """Return a planned baseline and the identity its worker reads it under.
 
-    The identity comes from ``qualifying_cache_identity``, the rule the worker
-    applies to the same request, so the precompute writes each baseline
-    under the name the worker looks it up by. Raises ``RuntimeError`` when
-    that rule gives the planned baseline no identity.
+    ``group`` is a region group's codes, or a state's one region code with
+    ``level`` ``state``. The identity comes from ``qualifying_cache_identity``,
+    the rule the worker applies to the same request, so the precompute
+    writes each baseline under the name the worker looks it up by. Raises
+    ``RuntimeError`` when that rule gives the planned baseline no identity.
     """
     from policyengine_simulation_executor.spm import normalize_runtime_spm
 
-    simulation = scoped_planned_simulation(year, group, country=country)
+    simulation = planned_simulation(year, level, group, country=country)
     params = simulation_runtime_params(simulation)
     country_module = _country_module(country)
     region = resolve_region(
@@ -337,36 +408,113 @@ def _year_file_entry(
 def _baseline_entries(
     prebuilt: CountryPrebuilt, year: int, store: Stage12CacheStore
 ) -> list[BaselinePlanEntry]:
-    """Plan each baseline the cache precomputes for ``year``, in handler order."""
+    """Plan each baseline the cache precomputes for ``year``, in level order.
+
+    Each level's baselines follow in its handler's order: the region groups,
+    then the states. A state's baseline is keyed on, and sits beside, its
+    state year file, so the cache must build state year files to plan one.
+    """
     entries = []
     country = bundle_country(prebuilt.country)
     for level in required_baseline_levels(prebuilt.country):
-        if level is not DatasetLevel.STATE_GROUP:
+        if level is DatasetLevel.STATE_GROUP:
+            entries.extend(_group_baseline_entries(prebuilt, year, store, country))
+        elif level is DatasetLevel.STATE:
+            entries.extend(_state_baseline_entries(prebuilt, year, store, country))
+        else:
             msg = (
                 f"The {prebuilt.country} cache has no v2 cache key for {level} "
                 "baselines"
             )
             raise RuntimeError(msg)
-        for index, target in enumerate(prebuilt.handlers[level].baseline_targets(year)):
-            group = tuple(target.request["region_group"])
-            simulation, identity = baseline_identity(year, group, country=country)
-            entries.append(
-                BaselinePlanEntry(
-                    country=prebuilt.country,
-                    year=year,
-                    segment_index=index,
-                    region_codes=group,
-                    digest=identity.digest,
-                    path=identity.store_path,
-                    filename=identity.filename,
-                    folder=target.year_file.folder,
-                    simulation_id=identity.simulation_id,
-                    output_plan_sha256=stage12_output_plan_sha256(
-                        simulation.output_plan
-                    ),
-                    exists=store.exists(identity.store_path),
-                )
+    return entries
+
+
+def _group_baseline_entries(
+    prebuilt: CountryPrebuilt,
+    year: int,
+    store: Stage12CacheStore,
+    country: CountryId,
+) -> list[BaselinePlanEntry]:
+    """Plan each region group's baseline for ``year``, in partition order."""
+    entries = []
+    handler = prebuilt.handlers[DatasetLevel.STATE_GROUP]
+    for index, target in enumerate(handler.baseline_targets(year)):
+        group = tuple(target.request["region_group"])
+        simulation, identity = baseline_identity(year, group, country=country)
+        entries.append(
+            BaselinePlanEntry(
+                country=prebuilt.country,
+                year=year,
+                level=DatasetLevel.STATE_GROUP.value,
+                segment_index=index,
+                region_codes=group,
+                digest=identity.digest,
+                path=identity.store_path,
+                filename=identity.filename,
+                folder=target.year_file.folder,
+                simulation_id=identity.simulation_id,
+                output_plan_sha256=stage12_output_plan_sha256(simulation.output_plan),
+                exists=store.exists(identity.store_path),
             )
+        )
+    return entries
+
+
+def _state_baseline_entries(
+    prebuilt: CountryPrebuilt,
+    year: int,
+    store: Stage12CacheStore,
+    country: CountryId,
+) -> list[BaselinePlanEntry]:
+    """Plan each state's baseline for ``year`` on its state year file, by state code.
+
+    Raises ``RuntimeError`` when the cache builds no state year files, or a
+    state's identity names another year file than the handler's target.
+    """
+    if DatasetLevel.STATE not in cache_year_file_levels(prebuilt.country):
+        msg = (
+            f"The {prebuilt.country} cache's state baselines need its state year "
+            "files, which it does not build"
+        )
+        raise RuntimeError(msg)
+    entries = []
+    handler = prebuilt.handlers[DatasetLevel.STATE]
+    for target in handler.baseline_targets(year):
+        subset = target.year_file.subset
+        region = str(target.request["region"])
+        simulation, identity = baseline_identity(
+            year, (region,), country=country, level=DatasetLevel.STATE
+        )
+        state_dataset = identity.dataset
+        if (
+            subset is None
+            or not isinstance(state_dataset, Stage12StateDatasetCacheIdentity)
+            or state_dataset.state_code != subset.code
+            or state_dataset.dataset != target.year_file.dataset
+            or state_dataset.filename != year_file_name(target.year_file)
+        ):
+            msg = (
+                f"The planned {prebuilt.country} {year} baseline for {region} is "
+                "not keyed on its state year file"
+            )
+            raise RuntimeError(msg)
+        entries.append(
+            BaselinePlanEntry(
+                country=prebuilt.country,
+                year=year,
+                level=DatasetLevel.STATE.value,
+                region_codes=(region,),
+                state_code=subset.code,
+                digest=identity.digest,
+                path=identity.store_path,
+                filename=identity.filename,
+                folder=target.year_file.folder,
+                simulation_id=identity.simulation_id,
+                output_plan_sha256=stage12_output_plan_sha256(simulation.output_plan),
+                exists=store.exists(identity.store_path),
+            )
+        )
     return entries
 
 
@@ -408,28 +556,33 @@ def plan_artifacts_impl(bucket: str, country: str = "us") -> PrecomputePlan:
 
 
 def expected_cache_contents(country: str) -> dict[str, Any]:
-    """Return the years, year-file count and baseline count the cache holds.
+    """Return the years and counts the cache holds, and whether it has state baselines.
 
     The image download step and the deployed worker's check require exactly
     these. They come from the handler settings and the cache's levels, and
     never load the country model: the deploying machine computes them.
     Year files here are whole-dataset ones (the manifest's ``dataset``
-    entries); state files are counted per state by the worker check.
+    entries) and baselines the region groups' (its ``baseline`` entries).
+    Listing the states needs the country model, so state files and state
+    baselines are counted per state by the worker check; ``state_baselines``
+    says whether the download step must find one state baseline beside each
+    state year file, or none.
     """
     prebuilt = country_prebuilt(country)
+    baseline_levels = required_baseline_levels(country)
     years = list(prebuilt.years)
     year_file_count = 0
     if DatasetLevel.NATIONAL in cache_year_file_levels(country):
         national = prebuilt.handlers[DatasetLevel.NATIONAL]
         year_file_count = sum(len(national.year_file_targets(year)) for year in years)
-    baseline_count = sum(
-        len(prebuilt.handlers[level].baseline_targets(year))
-        for year in years
-        for level in required_baseline_levels(country)
-    )
+    baseline_count = 0
+    if DatasetLevel.STATE_GROUP in baseline_levels:
+        groups = prebuilt.handlers[DatasetLevel.STATE_GROUP]
+        baseline_count = sum(len(groups.baseline_targets(year)) for year in years)
     return {
         "years": years,
         "artifact_counts": {"dataset": year_file_count, "baseline": baseline_count},
+        "state_baselines": DatasetLevel.STATE in baseline_levels,
     }
 
 

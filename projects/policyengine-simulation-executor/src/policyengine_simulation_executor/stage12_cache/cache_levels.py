@@ -9,10 +9,11 @@ to the v2 cache by itself.
 
 ``CACHE_BASELINE_LEVELS`` also decides which runs get a fixed cache ID at run
 time (``stage12_runtime.cached_simulation.qualifying_cache_identity``): only a
-run whose level the cache precomputes baselines for. Today that is the US
-state groups, the 20 groups a nationwide US report splits into. UK levels
-join at task 2.2 · 6; US single states only if task 2.1 is extended to the v2
-report app.
+run whose level the cache precomputes baselines for. For the US that is the
+20 groups of states a nationwide report splits into, then each single state
+on its own state year file (the state-level dataset). The group level stays
+first: the v2 snapshot warm-up calculates the first level's first target,
+which must be a region group. UK levels join at task 2.2 · 6.
 
 Every function reads the settings when called, so tests can replace them.
 """
@@ -27,7 +28,7 @@ CACHE_YEAR_FILE_LEVELS: dict[str, tuple[DatasetLevel, ...]] = {
 }
 # The levels whose current-law baselines the cache precomputes, per country.
 CACHE_BASELINE_LEVELS: dict[str, tuple[DatasetLevel, ...]] = {
-    "us": (DatasetLevel.STATE_GROUP,),
+    "us": (DatasetLevel.STATE_GROUP, DatasetLevel.STATE),
 }
 
 
