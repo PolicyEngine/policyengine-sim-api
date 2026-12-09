@@ -1,0 +1,1 @@
+The household function writes an Enum variable by name when the country model returns its values already decoded, as text, bytes or Enum members, both for one value and across axes. Before, such a value came back null, or as null axis values with an "Unable to calculate" warning.
