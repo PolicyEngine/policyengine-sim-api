@@ -284,9 +284,11 @@ def run_precompute(
     Takes the six Modal function handles as ``functions`` (each offering
     ``.remote``/``.spawn``) so the flow is testable with plain fakes. A
     whole dataset's year file is one ``build_dataset`` call; subset year
-    files are one ``build_state_datasets`` call per year and dataset. Each
-    baseline starts once the build of the year file it reads has finished,
-    when this run builds that file, and publishing waits for every build.
+    files are one ``build_state_datasets`` call per year and dataset. A
+    baseline on a whole-dataset year file starts once every whole-dataset
+    build of this run has finished; a baseline on a subset year file this run
+    builds (a state's) starts once every subset build of this run, for every
+    year, has finished. Publishing waits for every build.
     Everything crossing a handle is a plain dict (Modal's serialization
     boundary); it is validated back into models immediately on return.
     The determinism check recomputes the first computed baseline of each

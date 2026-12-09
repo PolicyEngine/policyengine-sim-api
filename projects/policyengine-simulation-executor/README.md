@@ -362,15 +362,16 @@ The precompute app fills a content-addressed GCS store for one country
 (`--country`, default `us`), planned by that country's level handlers
 (`src/policyengine_simulation_executor/stage12_cache/levels*.py`). For the
 US it builds the default dataset's year file for 2026, 2027 and 2025, the
-current-law baseline of each of the 20 groups of states per year, and state
+current-law baseline of each of the 20 groups of states per year, state
 year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
-and year. For the UK it computes the UK-wide current-law baseline per year,
-on the default dataset's year file, which UK-wide runs load under the fixed
-ID they already get; the UK has no years or year files yet, so it builds
-nothing. The deploy copies the files into the image, and the runtime loads
-them instead of computing them. Library logic
+and year, and each such state's current-law baseline on its own year file.
+For the UK it computes the UK-wide current-law baseline per year, on the
+default dataset's year file, which UK-wide runs load under the fixed ID they
+already get; the UK has no years or year files yet, so it builds nothing.
+The deploy copies the files into the image, and the runtime loads them
+instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
@@ -393,8 +394,8 @@ such layer, US only today. The layer downloads the country's full file set
 under `POLICYENGINE_DATA_FOLDER`, each file in
 `prebuilt/<country>/<dataset>/<state code or all>/` under its own name: for
 the US, about 430 MB of national year files and group-of-states baselines in
-`prebuilt/us/<default dataset>/all/`, plus several GB of state year files in
-`prebuilt/us/<state-level dataset>/<state>/`. It sits between the version
+`prebuilt/us/<default dataset>/all/`, plus several GB of state year files and
+state baselines in `prebuilt/us/<state-level dataset>/<state>/`. It sits between the version
 env and the source mount — do not reorder. Because the manifest is
 content-addressed and rides in the layer args, Modal's layer cache rebuilds
 the layer exactly when the file set changes and never otherwise; there is no

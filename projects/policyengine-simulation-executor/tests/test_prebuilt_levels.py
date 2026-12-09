@@ -121,13 +121,16 @@ def test_dataset_levels():
 
 
 class TestCountrySettings:
-    def test_us_builds_todays_files(self):
+    def test_us_builds_year_files_and_group_and_state_baselines(self):
         prebuilt = levels.prebuilt_for("us")
 
         assert prebuilt.country == US
         assert prebuilt.years == (2026, 2027, 2025)
         assert prebuilt.year_file_levels == (DatasetLevel.NATIONAL, DatasetLevel.STATE)
-        assert prebuilt.baseline_levels == (DatasetLevel.STATE_GROUP,)
+        assert prebuilt.baseline_levels == (
+            DatasetLevel.STATE_GROUP,
+            DatasetLevel.STATE,
+        )
         assert set(prebuilt.handlers) == {
             DatasetLevel.NATIONAL,
             DatasetLevel.STATE_GROUP,
@@ -296,16 +299,43 @@ class TestTargets:
             _state_target(state_code, state_fips)
             for state_code, state_fips in sorted(US_STATE_FIPS)
         ]
-        assert handler.baseline_targets(2026) == []
+
+    def test_state_baselines_on_each_states_year_file(self):
+        handler = levels.handler_for("us", DatasetLevel.STATE)
+
+        targets = handler.baseline_targets(2027)
+
+        assert [target.request for target in targets] == [
+            {
+                "country": "us",
+                "scope": "macro",
+                "region": f"state/{state_code.lower()}",
+                "time_period": 2027,
+            }
+            for state_code, _state_fips in sorted(US_STATE_FIPS)
+        ]
+        assert [target.year_file for target in targets] == [
+            _state_target(state_code, state_fips, year=2027)
+            for state_code, state_fips in sorted(US_STATE_FIPS)
+        ]
+        assert [target.label for target in targets[:2]] == ["state/ak", "state/al"]
+        assert {(target.country, target.level, target.year) for target in targets} == {
+            (US, DatasetLevel.STATE, 2027)
+        }
 
     def test_states_on_the_default_dataset_get_no_state_file(self, inputs):
         for region in inputs.regions:
             if region.state_code != "WY":
                 region.dataset_path = inputs.us_bundle.dataset_uris["populace_cps"]
 
-        targets = levels.handler_for("us", DatasetLevel.STATE).year_file_targets(2026)
+        handler = levels.handler_for("us", DatasetLevel.STATE)
 
-        assert [target.subset.code for target in targets] == ["WY"]
+        assert [target.subset.code for target in handler.year_file_targets(2026)] == [
+            "WY"
+        ]
+        assert [target.label for target in handler.baseline_targets(2026)] == [
+            "state/wy"
+        ]
 
     def test_a_state_without_a_row_filter_is_refused(self, inputs):
         inputs.regions[0].scoping_strategy = None
@@ -413,7 +443,10 @@ class TestWhatARunReads:
             region=group.code, scope_key=group.scoping_strategy.cache_key
         )
         assert scope("us", DatasetLevel.STATE_GROUP, group, state_level_dataset) is None
-        assert scope("us", DatasetLevel.STATE, utah, state_level_dataset) is None
+        assert scope("us", DatasetLevel.STATE, utah, state_level_dataset) == (
+            BaselineScope(region="state/ut", scope_key="row_filter:state_fips=49")
+        )
+        assert scope("us", DatasetLevel.STATE, utah, default_dataset) is None
         assert scope("us", DatasetLevel.DISTRICT, utah, state_level_dataset) is None
         assert scope(
             "uk", DatasetLevel.NATIONAL, RegionResolution(code="uk"), uk_default
@@ -436,6 +469,68 @@ class TestWhatARunReads:
             )
             is None
         )
+
+    @pytest.mark.parametrize(
+        ("state_code", "state_fips"), [("CA", 6), ("DC", 11), ("WY", 56)]
+    )
+    @pytest.mark.parametrize("year", [2025, 2026, 2027, 2030])
+    def test_a_state_run_on_its_own_year_file_gets_a_fixed_id_in_any_year(
+        self, state_level_dataset, state_code, state_fips, year
+    ):
+        region = RegionResolution(
+            code=f"state/{state_code.lower()}",
+            scoping_strategy=_state_filter(state_fips),
+            state_code=state_code,
+        )
+        run = _run(US, region, state_level_dataset, year=year)
+        handler = levels.handler_for(US, DatasetLevel.STATE)
+
+        assert handler.baseline_scope(run) == BaselineScope(
+            region=f"state/{state_code.lower()}",
+            scope_key=f"row_filter:state_fips={state_fips}",
+        )
+        assert handler.year_file_for(run) == _state_target(
+            state_code, state_fips, year=year
+        )
+
+    @pytest.mark.parametrize(
+        ("region", "on_the_default_dataset"),
+        [
+            pytest.param(
+                RegionResolution(
+                    code="state/ut", scoping_strategy=_state_filter(49), state_code="UT"
+                ),
+                True,
+                id="default-dataset",
+            ),
+            pytest.param(
+                RegionResolution(code="state/ut", scoping_strategy=_state_filter(49)),
+                False,
+                id="no-state-code",
+            ),
+            pytest.param(
+                RegionResolution(code="state/ut", state_code="UT"),
+                False,
+                id="no-row-filter",
+            ),
+            pytest.param(
+                RegionResolution(
+                    code="state/ut",
+                    scoping_strategy=_state_filter([49, 56]),
+                    state_code="UT",
+                ),
+                False,
+                id="several-states-in-one-filter",
+            ),
+        ],
+    )
+    def test_a_state_run_off_its_own_year_file_keeps_a_random_id(
+        self, default_dataset, state_level_dataset, region, on_the_default_dataset
+    ):
+        dataset = default_dataset if on_the_default_dataset else state_level_dataset
+        run = _run(US, region, dataset)
+
+        assert levels.handler_for(US, DatasetLevel.STATE).baseline_scope(run) is None
 
 
 @pytest.fixture
