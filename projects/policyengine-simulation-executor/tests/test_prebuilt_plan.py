@@ -3,9 +3,10 @@
 ``plan_artifacts_impl(bucket, country)`` asks each level handler of the
 country's settings for its year files and baselines, keys each with the
 run_simulation app's identities, and checks the store for each. The US plan
-lists the same files as before the handlers: 3 national year files, 153 state
-year files and 60 group baselines. The manifest lists every planned file with
-the SHA-256 and size the store recorded for it.
+lists the year files it listed before the handlers (3 national, 153 state),
+the 60 group baselines, and a baseline for each of the 51 states in each of
+the 3 years, on that state's year file. The manifest lists every planned file
+with the SHA-256 and size the store recorded for it.
 """
 
 from __future__ import annotations
@@ -100,17 +101,44 @@ class TestUsPlan:
         assert utah.folder == "prebuilt/us/populace_cps_local/UT"
         assert utah.region == "state/ut"
 
+    def test_baselines_per_year_groups_first_then_states(self, us_plan):
+        assert [
+            (entry.year, entry.level, entry.region) for entry in us_plan.baselines
+        ] == [
+            row
+            for year in YEARS
+            for row in [
+                *[
+                    (
+                        year,
+                        DatasetLevel.STATE_GROUP,
+                        "region_group/" + "+".join(sorted(group)),
+                    )
+                    for group in US_REGION_GROUPS
+                ],
+                *[
+                    (year, DatasetLevel.STATE, f"state/{code.lower()}")
+                    for code in STATE_CODES
+                ],
+            ]
+        ]
+
     def test_group_baselines_in_order(self, us_plan):
         national_by_year = {
             entry.year: entry
             for entry in us_plan.year_files
             if entry.level == DatasetLevel.NATIONAL
         }
+        group_baselines = [
+            entry
+            for entry in us_plan.baselines
+            if entry.level == DatasetLevel.STATE_GROUP
+        ]
 
         assert [
-            (entry.year, entry.request["region_group"]) for entry in us_plan.baselines
+            (entry.year, entry.request["region_group"]) for entry in group_baselines
         ] == [(year, list(group)) for year in YEARS for group in US_REGION_GROUPS]
-        for entry in us_plan.baselines:
+        for entry in group_baselines:
             national = national_by_year[entry.year]
             assert entry.level == DatasetLevel.STATE_GROUP
             assert entry.region == "region_group/" + "+".join(
@@ -122,7 +150,68 @@ class TestUsPlan:
             assert entry.folder == national.folder
             assert entry.simulation_id.startswith("bl3-")
             assert entry.path == (f"baselines/us/{entry.digest}/{entry.storage_id}.h5")
-        assert us_plan.baselines[15].label == "group 16 of 20"
+        assert group_baselines[15].label == "group 16 of 20"
+
+    def test_state_baselines_sit_on_their_state_year_files(self, us_plan):
+        state_file_by_year_and_code = {
+            (entry.year, entry.subset_code): entry
+            for entry in us_plan.year_files
+            if entry.level == DatasetLevel.STATE
+        }
+        state_baselines = [
+            entry for entry in us_plan.baselines if entry.level == DatasetLevel.STATE
+        ]
+
+        assert [(entry.year, entry.label) for entry in state_baselines] == [
+            (year, f"state/{code.lower()}") for year in YEARS for code in STATE_CODES
+        ]
+        for entry in state_baselines:
+            code = entry.region.removeprefix("state/").upper()
+            state_file = state_file_by_year_and_code[(entry.year, code)]
+            assert entry.request == {
+                "country": "us",
+                "scope": "macro",
+                "region": entry.region,
+                "time_period": entry.year,
+            }
+            assert entry.year_file_path == state_file.path
+            assert entry.year_file_filename == state_file.filename
+            assert entry.folder == state_file.folder
+            assert entry.folder == f"prebuilt/us/populace_cps_local/{code}"
+            assert entry.simulation_id.startswith("bl3-")
+            assert entry.path == (f"baselines/us/{entry.digest}/{entry.storage_id}.h5")
+        assert len({entry.simulation_id for entry in state_baselines}) == 153
+
+    def test_the_planned_state_id_is_the_id_a_state_run_gets(self, us_plan):
+        utah_2027 = [
+            entry
+            for entry in us_plan.baselines
+            if entry.level == DatasetLevel.STATE
+            and (entry.year, entry.region) == (2027, "state/ut")
+        ]
+        assert len(utah_2027) == 1
+        entry = utah_2027[0]
+        params = dict(entry.request)
+        region = runtime.resolve_region(
+            country_module=runtime._country_module("us"), country="us", params=params
+        )
+        dataset = runtime._resolve_dataset_selection(params, region_resolution=region)
+
+        assert (
+            deterministic_baseline_id(
+                BaselineIdentityRequest(
+                    params,
+                    country="us",
+                    dataset=dataset,
+                    policy=None,
+                    region_code=region.code,
+                    scoping_strategy=region.scoping_strategy,
+                    year=entry.year,
+                    state_code=region.state_code,
+                )
+            )
+            == entry.simulation_id
+        )
 
     def test_the_planned_id_is_the_id_a_run_gets(self, us_plan):
         entry = us_plan.baselines[15]
@@ -181,16 +270,6 @@ class TestUsPlan:
 
         with pytest.raises(RuntimeError, match="diverged"):
             precompute.plan_artifacts_impl(BUCKET, "us")
-
-
-@pytest.mark.usefixtures("inputs")
-def test_the_uk_plan_is_empty():
-    plan = precompute.plan_artifacts_impl(BUCKET, "uk")
-
-    assert plan.country == "uk"
-    assert (plan.year_files, plan.baselines, plan.source_files) == ([], [], [])
-    assert plan.receipt.default_dataset == "enhanced_frs"
-    assert plan.receipt.model_version == "2.0.0"
 
 
 @pytest.mark.usefixtures("inputs")
@@ -378,8 +457,20 @@ class TestManifest:
         assert manifest["country"] == "us"
         assert manifest["receipt"] == us_plan.receipt.model_dump()
         assert [artifact["kind"] for artifact in manifest["artifacts"]] == (
-            ["year_file"] * 156 + ["baseline"] * 60
+            ["year_file"] * 156 + ["baseline"] * (60 + 153)
         )
+        state_baselines = [
+            artifact
+            for artifact in manifest["artifacts"]
+            if artifact["kind"] == "baseline" and artifact["level"] == "state"
+        ]
+        assert [
+            (artifact["year"], artifact["region"], artifact["folder"])
+            for artifact in state_baselines[:2]
+        ] == [
+            (2026, "state/ak", "prebuilt/us/populace_cps_local/AK"),
+            (2026, "state/al", "prebuilt/us/populace_cps_local/AL"),
+        ]
         assert [artifact["path"] for artifact in manifest["artifacts"]] == [
             entry.path for entry in [*us_plan.year_files, *us_plan.baselines]
         ]

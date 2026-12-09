@@ -9,7 +9,11 @@ entries share one shape and record each file's SHA-256 and size, so the
 order, bytes and digests below were recorded from the new code for the fixed
 inputs in ``fixtures.us_prebuilt_inputs``. Write-once publishing, the
 ``MANIFEST_DIGEST=`` output line and the deployed marker are unchanged from
-``main`` before the handlers (commit 544ff628).
+``main`` before the handlers (commit 544ff628). The digests were recorded
+again on 2026-12-09, when each year's state baselines joined the manifest
+after its group baselines; those need the state level's fixed baseline IDs
+(``UsStateHandler.baseline_scope``), without which the plan stops at the
+first state baseline.
 """
 
 from __future__ import annotations
@@ -26,15 +30,15 @@ from policyengine_simulation_executor.artifact_store import ArtifactStore
 
 BUCKET = "bucket-pins"
 
-US_MANIFEST_DIGEST = "1461437612f03df403013e98fa10dfd65609ae828f31a79bf7adc899513a6d57"
+US_MANIFEST_DIGEST = "452231886ef522ec0ff0dd1d533976c9a6cee0d1fab13b715ab7c66b6c544e75"
 US_MANIFEST_BYTES_SHA256 = (
-    "0713954874042dfa47bc7a9cd717f0e174c78128e57d5b13c3c83afb37cca8e9"
+    "f518f2f6b2079892ce8c66171907d04606fdfb95e8ffadd6c2cc44ac0c55b915"
 )
 US_SPM_MANIFEST_DIGEST = (
-    "fced66e5754bd8bfae462e806d5215234eedc1ad69cfb78eba1e774c92b9d0b0"
+    "1a03702f445def8ce728e0c08cf9471b2feb6313300be9ea334ef6bda581d7bf"
 )
 US_SPM_MANIFEST_BYTES_SHA256 = (
-    "dce59ab37a9b46a91cea3fee94980efba2f865ce3c3b634a95ad7d63480affb2"
+    "0a81f78e6b29ad37d15a5c86ba0154426458eb724bd8d79f1bf8b64779ea0dd2"
 )
 
 
@@ -95,9 +99,9 @@ class TestManifestOfTheUsPlan:
                 + [("year_file", "state")] * 51
             ],
             *[
-                ("baseline", "state_group", year)
+                ("baseline", level, year)
                 for year in (2026, 2027, 2025)
-                for _group in range(20)
+                for level in ["state_group"] * 20 + ["state"] * 51
             ],
         ]
         assert [artifact.path for artifact in manifest.artifacts] == [

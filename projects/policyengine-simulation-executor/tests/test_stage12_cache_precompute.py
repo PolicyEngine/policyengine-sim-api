@@ -122,6 +122,50 @@ def _plan_with_state_datasets(*, exists: bool = False) -> PrecomputePlan:
     )
 
 
+def _state_baseline_entry(
+    year: int, state_code: str, *, exists: bool
+) -> BaselinePlanEntry:
+    digest = f"state-baseline-{year}-{state_code}"
+    return BaselinePlanEntry(
+        country="us",
+        year=year,
+        level="state",
+        region_codes=(f"state/{state_code.lower()}",),
+        state_code=state_code,
+        digest=digest,
+        path=f"baselines/us/{digest}/stage12-bl1-{state_code}.h5",
+        filename=f"stage12-bl1-{state_code}.h5",
+        folder=f"prebuilt/us/{REGIONAL_DATASET}/{state_code}",
+        simulation_id=f"stage12-bl1-{state_code}",
+        output_plan_sha256="b" * 64,
+        exists=exists,
+    )
+
+
+def _plan_with_state_baselines(
+    *, groups_exist: bool = False, states_exist: bool = False, verified: bool = False
+) -> PrecomputePlan:
+    """Plan each year's groups, then the UT and WY baselines on their state files."""
+    plan = _plan(exists=groups_exist, verified=verified)
+    baselines = []
+    for year in PLANNED_YEARS:
+        baselines.extend(entry for entry in plan.baselines if entry.year == year)
+        baselines.extend(
+            _state_baseline_entry(year, state_code, exists=states_exist)
+            for state_code in ("UT", "WY")
+        )
+    return plan.model_copy(
+        update={
+            "baselines": tuple(baselines),
+            "state_datasets": tuple(
+                _state_entry(year, state_code, exists=states_exist)
+                for year in PLANNED_YEARS
+                for state_code in ("UT", "WY")
+            ),
+        }
+    )
+
+
 class _FakeBlob:
     """A GCS blob over a dict, honouring create-only uploads."""
 
@@ -331,7 +375,7 @@ def test_precompute_finishes_dataset_wave_before_baseline_wave() -> None:
     assert len(dataset.spawn_calls) == 3
     assert len(baseline.spawn_calls) == 60
     assert verify.remote_calls == [
-        ("cache-bucket", plan.model_dump(), plan.baselines[0].model_dump())
+        ("cache-bucket", plan.model_dump(), [plan.baselines[0].model_dump()])
     ]
     assert digest == "manifest-digest"
     assert lines[-1] == "STAGE12_CACHE_MANIFEST_DIGEST=manifest-digest"
@@ -671,7 +715,7 @@ def test_a_run_with_no_new_baselines_still_checks_unverified_ones(
             run()
         assert publish.remote_calls == []
     assert verify.remote_calls == [
-        ("cache-bucket", plan.model_dump(), plan.baselines[0].model_dump())
+        ("cache-bucket", plan.model_dump(), [plan.baselines[0].model_dump()])
     ]
 
 

@@ -713,6 +713,99 @@ class TestModalPrecompute:
         run_call = next(call for call in calls if "modal run" in call)
         assert run_call.endswith("--force")
 
+    def test_precomputes_the_us_when_no_country_is_given(self, tmp_path):
+        """Without a country argument the US is precomputed, as before."""
+        result, calls, _ = self._run_with_fake_uv(tmp_path, "staging")
+
+        assert result.returncode == 0, result.stderr
+        run_call = next(call for call in calls if "modal run" in call)
+        assert run_call.endswith("src/modal/precompute_app.py --country us")
+
+    def test_passes_the_country_and_exports_its_digest(self, tmp_path):
+        """The UK step runs the same precompute app with --country uk."""
+        result, calls, github_out = self._run_with_fake_uv(
+            tmp_path,
+            "staging",
+            "false",
+            "uk",
+            fake_output="MANIFEST_DIGEST=uk123",
+        )
+
+        assert result.returncode == 0, result.stderr
+        run_call = next(call for call in calls if "modal run" in call)
+        assert run_call == (
+            "run --frozen modal run --env=staging "
+            "src/modal/precompute_app.py --country uk"
+        )
+        assert github_out == "manifest_digest=uk123\n"
+
+    def test_passes_the_country_with_force(self, tmp_path):
+        """Force applies to whichever country the step precomputes."""
+        result, calls, _ = self._run_with_fake_uv(tmp_path, "staging", "true", "uk")
+
+        assert result.returncode == 0, result.stderr
+        run_call = next(call for call in calls if "modal run" in call)
+        assert run_call.endswith("src/modal/precompute_app.py --country uk --force")
+
+    def test_deploy_workflow_precomputes_the_uk_after_the_us_and_before_deploy(
+        self,
+    ):
+        """The UK step is the US step's twin, and its digest reaches the deploy."""
+        reusable_workflow = (
+            REPO_ROOT / ".github" / "workflows" / "simulation-deploy.reusable.yml"
+        ).read_text(encoding="utf-8")
+        executor_job = reusable_workflow[
+            reusable_workflow.index("deploy_executor:") : reusable_workflow.index(
+                "update_routing:"
+            )
+        ]
+        assert "- name: Run UK artifact precompute" in executor_job
+
+        us_step = executor_job[
+            executor_job.index("- name: Run artifact precompute") : executor_job.index(
+                "- name: Run UK artifact precompute"
+            )
+        ]
+        uk_step = executor_job[
+            executor_job.index(
+                "- name: Run UK artifact precompute"
+            ) : executor_job.index("- name: Select versioned executor app")
+        ]
+        assert "id: precompute_uk" in uk_step
+        assert uk_step.rstrip().endswith(
+            'modal-precompute.sh "${{ inputs.modal_environment }}" '
+            '"${{ inputs.force_recompute }}" uk'
+        )
+        assert us_step.rstrip().endswith(
+            'modal-precompute.sh "${{ inputs.modal_environment }}" '
+            '"${{ inputs.force_recompute }}" us'
+        )
+        # Same environment as the US step, line for line.
+        for env_line in (
+            "MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}",
+            "MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}",
+            "POLICYENGINE_ARTIFACT_BUCKET: ${{ vars.POLICYENGINE_ARTIFACT_BUCKET }}",
+            "working-directory: projects/policyengine-simulation-executor",
+        ):
+            assert env_line in us_step
+            assert env_line in uk_step
+        assert executor_job.index("Run UK artifact precompute") < executor_job.index(
+            "Deploy versioned Modal executor"
+        )
+        assert (
+            "uk_manifest_digest: ${{ steps.precompute_uk.outputs.manifest_digest }}"
+            in executor_job
+        )
+        deploy_step = executor_job[
+            executor_job.index("Deploy versioned Modal executor") : executor_job.index(
+                "Run executor unit tests"
+            )
+        ]
+        assert (
+            "POLICYENGINE_UK_MANIFEST_DIGEST: "
+            "${{ steps.precompute_uk.outputs.manifest_digest }}" in deploy_step
+        )
+
     def test_fails_when_no_digest_line_is_emitted(self, tmp_path):
         """A run that never prints the digest contract must fail the job."""
         result, _, github_out = self._run_with_fake_uv(
@@ -793,13 +886,13 @@ class TestModalPrecompute:
         assert "GCP_CREDENTIALS_JSON: ${{ secrets.GCP_CREDENTIALS_JSON }}" in (
             deploy_step
         )
-        # The precompute, deploy, and record-marker steps each carry the
-        # bucket var.
+        # The US and UK precompute, deploy, and record-marker steps each
+        # carry the bucket var.
         assert (
             reusable_workflow.count(
                 "POLICYENGINE_ARTIFACT_BUCKET: ${{ vars.POLICYENGINE_ARTIFACT_BUCKET }}"
             )
-            == 3
+            == 4
         )
 
     def test_precompute_is_gated_by_the_shared_secret_sync(self):
@@ -965,10 +1058,18 @@ class TestModalRecordDeployment:
         assert result.returncode != 0
         assert calls == []
 
+    def test_requires_uk_manifest_digest_argument(self, tmp_path):
+        """Should fail before invoking anything without the UK digest."""
+        result, calls = self._run_with_fake_uv(tmp_path, "beta", "digest-abc")
+
+        assert result.returncode != 0
+        assert "UK manifest digest required" in result.stderr
+        assert calls == []
+
     def test_requires_artifact_bucket(self, tmp_path):
         """Should fail before invoking anything without the bucket env."""
         result, calls = self._run_with_fake_uv(
-            tmp_path, "beta", "digest-abc", bucket=None
+            tmp_path, "beta", "digest-abc", "digest-uk", bucket=None
         )
 
         assert result.returncode != 0
@@ -976,13 +1077,16 @@ class TestModalRecordDeployment:
         assert calls == []
 
     def test_invokes_the_recorder_module(self, tmp_path):
-        """The exact python -m invocation, environment and digest threaded."""
-        result, calls = self._run_with_fake_uv(tmp_path, "beta", "digest-abc")
+        """The exact python -m invocation, environment and both digests threaded."""
+        result, calls = self._run_with_fake_uv(
+            tmp_path, "beta", "digest-abc", "digest-uk"
+        )
 
         assert result.returncode == 0, result.stderr
         assert calls == [
             "run --frozen python -m src.modal.utils.record_deployment "
-            "--environment beta --manifest-digest digest-abc"
+            "--environment beta --manifest-digest digest-abc "
+            "--uk-manifest-digest digest-uk"
         ]
 
     def test_deploy_workflow_records_marker(self):
@@ -993,7 +1097,8 @@ class TestModalRecordDeployment:
 
         invocation = (
             'modal-record-deployment.sh "${{ inputs.release_environment }}" '
-            '"${{ needs.deploy_executor.outputs.manifest_digest }}"'
+            '"${{ needs.deploy_executor.outputs.manifest_digest }}" '
+            '"${{ needs.deploy_executor.outputs.uk_manifest_digest }}"'
         )
         assert invocation in reusable_workflow
 

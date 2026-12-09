@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+# The plan's two baseline levels: the 20 groups of states a segmented
+# nationwide US run splits into, and single states on their state year files.
+GROUP_BASELINE_LEVEL = "state_group"
+STATE_BASELINE_LEVEL = "state"
 
 
 class StrictCacheModel(BaseModel):
@@ -63,17 +68,24 @@ class StateDatasetPlanEntry(StrictCacheModel):
 
 
 class BaselinePlanEntry(StrictCacheModel):
-    """One planned baseline for a year and region group.
+    """One planned baseline for a year and a region group or single state.
 
-    ``filename`` is the name .py saves and loads, beside the year file it is
-    computed on, so ``folder`` is that year file's prebuilt folder.
-    ``exists`` records whether the bucket already holds the file.
+    ``level`` is ``state_group`` for a group of states, with its
+    ``segment_index`` in the national partition and no ``state_code``, or
+    ``state`` for a single state, whose only region code is that state's,
+    with its ``state_code`` and no ``segment_index``. ``filename`` is the
+    name .py saves and loads, beside the year file it is computed on, so
+    ``folder`` is that year file's prebuilt folder: the national one for a
+    group, the state's own for a state. ``exists`` records whether the
+    bucket already holds the file.
     """
 
     country: str
     year: int
-    segment_index: Annotated[int, Field(ge=0, lt=20)]
+    level: Literal["state_group", "state"] = GROUP_BASELINE_LEVEL
+    segment_index: Annotated[int, Field(ge=0, lt=20)] | None = None
     region_codes: Annotated[tuple[str, ...], Field(min_length=1)]
+    state_code: str | None = None
     digest: str
     path: str
     filename: str
@@ -81,6 +93,24 @@ class BaselinePlanEntry(StrictCacheModel):
     simulation_id: str
     output_plan_sha256: str
     exists: bool
+
+    @model_validator(mode="after")
+    def _fields_match_the_level(self) -> BaselinePlanEntry:
+        if self.level == GROUP_BASELINE_LEVEL:
+            if self.segment_index is None or self.state_code is not None:
+                msg = "a group baseline has a segment index and no state code"
+                raise ValueError(msg)
+        elif (
+            self.segment_index is not None
+            or not self.state_code
+            or len(self.region_codes) != 1
+        ):
+            msg = (
+                "a state baseline has a state code, one region code and no "
+                "segment index"
+            )
+            raise ValueError(msg)
+        return self
 
 
 class PrecomputePlan(StrictCacheModel):
@@ -138,10 +168,13 @@ class StateDatasetBuildResult(CacheObject):
 
 
 class BaselineBuildResult(CacheObject):
-    """A computed baseline file and whether this run uploaded it."""
+    """A computed baseline file and whether this run uploaded it.
+
+    ``segment_index`` is a group baseline's, and None for a state's.
+    """
 
     year: int
-    segment_index: int
+    segment_index: int | None = None
     simulation_id: str
     cache_outcome: Literal["hit", "incomplete", "miss"] | None
     uploaded: bool
@@ -191,8 +224,28 @@ class StateDatasetManifestArtifact(StrictCacheModel):
     size_bytes: int
 
 
+class StateBaselineManifestArtifact(StrictCacheModel):
+    """One state's current-law baseline, placed beside its state year file.
+
+    Its own type, so ``baseline`` entries stay the region groups' baselines:
+    the cache release a deployed worker reports counts only those.
+    """
+
+    type: Literal["state_baseline"]
+    path: str
+    filename: str
+    folder: str
+    state_code: str
+    region: str
+    year: int
+    identity_digest: str
+    content_sha256: str
+    size_bytes: int
+
+
 CacheManifestEntry = Annotated[
-    ManifestArtifact | StateDatasetManifestArtifact, Field(discriminator="type")
+    ManifestArtifact | StateDatasetManifestArtifact | StateBaselineManifestArtifact,
+    Field(discriminator="type"),
 ]
 
 

@@ -3,9 +3,10 @@
 At run time the worker takes each run's prebuilt folder from the handlers
 (``levels.prebuilt_dataset_folder``) and its baseline's scope key from the
 handler's ``baseline_scope``. A fixed cache ID still needs a current-law
-baseline whose region group lists only states, and a level the v2 cache
-precomputes baselines for (``cache_levels``). The precompute writes year
-files through the handlers' ``write_year_files``.
+baseline at a level the v2 cache precomputes baselines for
+(``cache_levels``): a region group that lists only states, or a single state
+on its state year file, whose identity names that file. The precompute
+writes year files through the handlers' ``write_year_files``.
 
 The inputs are the fixed stand-ins in ``fixtures.v2_cache_us_inputs``.
 """
@@ -21,6 +22,10 @@ from fixtures.v2_cache_us_inputs import (
     STATE_LEVEL_DATASET,
     enable_fixed_spm,
     install_v2_cache_us_inputs,
+)
+from policyengine_simulation_contract.stage12_execution import (
+    GeographySelection,
+    SimulationRole,
 )
 from policyengine_simulation_executor import simulation_runtime
 from policyengine_simulation_executor.stage12_cache import (
@@ -42,6 +47,23 @@ from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
 BUCKET = "bucket-runtime-handlers"
 NATIONAL_FOLDER = f"prebuilt/us/{DEFAULT_DATASET}/all"
 FIRST_GROUP = tuple(US_REGION_GROUPS[0])
+CALIFORNIA_FOLDER = f"prebuilt/us/{STATE_LEVEL_DATASET}/CA"
+
+
+def _state_request(year: int, region: str, *, reform: bool = False):
+    """Return a single-state request: a group request without its region group.
+
+    Only the geography and options change. The provenance and population stay
+    the default dataset's, which the cache identity rule does not read; the
+    entry service sends the state's own dataset.
+    """
+    request = scoped_planned_simulation(year, FIRST_GROUP, reform=reform)
+    return request.model_copy(
+        update={
+            "geography": GeographySelection(country="us", region=region),
+            "options": {},
+        }
+    )
 
 
 @pytest.fixture
@@ -222,6 +244,118 @@ class TestFixedIdsThroughTheHandlers:
         assert scope is not None
         assert scope.scope_key
         assert recorded_build(group_with_a_district).kind == "random"
+
+
+class TestSingleStateFixedIds:
+    """A current-law single-state run on its state year file gets a fixed cache ID."""
+
+    def test_the_identity_names_the_states_year_file(self, us_inputs, recorded_build):
+        from policyengine_simulation_executor.stage12_cache import keys
+        from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+            baseline_identity,
+        )
+
+        _simulation, group = baseline_identity(2026, FIRST_GROUP)
+
+        built = recorded_build(_state_request(2026, "state/ca"))
+
+        state_year_file = keys.collect_state_dataset_identity(
+            us_inputs.stage12_bundle,
+            country="us",
+            year=2026,
+            dataset=STATE_LEVEL_DATASET,
+            state_code="CA",
+            state_fips=6,
+            filter_variable="state_fips",
+        )
+        expected = keys.Stage12BaselineCacheIdentity(
+            dataset=state_year_file,
+            region_codes=("state/ca",),
+            scope_key="row_filter:state_fips=6",
+            output_plan_sha256=group.output_plan_sha256,
+            spm=group.spm,
+        )
+        assert built.kind == "cached"
+        assert built.arguments["id"] == expected.simulation_id
+
+    def test_each_state_and_year_gets_its_own_identity(self, recorded_build):
+        ids = {
+            recorded_build(_state_request(year, region)).arguments["id"]
+            for year in (2026, 2027)
+            for region in ("state/ca", "state/ut")
+        }
+
+        assert len(ids) == 4
+
+    def test_a_reformed_state_run_gets_a_random_id(self, recorded_build):
+        built = recorded_build(_state_request(2026, "state/ca", reform=True))
+
+        assert built.kind == "random"
+
+    def test_a_state_run_with_a_policy_gets_a_random_id(self, recorded_build):
+        request = _state_request(2026, "state/ca").model_copy(
+            update={"policy": {"gov.irs.credits.ctc.amount.base[0].amount": 1}}
+        )
+
+        assert request.role is SimulationRole.BASELINE
+        assert recorded_build(request).kind == "random"
+
+    def test_no_fixed_id_while_the_cache_precomputes_no_state_baselines(
+        self, recorded_build, monkeypatch
+    ):
+        from policyengine_simulation_executor.stage12_cache import cache_levels
+        from policyengine_simulation_executor.stage12_cache.levels import (
+            DatasetLevel,
+        )
+
+        monkeypatch.setattr(
+            cache_levels,
+            "CACHE_BASELINE_LEVELS",
+            {"us": (DatasetLevel.STATE_GROUP,)},
+        )
+
+        assert recorded_build(_state_request(2026, "state/ca")).kind == "random"
+        assert recorded_build(scoped_planned_simulation(2026, FIRST_GROUP)).kind == (
+            "cached"
+        )
+
+    def test_a_district_run_gets_a_random_id(self, recorded_build):
+        built = recorded_build(_state_request(2026, "congressional_district/UT01"))
+
+        assert built.kind == "random"
+
+    def test_a_failing_state_year_file_lookup_gives_a_random_id(
+        self, recorded_build, monkeypatch
+    ):
+        from policyengine_simulation_executor.stage12_runtime import (
+            cached_simulation,
+        )
+
+        def fail(*_args, **_kwargs):
+            msg = "state year file identity failed"
+            raise RuntimeError(msg)
+
+        monkeypatch.setattr(cached_simulation, "collect_state_dataset_identity", fail)
+
+        assert recorded_build(_state_request(2026, "state/ca")).kind == "random"
+
+    def test_every_planned_state_baseline_is_the_one_a_state_run_reads(
+        self, recorded_build
+    ):
+        plan = precompute.plan_artifacts_impl(BUCKET)
+        # California is also a group of its own, whose baseline sits in the
+        # national folder.
+        state_baselines = [
+            entry for entry in plan.baselines if entry.folder != NATIONAL_FOLDER
+        ]
+
+        assert len(state_baselines) == 153
+        for entry in state_baselines:
+            built = recorded_build(_state_request(entry.year, entry.region_codes[0]))
+            assert built.arguments["id"] == entry.simulation_id
+            assert entry.folder == (
+                f"prebuilt/us/{STATE_LEVEL_DATASET}/{entry.state_code}"
+            )
 
 
 class _StoppedAfterLoadingError(Exception):
@@ -468,6 +602,89 @@ class TestBuildersThroughTheHandlers:
             precompute.compute_baseline_impl(BUCKET, baseline)
 
         assert loads == [str(us_inputs.data_folder / baseline.folder)]
+
+    def test_a_state_baseline_is_computed_beside_its_state_year_file(
+        self, us_inputs, monkeypatch
+    ):
+        plan = precompute.plan_artifacts_impl(BUCKET)
+        state_year_file = next(
+            entry
+            for entry in plan.state_datasets
+            if entry.year == 2026 and entry.state_code == "CA"
+        )
+        baseline = next(
+            entry
+            for entry in plan.baselines
+            if entry.year == 2026 and entry.folder == CALIFORNIA_FOLDER
+        )
+        us_inputs.cache_bucket.store(state_year_file.path, b"rows of CA")
+        folder = us_inputs.data_folder / CALIFORNIA_FOLDER
+        seen = []
+
+        def calculate(simulation):
+            seen.append(
+                (
+                    simulation.geography.region,
+                    sorted(path.name for path in folder.glob("*.h5")),
+                )
+            )
+            (folder / baseline.filename).write_bytes(b"state baseline output")
+            return SimpleNamespace(frames={}, cache_outcome="miss")
+
+        monkeypatch.setattr(
+            precompute_baselines.stage12_simulation,
+            "calculate_simulation_frames",
+            calculate,
+        )
+
+        result = precompute.compute_baseline_impl(BUCKET, baseline)
+
+        assert baseline.folder == CALIFORNIA_FOLDER
+        assert seen == [("state/ca", [state_year_file.filename])]
+        assert (folder / state_year_file.filename).read_bytes() == b"rows of CA"
+        assert result.uploaded is True
+        assert result.segment_index is None
+        assert us_inputs.cache_bucket.objects[baseline.path] == (
+            b"state baseline output"
+        )
+        assert not (us_inputs.data_folder / NATIONAL_FOLDER).exists()
+
+    def test_the_state_baseline_calculation_reads_the_state_folder(
+        self, us_inputs, monkeypatch, tmp_path
+    ):
+        """The real prebuilt-folder lookup finds the downloaded state year file."""
+        from contextlib import nullcontext
+
+        from fixtures.state_dataset_sources import write_year_file
+
+        plan = precompute.plan_artifacts_impl(BUCKET)
+        state_year_file = next(
+            entry
+            for entry in plan.state_datasets
+            if entry.year == 2026 and entry.state_code == "CA"
+        )
+        baseline = next(
+            entry
+            for entry in plan.baselines
+            if entry.year == 2026 and entry.folder == CALIFORNIA_FOLDER
+        )
+        stamped = write_year_file(tmp_path, year=2026, dataset=STATE_LEVEL_DATASET)
+        us_inputs.cache_bucket.store(state_year_file.path, stamped.read_bytes())
+        loads = []
+
+        def load_dataset(_params, *, selection, country_module, data_folder=None):
+            loads.append((selection.name, data_folder))
+            raise _StoppedAfterLoadingError
+
+        monkeypatch.setattr(simulation_runtime, "setup_gcp_credentials", nullcontext)
+        monkeypatch.setattr(simulation_runtime, "_load_dataset", load_dataset)
+
+        with pytest.raises(_StoppedAfterLoadingError):
+            precompute.compute_baseline_impl(BUCKET, baseline)
+
+        assert loads == [
+            (STATE_LEVEL_DATASET, str(us_inputs.data_folder / CALIFORNIA_FOLDER))
+        ]
 
     def test_the_state_folder_of_a_plan_entry_is_the_handlers(self, us_inputs):
         plan = precompute.plan_artifacts_impl(BUCKET)

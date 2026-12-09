@@ -115,10 +115,11 @@ def qualifying_baseline_identity(
     Qualifying means the simulation's bytes are a pure function of the
     installed version-set: current-law policy, macro scope, and a run whose
     level handler gives a baseline scope (today the unscoped US and UK
-    national runs and the US groups of states). The handler decides by the
-    run alone, never by the precomputed years: a qualifying run in a year that
-    is not precomputed still gets a fixed ID, misses, and computes — a free
-    in-process-cache win for warm containers.
+    national runs, the US groups of states, and single US states on the
+    state-level dataset). The handler decides by the run alone, never by the
+    precomputed years: a qualifying run in a year that is not precomputed
+    still gets a fixed ID, misses, and computes — a free in-process-cache win
+    for warm containers.
 
     Both the runtime reader (via ``deterministic_baseline_id``) and the
     precompute writer derive identity through THIS function, so writer and

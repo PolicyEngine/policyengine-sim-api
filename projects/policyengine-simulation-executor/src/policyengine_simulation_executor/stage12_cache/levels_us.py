@@ -1,17 +1,19 @@
 """The US level handlers: national, group-of-states, state and district runs.
 
 The US precompute builds the default dataset's year file and each state's
-rows of the state-level dataset (ACS-local) for 2026, 2027 and 2025, and the
+rows of the state-level dataset (ACS-local) for 2026, 2027 and 2025, the
 current-law baseline of each of the 20 groups of states a segmented
-nationwide run splits into. A national, group or state run reads its year
-file from its prebuilt folder; a district reads its state's file.
+nationwide run splits into, and the current-law baseline of each state on its
+own state year file. A national, group or state run reads its year file from
+its prebuilt folder; a district reads its state's file. The current-law
+baselines of national and group runs on the default dataset, and of
+single-state runs on the state-level dataset, get fixed IDs; district runs
+keep random ones.
 """
 
 from __future__ import annotations
 
 import gc
-import logging
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from policyengine.core.scoping_strategy import RegionGroupStrategy, RowFilterStrategy
@@ -27,6 +29,8 @@ from policyengine_simulation_executor.stage12_cache.levels import (
     SubsetFilter,
     YearFileTarget,
     prebuilt_folder,
+    prebuilt_year_file_folder,
+    write_whole_dataset_year_files,
     year_file_name,
 )
 from policyengine_simulation_executor.stage12_cache.partition import (
@@ -38,12 +42,12 @@ from policyengine_simulation_executor.stage12_cache.state_datasets import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from pathlib import Path
     from types import ModuleType
 
     from microdf import MicroDataFrame
     from policyengine.core import Simulation
 
-logger = logging.getLogger(__name__)
 
 US = "us"
 # The user-facing priority order (2026 first); with parallel builds it only
@@ -146,36 +150,10 @@ class _UsLevel:
         return None
 
     def baked_data_folder(self, run: RunScope, data_folder: str) -> str | None:
-        """Return the folder of ``run``'s year file if it is there and .py reuses it.
-
-        A file that fails .py's reuse checks would make ``ensure_datasets``
-        rebuild the whole dataset inside the prebuilt folder, so the run
-        reads today's folders instead.
-        """
-        target = self.year_file_for(run)
-        if target is None:
-            return None
-        folder = Path(data_folder) / target.folder
-        year_file = folder / year_file_name(target)
-        if not year_file.is_file():
-            return None
-        try:
-            problem = year_file_reuse_problem(year_file, target.dataset)
-        except ImportError:
-            # The reuse checks read private .py helpers. If an upgrade moves
-            # one, the request prepares its dataset instead of failing.
-            logger.warning(
-                "Not reading the prebuilt year file %s: .py's year-file reuse "
-                "checks could not be imported",
-                year_file,
-            )
-            return None
-        if problem is not None:
-            logger.warning(
-                "Not reading the prebuilt year file %s: %s", year_file, problem
-            )
-            return None
-        return str(folder)
+        """Return the folder of ``run``'s year file if it is there and .py reuses it."""
+        return prebuilt_year_file_folder(
+            self.year_file_for(run), data_folder, year_file_reuse_problem
+        )
 
     def baseline_scope(self, run: RunScope) -> BaselineScope | None:  # noqa: ARG002  # overridden by the levels with fixed baseline IDs
         """Return no scope: this level's baselines get random IDs."""
@@ -198,25 +176,7 @@ class UsNationalHandler(_UsLevel):
         work_folder: Path,  # noqa: ARG002  # the default dataset's source file sits in the image data folder
     ) -> Mapping[YearFileTarget, Path]:
         """Prepare each year file in the image data folder, beside its source file."""
-        from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch resolve_data_folder
-            resolve_data_folder,
-        )
-
-        data_folder = resolve_data_folder()
-        written: dict[YearFileTarget, Path] = {}
-        for target in targets:
-            if target.level != self.level or target.subset is not None:
-                msg = f"Not a whole-dataset national year file: {target}"
-                raise ValueError(msg)
-            _us_country_module().ensure_datasets(
-                datasets=[target.dataset], years=[year], data_folder=data_folder
-            )
-            year_file = Path(data_folder) / year_file_name(target)
-            if not year_file.exists():
-                msg = f"ensure_datasets produced no file at {year_file}"
-                raise RuntimeError(msg)
-            written[target] = year_file
-        return written
+        return write_whole_dataset_year_files(US, self.level, year, targets)
 
     def year_file_for(self, run: RunScope) -> YearFileTarget | None:
         """Return the default dataset's year file."""
@@ -321,6 +281,31 @@ class UsStateHandler(_UsLevel):
             key=lambda target: target.subset.code if target.subset else "",
         )
 
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:
+        """Return each state's current-law baseline, on that state's year file.
+
+        One target per state year file, in the same order (by state code): a
+        state whose runs load the default dataset gets neither, since its
+        runs read the national year file and keep random baseline IDs.
+        """
+        return [
+            BaselineTarget(
+                country=US,
+                level=self.level,
+                year=year,
+                request={
+                    "country": US,
+                    "scope": "macro",
+                    "region": year_file.subset.region,
+                    "time_period": year,
+                },
+                year_file=year_file,
+                label=year_file.subset.region,
+            )
+            for year_file in self.year_file_targets(year)
+            if year_file.subset is not None
+        ]
+
     def write_year_files(
         self, year: int, targets: Sequence[YearFileTarget], work_folder: Path
     ) -> Mapping[YearFileTarget, Path]:
@@ -415,6 +400,23 @@ class UsStateHandler(_UsLevel):
             return None
         return _state_year_file(run.year, run.dataset.name, subset)
 
+    def baseline_scope(self, run: RunScope) -> BaselineScope | None:
+        """Give a single-state run on its own state's year file a fixed ID.
+
+        That is a run on the state-level dataset (ACS-local) whose region has
+        a state code and a one-value row filter, in any year: a year the image
+        has no baseline for still gets the ID, misses and computes. The
+        baseline nests that state year file's identity. A state run on the
+        default dataset reads the national year file and keeps a random ID.
+        """
+        year_file = self.year_file_for(run)
+        if year_file is None or year_file.subset is None:
+            return None
+        return BaselineScope(
+            region=run.region.code,
+            scope_key=year_file.subset.scoping_strategy.cache_key,
+        )
+
 
 class UsDistrictHandler(_UsLevel):
     """A congressional-district run: its state's year file, filtered at run time."""
@@ -503,7 +505,11 @@ def _prepare_us_baseline_outputs(baseline: Simulation) -> None:
 
 
 def us_prebuilt() -> CountryPrebuilt:
-    """Return the US settings: today's files, through the four US handlers."""
+    """Return the US settings, through the four US handlers.
+
+    Year files for the nation and each state; current-law baselines for each
+    group of states and each state.
+    """
     handlers = (
         UsNationalHandler(),
         UsStateGroupHandler(),
@@ -514,7 +520,7 @@ def us_prebuilt() -> CountryPrebuilt:
         country=US,
         years=US_PREBUILT_YEARS,
         year_file_levels=(DatasetLevel.NATIONAL, DatasetLevel.STATE),
-        baseline_levels=(DatasetLevel.STATE_GROUP,),
+        baseline_levels=(DatasetLevel.STATE_GROUP, DatasetLevel.STATE),
         handlers={handler.level: handler for handler in handlers},
         classify=us_level_of,
         baseline_output_preparer=_prepare_us_baseline_outputs,

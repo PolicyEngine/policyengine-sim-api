@@ -13,7 +13,9 @@ pass are what ``main`` did on 2026-11-25 (commit 544ff628), for the fixed
 inputs in ``fixtures.us_prebuilt_inputs``, and must not change. The approved
 1.6 · 1 design (section 2) replaced the ``bl1`` IDs with ``bl3`` ones and moved
 image files to ``prebuilt/``, so the IDs, store paths and folders were
-recorded from the new code.
+recorded from the new code. Tracker task 2.1 · 2 of "14. Report runtimes"
+gave current-law single-state runs on the state-level dataset fixed IDs too
+(``TestSingleStateBaselineIds``); every other request here is unchanged.
 """
 
 from __future__ import annotations
@@ -29,7 +31,11 @@ from fixtures.us_prebuilt_inputs import (
 )
 from policyengine.core.scoping_strategy import RegionGroupStrategy, RowFilterStrategy
 from policyengine_simulation_contract.spm import SPMInputError
-from policyengine_simulation_executor import baseline_artifacts, precompute
+from policyengine_simulation_executor import (
+    artifact_keys,
+    baseline_artifacts,
+    precompute,
+)
 from policyengine_simulation_executor import simulation_runtime as runtime
 from policyengine_simulation_executor.region_resolution import RegionResolution
 from policyengine_simulation_executor.simulation_runtime import DatasetSelection
@@ -37,6 +43,11 @@ from policyengine_simulation_executor.stage12_cache import levels, levels_us
 
 US_NATIONAL_2026_ID = "bl3-48380a609a4e26de"
 US_CALIFORNIA_GROUP_2026_ID = "bl3-ef3ab6b4dce1d62a"
+US_CALIFORNIA_STATE_2026_ID = "bl3-e3b7b556b23c289a"
+US_CALIFORNIA_STATE_2026_PATH = (
+    "baselines/us/e3b7b556b23c289a7dd14c70b08b94f8fdd9cf76e7e927a838107d5a5a39caff/"
+    "bl3-e3b7b556b23c289a.h5"
+)
 DEFAULT_DATASET = DatasetSelection(
     "populace_cps", "hf://org/repo/populace_cps.h5@rev-abc", is_default=True
 )
@@ -85,6 +96,145 @@ def _region_group_request(group, year=2026):
         scoping_strategy=resolution.scoping_strategy,
         year=year,
     )
+
+
+def _state_request(region, year=2026, **overrides):
+    """Return a state run's identity request, resolved as the runtime resolves it."""
+    params = {"country": "us", "scope": "macro", "region": region, "time_period": year}
+    resolution = runtime.resolve_region(
+        country_module=runtime._country_module("us"), country="us", params=params
+    )
+    request_facts = {
+        "params": params,
+        "dataset": runtime._resolve_dataset_selection(
+            params, region_resolution=resolution
+        ),
+        "region_code": resolution.code,
+        "scoping_strategy": resolution.scoping_strategy,
+        "state_code": resolution.state_code,
+        "year": year,
+    }
+    request_facts.update(overrides)
+    return _identity_request(**request_facts)
+
+
+@pytest.mark.usefixtures("us_inputs")
+class TestSingleStateBaselineIds:
+    """Current-law single-state runs on the state-level dataset get fixed IDs.
+
+    The baseline nests the state's own year file, the one the precompute
+    plans for that state, so a baseline baked beside that file is found.
+    """
+
+    def test_california_current_law(self):
+        request = _state_request("state/ca")
+
+        identity = baseline_artifacts.qualifying_baseline_identity(request)
+
+        assert request.dataset == STATE_LEVEL_DATASET
+        assert identity is not None
+        assert identity.region == "state/ca"
+        assert identity.scope_key == "row_filter:state_fips=6"
+        assert identity.year_file.subset == {
+            "region": "state/ca",
+            "variable": "state_fips",
+            "value": 6,
+        }
+        assert identity.year_file.folder == "prebuilt/us/populace_cps_local/CA"
+        planned_year_files = {
+            target.subset.code: target
+            for target in levels.handler_for(
+                "us", levels.DatasetLevel.STATE
+            ).year_file_targets(2026)
+        }
+        assert identity.year_file.digest == (
+            artifact_keys.year_file_identity(planned_year_files["CA"]).digest
+        )
+        assert identity.simulation_id == US_CALIFORNIA_STATE_2026_ID
+        assert identity.store_path == US_CALIFORNIA_STATE_2026_PATH
+        assert baseline_artifacts.deterministic_baseline_id(request) == (
+            US_CALIFORNIA_STATE_2026_ID
+        )
+
+    def test_each_state_and_year_gets_its_own_id(self):
+        ids = {
+            (region, year): baseline_artifacts.deterministic_baseline_id(
+                _state_request(region, year)
+            )
+            for region in ("state/ca", "state/ut", "state/dc")
+            for year in (2025, 2026, 2027)
+        }
+
+        assert all(
+            simulation_id is not None and simulation_id.startswith("bl3-")
+            for simulation_id in ids.values()
+        )
+        assert len(set(ids.values())) == len(ids)
+        assert US_CALIFORNIA_GROUP_2026_ID not in ids.values()
+
+    def test_a_state_run_builds_its_baseline_under_the_fixed_id(self, monkeypatch):
+        from policyengine_simulation_executor import stage_reporting_simulation
+
+        monkeypatch.setattr(
+            baseline_artifacts,
+            "ArtifactBaselineSimulation",
+            lambda **kwargs: SimpleNamespace(kind="artifact", **kwargs),
+        )
+        monkeypatch.setattr(
+            stage_reporting_simulation,
+            "StageReportingSimulation",
+            lambda **kwargs: SimpleNamespace(kind="plain", **kwargs),
+        )
+        params = {
+            "country": "us",
+            "scope": "macro",
+            "region": "state/ca",
+            "time_period": 2026,
+        }
+        region = runtime.resolve_region(
+            country_module=runtime._country_module("us"), country="us", params=params
+        )
+
+        baseline = runtime._build_simulation(
+            params,
+            dataset="california year file",
+            dataset_selection=runtime._resolve_dataset_selection(
+                params, region_resolution=region
+            ),
+            policy=None,
+            region=region,
+        )
+
+        assert baseline.kind == "artifact"
+        assert baseline.id == US_CALIFORNIA_STATE_2026_ID
+        assert baseline.dataset == "california year file"
+        assert baseline.scoping_strategy == region.scoping_strategy
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [
+            pytest.param({"policy": {"gov.irs.credits.ctc.amount": 1}}, id="reform"),
+            pytest.param(
+                {"params": {"country": "us", "scope": "household"}}, id="household"
+            ),
+            pytest.param({"dataset": DEFAULT_DATASET}, id="default-dataset"),
+            pytest.param(
+                {
+                    "region_code": "congressional_district/CA-01",
+                    "scoping_strategy": RowFilterStrategy(
+                        variable_name="congressional_district_geoid",
+                        variable_value=601,
+                    ),
+                },
+                id="congressional-district",
+            ),
+        ],
+    )
+    def test_state_level_requests_without_a_fixed_id(self, overrides):
+        request = _state_request("state/ca", **overrides)
+
+        assert baseline_artifacts.qualifying_baseline_identity(request) is None
+        assert baseline_artifacts.deterministic_baseline_id(request) is None
 
 
 @pytest.mark.usefixtures("us_inputs")

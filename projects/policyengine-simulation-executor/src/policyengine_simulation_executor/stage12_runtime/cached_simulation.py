@@ -20,8 +20,13 @@ from policyengine_simulation_executor.stage12_cache.cache_levels import (
 from policyengine_simulation_executor.stage12_cache.keys import (
     Stage12BaselineCacheIdentity,
     collect_baseline_identity,
+    collect_state_baseline_identity,
+    collect_state_dataset_identity,
 )
-from policyengine_simulation_executor.stage12_cache.levels import prebuilt_for
+from policyengine_simulation_executor.stage12_cache.levels import (
+    DatasetLevel,
+    prebuilt_for,
+)
 from policyengine_simulation_executor.stored_output import has_stored_output
 
 from .output_planning import validate_output_frames
@@ -31,7 +36,10 @@ if TYPE_CHECKING:
 
     from policyengine_simulation_contract.stage12_bundle import ResolvedStage12Bundle
 
-    from policyengine_simulation_executor.stage12_cache.levels import RunScope
+    from policyengine_simulation_executor.stage12_cache.levels import (
+        LevelHandler,
+        RunScope,
+    )
 
 logger = logging.getLogger(__name__)
 
@@ -49,25 +57,46 @@ def qualifying_cache_identity(
 ) -> Stage12BaselineCacheIdentity | None:
     """Return a safe cache identity, or None for an ineligible simulation.
 
-    A simulation qualifies when it is a current-law baseline whose region
-    group lists only states, its level (from the level handlers) is one the
-    cache precomputes baselines for (``cache_levels``), and the level's handler
-    gives it a baseline scope. The scope's cache key enters the identity. A
-    scope lookup that fails gives no identity, so the run computes its
-    baseline instead of failing.
+    A simulation qualifies when it is a current-law baseline, its level (from
+    the level handlers) is one the cache precomputes baselines for
+    (``cache_levels``), and the level's handler gives it a baseline scope
+    with a key, which enters the identity. Then:
+
+    * a run with a region group needs a group that lists only states, at the
+      group level; it is keyed on the default dataset's year file;
+    * a run without one needs the single-state level, and is keyed on the
+      state year file its handler says it reads. A state on the default
+      dataset gets no scope from its handler, so no identity.
+
+    A lookup that fails gives no identity, so the run computes its baseline
+    instead of failing.
     """
     if not _is_current_law_baseline(simulation):
         return None
-    region_codes = _state_region_group(simulation)
-    if region_codes is None:
+    if "region_group" in simulation.options:
+        region_codes = _state_region_group(simulation)
+        if region_codes is None:
+            return None
+        cached = _cached_level_scope(run, DatasetLevel.STATE_GROUP)
+        if cached is None:
+            return None
+        _handler, scope_key = cached
+        return collect_baseline_identity(
+            simulation,
+            resolved=resolved,
+            region_codes=region_codes,
+            scope_key=scope_key,
+            spm=spm,
+        )
+    cached = _cached_level_scope(run, DatasetLevel.STATE)
+    if cached is None:
         return None
-    scope_key = _cached_level_scope_key(run)
-    if scope_key is None:
-        return None
-    return collect_baseline_identity(
+    handler, scope_key = cached
+    return _single_state_identity(
         simulation,
         resolved=resolved,
-        region_codes=region_codes,
+        run=run,
+        handler=handler,
         scope_key=scope_key,
         spm=spm,
     )
@@ -92,22 +121,25 @@ def _state_region_group(
     return tuple(code for code in raw_group if isinstance(code, str))
 
 
-def _cached_level_scope_key(run: RunScope) -> str | None:
-    """Return the scope key of a run whose level the cache precomputes, or None.
+def _cached_level_scope(
+    run: RunScope, level: DatasetLevel
+) -> tuple[LevelHandler, str] | None:
+    """Return the handler and scope key of a run at ``level``, if the cache covers it.
 
-    The level's handler decides the scope, including that the run reads the
-    default dataset. None when the run's country has no handlers, its level
-    is not one the cache covers, the handler gives no scope or no key, or the
-    lookup fails, loading the handler settings included.
+    The level's handler decides the scope, including which dataset the run
+    must read. None when ``level`` is not one the cache precomputes baselines
+    for, the run's country has no handlers or the run is at another level,
+    the handler gives no scope or no key, or the lookup fails, loading the
+    handler settings included.
     """
+    if level not in cache_baseline_levels(run.country):
+        return None
     try:
         prebuilt = prebuilt_for(run.country)
-        level = None if prebuilt is None else prebuilt.level_of(run)
-        if prebuilt is None or level is None:
+        if prebuilt is None or prebuilt.level_of(run) is not level:
             return None
-        if level not in cache_baseline_levels(run.country):
-            return None
-        scope = prebuilt.handlers[level].baseline_scope(run)
+        handler = prebuilt.handlers[level]
+        scope = handler.baseline_scope(run)
     except Exception:  # noqa: BLE001  # a lookup failure costs a computed baseline, never the request; it is logged
         logger.warning(
             "Could not look up the baseline scope of %s region %s; computing "
@@ -120,7 +152,57 @@ def _cached_level_scope_key(run: RunScope) -> str | None:
     scope_key = None if scope is None else scope.scope_key
     if not isinstance(scope_key, str) or not scope_key:
         return None
-    return scope_key
+    return handler, scope_key
+
+
+def _single_state_identity(  # noqa: PLR0913  # the simulation, then what the handler and run give its key
+    simulation: PlannedSimulationExecutionInput,
+    *,
+    resolved: ResolvedStage12Bundle,
+    run: RunScope,
+    handler: LevelHandler,
+    scope_key: str,
+    spm: Mapping[str, Any] | None,
+) -> Stage12BaselineCacheIdentity | None:
+    """Return a single state's identity, keyed on its state year file, or None.
+
+    The state's region code is the identity's only region. None when the
+    handler names no state year file for the run, or the file's identity
+    can't be collected from the installed bundle.
+    """
+    try:
+        year_file = handler.year_file_for(run)
+        if (
+            year_file is None
+            or year_file.level is not DatasetLevel.STATE
+            or year_file.subset is None
+        ):
+            return None
+        state_dataset = collect_state_dataset_identity(
+            resolved,
+            country=simulation.geography.country,
+            year=simulation.year,
+            dataset=year_file.dataset,
+            state_code=year_file.subset.code,
+            state_fips=year_file.subset.value,
+            filter_variable=year_file.subset.variable,
+        )
+    except Exception:  # noqa: BLE001  # a lookup failure costs a computed baseline, never the request; it is logged
+        logger.warning(
+            "Could not look up the state year file of %s region %s; computing "
+            "its baseline under a random ID",
+            run.country,
+            run.region.code,
+            exc_info=True,
+        )
+        return None
+    return collect_state_baseline_identity(
+        simulation,
+        state_dataset=state_dataset,
+        region_code=run.region.code,
+        scope_key=scope_key,
+        spm=spm,
+    )
 
 
 class Stage12CachedSimulation(Simulation):

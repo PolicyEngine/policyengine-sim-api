@@ -25,11 +25,11 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
-    from pathlib import Path
 
     from policyengine.core import Simulation
     from policyengine.core.scoping_strategy import RowFilterStrategy
@@ -289,6 +289,82 @@ def year_file_name(target: YearFileTarget) -> str:
         resolve_dataset_reference(target.country, target.dataset)
     )
     return f"{stem}_year_{target.year}.h5"
+
+
+def write_whole_dataset_year_files(
+    country: str,
+    level: DatasetLevel,
+    year: int,
+    targets: Sequence[YearFileTarget],
+) -> Mapping[YearFileTarget, Path]:
+    """Prepare each whole-dataset year file in the image data folder.
+
+    The US and UK national levels both write their default dataset's year
+    files this way: the country's ``ensure_datasets`` runs in the image data
+    folder, beside the source file the bundle installed there, so the file
+    is the one a request would prepare. Refuses a target of another country
+    or level, or one that keeps a subset of the rows.
+    """
+    from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch _country_module and resolve_data_folder
+        _country_module,
+        resolve_data_folder,
+    )
+
+    data_folder = resolve_data_folder()
+    written: dict[YearFileTarget, Path] = {}
+    for target in targets:
+        if (
+            target.country != country
+            or target.level != level
+            or target.subset is not None
+        ):
+            msg = f"Not a whole-dataset {level} year file of {country}: {target}"
+            raise ValueError(msg)
+        _country_module(country).ensure_datasets(
+            datasets=[target.dataset], years=[year], data_folder=data_folder
+        )
+        year_file = Path(data_folder) / year_file_name(target)
+        if not year_file.exists():
+            msg = f"ensure_datasets produced no file at {year_file}"
+            raise RuntimeError(msg)
+        written[target] = year_file
+    return written
+
+
+def prebuilt_year_file_folder(
+    target: YearFileTarget | None,
+    data_folder: str,
+    reuse_problem: Callable[[Path, str], str | None],
+) -> str | None:
+    """Return the folder of ``target``'s year file if it is there and .py reuses it.
+
+    ``reuse_problem`` is the country's copy of the checks .py's
+    ``ensure_datasets`` runs before reusing a year file: it returns why the
+    file would be rebuilt, or None. A file that fails them would make
+    ``ensure_datasets`` rebuild the whole dataset inside the prebuilt folder,
+    so the run reads today's folders instead.
+    """
+    if target is None:
+        return None
+    folder = Path(data_folder) / target.folder
+    year_file = folder / year_file_name(target)
+    if not year_file.is_file():
+        return None
+    try:
+        problem = reuse_problem(year_file, target.dataset)
+    except ImportError:
+        # The reuse checks read private .py helpers. If an upgrade moves one,
+        # the request prepares its dataset instead of failing.
+        logger.warning(
+            "Not reading the prebuilt year file %s: .py's year-file reuse "
+            "checks could not be imported",
+            year_file,
+        )
+        return None
+    if problem is not None:
+        logger.warning("Not reading the prebuilt year file %s: %s", year_file, problem)
+        return None
+    return str(folder)
 
 
 def prebuilt_dataset_folder(run: RunScope, data_folder: str) -> PrebuiltFolder | None:

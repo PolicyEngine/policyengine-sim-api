@@ -362,37 +362,45 @@ The precompute app fills a content-addressed GCS store for one country
 (`--country`, default `us`), planned by that country's level handlers
 (`src/policyengine_simulation_executor/stage12_cache/levels*.py`). For the
 US it builds the default dataset's year file for 2026, 2027 and 2025, the
-current-law baseline of each of the 20 groups of states per year, and state
+current-law baseline of each of the 20 groups of states per year, state
 year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
-and year. The UK builds nothing yet. The deploy copies the files into the
-image, and the runtime loads them instead of computing them. Library logic
+and year, and each such state's current-law baseline on its own year file.
+For the UK it builds the default dataset's year file for 2026, 2027 and 2028,
+the same way as the US national year file; UK-wide, group-of-nations and
+nation runs read it. The deploy copies the files into the image, and the
+runtime loads them instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
 
-The deploy pipeline runs it automatically: a `precompute` job in the
-reusable deploy workflow fills the store on both legs before each deploy
-(via `.github/scripts/modal-precompute.sh`, bucket from the repo-level
+The deploy pipeline runs it automatically: two steps of the reusable deploy
+workflow's executor job fill the store on both legs before each deploy, the
+US first and then the UK (via `.github/scripts/modal-precompute.sh
+<environment> <force> <country>`, bucket from the repo-level
 `POLICYENGINE_ARTIFACT_BUCKET` Actions variable), and the deploy
-workflow's `force_recompute` dispatch input threads through as `--force`.
-Manual runs remain valid for ad-hoc warming:
+workflow's `force_recompute` dispatch input threads through as `--force`
+to both. Manual runs remain valid for ad-hoc warming:
 
     export POLICYENGINE_ARTIFACT_BUCKET=<bucket-name>
     uv run modal run --env=staging src/modal/precompute_app.py
+    uv run modal run --env=staging src/modal/precompute_app.py --country uk
 
-The deploy job consumes the precompute job's manifest digest:
-`src/modal/app.py` resolves the manifest from GCS on the deploying
-machine and passes its content as the `fetch_artifacts` image layer's
-args (`src/modal/_image_setup.py`); each country with a manifest gets one
-such layer, US only today. The layer downloads the country's full file set
-under `POLICYENGINE_DATA_FOLDER`, each file in
+The deploy step consumes both precompute steps' manifest digests
+(`POLICYENGINE_MANIFEST_DIGEST` for the US, `POLICYENGINE_UK_MANIFEST_DIGEST`
+for the UK): `src/modal/app.py` resolves each manifest from GCS on the
+deploying machine and passes its content as a `fetch_artifacts` image
+layer's args (`src/modal/_image_setup.py`), one layer per country, the US
+first. Each layer downloads its country's full file set under
+`POLICYENGINE_DATA_FOLDER`, each file in
 `prebuilt/<country>/<dataset>/<state code or all>/` under its own name: for
 the US, about 430 MB of national year files and group-of-states baselines in
-`prebuilt/us/<default dataset>/all/`, plus several GB of state year files in
-`prebuilt/us/<state-level dataset>/<state>/`. It sits between the version
-env and the source mount — do not reorder. Because the manifest is
+`prebuilt/us/<default dataset>/all/`, plus several GB of state year files and
+state baselines in `prebuilt/us/<state-level dataset>/<state>/`; for the UK,
+the national year files in `prebuilt/uk/<default dataset>/all/`. The layers
+sit between the version env and the source mount — do not reorder. Because
+the manifest is
 content-addressed and rides in the layer args, Modal's layer cache rebuilds
 the layer exactly when the file set changes and never otherwise; there is no
 forced rebuild to run. The layer refuses a manifest of another schema or one
@@ -402,17 +410,18 @@ already in the image, and fails the build on any missing store object.
 
 After the health check, each deploy leg writes a
 `deployed/<environment>.json` marker (`deployed/beta.json`,
-`deployed/prod.json`) recording the manifest digest, versions, and run
-identity — the liveness signal for artifact garbage collection.
+`deployed/prod.json`) recording the US and UK manifest digests
+(`manifest_digest`, `uk_manifest_digest`), versions, and run identity — the liveness signal for artifact garbage collection.
 
 Local `modal deploy` runs need the same inputs the CI deploy job has:
 
     export POLICYENGINE_ARTIFACT_BUCKET=<bucket-name>
-    export POLICYENGINE_MANIFEST_DIGEST=<from a precompute run's MANIFEST_DIGEST= line>
+    export POLICYENGINE_MANIFEST_DIGEST=<from a US precompute run's MANIFEST_DIGEST= line>
+    export POLICYENGINE_UK_MANIFEST_DIGEST=<from a UK precompute run's MANIFEST_DIGEST= line>
     # plus GCP credentials (GCP_CREDENTIALS_JSON, or gcloud ADC)
 
-Without a digest the deploy fails at the fetch layer, by design: a
-digest-less deploy can never silently ship an artifact-less image.
+Without either digest the deploy fails at that country's fetch layer, by
+design: a digest-less deploy can never silently ship an artifact-less image.
 
 Operational notes:
 
@@ -429,8 +438,8 @@ Operational notes:
   clobbering trusted artifacts. The heal procedure for a bad artifact is
   therefore always: delete its object from the bucket, then re-run the
   precompute — deletion turns the key back into an ordinary miss, and the
-  next deploy's precompute job recomputes it before the deploy leg builds
-  the image.
+  next deploy's precompute step for that country recomputes it before the
+  deploy leg builds the image.
 - A determinism check runs whenever baselines were computed: for each
   level that computed any, one uploaded baseline is compared column by
   column against an independent fresh run. The run fails if they differ.
@@ -440,8 +449,8 @@ Operational notes:
   explicit `data` dataset or pinning a `data_version` bypasses it (see
   `_load_dataset` in `simulation_runtime.py`).
 - Every run whose region has a dataset level (US national, group of states,
-  state or congressional district) reads its year file from its prebuilt
-  folder when the image has one for the requested year and .py's year-file
+  state or congressional district; UK-wide, group of nations or nation)
+  reads its year file from its prebuilt folder when the image has one for the requested year and .py's year-file
   reuse checks accept it (see `prebuilt_dataset_folder` in
   `stage12_cache/levels.py`). A district reads its state's file. Otherwise
   the run uses the folder it used before the prebuilt files: the data
@@ -508,14 +517,19 @@ by the same correlation ID.
 
 Stage 12 deployments run `src/modal/stage12_precompute_app.py` against the
 dedicated `STAGE12_CACHE_BUCKET`. It publishes three annual datasets, 60
-current-law US baseline files and, for each state region whose requests load
-a dataset other than the bundle default, that dataset's year file filtered to
-the state's households (one per state and year), and emits
-`STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
+current-law US baseline files (one per year and group of states) and, for
+each state region whose requests load a dataset other than the bundle
+default, that dataset's year file filtered to the state's households and the
+state's current-law baseline computed on it (one of each per state and
+year), and emits `STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
 saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a
-determinism check of the planned baselines has a recorded pass. Like the v2
+determinism check of the planned baselines has a recorded pass. That check
+loads one baseline of each level (a group of states and a state): the first
+the run computed of that level, else the level's first planned one. It
+compares each with a fresh calculation. State baselines start only
+after the state year files are built, since each is computed on its own. Like the v2
 workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
@@ -526,20 +540,24 @@ the level handlers in `stage12_cache/levels*.py` and the cache's own levels in
 the manifest's files during image construction, each into the prebuilt folder
 its manifest entry names: the 63 national files into
 `prebuilt/us/<default dataset>/all/`, and each state dataset into
-`prebuilt/us/<dataset>/<state>/` under the year file's own name. The
-deploying machine passes the image build the years and file counts to expect
-(`expected_cache_contents`). The
-release validation checks the recorded manifest, hashes a baseline file, and
-requires a real calculation to load that file without recomputing it. Worker
+`prebuilt/us/<dataset>/<state>/` under the year file's own name, with the
+state's baseline (a `state_baseline` manifest entry) beside it. The
+deploying machine passes the image build the years and file counts to expect,
+and whether each state file has a baseline (`expected_cache_contents`). The
+release validation checks the recorded manifest, hashes the first year's
+first group baseline and first state baseline, and requires a real
+calculation to load each without recomputing it. The cache release it
+reports counts only the 3 national datasets and 60 group baselines. Worker
 validation also calculates a US household under a nonempty CTC reform using
 the frontend interval format `2026-01-01.2100-12-31`. The cache manifest
 digest is then stored in the separate v2 version manifest.
 
 The cache is an optimization, not required state for a calculation: an absent
 file causes a normal calculation, and a file missing planned output columns is
-recalculated. Only empty-policy baseline calculations of a group of states against
-the bundle's default dataset, at a level `cache_levels.py` lists, are eligible
-to read it. Reform calculations never
+recalculated. Only empty-policy baseline calculations at a level
+`cache_levels.py` lists are eligible to read it: a group of states against
+the bundle's default dataset, or a single state on its state year file (the
+state-level dataset), whose cache identity names that file's identity. Reform calculations never
 read a baseline file.
 
 ## Observability

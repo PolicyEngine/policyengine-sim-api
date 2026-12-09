@@ -9,9 +9,12 @@ pins hold however the lookup is implemented:
   ``Stage12CachedSimulation``, whose saved file the worker image may hold)
   and which a random one (a plain ``Simulation``). Moving the v2 cache onto
   the level handlers must leave every outcome unchanged; in particular a US
-  national run without a region group, a single state, a district and a
-  UK-wide run get no v2 cache identity, though the run_simulation app gives
-  some of them one;
+  national run without a region group, a district and a UK-wide run get no
+  v2 cache identity, though the run_simulation app gives some of them one.
+  On 2026-12-10 (task 2.1 · 4) a current-law single state on the
+  state-level dataset began to get one, keyed on its state year file, as
+  the v2 cache began to precompute state baselines; the group identities
+  are unchanged;
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.
@@ -145,7 +148,11 @@ class TestCacheIdentities:
     def test_every_planned_group_baseline_reads_its_planned_file(
         self, us_plan, recorded_build
     ):
-        for entry in us_plan.baselines:
+        group_baselines = [
+            entry for entry in us_plan.baselines if entry.segment_index is not None
+        ]
+        assert len(group_baselines) == 60
+        for entry in group_baselines:
             built = recorded_build(
                 scoped_planned_simulation(entry.year, tuple(entry.region_codes))
             )
@@ -159,6 +166,43 @@ class TestCacheIdentities:
                 f"-spm-{keys.canonical_digest(built.arguments['spm'])}.h5"
             )
             assert built.output_plan is not None
+
+    def test_every_planned_state_baseline_reads_its_planned_file(
+        self, us_plan, recorded_build
+    ):
+        state_baselines = [
+            entry
+            for entry in us_plan.baselines
+            if entry.folder.startswith(f"prebuilt/us/{STATE_LEVEL_DATASET}/")
+        ]
+        assert len(state_baselines) == 153
+        for entry in state_baselines:
+            (region,) = entry.region_codes
+            built = recorded_build(_baseline_for(region, year=entry.year))
+
+            assert built.kind == "cached", region
+            assert built.arguments["id"] == entry.simulation_id
+            assert built.arguments["spm"] == FIXED_SPM_SELECTION
+            assert entry.filename == (
+                f"{built.arguments['id']}"
+                f"-spm-{keys.canonical_digest(built.arguments['spm'])}.h5"
+            )
+
+    def test_a_single_state_gets_a_fixed_identity_on_its_state_file(
+        self, recorded_build
+    ):
+        built = recorded_build(_baseline_for("state/ca"))
+
+        assert built.kind == "cached"
+        assert built.arguments["id"] == "stage12-bl1-5418772c2bf6c0c1"
+
+    def test_a_single_state_in_a_year_without_files_gets_a_fixed_identity(
+        self, recorded_build
+    ):
+        built = recorded_build(_baseline_for("state/ca", year=2028))
+
+        assert built.kind == "cached"
+        assert built.arguments["id"] == "stage12-bl1-12a85c87fcbc54fd"
 
     def test_a_state_group_outside_the_partition_gets_a_fixed_identity(
         self, recorded_build
@@ -198,7 +242,12 @@ class TestCacheIdentities:
                 id="planned-group-in-the-reform-role",
             ),
             pytest.param(lambda: _baseline_for("us"), id="us-national-without-a-group"),
-            pytest.param(lambda: _baseline_for("state/ca"), id="single-state"),
+            pytest.param(
+                lambda: _baseline_for("state/ca").model_copy(
+                    update={"role": SimulationRole.REFORM}
+                ),
+                id="single-state-in-the-reform-role",
+            ),
             pytest.param(
                 lambda: _baseline_for("congressional_district/UT01"), id="district"
             ),

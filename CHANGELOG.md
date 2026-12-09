@@ -10,6 +10,31 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.38.0] - 2026-12-09
+
+### Added
+
+- Current-law single-state runs on the ACS-local dataset now get a fixed API v2 cache ID, keyed on their state's year file, and the API v2 cache precomputes their baselines for each precomputed year (2026, 2027 and 2025) and includes them in the API v2 worker image beside each state's year file, so these runs load their baseline instead of computing it.
+
+
+## [0.37.0] - 2026-12-09
+
+### Added
+
+- The run_simulation app's image now holds a precomputed current-law baseline for each of the 50 states and DC in each precomputed year (2026, 2027 and 2025), built by the deploy's artifact precompute on each state's ACS-local year file, so current-law single-state runs on that dataset, including the 51 state runs behind the nationwide district map, load their baseline instead of computing it.
+
+### Changed
+
+- The executor image now holds the UK default dataset's year files for 2026, 2027 and 2028, built by a UK precompute step after the US one in each deploy, so UK-wide, group-of-nations and nation runs read them instead of building them on a new container. The deploy reads the UK manifest from `POLICYENGINE_UK_MANIFEST_DIGEST`, and the `deployed/<environment>.json` marker records it as `uk_manifest_digest`.
+
+
+## [0.36.1] - 2026-12-09
+
+### Changed
+
+- A current-law, economy-wide single-state run on the state-level dataset (ACS-local) now gives its baseline a fixed simulation ID, built from that state's year file, as nationwide and group-of-states runs already do. A later run for the same state and year in the same container reuses the baseline after checking its columns and SPM record, and a precomputed state baseline baked into the image will be found by that ID. Results are unchanged; congressional-district runs keep random IDs.
+
+
 ## [0.36.0] - 2026-12-07
 
 ### Added
