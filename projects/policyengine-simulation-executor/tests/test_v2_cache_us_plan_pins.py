@@ -17,6 +17,12 @@ commit of its own that says why.
 
 Long lists are pinned by the SHA-256 of their canonical JSON (``_digest_of``)
 plus their first entries in full, so a failure names the section that moved.
+
+On 2026-12-10 (task 2.1 · 4) the plan began to add, after each year's 20
+region-group baselines, a current-law baseline for each state on its state
+year file, keyed (``stage12-bl1``) on that file's ``stage12-sds1`` identity.
+The group baselines, year files and state files are unchanged. The
+determinism record is named by every planned baseline, so its name changed.
 """
 
 from __future__ import annotations
@@ -89,7 +95,16 @@ def _dataset_rows(plan: PrecomputePlan) -> list[list]:
     ]
 
 
+def _group_baselines(plan: PrecomputePlan) -> list:
+    return [entry for entry in plan.baselines if entry.segment_index is not None]
+
+
+def _state_baselines(plan: PrecomputePlan) -> list:
+    return [entry for entry in plan.baselines if entry.segment_index is None]
+
+
 def _baseline_rows(plan: PrecomputePlan) -> list[list]:
+    """Each region group's baseline identity, without its image folder."""
     return [
         [
             entry.year,
@@ -101,7 +116,24 @@ def _baseline_rows(plan: PrecomputePlan) -> list[list]:
             entry.simulation_id,
             entry.output_plan_sha256,
         ]
-        for entry in plan.baselines
+        for entry in _group_baselines(plan)
+    ]
+
+
+def _state_baseline_rows(plan: PrecomputePlan) -> list[list]:
+    """Each state baseline's identity, with the state year file it is keyed on."""
+    return [
+        [
+            entry.year,
+            entry.state_code,
+            list(entry.region_codes),
+            entry.digest,
+            entry.path,
+            entry.filename,
+            entry.simulation_id,
+            entry.output_plan_sha256,
+        ]
+        for entry in _state_baselines(plan)
     ]
 
 
@@ -171,7 +203,7 @@ class TestUsPlan:
         assert [list(group) for group in PARTITION_GROUPS] == US_REGION_GROUPS
         assert [
             [entry.year, entry.segment_index, list(entry.region_codes)]
-            for entry in us_plan.baselines
+            for entry in _group_baselines(us_plan)
         ] == [
             [year, index, group]
             for year in PLANNED_YEARS
@@ -209,6 +241,69 @@ class TestUsPlan:
         ]
         assert _digest_of(rows) == (
             "e4975f0601fe92ff5b418fd4f9d0a9e625c5c3b2ae35c4570daf6ea554c0d1e4"
+        )
+
+    def test_plans_each_years_state_baselines_after_its_groups(self, us_plan):
+        state_codes = sorted(state_code for state_code, _fips in US_STATE_FIPS)
+        assert [
+            [entry.year, entry.segment_index is None] for entry in us_plan.baselines
+        ] == [
+            [year, is_state]
+            for year in PLANNED_YEARS
+            for is_state in [False] * 20 + [True] * len(state_codes)
+        ]
+        assert [
+            [entry.year, entry.state_code, list(entry.region_codes)]
+            for entry in _state_baselines(us_plan)
+        ] == [
+            [year, state_code, [f"state/{state_code.lower()}"]]
+            for year in PLANNED_YEARS
+            for state_code in state_codes
+        ]
+
+    def test_keys_each_state_baseline_on_its_state_year_file(self, us_plan):
+        from policyengine_simulation_executor.stage12_bundle import (
+            load_stage12_bundle,
+        )
+
+        alaska = _state_baselines(us_plan)[0]
+        state_year_file = keys.collect_state_dataset_identity(
+            load_stage12_bundle(),
+            country="us",
+            year=2026,
+            dataset=STATE_LEVEL_DATASET,
+            state_code="AK",
+            state_fips=2,
+            filter_variable="state_fips",
+        )
+        expected_identity = keys.Stage12BaselineCacheIdentity(
+            dataset=state_year_file,
+            region_codes=("state/ak",),
+            scope_key="row_filter:state_fips=2",
+            output_plan_sha256=OUTPUT_PLAN_SHA256,
+            spm=FIXED_SPM_SELECTION,
+        )
+        assert state_year_file.digest == us_plan.state_datasets[0].digest
+        assert alaska.digest == expected_identity.digest
+        assert alaska.simulation_id == expected_identity.simulation_id
+        assert alaska.filename == expected_identity.filename
+
+    def test_pins_every_state_baseline_identity(self, us_plan):
+        rows = _state_baseline_rows(us_plan)
+        assert rows[0] == [
+            2026,
+            "AK",
+            ["state/ak"],
+            "c0f2e30e818ff800c99095459aa7db40a2ac714a74819508f70660cf98629807",
+            "baselines/us/c0f2e30e818ff800c99095459aa7db40a2ac714a74819508f70660cf98629807/"
+            f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5",
+            f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5",
+            "stage12-bl1-c0f2e30e818ff800",
+            OUTPUT_PLAN_SHA256,
+        ]
+        assert rows[-1][:2] == [2025, "WY"]
+        assert _digest_of(rows) == (
+            "a886404b26a0bbafbad8ab28eff98a419143eab4e458a0ab7f554a3eec668224"
         )
 
     def test_plans_a_state_level_year_file_per_year_and_state(self, us_plan):

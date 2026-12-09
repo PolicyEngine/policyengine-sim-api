@@ -10,11 +10,14 @@ from types import SimpleNamespace
 import pytest
 from src.modal.stage12_cache_image import fetch_stage12_cache
 
-# What the deploying machine passes for the US cache (expected_cache_contents).
+# What the deploying machine passes for a US cache without state baselines
+# (expected_cache_contents); the state baseline tests below expect them.
 EXPECTED_CONTENTS = {
     "years": [2026, 2027, 2025],
     "artifact_counts": {"dataset": 3, "baseline": 60},
+    "state_baselines": False,
 }
+WITH_STATE_BASELINES = {**EXPECTED_CONTENTS, "state_baselines": True}
 # Where the national year files and the baselines computed on them land.
 NATIONAL_FOLDER = "prebuilt/us/populace_us_2024/all"
 
@@ -384,6 +387,123 @@ def test_places_each_state_file_in_its_state_folder(monkeypatch, tmp_path) -> No
             stored = state_folder / state_code / f"{REGIONAL_DATASET}_year_{year}.h5"
             assert stored.read_bytes() == f"state-{year}-{state_code}".encode()
     assert len(list((tmp_path / NATIONAL_FOLDER).glob("*.h5"))) == 63
+
+
+def _state_baseline_artifact(year: int, state_code: str) -> tuple[dict, bytes]:
+    filename = f"stage12-bl1-{year}-{state_code}.h5"
+    payload = f"state-baseline-{year}-{state_code}".encode()
+    artifact = {
+        "type": "state_baseline",
+        "path": f"baselines/us/{year}-{state_code}/{filename}",
+        "filename": filename,
+        "folder": f"prebuilt/us/{REGIONAL_DATASET}/{state_code}",
+        "state_code": state_code,
+        "region": f"state/{state_code.lower()}",
+        "year": year,
+        "identity_digest": f"identity-state-baseline-{year}-{state_code}",
+        "content_sha256": sha256(payload).hexdigest(),
+        "size_bytes": len(payload),
+    }
+    return artifact, payload
+
+
+def _manifest_with_state_baselines(states=("UT", "WY")) -> tuple[dict, dict]:
+    manifest, payloads = _manifest_with_state_datasets(states)
+    for year in (2026, 2027, 2025):
+        for state_code in states:
+            artifact, payload = _state_baseline_artifact(year, state_code)
+            manifest["artifacts"].append(artifact)
+            payloads[artifact["path"]] = payload
+    return manifest, payloads
+
+
+def test_places_each_state_baseline_beside_its_state_file(
+    monkeypatch, tmp_path
+) -> None:
+    manifest, payloads = _manifest_with_state_baselines()
+    _use_deployment(monkeypatch, tmp_path, manifest)
+
+    fetch_stage12_cache(
+        "cache-bucket", manifest, WITH_STATE_BASELINES, client=_Client(payloads)
+    )
+
+    state_folder = tmp_path / "prebuilt" / "us" / REGIONAL_DATASET
+    for year in (2026, 2027, 2025):
+        for state_code in ("UT", "WY"):
+            folder = state_folder / state_code
+            assert (folder / f"stage12-bl1-{year}-{state_code}.h5").read_bytes() == (
+                f"state-baseline-{year}-{state_code}".encode()
+            )
+            assert (folder / f"{REGIONAL_DATASET}_year_{year}.h5").is_file()
+    assert len(list((tmp_path / NATIONAL_FOLDER).glob("*.h5"))) == 63
+
+
+def _drop_one_state_baseline(manifest: dict) -> None:
+    manifest["artifacts"] = [
+        item
+        for item in manifest["artifacts"]
+        if not (item["type"] == "state_baseline" and item["year"] == 2027)
+        or item["state_code"] != "WY"
+    ]
+
+
+def _repeat_one_state_baseline(manifest: dict) -> None:
+    first = next(
+        item for item in manifest["artifacts"] if item["type"] == "state_baseline"
+    )
+    manifest["artifacts"] = [
+        first
+        if item["type"] == "state_baseline"
+        and item["year"] == 2025
+        and item["state_code"] == "WY"
+        else item
+        for item in manifest["artifacts"]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "expected_contents"),
+    [
+        pytest.param(_drop_one_state_baseline, WITH_STATE_BASELINES, id="one-missing"),
+        pytest.param(
+            _repeat_one_state_baseline, WITH_STATE_BASELINES, id="one-listed-twice"
+        ),
+        pytest.param(lambda _manifest: None, EXPECTED_CONTENTS, id="none-expected"),
+    ],
+)
+def test_rejects_state_baselines_unlike_the_state_files_before_downloading(
+    monkeypatch, tmp_path, change, expected_contents
+) -> None:
+    manifest, payloads = _manifest_with_state_baselines()
+    change(manifest)
+    _use_deployment(monkeypatch, tmp_path, manifest)
+
+    with pytest.raises(
+        RuntimeError,
+        match=(
+            r"^Stage 12 cache manifest's state baselines differ from its state "
+            r"datasets$"
+        ),
+    ):
+        fetch_stage12_cache(
+            "cache-bucket", manifest, expected_contents, client=_Client(payloads)
+        )
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_rejects_missing_state_baselines_the_deployment_expects(
+    monkeypatch, tmp_path
+) -> None:
+    manifest, payloads = _manifest_with_state_datasets()
+    _use_deployment(monkeypatch, tmp_path, manifest)
+
+    with pytest.raises(RuntimeError, match="state baselines differ"):
+        fetch_stage12_cache(
+            "cache-bucket", manifest, WITH_STATE_BASELINES, client=_Client(payloads)
+        )
+
+    assert list(tmp_path.iterdir()) == []
 
 
 def _drop_one_state_file(manifest: dict) -> None:
