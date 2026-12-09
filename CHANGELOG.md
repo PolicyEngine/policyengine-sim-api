@@ -10,6 +10,17 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.37.0] - 2026-12-09
+
+### Added
+
+- The run_simulation app's image now holds a precomputed current-law baseline for each of the 50 states and DC in each precomputed year (2026, 2027 and 2025), built by the deploy's artifact precompute on each state's ACS-local year file, so current-law single-state runs on that dataset, including the 51 state runs behind the nationwide district map, load their baseline instead of computing it.
+
+### Changed
+
+- The executor image now holds the UK default dataset's year files for 2026, 2027 and 2028, built by a UK precompute step after the US one in each deploy, so UK-wide, group-of-nations and nation runs read them instead of building them on a new container. The deploy reads the UK manifest from `POLICYENGINE_UK_MANIFEST_DIGEST`, and the `deployed/<environment>.json` marker records it as `uk_manifest_digest`.
+
+
 ## [0.36.1] - 2026-12-09
 
 ### Changed
