@@ -51,6 +51,7 @@ logger = logging.getLogger(__name__)
 UK = "uk"
 _NATION_PREFIX = "country/"
 UK_WIDE_BASELINE_LABEL = "UK-wide"
+UK_LOCAL_AREA_BREAKDOWN_BASELINE_LABEL = "UK-wide local-area breakdown"
 
 
 def _default_dataset() -> str:
@@ -197,7 +198,7 @@ class UkLocalAreaHandler(_UkLevel):
                     "breakdown": LOCAL_AREAS_BREAKDOWN,
                 },
                 year_file=year_file,
-                label="UK-wide local-area breakdown",
+                label=UK_LOCAL_AREA_BREAKDOWN_BASELINE_LABEL,
             )
             for year_file in self.year_file_targets(year)
         ]
