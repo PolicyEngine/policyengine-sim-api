@@ -172,6 +172,44 @@ class TestSingleStateBaselineIds:
         assert len(set(ids.values())) == len(ids)
         assert US_CALIFORNIA_GROUP_2026_ID not in ids.values()
 
+    def test_a_state_run_builds_its_baseline_under_the_fixed_id(self, monkeypatch):
+        from policyengine_simulation_executor import stage_reporting_simulation
+
+        monkeypatch.setattr(
+            baseline_artifacts,
+            "ArtifactBaselineSimulation",
+            lambda **kwargs: SimpleNamespace(kind="artifact", **kwargs),
+        )
+        monkeypatch.setattr(
+            stage_reporting_simulation,
+            "StageReportingSimulation",
+            lambda **kwargs: SimpleNamespace(kind="plain", **kwargs),
+        )
+        params = {
+            "country": "us",
+            "scope": "macro",
+            "region": "state/ca",
+            "time_period": 2026,
+        }
+        region = runtime.resolve_region(
+            country_module=runtime._country_module("us"), country="us", params=params
+        )
+
+        baseline = runtime._build_simulation(
+            params,
+            dataset="california year file",
+            dataset_selection=runtime._resolve_dataset_selection(
+                params, region_resolution=region
+            ),
+            policy=None,
+            region=region,
+        )
+
+        assert baseline.kind == "artifact"
+        assert baseline.id == US_CALIFORNIA_STATE_2026_ID
+        assert baseline.dataset == "california year file"
+        assert baseline.scoping_strategy == region.scoping_strategy
+
     @pytest.mark.parametrize(
         "overrides",
         [

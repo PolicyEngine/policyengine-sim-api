@@ -5,8 +5,9 @@ rows of the state-level dataset (ACS-local) for 2026, 2027 and 2025, and the
 current-law baseline of each of the 20 groups of states a segmented
 nationwide run splits into. A national, group or state run reads its year
 file from its prebuilt folder; a district reads its state's file. The
-current-law baselines of national, group and single-state runs get fixed IDs;
-district runs keep random ones.
+current-law baselines of national and group runs on the default dataset, and
+of single-state runs on the state-level dataset, get fixed IDs; district runs
+keep random ones.
 """
 
 from __future__ import annotations
