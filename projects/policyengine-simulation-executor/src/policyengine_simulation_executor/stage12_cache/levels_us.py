@@ -4,7 +4,9 @@ The US precompute builds the default dataset's year file and each state's
 rows of the state-level dataset (ACS-local) for 2026, 2027 and 2025, and the
 current-law baseline of each of the 20 groups of states a segmented
 nationwide run splits into. A national, group or state run reads its year
-file from its prebuilt folder; a district reads its state's file.
+file from its prebuilt folder; a district reads its state's file. The
+current-law baselines of national, group and single-state runs get fixed IDs;
+district runs keep random ones.
 """
 
 from __future__ import annotations
@@ -414,6 +416,23 @@ class UsStateHandler(_UsLevel):
         if subset is None:
             return None
         return _state_year_file(run.year, run.dataset.name, subset)
+
+    def baseline_scope(self, run: RunScope) -> BaselineScope | None:
+        """Give a single-state run on its own state's year file a fixed ID.
+
+        That is a run on the state-level dataset (ACS-local) whose region has
+        a state code and a one-value row filter, in any year: a year the image
+        has no baseline for still gets the ID, misses and computes. The
+        baseline nests that state year file's identity. A state run on the
+        default dataset reads the national year file and keeps a random ID.
+        """
+        year_file = self.year_file_for(run)
+        if year_file is None or year_file.subset is None:
+            return None
+        return BaselineScope(
+            region=run.region.code,
+            scope_key=year_file.subset.scoping_strategy.cache_key,
+        )
 
 
 class UsDistrictHandler(_UsLevel):
