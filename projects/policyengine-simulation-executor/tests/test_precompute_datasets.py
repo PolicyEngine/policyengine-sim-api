@@ -262,10 +262,9 @@ class TestBuildingStateYearFiles:
     def test_state_files_pass_dotpy_reuse_checks(self, state_build):
         from policyengine.tax_benefit_models.us.datasets import (
             _expected_legacy_spm_profile,
+            _year_file_request,
         )
         from policyengine.tax_benefit_models.us.legacy_inputs import (
-            read_year_file_stamp,
-            year_file_stamp,
             year_file_stamp_problem,
         )
         from policyengine.tax_benefit_models.us.legacy_spm.record import (
@@ -275,8 +274,12 @@ class TestBuildingStateYearFiles:
         self._build(state_build, self._both_states(state_build))
 
         for _path, local in state_build.uploads:
-            assert read_year_file_stamp(local) == year_file_stamp()
-            assert year_file_stamp_problem(local) is None
+            _stem, expected_identity = _year_file_request(
+                state_build.sources.REGIONAL_DATASET,
+                str(local.parent),
+                allow_local=False,
+            )
+            assert year_file_stamp_problem(local, identity=expected_identity) is None
             assert (
                 year_file_problem(
                     local,

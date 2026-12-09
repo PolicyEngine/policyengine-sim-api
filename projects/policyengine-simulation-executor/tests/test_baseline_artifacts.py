@@ -213,6 +213,13 @@ class FakeModelVersion:
     def resolve_entity_variables(self, simulation):
         return {"person": ["age", "income"]}
 
+    def _validate_cached_output(self):
+        """Accept every cached output, as .py's base model version does."""
+
+    def _matches_cached_output(self, _simulation, _cached):
+        """Treat every cached output as the request's, as .py's base does."""
+        return True
+
     def load(self, simulation):
         self.calls.append("load")
         if self.load_result == "absent":

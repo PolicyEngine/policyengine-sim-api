@@ -275,6 +275,13 @@ class _LoadingModelVersion:
     def resolve_entity_variables(self, _simulation):
         return {"person": list(self.required_columns)}
 
+    def _validate_cached_output(self):
+        """Accept every cached output, as .py's base model version does."""
+
+    def _matches_cached_output(self, _simulation, _cached):
+        """Treat every cached output as the request's, as .py's base does."""
+        return True
+
     def load(self, simulation):
         self.calls.append("load")
         if self.stored_artifact == "absent":
