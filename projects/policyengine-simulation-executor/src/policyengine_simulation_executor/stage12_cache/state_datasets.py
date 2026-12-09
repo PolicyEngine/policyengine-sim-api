@@ -20,6 +20,11 @@ def year_file_reuse_problem(path: str | Path, dataset: str) -> str | None:
     the renames record; then the legacy SPM record against the profile this
     release expects for the dataset. .py computes the record it expects from
     the dataset and the folder the file is read from, so this does too.
+
+    Computing that record runs .py's US data certification, as
+    ``ensure_datasets`` does: its first call in a process fetches the data
+    release manifest from Hugging Face, and it raises ``ValueError`` when it
+    can't certify the data, as ``ensure_datasets`` would.
     """
     from policyengine.tax_benefit_models.us.datasets import (
         _expected_legacy_spm_profile,
