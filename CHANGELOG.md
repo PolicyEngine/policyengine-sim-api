@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.38.0] - 2026-12-09
+
+### Added
+
+- Current-law single-state runs on the ACS-local dataset now get a fixed API v2 cache ID, keyed on their state's year file, and the API v2 cache precomputes their baselines for each precomputed year (2026, 2027 and 2025) and includes them in the API v2 worker image beside each state's year file, so these runs load their baseline instead of computing it.
+
+
 ## [0.37.0] - 2026-12-09
 
 ### Added
