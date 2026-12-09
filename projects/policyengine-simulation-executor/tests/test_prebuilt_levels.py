@@ -137,13 +137,11 @@ class TestCountrySettings:
         for level, handler in prebuilt.handlers.items():
             assert (handler.country, handler.level) == (US, level)
 
-    def test_uk_builds_nothing_yet(self):
+    def test_uk_handlers(self):
+        # The UK years and levels are pinned in test_prebuilt_uk_national.
         prebuilt = levels.prebuilt_for("UK")
 
         assert prebuilt.country == UK
-        assert prebuilt.years == ()
-        assert prebuilt.year_file_levels == ()
-        assert prebuilt.baseline_levels == ()
         assert set(prebuilt.handlers) == {
             DatasetLevel.NATIONAL,
             DatasetLevel.NATION,
@@ -339,10 +337,9 @@ class TestTargets:
             (US, DatasetLevel.STATE_GROUP, 2025)
         }
 
-    def test_districts_and_uk_levels_build_nothing(self):
+    def test_districts_and_uk_nations_and_local_areas_build_nothing(self):
         for country, level in [
             ("us", DatasetLevel.DISTRICT),
-            ("uk", DatasetLevel.NATIONAL),
             ("uk", DatasetLevel.NATION),
             ("uk", DatasetLevel.LOCAL_AREA),
         ]:
