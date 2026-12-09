@@ -244,10 +244,7 @@ class TestFixedIdsThroughTheHandlers:
 class TestSingleStateFixedIds:
     """A current-law single-state run on its state year file gets a fixed cache ID."""
 
-    def test_the_identity_names_the_states_year_file(self, recorded_build):
-        from policyengine_simulation_executor.stage12_bundle import (
-            load_stage12_bundle,
-        )
+    def test_the_identity_names_the_states_year_file(self, us_inputs, recorded_build):
         from policyengine_simulation_executor.stage12_cache import keys
         from policyengine_simulation_executor.stage12_cache.precompute_planning import (
             baseline_identity,
@@ -258,7 +255,7 @@ class TestSingleStateFixedIds:
         built = recorded_build(_state_request(2026, "state/ca"))
 
         state_year_file = keys.collect_state_dataset_identity(
-            load_stage12_bundle(),
+            us_inputs.stage12_bundle,
             country="us",
             year=2026,
             dataset=STATE_LEVEL_DATASET,

@@ -261,14 +261,10 @@ class TestUsPlan:
             for state_code in state_codes
         ]
 
-    def test_keys_each_state_baseline_on_its_state_year_file(self, us_plan):
-        from policyengine_simulation_executor.stage12_bundle import (
-            load_stage12_bundle,
-        )
-
+    def test_keys_each_state_baseline_on_its_state_year_file(self, us_inputs, us_plan):
         alaska = _state_baselines(us_plan)[0]
         state_year_file = keys.collect_state_dataset_identity(
-            load_stage12_bundle(),
+            us_inputs.stage12_bundle,
             country="us",
             year=2026,
             dataset=STATE_LEVEL_DATASET,
