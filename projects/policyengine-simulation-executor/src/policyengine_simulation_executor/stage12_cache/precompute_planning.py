@@ -236,7 +236,7 @@ def state_planned_simulation(
     return reform_input if reform else baseline
 
 
-def planned_simulation(  # the year, level and regions, then keyword choices
+def planned_simulation(
     year: int,
     level: DatasetLevel | str,
     region_codes: tuple[str, ...],
@@ -268,22 +268,22 @@ def planned_simulation(  # the year, level and regions, then keyword choices
 
 def baseline_identity(
     year: int,
-    group: tuple[str, ...],
+    region_codes: tuple[str, ...],
     *,
     country: CountryId = "us",
     level: DatasetLevel | str = DatasetLevel.STATE_GROUP,
 ) -> tuple[PlannedSimulationExecutionInput, Stage12BaselineCacheIdentity]:
     """Return a planned baseline and the identity its worker reads it under.
 
-    ``group`` is a region group's codes, or a state's one region code with
-    ``level`` ``state``. The identity comes from ``qualifying_cache_identity``,
+    ``region_codes`` are a region group's codes, or a state's one region code
+    with ``level`` ``state``. The identity comes from ``qualifying_cache_identity``,
     the rule the worker applies to the same request, so the precompute
     writes each baseline under the name the worker looks it up by. Raises
     ``RuntimeError`` when that rule gives the planned baseline no identity.
     """
     from policyengine_simulation_executor.spm import normalize_runtime_spm
 
-    simulation = planned_simulation(year, level, group, country=country)
+    simulation = planned_simulation(year, level, region_codes, country=country)
     params = simulation_runtime_params(simulation)
     country_module = _country_module(country)
     region = resolve_region(
@@ -300,7 +300,7 @@ def baseline_identity(
     )
     if identity is None:
         msg = (
-            f"The planned {country} {year} baseline for {list(group)} gets no "
+            f"The planned {country} {year} baseline for {list(region_codes)} gets no "
             "cache identity: the precompute's and the worker's rules differ"
         )
         raise RuntimeError(msg)

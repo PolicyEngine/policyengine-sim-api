@@ -207,8 +207,9 @@ def build_v2_image(
             secrets=[gcp_secret],
             cpu=2.0,
             memory=4096,
-            # The national files and the state datasets (a file per state for
-            # each precomputed year), downloaded and hashed in turn.
+            # The national files, the state datasets and the state baselines
+            # (a file of each per state for each precomputed year), downloaded
+            # and hashed in turn.
             timeout=3600,
         )
     return _add_v2_sources(image)

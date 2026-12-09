@@ -51,7 +51,12 @@ CALIFORNIA_FOLDER = f"prebuilt/us/{STATE_LEVEL_DATASET}/CA"
 
 
 def _state_request(year: int, region: str, *, reform: bool = False):
-    """Return a single-state request as the entry service sends it: no region group."""
+    """Return a single-state request: a group request without its region group.
+
+    Only the geography and options change. The provenance and population stay
+    the default dataset's, which the cache identity rule does not read; the
+    entry service sends the state's own dataset.
+    """
     request = scoped_planned_simulation(year, FIRST_GROUP, reform=reform)
     return request.model_copy(
         update={
