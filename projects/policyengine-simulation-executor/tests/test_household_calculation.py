@@ -472,8 +472,8 @@ def test_an_spm_configuration_error_fails_even_an_inherited_measurement(
             type("GeographyConflictError", (ValueError,), {})(
                 "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
             ),
-            "invalid_household",
-            "Invalid household payload: Incompatible geographic inputs",
+            "geography_conflict",
+            "Incompatible geographic inputs: state_code='CA', zip_code='10001'",
         ),
     ],
 )
@@ -498,8 +498,8 @@ def test_calculation_time_geography_conflict_is_not_swallowed() -> None:
     )
     outcome = _calculate_with_stand_in(_stand_in_simulation({"net_income": geo_error}))
     assert isinstance(outcome, HouseholdExecutionFailure)
-    assert outcome.error.code == "invalid_household"
-    assert "Incompatible geographic inputs during calculation" in outcome.error.message
+    assert outcome.error.code == "geography_conflict"
+    assert outcome.error.message == "Incompatible geographic inputs during calculation"
 
 
 def test_wrapped_calculation_time_geography_conflict_preserves_message() -> None:
@@ -510,12 +510,30 @@ def test_wrapped_calculation_time_geography_conflict_preserves_message() -> None
     wrapped.__cause__ = geo_error
     outcome = _calculate_with_stand_in(_stand_in_simulation({"net_income": wrapped}))
     assert isinstance(outcome, HouseholdExecutionFailure)
-    assert outcome.error.code == "invalid_household"
+    assert outcome.error.code == "geography_conflict"
     assert (
-        "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
-        in outcome.error.message
+        outcome.error.message
+        == "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
     )
-    assert "formula failed" not in outcome.error.message
+
+
+def test_wrapped_build_time_geography_conflict_keeps_its_own_code() -> None:
+    geo_error = type("GeographyConflictError", (ValueError,), {})(
+        "Incompatible geographic inputs: region='LONDON', local_authority='MAIDSTONE'"
+    )
+    wrapped = SituationParsingError(["households"], "could not read the household")
+    wrapped.__cause__ = geo_error
+
+    def failing_simulation(**_: object):
+        raise wrapped
+
+    outcome = _calculate_with_stand_in(failing_simulation)
+
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "geography_conflict"
+    assert outcome.error.message == (
+        "Incompatible geographic inputs: region='LONDON', local_authority='MAIDSTONE'"
+    )
 
 
 @pytest.mark.parametrize(

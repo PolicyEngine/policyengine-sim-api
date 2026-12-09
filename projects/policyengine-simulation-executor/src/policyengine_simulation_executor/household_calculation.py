@@ -41,6 +41,10 @@ Every known difference from the Public API is listed here:
   ``/calculate-full``). The stored-household route words a household it
   cannot read, and any other failure except an SPM error, with the household
   and policy IDs, which a household function does not have.
+- A ``GeographyConflictError`` anywhere in the cause or context chain of an
+  error raised while building or calculating the simulation fails the
+  calculation with the code ``geography_conflict`` and the resolver's own
+  message. It is never written as an uncalculated null value.
 - A request the contract's models reject, such as a group without
   ``members``, never reaches this module; the caller reports it.
 """
@@ -223,13 +227,25 @@ def _is_geography_conflict(error: BaseException) -> bool:
     return _find_geography_conflict(error) is not None
 
 
-def _invalid_household_failure(
+def _geography_conflict_failure(
     error: BaseException,
+) -> _CalculationFailedError | None:
+    """Report a ``GeographyConflictError`` in ``error``'s chain in its own words.
+
+    The geography resolver raises it for geography inputs that conflict or
+    name an unknown code. Returns None when the chain holds none.
+    """
+    conflict = _find_geography_conflict(error)
+    if conflict is None:
+        return None
+    return _failure("geography_conflict", str(conflict))
+
+
+def _invalid_household_failure(
+    error: SituationParsingError,
 ) -> _CalculationFailedError:
     """Report a household the country model cannot read, as the Public API does."""
-    conflict = _find_geography_conflict(error)
-    detail = conflict if conflict is not None else error
-    return _failure("invalid_household", f"Invalid household payload: {detail}")
+    return _failure("invalid_household", f"Invalid household payload: {error}")
 
 
 def _bundle_mismatch_failure(
@@ -525,11 +541,13 @@ def _build_household_simulation(
     try:
         simulation = _create_simulation(model, prepared, policy)
     except SituationParsingError as error:
-        raise _invalid_household_failure(error) from error
+        failure = _geography_conflict_failure(error) or _invalid_household_failure(
+            error
+        )
+        raise failure from error
     except Exception as error:
-        if _is_geography_conflict(error):
-            raise _invalid_household_failure(error) from error
-        raise _unexpected_failure(error) from error
+        failure = _geography_conflict_failure(error) or _unexpected_failure(error)
+        raise failure from error
     return _HouseholdSimulation(
         simulation=simulation,
         household=json.loads(json.dumps(prepared.situation)),
@@ -561,12 +579,15 @@ def _calculate_under_policy(
                 simulation.simulation, prepared.spm_selection
             )
         except SituationParsingError as error:
-            failure = _spm_failure(error) or _invalid_household_failure(error)
+            failure = (
+                _geography_conflict_failure(error)
+                or _spm_failure(error)
+                or _invalid_household_failure(error)
+            )
             raise failure from error
         except Exception as error:
-            if _is_geography_conflict(error):
-                raise _invalid_household_failure(error) from error
-            raise _unexpected_failure(error) from error
+            failure = _geography_conflict_failure(error) or _unexpected_failure(error)
+            raise failure from error
     return HouseholdCalculationOutput(
         country=request.country,
         bundle=bundle,
@@ -683,8 +704,9 @@ def calculate_household(
     """Calculate one household under the request's policy.
 
     Returns the calculated household, or a typed failure for a request for
-    another bundle, an unusable SPM selection, unrecognized inputs, a household
-    the country model cannot build, or any other calculation error. Raises
+    another bundle, an unusable SPM selection, unrecognized inputs, conflicting
+    geography inputs, a household the country model cannot build, or any other
+    calculation error. Raises
     ValueError when ``required_country`` is set and the request names another
     country; a household function calculates its own country only.
     """

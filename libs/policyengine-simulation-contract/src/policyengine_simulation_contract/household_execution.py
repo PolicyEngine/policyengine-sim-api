@@ -136,6 +136,10 @@ HouseholdErrorCode = Literal[
     "invalid_inputs",
     # The country model could not build a simulation from the household.
     "invalid_household",
+    # The household's geography inputs conflict or name an unknown code: the
+    # country model's geography resolver raised ``GeographyConflictError``.
+    # ``message`` is the resolver's own.
+    "geography_conflict",
     # The SPM selection, or the SPM configuration it needs, is unusable.
     # ``spm_error`` carries the SPM error code.
     "invalid_spm_selection",
