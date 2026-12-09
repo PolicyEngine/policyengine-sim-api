@@ -423,7 +423,8 @@ def test_a_plan_marks_what_the_bucket_already_holds(monkeypatch):
     assert warm.determinism_verified is True
     assert len(work.datasets) == 2
     assert cold.baselines[21] not in work.baselines
-    assert len(work.baselines) == 59
+    # 213 planned baselines: 60 region groups and 153 states.
+    assert len(work.baselines) == 212
     assert len(work.state_datasets) == 152
 
 
@@ -539,7 +540,17 @@ class TestImageFolders:
             for entry in us_plan.state_datasets
         ]
 
-    def test_year_files_and_baselines_land_in_the_national_folder(self, us_plan):
-        assert {entry.folder for entry in (*us_plan.datasets, *us_plan.baselines)} == {
-            "prebuilt/us/populace_us_2024/all"
+    def test_year_files_and_group_baselines_land_in_the_national_folder(self, us_plan):
+        assert {
+            entry.folder for entry in (*us_plan.datasets, *_group_baselines(us_plan))
+        } == {"prebuilt/us/populace_us_2024/all"}
+
+    def test_state_baselines_land_beside_their_state_files(self, us_plan):
+        state_folders = {
+            (entry.year, entry.state_code): entry.folder
+            for entry in us_plan.state_datasets
         }
+        assert [entry.folder for entry in _state_baselines(us_plan)] == [
+            state_folders[(entry.year, entry.state_code)]
+            for entry in _state_baselines(us_plan)
+        ]
