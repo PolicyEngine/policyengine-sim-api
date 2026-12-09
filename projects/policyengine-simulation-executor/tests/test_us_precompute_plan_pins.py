@@ -5,7 +5,10 @@ Two kinds of pin, for the fixed inputs in ``fixtures.us_prebuilt_inputs``:
 * **What is built**, recorded from ``main`` on 2026-11-25 (commit 544ff628)
   before the level handlers: the years, the 20 groups of states in order, the
   51 states sorted by code, each file's dataset, year, state and region, and
-  which entries ``select_work`` picks. These must not change.
+  which entries ``select_work`` picks. These must not change. Each state's
+  current-law baseline on its own year file was added on 2026-12-09, after
+  each year's 20 group baselines; the group entries are pinned on their own,
+  as before.
 * **How it is named** — every digest, store path, simulation ID and image
   folder. The approved 1.6 · 1 design (section 2) replaced the ``ds1``,
   ``sds1`` and ``bl1`` keys with ``yf1`` and ``bl3`` and moved image files to
@@ -28,9 +31,13 @@ from fixtures.us_prebuilt_inputs import (
 )
 from policyengine_simulation_executor import artifact_keys, precompute
 from policyengine_simulation_executor.precompute_models import BundleVersionIdentity
+from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
 
 if TYPE_CHECKING:
-    from policyengine_simulation_executor.precompute_models import PrecomputePlan
+    from policyengine_simulation_executor.precompute_models import (
+        BaselinePlanEntry,
+        PrecomputePlan,
+    )
 
 BUCKET = "bucket-pins"
 PLANNED_YEARS = [2026, 2027, 2025]
@@ -162,6 +169,38 @@ RECORDED_SPM_BASELINES_DIGEST = (
     "92ed00e683059d0d81c8b6678f83046fbd5bfd8f48414fe4c39f01d67bb97d53"
 )
 
+# Recorded on 2026-12-09 for the fixed inputs, when state baselines were
+# added: each keyed by its state's region code and row filter, on its state's
+# year file.
+RECORDED_FIRST_STATE_BASELINE = [
+    2026,
+    "state/ak",
+    "state/ak",
+    "f9fb9f08e0f6679cb4a5c96c86a5685f8506165d3190745e17f477416a94450a",
+    "baselines/us/f9fb9f08e0f6679cb4a5c96c86a5685f8506165d3190745e17f477416a94450a/bl3-f9fb9f08e0f6679c.h5",
+    "bl3-f9fb9f08e0f6679c",
+    "bl3-f9fb9f08e0f6679c",
+    "year-files/us/305094a4f28987777a645186f82d63e241ac509df152bd91b4eb45c2cdbf8e2f/populace_cps_local_year_2026.h5",
+    "prebuilt/us/populace_cps_local/AK",
+]
+RECORDED_STATE_BASELINES_DIGEST = (
+    "c338fcb9da8f31aa0211ac0f2fe26985a916dc3905e56268c2eb8bfe707824be"
+)
+RECORDED_SPM_FIRST_STATE_BASELINE = [
+    2026,
+    "state/ak",
+    "state/ak",
+    "a43dfd491b4e819b471e95e162ba91d4afbc4ce84a7de4165166402040bd9595",
+    "baselines/us/a43dfd491b4e819b471e95e162ba91d4afbc4ce84a7de4165166402040bd9595/bl3-a43dfd491b4e819b-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39.h5",
+    "bl3-a43dfd491b4e819b",
+    "bl3-a43dfd491b4e819b-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39",
+    "year-files/us/52fa02df9d44edafdd94bf984bb1e44d9c03522f0d928252e0465220e06adfbe/populace_cps_local_year_2026.h5",
+    "prebuilt/us/populace_cps_local/AK",
+]
+RECORDED_SPM_STATE_BASELINES_DIGEST = (
+    "b19a1a1f822c0a6fc454e09a6437116edc0e1588b215ace97c29b4fd5bd79cb1"
+)
+
 
 def _digest_of(entries: list) -> str:
     return artifact_keys.canonical_digest({"entries": entries})
@@ -192,6 +231,16 @@ def _state_rows(plan: PrecomputePlan) -> list[list]:
     ]
 
 
+def _group_baselines(plan: PrecomputePlan) -> list[BaselinePlanEntry]:
+    return [
+        entry for entry in plan.baselines if entry.level == DatasetLevel.STATE_GROUP
+    ]
+
+
+def _state_baselines(plan: PrecomputePlan) -> list[BaselinePlanEntry]:
+    return [entry for entry in plan.baselines if entry.level == DatasetLevel.STATE]
+
+
 def _baseline_rows(plan: PrecomputePlan) -> list[list]:
     return [
         [
@@ -205,7 +254,24 @@ def _baseline_rows(plan: PrecomputePlan) -> list[list]:
             entry.year_file_path,
             entry.folder,
         ]
-        for entry in plan.baselines
+        for entry in _group_baselines(plan)
+    ]
+
+
+def _state_baseline_rows(plan: PrecomputePlan) -> list[list]:
+    return [
+        [
+            entry.year,
+            entry.request["region"],
+            entry.region,
+            entry.digest,
+            entry.path,
+            entry.simulation_id,
+            entry.storage_id,
+            entry.year_file_path,
+            entry.folder,
+        ]
+        for entry in _state_baselines(plan)
     ]
 
 
@@ -239,13 +305,30 @@ class TestWhatTheUsPlanBuilds:
         ]
 
     def test_one_baseline_per_year_and_region_group_in_order(self, us_plan):
+        group_baselines = _group_baselines(us_plan)
+
         assert [
-            [entry.year, entry.request["region_group"]] for entry in us_plan.baselines
+            [entry.year, entry.request["region_group"]] for entry in group_baselines
         ] == [[year, group] for year in PLANNED_YEARS for group in US_REGION_GROUPS]
-        assert [entry.region for entry in us_plan.baselines] == [
+        assert [entry.region for entry in group_baselines] == [
             "region_group/" + "+".join(sorted(group))
             for _year in PLANNED_YEARS
             for group in US_REGION_GROUPS
+        ]
+
+    def test_each_years_group_baselines_then_one_per_state(self, us_plan):
+        assert [[entry.year, entry.level] for entry in us_plan.baselines] == [
+            [year, level]
+            for year in PLANNED_YEARS
+            for level in [DatasetLevel.STATE_GROUP] * len(US_REGION_GROUPS)
+            + [DatasetLevel.STATE] * len(STATE_CODES)
+        ]
+        assert [
+            [entry.year, entry.request["region"]] for entry in _state_baselines(us_plan)
+        ] == [
+            [year, f"state/{state_code.lower()}"]
+            for year in PLANNED_YEARS
+            for state_code in STATE_CODES
         ]
 
     def test_a_state_level_year_file_per_year_and_state(self, us_plan):
@@ -282,6 +365,12 @@ class TestUsPlanNamesWithoutSpm:
         assert rows[0] == RECORDED_FIRST_BASELINE
         assert _digest_of(rows) == RECORDED_BASELINES_DIGEST
 
+    def test_every_state_baseline_identity(self, us_plan):
+        rows = _state_baseline_rows(us_plan)
+
+        assert rows[:1] == [RECORDED_FIRST_STATE_BASELINE]
+        assert _digest_of(rows) == RECORDED_STATE_BASELINES_DIGEST
+
     def test_every_state_level_year_file_identity(self, us_plan):
         rows = _state_rows(us_plan)
 
@@ -303,6 +392,12 @@ class TestUsPlanNamesWithSpm:
 
         assert rows[0] == RECORDED_SPM_FIRST_BASELINE
         assert _digest_of(rows) == RECORDED_SPM_BASELINES_DIGEST
+
+    def test_every_state_baseline_identity(self, us_spm_plan):
+        rows = _state_baseline_rows(us_spm_plan)
+
+        assert rows[:1] == [RECORDED_SPM_FIRST_STATE_BASELINE]
+        assert _digest_of(rows) == RECORDED_SPM_STATE_BASELINES_DIGEST
 
     def test_every_state_level_year_file_identity(self, us_spm_plan):
         rows = _state_rows(us_spm_plan)
@@ -332,7 +427,9 @@ class TestUsWorkSelection:
         work = precompute.select_work(us_plan, force=False)
 
         assert len([entry for entry in work.year_files if not entry.subset_code]) == 3
-        assert len(work.baselines) == 60
+        assert len(_group_baselines(us_plan)) == 60
+        assert len(_state_baselines(us_plan)) == 153
+        assert work.baselines == us_plan.baselines
         assert len([entry for entry in work.year_files if entry.subset_code]) == 153
 
     def test_stored_objects_are_not_selected(self, plan_with_some_objects_stored):
