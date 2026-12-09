@@ -156,6 +156,17 @@ class TestFetchArtifacts:
             fetch_artifacts("test-bucket", None, client=fake_client)
         assert fake_client.downloads == []
 
+    @pytest.mark.usefixtures("data_folder")
+    def test_unresolved_manifest_names_each_countrys_digest_env_var(self, fake_client):
+        # The step can't tell which country it downloads for without a
+        # manifest, so the error names both countries' variables.
+        with pytest.raises(RuntimeError) as raised:
+            fetch_artifacts("test-bucket", None, client=fake_client)
+        message = str(raised.value)
+        assert "POLICYENGINE_MANIFEST_DIGEST for the US" in message
+        assert "POLICYENGINE_UK_MANIFEST_DIGEST for the UK" in message
+        assert fake_client.downloads == []
+
     def test_refuses_a_file_already_in_the_image_before_any_download(
         self, fake_client, data_folder
     ):
