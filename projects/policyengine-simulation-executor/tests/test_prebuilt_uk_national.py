@@ -43,7 +43,8 @@ from policyengine_simulation_executor.stage12_cache.levels import (
 UK = "uk"
 UK_DATASET = "enhanced_frs"
 UK_FOLDER = "prebuilt/uk/enhanced_frs/all"
-YEARS = (2026, 2027, 2025)
+# The UK years decided on 2026-12-09, 2026 first.
+YEARS = (2026, 2027, 2028)
 BUCKET = "bucket-uk"
 
 
@@ -277,7 +278,7 @@ class TestReadingThePrebuiltUkNationalYearFile:
     ):
         assert (
             levels.prebuilt_dataset_folder(
-                _run(RegionResolution(code=UK), uk_default, year=2028),
+                _run(RegionResolution(code=UK), uk_default, year=2029),
                 uk_data_folder.root,
             )
             is None
