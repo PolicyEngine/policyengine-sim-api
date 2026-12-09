@@ -393,7 +393,10 @@ def test_modal_image_fetches_artifacts_between_env_and_local_source(monkeypatch)
         for index, call in enumerate(calls)
         if call[0] == "run_function" and call[1] == "fetch_artifacts"
     ]
-    assert len(fetch_indices) == 1
+    # One download layer per country with prebuilt files, US first. No UK
+    # digest is set here, so the UK layer carries no manifest.
+    assert len(fetch_indices) == 2
+    assert calls[fetch_indices[1]][2]["args"] == ("test-bucket", None)
     fetch_kwargs = calls[fetch_indices[0]][2]
     # The manifest content is in the layer args: the layer cache key
     # follows the artifact set, nothing else.
@@ -426,6 +429,7 @@ def test_modal_image_fetches_artifacts_between_env_and_local_source(monkeypatch)
     assert (
         env_index
         < fetch_indices[0]
+        < fetch_indices[1]
         < local_source_index
         < static_files_index
         < snapshot_index
@@ -492,12 +496,14 @@ def test_a_manifest_listing_state_datasets_reaches_the_fetch_layer(monkeypatch):
 
     app = importlib.import_module("src.modal.app")
 
-    (fetch_call,) = [
+    fetch_calls = [
         call
         for call in app.simulation_image.calls
         if call[0] == "run_function" and call[1] == "fetch_artifacts"
     ]
-    assert fetch_call[2]["args"] == ("test-bucket", manifest)
+    # The US layer first, then the UK one (no UK digest is set here).
+    assert len(fetch_calls) == 2
+    assert fetch_calls[0][2]["args"] == ("test-bucket", manifest)
     sys.modules.pop("src.modal.app", None)
 
 
@@ -515,6 +521,7 @@ def test_modal_image_uses_failing_sentinel_without_manifest_digest(monkeypatch):
     monkeypatch.setenv("POLICYENGINE_US_VERSION", "1.700.0")
     monkeypatch.setenv("POLICYENGINE_UK_VERSION", "2.90.0")
     monkeypatch.delenv("POLICYENGINE_MANIFEST_DIGEST", raising=False)
+    monkeypatch.delenv("POLICYENGINE_UK_MANIFEST_DIGEST", raising=False)
     monkeypatch.delenv("POLICYENGINE_ARTIFACT_BUCKET", raising=False)
     sys.modules.pop("src.modal.app", None)
 
@@ -525,8 +532,8 @@ def test_modal_image_uses_failing_sentinel_without_manifest_digest(monkeypatch):
         for call in app.simulation_image.calls
         if call[0] == "run_function" and call[1] == "fetch_artifacts"
     ]
-    assert len(fetch_calls) == 1
-    assert fetch_calls[0][2]["args"] == ("", None)
+    # Both countries' layers: each fails the build without its manifest.
+    assert [call[2]["args"] for call in fetch_calls] == [("", None), ("", None)]
 
 
 def test_app_module_imports_at_container_entrypoint_path(monkeypatch):
@@ -548,6 +555,7 @@ def test_app_module_imports_at_container_entrypoint_path(monkeypatch):
     # the is_local() check comes before any env read or GCS work, so this
     # value must be ignored entirely.
     monkeypatch.setenv("POLICYENGINE_MANIFEST_DIGEST", "digest-must-be-ignored")
+    monkeypatch.setenv("POLICYENGINE_UK_MANIFEST_DIGEST", "uk-digest-must-be-ignored")
     sys.modules.pop("src.modal.app", None)
 
     source_path = Path(__file__).resolve().parents[1] / "src" / "modal" / "app.py"
@@ -565,4 +573,102 @@ def test_app_module_imports_at_container_entrypoint_path(monkeypatch):
         for call in module.simulation_image.calls
         if call[0] == "run_function" and call[1] == "fetch_artifacts"
     ]
-    assert fetch_calls[0][2]["args"] == ("", None)
+    assert [call[2]["args"] for call in fetch_calls] == [("", None), ("", None)]
+
+
+def _fake_uk_manifest():
+    """Return a schema-valid UK manifest payload: one national year file."""
+    from policyengine_simulation_executor.precompute_models import ArtifactManifest
+
+    return ArtifactManifest.model_validate(
+        {
+            "schema": "mf2",
+            "country": "uk",
+            "receipt": {
+                "policyengine_version": "4.19.1",
+                "policyengine_core_version": "3.27.1",
+                "model_version": "2.90.0",
+                "data_version": "3.4.5",
+                "data_artifact_revision": "rev-uk",
+                "default_dataset": "enhanced_frs",
+            },
+            "artifacts": [
+                {
+                    "kind": "year_file",
+                    "level": "national",
+                    "region": None,
+                    "path": "year-files/uk/u1/enhanced_frs_year_2026.h5",
+                    "filename": "enhanced_frs_year_2026.h5",
+                    "folder": "prebuilt/uk/enhanced_frs/all",
+                    "year": 2026,
+                    "digest": "u1",
+                    "sha256": "3" * 64,
+                    "size_bytes": 300,
+                },
+            ],
+        }
+    ).canonical_payload()
+
+
+def _import_app_with_manifests(monkeypatch, manifests_by_digest):
+    """Import the app with both digests set, reading manifests from a fake store."""
+    install_fake_modal(monkeypatch)
+    monkeypatch.setenv("POLICYENGINE_VERSION", "4.19.1")
+    monkeypatch.setenv("POLICYENGINE_CORE_VERSION", "3.27.1")
+    monkeypatch.setenv("POLICYENGINE_US_VERSION", "1.700.0")
+    monkeypatch.setenv("POLICYENGINE_UK_VERSION", "2.90.0")
+    monkeypatch.setenv("POLICYENGINE_MANIFEST_DIGEST", "us-digest")
+    monkeypatch.setenv("POLICYENGINE_UK_MANIFEST_DIGEST", "uk-digest")
+    monkeypatch.setenv("POLICYENGINE_ARTIFACT_BUCKET", "test-bucket")
+
+    class FakeStore:
+        def __init__(self, bucket_name=None, **_kwargs):
+            self.bucket_name = bucket_name
+
+        def read_manifest(self, digest):
+            return manifests_by_digest[digest]
+
+    from policyengine_simulation_executor import artifact_store
+
+    monkeypatch.setattr(artifact_store, "ArtifactStore", FakeStore)
+    sys.modules.pop("src.modal.app", None)
+    return importlib.import_module("src.modal.app")
+
+
+def test_the_uk_manifest_gets_its_own_download_layer_after_the_us_one(monkeypatch):
+    us_manifest = _fake_manifest()
+    uk_manifest = _fake_uk_manifest()
+
+    app = _import_app_with_manifests(
+        monkeypatch, {"us-digest": us_manifest, "uk-digest": uk_manifest}
+    )
+
+    assert app.MANIFEST_DIGEST_VARIABLES == {
+        "us": "POLICYENGINE_MANIFEST_DIGEST",
+        "uk": "POLICYENGINE_UK_MANIFEST_DIGEST",
+    }
+    fetch_calls = [
+        call
+        for call in app.simulation_image.calls
+        if call[0] == "run_function" and call[1] == "fetch_artifacts"
+    ]
+    assert [call[2]["args"] for call in fetch_calls] == [
+        ("test-bucket", us_manifest),
+        ("test-bucket", uk_manifest),
+    ]
+    # The UK layer is the US one's twin: same secret, resources and timeout.
+    us_options, uk_options = (
+        {key: value for key, value in call[2].items() if key != "args"}
+        for call in fetch_calls
+    )
+    assert uk_options == us_options
+    sys.modules.pop("src.modal.app", None)
+
+
+def test_a_uk_digest_naming_a_us_manifest_fails_the_deploy(monkeypatch):
+    with pytest.raises(RuntimeError, match="POLICYENGINE_UK_MANIFEST_DIGEST"):
+        _import_app_with_manifests(
+            monkeypatch,
+            {"us-digest": _fake_manifest(), "uk-digest": _fake_manifest()},
+        )
+    sys.modules.pop("src.modal.app", None)
