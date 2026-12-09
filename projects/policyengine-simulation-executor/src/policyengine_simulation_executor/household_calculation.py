@@ -706,9 +706,9 @@ def calculate_household(
     Returns the calculated household, or a typed failure for a request for
     another bundle, an unusable SPM selection, unrecognized inputs, conflicting
     geography inputs, a household the country model cannot build, or any other
-    calculation error. Raises
-    ValueError when ``required_country`` is set and the request names another
-    country; a household function calculates its own country only.
+    calculation error. Raises ValueError when ``required_country`` is set and
+    the request names another country; a household function calculates its own
+    country only.
     """
     if required_country is not None and request.country != required_country:
         msg = f"this function calculates {required_country} households only"
