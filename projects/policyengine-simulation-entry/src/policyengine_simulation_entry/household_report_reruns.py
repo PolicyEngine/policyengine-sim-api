@@ -16,7 +16,8 @@ to ``HouseholdReportRerunService``, which:
    report's run on the current versions that hasn't failed and wasn't
    forced, or else creates the report's new run
    naming each side's household simulation run on those versions, found or
-   inserted, as an economy report's re-run does (C1 · 24's answer 8). A
+   inserted, as an economy report's re-run does (C1 · 24's answer 8), each
+   simulation run it inserted recording the variables the re-run lists. A
    forced re-run, and every re-run of a report created before keys, whose
    runs may have been calculated for it alone (interim answer B), creates
    an extra report run and a new run of each side, all marked forced,
@@ -36,6 +37,7 @@ dynamic of another country is refused as a missing one.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -59,6 +61,7 @@ from policyengine_simulation_entry.household_report_submissions import (
     HouseholdReports,
     HouseholdReportSubmissionService,
     household_report_created,
+    listed_variables,
 )
 from policyengine_simulation_entry.household_workers import (
     ManifestHouseholdWorkers,
@@ -67,7 +70,7 @@ from policyengine_simulation_entry.household_workers import (
 from policyengine_simulation_entry.simulation_database import SimulationDatabase
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterator, Mapping, Sequence
     from uuid import UUID
 
     from policyengine_simulation_contract.household_report_execution import (
@@ -144,6 +147,7 @@ class HouseholdReportReruns(Protocol):
         *,
         force: bool,
         observability_context: dict[str, Any] | None,
+        variables: Sequence[str] | None = None,
     ) -> HouseholdReportCreated:
         """Join or create the stored report's run, and start a run it created."""
         ...
@@ -160,10 +164,13 @@ class HouseholdReportRerunService(
         *,
         force: bool,
         observability_context: dict[str, Any] | None,
+        variables: Sequence[str] | None = None,
     ) -> HouseholdReportCreated:
         """Join or create the stored report's run on the current versions.
 
         ``force``, or a report without keys, makes it an extra forced run.
+        Each simulation run it creates calculates ``variables``, sorted, or
+        every variable when it is None.
         A run it created is started; one it joined is answered as it is.
         Raise EconomyRecordNotFoundError (404) for a report deleted after it
         was read, and otherwise the errors ``submit_report`` raises, located
@@ -201,6 +208,7 @@ class HouseholdReportRerunService(
             baseline=new_sides["baseline"],
             reform=new_sides.get("reform"),
             forced=forced,
+            variables=listed_variables(variables),
         )
         # Refused before anything is written, on the run IDs it proposes.
         _stored_report_calculation(
@@ -211,6 +219,7 @@ class HouseholdReportRerunService(
                 for side, proposed in rerun.named_sides.items()
             },
             worker=worker,
+            variables=rerun.variables,
         )
         with rerun_refusals("report"):
             found = await self._create(
@@ -224,7 +233,11 @@ class HouseholdReportRerunService(
             status = await self._start_report_run(
                 worker,
                 _stored_report_calculation(
-                    inputs, year=rerun.year, run_ids=run_ids, worker=worker
+                    inputs,
+                    year=rerun.year,
+                    run_ids=run_ids,
+                    worker=worker,
+                    variables=rerun.variables,
                 ),
                 report_id=rerun.report_id,
                 run_id=found.id,
@@ -273,14 +286,24 @@ def _stored_report_calculation(
     year: int,
     run_ids: Mapping[ReportSide, UUID],
     worker: HouseholdWorker,
+    variables: tuple[str, ...] | None,
 ) -> HouseholdReportRunCalculation:
     """Build the re-run's household function payload, in the stored report's year.
 
     A household or policy the contract refuses is located at the stored
     report's fields rather than a request's.
     """
+    with refusals_at_stored_report():
+        return side_runs_calculation(
+            inputs, year=year, run_ids=run_ids, worker=worker, variables=variables
+        )
+
+
+@contextmanager
+def refusals_at_stored_report() -> Iterator[None]:
+    """Locate a refusal of the household or policy at the stored report's fields."""
     try:
-        return side_runs_calculation(inputs, year=year, run_ids=run_ids, worker=worker)
+        yield
     except EconomySubmissionUnprocessableError as error:
         raise EconomySubmissionUnprocessableError(
             code=error.code,

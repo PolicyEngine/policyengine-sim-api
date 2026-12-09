@@ -238,3 +238,41 @@ async def test_a_report_run_call_modal_gives_no_id_is_refused(monkeypatch):
         await ModalHouseholdFunctionCaller("staging").start_report_run(
             worker, {}, report_run_id=REPORT_RUN_ID, observability_context=None
         )
+
+
+CALCULATION_ID = UUID("00000000-0000-4000-8000-0000000000ac")
+
+
+@pytest.mark.asyncio
+async def test_an_extra_calculation_is_started_by_name_with_its_row(monkeypatch):
+    """The household function is given the extra calculation's row to record."""
+    function = FakeModalFunction("fc-extra-calculation-1")
+    monkeypatch.setattr(
+        household_workers.modal.Function,
+        "from_name",
+        lambda *names, environment_name: function,
+    )
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("us")
+    payload = {"calculation_id": str(CALCULATION_ID)}
+
+    call_id = await ModalHouseholdFunctionCaller(
+        "staging"
+    ).start_household_run_calculation(
+        worker,
+        payload,
+        household_run_calculation_id=CALCULATION_ID,
+        observability_context={"observability_id": "o-1"},
+    )
+
+    assert call_id == "fc-extra-calculation-1"
+    assert function.spawned == [
+        (
+            (payload,),
+            {
+                "household_run_calculation_id": str(CALCULATION_ID),
+                "observability_context": {"observability_id": "o-1"},
+            },
+        )
+    ]

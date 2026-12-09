@@ -11,12 +11,14 @@ answer 8). The service:
    worker's .py version, its model, the stored household and each side's
    policy and dynamic values, combined as an economy simulation's are, and
    checks each side's household contract request for
-   the household's ``default_year`` (on the run IDs it would propose);
+   the household's ``default_year`` (on the run IDs it would propose), of
+   the variables the request lists, sorted, or of every variable;
 3. finds or creates, in one transaction, each side's household simulation
    by its key, the report by its key, which has no options, and its run on
    the current versions that hasn't failed and wasn't forced, or else the
    report run naming each side's simulation run on those versions, found
-   or inserted, all pending with no Modal call ID
+   or inserted, all pending with no Modal call ID, each simulation run it
+   inserted recording the listed variables
    (``find_or_create_household_report``);
 4. for a report run it created, starts one household function call with
    ``spawn``, passing the report run's ID and both sides' requests, each
@@ -65,6 +67,7 @@ from policyengine_simulation_persistence import (
     SimulationChoice,
     UnknownCatalogVersionError,
     UnknownHouseholdError,
+    recorded_variables,
 )
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -128,8 +131,8 @@ logger = logging.getLogger(__name__)
 CALL_START_TIMEOUT_SECONDS = 10.0
 
 
-class HouseholdReports(Protocol):
-    """The household report reads and writes (``HouseholdReportStore``)."""
+class HouseholdInputReads(Protocol):
+    """A household report's input read (``HouseholdReportStore``)."""
 
     def read_inputs(
         self,
@@ -141,6 +144,10 @@ class HouseholdReports(Protocol):
     ) -> HouseholdReportInputs:
         """Read the catalog version, household and each side's values together."""
         ...
+
+
+class HouseholdReports(HouseholdInputReads, Protocol):
+    """The household report reads and writes (``HouseholdReportStore``)."""
 
     def find_or_create_report(
         self, report: KeyedHouseholdReport
@@ -216,7 +223,8 @@ def household_report_created(  # noqa: PLR0913  # the report, its run and each s
     )
 
 
-def _database_unavailable() -> EconomySubmissionUnavailableError:
+def database_unavailable() -> EconomySubmissionUnavailableError:
+    """Return the 503 answering a simulation database that cannot be read."""
     return EconomySubmissionUnavailableError(
         code="database_unavailable", detail="The simulation database could not be read."
     )
@@ -272,6 +280,11 @@ def _read_refusal(
     )
 
 
+def listed_variables(variables: Sequence[str] | None) -> tuple[str, ...] | None:
+    """Return the variables a request lists as its runs record them: sorted."""
+    return None if variables is None else tuple(recorded_variables(variables))
+
+
 def _report_year(household: StoredHousehold) -> int:
     """Return the year a new report calculates: the household's default year."""
     if household.default_year is None:
@@ -283,6 +296,76 @@ def _report_year(household: StoredHousehold) -> int:
             )
         )
     return household.default_year
+
+
+async def default_report_worker(
+    workers: HouseholdWorkerSource, country: str
+) -> HouseholdWorker:
+    """Return the default worker's household function for the country.
+
+    Raise EconomySubmissionRefusedError (``no_household_function``) when it
+    has none, and EconomySubmissionUnavailableError when the manifest cannot
+    be read.
+    """
+    try:
+        return await asyncio.to_thread(workers.default_worker, country)
+    except HouseholdFunctionUnavailableError:
+        raise EconomySubmissionRefusedError(
+            code="no_household_function",
+            detail=f"The default v2 worker has no household function for {country}.",
+        ) from None
+    except VersionManifestUnavailableError as error:
+        logger.warning(
+            "household_report_manifest_unavailable",
+            extra=log_extra(error_type=type(error.__cause__).__name__),
+        )
+        raise EconomySubmissionUnavailableError(
+            code="manifest_unavailable",
+            detail="The v2 version manifest could not be read.",
+        ) from None
+
+
+async def read_report_inputs(  # noqa: PLR0913  # the store, then what the report names
+    store: HouseholdInputReads,
+    *,
+    country: str,
+    household_id: UUID,
+    choices: Mapping[ReportSide, SimulationChoice],
+    worker: HouseholdWorker,
+    source: RefusalSource = REQUEST_BODY,
+) -> HouseholdReportInputs:
+    """Read a household report's inputs; answer each refusal as ``source``'s error.
+
+    See ``HouseholdReportStore.read_inputs``; the catalog version is the one
+    for ``worker``'s .py version. A database that cannot be read answers
+    EconomySubmissionUnavailableError (``database_unavailable``).
+    """
+    policyengine_version = worker.bundle.policyengine_version
+    try:
+        return await asyncio.to_thread(
+            lambda: store.read_inputs(
+                country=country,
+                household_id=household_id,
+                choices=choices,
+                policyengine_version=policyengine_version,
+            )
+        )
+    except SQLAlchemyError as error:
+        logger.warning(
+            "household_report_inputs_unreadable",
+            extra=log_extra(error_type=type(error).__name__),
+        )
+        raise database_unavailable() from None
+    except Exception as error:
+        refusal = _read_refusal(
+            error,
+            country=country,
+            policyengine_version=policyengine_version,
+            source=source,
+        )
+        if refusal is None:
+            raise
+        raise refusal from None
 
 
 class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReports]:
@@ -341,7 +424,11 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
             status = await self._start_report_run(
                 worker,
                 side_runs_calculation(
-                    inputs, year=year, run_ids=run_ids, worker=worker
+                    inputs,
+                    year=year,
+                    run_ids=run_ids,
+                    worker=worker,
+                    variables=report.variables,
                 ),
                 report_id=found.report_id,
                 run_id=found.run.id,
@@ -385,28 +472,12 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
                 for side, proposed in report.proposed_sides.items()
             },
             worker=worker,
+            variables=report.variables,
         )
         return PreparedHouseholdReport(worker=worker, inputs=inputs, report=report)
 
     async def _default_worker(self, country: str) -> HouseholdWorker:
-        try:
-            return await asyncio.to_thread(self._workers.default_worker, country)
-        except HouseholdFunctionUnavailableError:
-            raise EconomySubmissionRefusedError(
-                code="no_household_function",
-                detail=(
-                    f"The default v2 worker has no household function for {country}."
-                ),
-            ) from None
-        except VersionManifestUnavailableError as error:
-            logger.warning(
-                "household_report_manifest_unavailable",
-                extra=log_extra(error_type=type(error.__cause__).__name__),
-            )
-            raise EconomySubmissionUnavailableError(
-                code="manifest_unavailable",
-                detail="The v2 version manifest could not be read.",
-            ) from None
+        return await default_report_worker(self._workers, country)
 
     async def _read_inputs(
         self,
@@ -418,32 +489,14 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
         source: RefusalSource = REQUEST_BODY,
     ) -> HouseholdReportInputs:
         """Read the report's inputs; answer each refusal as ``source``'s error."""
-        policyengine_version = worker.bundle.policyengine_version
-        try:
-            return await asyncio.to_thread(
-                lambda: self._store.read_inputs(
-                    country=country,
-                    household_id=household_id,
-                    choices=choices,
-                    policyengine_version=policyengine_version,
-                )
-            )
-        except SQLAlchemyError as error:
-            logger.warning(
-                "household_report_inputs_unreadable",
-                extra=log_extra(error_type=type(error).__name__),
-            )
-            raise _database_unavailable() from None
-        except Exception as error:
-            refusal = _read_refusal(
-                error,
-                country=country,
-                policyengine_version=policyengine_version,
-                source=source,
-            )
-            if refusal is None:
-                raise
-            raise refusal from None
+        return await read_report_inputs(
+            self._store,
+            country=country,
+            household_id=household_id,
+            choices=choices,
+            worker=worker,
+            source=source,
+        )
 
     def _keyed_report(
         self,
@@ -455,7 +508,7 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
 
         The report calculates the household's default year, and has no
         options (``reports.inputs`` is empty). Each side's key names its
-        policy and dynamic.
+        policy and dynamic. Its runs calculate the listed variables, sorted.
         """
         report_id, run_id = self._new_id(), self._new_id()
         choices = _side_choices(request)
@@ -483,6 +536,7 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
                 country_package_version=worker.bundle.country_package_version,
                 policyengine_version=worker.bundle.policyengine_version,
             ),
+            variables=listed_variables(request.variables),
         )
 
     async def _create[Created](
@@ -517,7 +571,7 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
                 "household_report_not_created",
                 extra=log_extra(error_type=type(error).__name__),
             )
-            raise _database_unavailable() from None
+            raise database_unavailable() from None
 
     async def _start_report_run(  # noqa: PLR0913  # the call, then the runs it calculates
         self,
@@ -629,12 +683,17 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
 # stay importable here.
 __all__ = [
     "CALL_START_TIMEOUT_SECONDS",
+    "HouseholdInputReads",
     "HouseholdReportBuildError",
     "HouseholdReportSideInputs",
     "HouseholdReportSideRuns",
     "HouseholdReportSubmissionService",
     "HouseholdReports",
+    "database_unavailable",
+    "default_report_worker",
     "household_report_calculation",
     "household_report_created",
+    "listed_variables",
+    "read_report_inputs",
     "side_runs_calculation",
 ]

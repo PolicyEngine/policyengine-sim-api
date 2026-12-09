@@ -30,6 +30,10 @@ when the wait window closes
 (``HOUSEHOLD_SIDE_WAIT_SECONDS`` from the call's start) fails the report run
 and is left to its call. A run named on both sides is calculated once. A
 failing call fails only the runs it holds.
+
+Since a shared run may be another request's, a side calculates the variables
+its run records, not the payload's: a run that records none calculates every
+variable, adding the household's missing ones.
 """
 
 from __future__ import annotations
@@ -126,6 +130,12 @@ class HouseholdReportRunWriter(Protocol):
 
     def get_simulation_run(self, simulation_run_id: UUID) -> SimulationRunState:
         """Return a simulation run's state, with its recorded call and failure."""
+        ...
+
+    def household_run_variables(
+        self, simulation_run_id: UUID
+    ) -> tuple[str, ...] | None:
+        """Return the variables the run records, or None for every variable."""
         ...
 
     def complete_household_simulation_run(
@@ -261,7 +271,7 @@ class _ReportRunCall:
             if state.status in {RunStatus.PENDING, RunStatus.RUNNING}:
                 return None
             return _finished_side(side, run_id, state)
-        outcome = calculate(request)
+        outcome = calculate(self._recorded_request(request))
         document = outcome.model_dump(mode="json")
         if isinstance(outcome, HouseholdExecutionFailure):
             summary = household_failure_summary(outcome)
@@ -297,6 +307,15 @@ class _ReportRunCall:
             )
         return SideOutcome(
             side=side, simulation_run_id=run_id, status=recorded.status, reason=reason
+        )
+
+    def _recorded_request(
+        self, request: HouseholdExecutionRequest
+    ) -> HouseholdExecutionRequest:
+        """Return the side's request for the variables its run records."""
+        recorded = self.writer.household_run_variables(request.calculation_id)
+        return request.model_copy(
+            update={"variables": recorded, "add_missing_variables": recorded is None}
         )
 
     def waited_side(  # noqa: PLR0913  # the side, its calculation, then the wait

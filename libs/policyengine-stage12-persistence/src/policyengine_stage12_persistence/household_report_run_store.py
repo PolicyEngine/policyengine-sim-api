@@ -14,16 +14,28 @@ still holds its row running. A call that stops fails each run it holds with
 another call holds, which other report runs may share, is left alone; a run
 whose holding call ended without an outcome is failed with
 ``fail_simulation_run_held_by``.
+
+A run calculates the variables it records in ``household_run_variables``,
+or every variable when it records none (``household_run_variables``). An
+extra calculation of a run, of other variables or across axes, is claimed,
+completed and failed the same way, under its own call: the simulation
+service inserts it pending, and the stuck-run sweep fails one no call
+finishes.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from policyengine_simulation_persistence.household_run_tables import (
+    HouseholdRunCalculation,
+    HouseholdRunVariables,
+)
 from policyengine_simulation_persistence.tables import ReportRun, SimulationRun
-from sqlalchemy import select, update
+from sqlalchemy import func, or_, select, update
 
 from policyengine_stage12_persistence.report_run_store import (
+    ACTIVE_STATUSES,
     ReportRunStore,
     RunStatus,
     running_under_call,
@@ -38,7 +50,119 @@ if TYPE_CHECKING:
 
 
 class HouseholdReportRunStore(ReportRunStore):
-    """A report run store that also records household simulation runs' results."""
+    """A report run store that also writes household runs and extra calculations."""
+
+    def household_run_variables(
+        self, simulation_run_id: UUID
+    ) -> tuple[str, ...] | None:
+        """Return the variables the household run records; None for every variable."""
+        statement = select(HouseholdRunVariables.variables).where(
+            HouseholdRunVariables.simulation_run_id == simulation_run_id
+        )
+        with self.sessions.transaction("household_run_variables") as session:
+            recorded = session.execute(statement).scalar_one_or_none()
+        return None if recorded is None else tuple(recorded)
+
+    def claim_household_run_calculation(
+        self,
+        calculation_id: UUID,
+        *,
+        modal_call_id: str,
+        claimed_at: datetime,
+    ) -> RunWrite:
+        """Mark the extra calculation running under the worker's ``modal_call_id``.
+
+        A pending or running calculation is claimed while it records no call
+        or this call, as a cliff result is. Raises LookupError when it does
+        not exist.
+        """
+        statement = (
+            update(HouseholdRunCalculation)
+            .where(
+                HouseholdRunCalculation.id == calculation_id,
+                HouseholdRunCalculation.status.in_(ACTIVE_STATUSES),
+                or_(
+                    HouseholdRunCalculation.modal_call_id.is_(None),
+                    HouseholdRunCalculation.modal_call_id == modal_call_id,
+                ),
+            )
+            .values(
+                status=RunStatus.RUNNING.value,
+                modal_call_id=modal_call_id,
+                started_at=func.coalesce(
+                    HouseholdRunCalculation.started_at, claimed_at
+                ),
+                updated_at=claimed_at,
+            )
+        )
+        return self._write(
+            HouseholdRunCalculation,
+            calculation_id,
+            statement,
+            "claim_household_run_calculation",
+        )
+
+    def complete_household_run_calculation(
+        self,
+        calculation_id: UUID,
+        *,
+        modal_call_id: str,
+        result: Mapping[str, Any],
+        completed_at: datetime,
+    ) -> RunWrite:
+        """Record the calculated household; mark it succeeded under this call.
+
+        ``result`` is the calculation's ``HouseholdExecutionResult`` as JSON.
+        """
+        statement = (
+            update(HouseholdRunCalculation)
+            .where(
+                HouseholdRunCalculation.id == calculation_id,
+                running_under_call(HouseholdRunCalculation, modal_call_id),
+            )
+            .values(
+                status=RunStatus.SUCCEEDED.value,
+                result=dict(result),
+                error_message=None,
+                completed_at=completed_at,
+                updated_at=completed_at,
+            )
+        )
+        return self._write(
+            HouseholdRunCalculation,
+            calculation_id,
+            statement,
+            "complete_household_run_calculation",
+        )
+
+    def fail_household_run_calculation(
+        self,
+        calculation_id: UUID,
+        *,
+        modal_call_id: str,
+        error_message: str,
+        failed_at: datetime,
+    ) -> RunWrite:
+        """Mark the extra calculation failed while ``modal_call_id`` holds it."""
+        statement = (
+            update(HouseholdRunCalculation)
+            .where(
+                HouseholdRunCalculation.id == calculation_id,
+                running_under_call(HouseholdRunCalculation, modal_call_id),
+            )
+            .values(
+                status=RunStatus.FAILED.value,
+                error_message=error_message,
+                completed_at=failed_at,
+                updated_at=failed_at,
+            )
+        )
+        return self._write(
+            HouseholdRunCalculation,
+            calculation_id,
+            statement,
+            "fail_household_run_calculation",
+        )
 
     def household_report_simulation_runs(
         self, report_run_id: UUID

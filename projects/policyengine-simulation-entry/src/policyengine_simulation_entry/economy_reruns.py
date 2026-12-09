@@ -92,6 +92,7 @@ from policyengine_simulation_entry.economy_calculation_inputs import (
 from policyengine_simulation_entry.economy_requests import (
     asks_for_cliffs,
     refuse_cliffs_for,
+    refuse_variables_for,
 )
 from policyengine_simulation_entry.economy_submission_errors import (
     STORED_REPORT,
@@ -273,10 +274,13 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
             raise EconomyRecordNotFoundError(_REPORT)
         if request.include_cliffs:
             refuse_cliffs_for(definition.kind)
+        if request.variables is not None:
+            refuse_variables_for(definition.kind)
         if definition.kind == "household":
             return await self._rerun_household_report(
                 definition,
                 force=request.force,
+                variables=request.variables,
                 observability_context=observability_context,
             )
         stored = rerunnable_report(definition)
@@ -485,6 +489,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         definition: ReportDefinition,
         *,
         force: bool,
+        variables: tuple[str, ...] | None,
         observability_context: dict[str, Any] | None,
     ) -> HouseholdReportCreated:
         """Hand a stored household report the service can re-run to its service."""
@@ -494,7 +499,10 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
                 code="not_configured", detail="Household reports are not configured."
             )
         return await self._household_reports.rerun_report(
-            stored, force=force, observability_context=observability_context
+            stored,
+            force=force,
+            observability_context=observability_context,
+            variables=variables,
         )
 
     async def _rerun_window(

@@ -35,8 +35,9 @@ _CREATE: Final = frozenset({"SELECT", "INSERT"})
 _READ: Final = frozenset({"SELECT"})
 
 # The service creates simulations, reports, their runs, budget windows'
-# calculations, household jobs and simulation runs' cliff calculations, and
-# reads the policy, dynamic, household and catalog rows a run needs.
+# calculations, household jobs, simulation runs' cliff calculations, and
+# household runs' variable lists and extra calculations, and reads the
+# policy, dynamic, household and catalog rows a run needs.
 SERVICE_TABLE_PRIVILEGES: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
     {
         "simulations": _CREATE,
@@ -46,6 +47,8 @@ SERVICE_TABLE_PRIVILEGES: Final[Mapping[str, frozenset[str]]] = MappingProxyType
         "budget_window_runs": _CREATE,
         "household_jobs": _CREATE,
         "cliff_impacts": _CREATE,
+        "household_run_variables": _CREATE,
+        "household_run_calculations": _CREATE,
         "policies": _READ,
         "households": _READ,
         "tax_benefit_models": _READ,
@@ -79,6 +82,7 @@ SERVICE_UPDATABLE_COLUMNS: Final[Mapping[str, frozenset[str]]] = MappingProxyTyp
         "household_jobs": _CALL_START,
         "budget_window_runs": _WINDOW_FAILURE,
         "cliff_impacts": _CALL_START,
+        "household_run_calculations": _CALL_START,
     }
 )
 
@@ -95,11 +99,12 @@ _RUN_STATE: Final = frozenset(
     }
 )
 # The v2 Modal coordinators, workers, household functions and stuck-run sweep
-# read the runs and cliff calculations they were given and insert their results,
-# once each. A session's insert of a result also reads the row's server defaults
-# back. A cliff calculation's result is in its own row. Each deploy also
-# deletes the finished jobs of households given in the request whose versions
-# it replaced.
+# read the runs, cliff calculations and household runs' extra calculations they
+# were given and insert their results, once each. A session's insert of a
+# result also reads the row's server defaults back. A cliff calculation's or
+# extra calculation's result is in its own row. A household function reads the
+# variables each run it calculates records. Each deploy also deletes the
+# finished jobs of households given in the request whose versions it replaced.
 MODAL_WORKER_TABLE_PRIVILEGES: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
     {
         "report_runs": _READ,
@@ -107,11 +112,14 @@ MODAL_WORKER_TABLE_PRIVILEGES: Final[Mapping[str, frozenset[str]]] = MappingProx
         "household_jobs": _READ | {"DELETE"},
         "budget_window_runs": _READ,
         "cliff_impacts": _READ,
+        "household_run_variables": _READ,
+        "household_run_calculations": _READ,
         **dict.fromkeys(RESULT_TABLE_NAMES, _CREATE),
     }
 )
-# The columns the Modal worker role may UPDATE, by table: each run's and cliff
-# calculation's state and the results its own row holds. A budget-window run
+# The columns the Modal worker role may UPDATE, by table: each run's, cliff
+# calculation's and extra calculation's state and the results its own row
+# holds. A budget-window run
 # has no Modal call of its own; its years' coordinators record its status,
 # failure and times.
 MODAL_WORKER_UPDATABLE_COLUMNS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
@@ -122,6 +130,7 @@ MODAL_WORKER_UPDATABLE_COLUMNS: Final[Mapping[str, frozenset[str]]] = MappingPro
         "household_jobs": _RUN_STATE | {"result"},
         "budget_window_runs": _RUN_STATE - {"modal_call_id"},
         "cliff_impacts": _RUN_STATE | {"cliff_gap", "cliff_share"},
+        "household_run_calculations": _RUN_STATE | {"result"},
     }
 )
 

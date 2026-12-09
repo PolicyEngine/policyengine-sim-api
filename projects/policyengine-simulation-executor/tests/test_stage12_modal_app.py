@@ -395,11 +395,11 @@ def test_v2_app_declares_validation_workers_and_non_http_coordinator(
     assert functions["run_single_simulation_segment_us"]["max_containers"] == 1000
     assert functions["run_single_simulation_us"]["timeout"] == 4800
     assert functions["run_single_simulation_uk"]["timeout"] == 3000
-    assert functions["run_single_simulation_us"]["max_containers"] == 50
-    assert functions["run_single_simulation_uk"]["max_containers"] == 50
+    assert functions["run_single_simulation_us"]["max_containers"] == 200
+    assert functions["run_single_simulation_uk"]["max_containers"] == 200
     assert functions["coordinate_report"]["image"] is module.coordinator_image
     assert functions["coordinate_report"]["timeout"] == 6900
-    assert functions["coordinate_report"]["max_containers"] == 25
+    assert functions["coordinate_report"]["max_containers"] == 100
     assert "asgi_app" not in vars(module)
 
 
@@ -1010,7 +1010,11 @@ def test_household_functions_record_the_report_run_their_call_names(
 def test_a_household_function_refuses_a_job_and_a_report_run_together(
     monkeypatch,
 ) -> None:
-    from policyengine_simulation_executor import stage12_runtime
+    # Imported first: its imports register their own exit handlers once.
+    from policyengine_simulation_executor import (  # noqa: F401
+        household_calculation,
+        stage12_runtime,
+    )
 
     module = _load(monkeypatch)
     runtime = RecordingRuntime()
@@ -1024,7 +1028,7 @@ def test_a_household_function_refuses_a_job_and_a_report_run_together(
 
     monkeypatch.setattr(stage12_runtime, "run_household_report", refuse)
 
-    with pytest.raises(ValueError, match="either a household job or a report run"):
+    with pytest.raises(ValueError, match="at most one of"):
         module.calculate_household_us(
             _household_report_payload("us"),
             household_job_id="00000000-0000-4000-8000-00000000a001",
