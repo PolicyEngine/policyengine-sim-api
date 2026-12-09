@@ -145,15 +145,20 @@ def compute_baseline(bucket: str, expected: dict) -> dict:
     image=precompute_image,
     cpu=8.0,
     memory=32768,
-    timeout=3600,
+    # One probe per baseline level, each a cached load and a fresh
+    # calculation, run one after another.
+    timeout=7200,
     secrets=worker_secrets,
 )
-def verify_determinism(bucket: str, plan: dict, expected: dict) -> dict:
-    """Recalculate the stored baseline ``expected``; record a pass for ``plan``."""
+def verify_determinism(bucket: str, plan: dict, probes: list[dict]) -> dict:
+    """Recalculate each stored baseline in ``probes``; record a pass for ``plan``.
+
+    The pass is recorded only when every probe matches.
+    """
     return verify_determinism_impl(
         bucket,
         PrecomputePlan.model_validate(plan),
-        BaselinePlanEntry.model_validate(expected),
+        *(BaselinePlanEntry.model_validate(probe) for probe in probes),
     ).model_dump()
 
 

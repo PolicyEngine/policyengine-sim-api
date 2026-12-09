@@ -158,13 +158,18 @@ class Stage12StateDatasetCacheIdentity:
 
 @dataclass(frozen=True)
 class Stage12BaselineCacheIdentity:
-    """Identity of one cached current-law baseline for a group of regions.
+    """Identity of one cached current-law baseline for a group of regions or a state.
 
-    It combines the dataset identity, the region codes and scope key, the
-    output plan digest and the resolved SPM selection.
+    It combines the identity of the year file the baseline is computed on,
+    the region codes and scope key, the output plan digest and the resolved
+    SPM selection. A group of states runs on the default dataset's year file;
+    a single state on the state-level dataset runs on its own state year file
+    (a ``Stage12StateDatasetCacheIdentity``), whose digest covers that
+    dataset's hash and the state's filter, with the state's region code as
+    the only region.
     """
 
-    dataset: Stage12DatasetCacheIdentity
+    dataset: Stage12DatasetCacheIdentity | Stage12StateDatasetCacheIdentity
     region_codes: tuple[str, ...]
     scope_key: str
     output_plan_sha256: str
@@ -310,7 +315,7 @@ def collect_baseline_identity(
     scope_key: str,
     spm: Mapping[str, Any] | None,
 ) -> Stage12BaselineCacheIdentity:
-    """Build the identity shared by the Stage 12 writer and reader.
+    """Build the identity of a region group's baseline, shared by writer and reader.
 
     ``spm`` is the resolved selection the simulation is built with, so the
     identity's file name matches the one .py saves and loads.
@@ -322,6 +327,30 @@ def collect_baseline_identity(
             year=simulation.year,
         ),
         region_codes=region_codes,
+        scope_key=scope_key,
+        output_plan_sha256=stage12_output_plan_sha256(simulation.output_plan),
+        spm=spm,
+    )
+
+
+def collect_state_baseline_identity(
+    simulation: PlannedSimulationExecutionInput,
+    *,
+    state_dataset: Stage12StateDatasetCacheIdentity,
+    region_code: str,
+    scope_key: str,
+    spm: Mapping[str, Any] | None,
+) -> Stage12BaselineCacheIdentity:
+    """Build the identity of a single state's baseline, shared by writer and reader.
+
+    ``state_dataset`` is the identity of the state year file the run reads
+    (``collect_state_dataset_identity``), so a new release of the state-level
+    dataset gives the baseline a new identity too. ``spm`` is as for
+    ``collect_baseline_identity``.
+    """
+    return Stage12BaselineCacheIdentity(
+        dataset=state_dataset,
+        region_codes=(region_code,),
         scope_key=scope_key,
         output_plan_sha256=stage12_output_plan_sha256(simulation.output_plan),
         spm=spm,
