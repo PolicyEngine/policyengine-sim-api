@@ -447,9 +447,10 @@ Operational notes:
   `stage12_cache/levels.py`). A district reads its state's file. Otherwise
   the run uses the folder it used before the prebuilt files: the data
   folder's root for the default dataset, or a temporary folder where it
-  prepares the full state-level dataset. A run on a non-default dataset
-  records which in its `dataset_source` attribute: `baked_state` or
-  `on_demand`.
+  prepares the full non-default dataset. A run on a non-default dataset,
+  local-area breakdowns included, records which in its `dataset_source`
+  attribute: `baked_state` (a US state's file), `baked_local_area` (the UK
+  dense dataset's whole file, which local-area runs read) or `on_demand`.
 - Known residual, inherited rather than introduced: a data re-release
   under the same revision labels leaves the cached bundle-install layer —
   and therefore the receipt every artifact key derives from — unchanged.

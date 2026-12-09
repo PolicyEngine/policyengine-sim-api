@@ -1,8 +1,12 @@
 """The UK level handlers: national, nation and local-area runs.
 
-Nothing UK is prebuilt yet, so every UK handler builds nothing and finds no
-prebuilt folder. UK-wide runs keep the fixed baseline ID they have today; 2.2's
-tasks add the UK years, year files and baselines through these handlers.
+The UK precompute builds two whole-dataset year files for each UK year, the
+same way as the US national year file: the default dataset's, which UK-wide
+runs, groups of nations and single nations read, and the dense dataset's (the
+one the bundle routes constituency and local-authority regions to), which
+local-area breakdowns and single constituency and local-authority runs read.
+UK-wide runs keep the fixed baseline ID they have today, and no UK baseline is
+precomputed.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from policyengine_simulation_executor.simulation_output_budget import (
     configure_budget_total_variables,
 )
 from policyengine_simulation_executor.stage12_cache.levels import (
+    BAKED_LOCAL_AREA_DATASET_SOURCE,
     BaselineScope,
     BaselineTarget,
     CountryPrebuilt,
@@ -24,6 +29,7 @@ from policyengine_simulation_executor.stage12_cache.levels import (
     SourceFileTarget,
     YearFileTarget,
     prebuilt_folder,
+    write_whole_dataset_year_files,
 )
 
 if TYPE_CHECKING:
@@ -127,9 +133,40 @@ class UkNationHandler(_UkLevel):
 
 
 class UkLocalAreaHandler(_UkLevel):
-    """A run on the dataset the bundle routes UK area regions to."""
+    """A run on the dataset the bundle routes UK area regions to.
+
+    Local-area breakdowns, UK-wide or for one nation, and single constituency
+    and local-authority runs all read that dataset's whole year file.
+    """
 
     level = DatasetLevel.LOCAL_AREA
+    baked_dataset_source = BAKED_LOCAL_AREA_DATASET_SOURCE
+
+    def year_file_targets(self, year: int) -> Sequence[YearFileTarget]:
+        """Return the routed dataset's year file, if area regions load another dataset.
+
+        The dataset is resolved as a local-area request resolves it, so a
+        bundle that routes area regions to no dataset, or to the default one,
+        gets no year file here, as a bundle that sends US states back to the
+        default dataset gets no state files.
+        """
+        dataset = _routed_area_dataset()
+        if dataset is None:
+            return []
+        return [_whole_dataset_year_file(self.level, year, dataset)]
+
+    def write_year_files(
+        self,
+        year: int,
+        targets: Sequence[YearFileTarget],
+        work_folder: Path,  # noqa: ARG002  # the shared writer prepares year files in the image data folder
+    ) -> Mapping[YearFileTarget, Path]:
+        """Prepare each year file in the image data folder, as the national levels do.
+
+        The image holds no copy of the dense source file, so ``ensure_datasets``
+        downloads it into the data folder before writing the year file.
+        """
+        return write_whole_dataset_year_files(UK, self.level, year, targets)
 
     def year_file_for(self, run: RunScope) -> YearFileTarget | None:
         """Return the local-area dataset's whole year file."""
@@ -147,6 +184,29 @@ def _routed_area_dataset_name() -> str | None:
         return uk_local_authority_metadata.routed_uk_area_dataset_name()
     except ValueError:
         return None
+
+
+def _routed_area_dataset() -> str | None:
+    """Return the managed name of the dataset a local-area request loads, or None.
+
+    None when the bundle routes area regions to no dataset, or to the default
+    dataset, which the national level already builds.
+    """
+    from policyengine_simulation_executor.region_resolution import (  # noqa: PLC0415  # loaded per call, as the US state level resolves its regions
+        RegionResolution,
+    )
+    from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
+        _resolve_dataset_selection,
+    )
+
+    name = _routed_area_dataset_name()
+    if name is None:
+        return None
+    selection = _resolve_dataset_selection(
+        {"country": UK},
+        region_resolution=RegionResolution(code=UK, dataset_reference=name),
+    )
+    return None if selection.is_default else selection.name
 
 
 def uk_level_of(run: RunScope) -> DatasetLevel | None:
@@ -179,12 +239,12 @@ def _prepare_uk_baseline_outputs(baseline: Simulation) -> None:
 
 
 def uk_prebuilt() -> CountryPrebuilt:
-    """Return the UK settings: no prebuilt files yet, and the UK-wide fixed ID."""
+    """Return the UK settings: national and dense year files, the UK-wide fixed ID."""
     handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
     return CountryPrebuilt(
         country=UK,
         years=(),
-        year_file_levels=(),
+        year_file_levels=(DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
         baseline_levels=(),
         handlers={handler.level: handler for handler in handlers},
         classify=uk_level_of,

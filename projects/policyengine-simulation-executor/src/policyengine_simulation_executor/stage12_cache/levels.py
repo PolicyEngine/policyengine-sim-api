@@ -42,9 +42,11 @@ logger = logging.getLogger(__name__)
 PREBUILT_DIRECTORY = "prebuilt"
 WHOLE_DATASET_FOLDER = "all"
 # Values of the run's ``dataset_source`` attribute when its region loads a
-# non-default dataset: read from the image's prebuilt file, or prepared from
-# the full dataset during the request.
+# non-default dataset: read from the image's prebuilt file (a US state's rows
+# of the state-level dataset, or the UK dense dataset's whole year), or
+# prepared from the full dataset during the request.
 BAKED_STATE_DATASET_SOURCE = "baked_state"
+BAKED_LOCAL_AREA_DATASET_SOURCE = "baked_local_area"
 ON_DEMAND_DATASET_SOURCE = "on_demand"
 
 
