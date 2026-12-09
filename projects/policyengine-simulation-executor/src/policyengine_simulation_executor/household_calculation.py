@@ -218,7 +218,10 @@ def _find_geography_conflict(error: BaseException) -> BaseException | None:
     conflict that is only the context of an error raised from an unrelated
     cause is found. Its first path takes each cause, else each context, so
     when that path holds a conflict, that conflict is the one returned. Each
-    exception is visited once, so a looping chain ends.
+    exception is visited once, so a looping chain ends. It ignores
+    ``__suppress_context__`` on purpose: ``raise X from Y`` sets that flag, and
+    the conflict this walk exists to find can be exactly that suppressed
+    context.
     """
     seen: set[int] = set()
     pending: list[BaseException] = [error]
