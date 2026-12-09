@@ -273,16 +273,6 @@ class TestUsPlan:
 
 
 @pytest.mark.usefixtures("inputs")
-def test_the_uk_plan_is_empty():
-    plan = precompute.plan_artifacts_impl(BUCKET, "uk")
-
-    assert plan.country == "uk"
-    assert (plan.year_files, plan.baselines, plan.source_files) == ([], [], [])
-    assert plan.receipt.default_dataset == "enhanced_frs"
-    assert plan.receipt.model_version == "2.0.0"
-
-
-@pytest.mark.usefixtures("inputs")
 def test_a_country_without_settings_is_refused():
     with pytest.raises(ValueError, match="fr"):
         precompute.plan_artifacts_impl(BUCKET, "fr")

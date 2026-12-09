@@ -24,6 +24,8 @@ def build_marker(
     environment: str,
     manifest_digest: str,
     env: Mapping[str, str],
+    *,
+    uk_manifest_digest: str = "",
 ) -> DeployedMarker:
     """Assemble the marker for the deploy that referenced this manifest, without I/O.
 
@@ -41,6 +43,7 @@ def build_marker(
     return DeployedMarker(
         environment=environment,
         manifest_digest=manifest_digest,
+        uk_manifest_digest=uk_manifest_digest,
         policyengine_version=env.get("POLICYENGINE_VERSION", ""),
         us_version=env.get("POLICYENGINE_US_VERSION", ""),
         uk_version=env.get("POLICYENGINE_UK_VERSION", ""),
@@ -58,14 +61,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--environment", required=True)
     parser.add_argument("--manifest-digest", required=True)
+    parser.add_argument("--uk-manifest-digest", required=True)
     args = parser.parse_args()
 
-    marker = build_marker(args.environment, args.manifest_digest, os.environ)
+    marker = build_marker(
+        args.environment,
+        args.manifest_digest,
+        os.environ,
+        uk_manifest_digest=args.uk_manifest_digest,
+    )
     # The store speaks JSON-able mappings; models dump at the call site
     # (same discipline as publish_manifest_impl).
     ArtifactStore().write_deployed_marker(args.environment, marker.model_dump())
     print(
-        f"Recorded deployed/{args.environment}.json for manifest {args.manifest_digest}"
+        f"Recorded deployed/{args.environment}.json for US manifest "
+        f"{args.manifest_digest} and UK manifest {args.uk_manifest_digest}"
     )
 
 

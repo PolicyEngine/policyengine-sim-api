@@ -160,10 +160,14 @@ OBSERVABILITY_ENV = modal_image_environment()
 _UV_PROJECT_DIR = str(Path(__file__).resolve().parents[2]) if modal.is_local() else "."
 
 
-# The deploy-time variable naming each country's precomputed manifest. Only
-# the US has prebuilt files today; a country is added here when its
-# precompute publishes a manifest.
-MANIFEST_DIGEST_VARIABLES = {"us": "POLICYENGINE_MANIFEST_DIGEST"}
+# The deploy-time variable naming each country's precomputed manifest, in
+# the order of the image's download steps. The deploy workflow's precompute
+# steps set both; a country is added here when its precompute publishes a
+# manifest.
+MANIFEST_DIGEST_VARIABLES = {
+    "us": "POLICYENGINE_MANIFEST_DIGEST",
+    "uk": "POLICYENGINE_UK_MANIFEST_DIGEST",
+}
 
 
 def _deploy_time_artifact_inputs(country: str = "us") -> tuple[str, dict | None]:
@@ -273,8 +277,7 @@ def build_base_simulation_image() -> modal.Image:
     # hashes, so anything after it rebuilds on every code change. Each
     # layer's args carry its country's content-addressed manifest, so its
     # cache busts exactly when that country's file set changes, and a later
-    # country's change rebuilds only its own step and the ones after it. UK
-    # requests still build datasets at request time.
+    # country's change rebuilds only its own step and the ones after it.
     for country in MANIFEST_DIGEST_VARIABLES:
         bucket, manifest = _ARTIFACT_INPUTS[country]
         image = image.run_function(
@@ -287,6 +290,7 @@ def build_base_simulation_image() -> modal.Image:
             # the per-state year files (51 states for each year) add about
             # 8.4 GB and the per-state baselines about 3.5 to 3.9 GB. The
             # download was meant to stay under 600 s (about 220 s expected).
+            # The UK step downloads only the national year files.
             timeout=3600,
         )
     return image

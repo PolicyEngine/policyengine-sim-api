@@ -1,6 +1,8 @@
 #!/bin/bash
-# Run the artifact precompute app against a Modal environment.
-# Usage: ./modal-precompute.sh <modal-environment> [force]
+# Run the artifact precompute app for one country against a Modal environment.
+# Usage: ./modal-precompute.sh <modal-environment> [force] [country]
+# The country (us or uk, default us) picks whose files the app plans and
+# builds; the deploy workflow runs this once per country, US first.
 # Run from projects/policyengine-simulation-executor (like modal-deploy-app.sh).
 # Required env vars: POLICYENGINE_ARTIFACT_BUCKET (GCS artifact store bucket).
 # Outputs: sets manifest_digest in GITHUB_OUTPUT, parsed from the app's
@@ -11,6 +13,7 @@ set -euo pipefail
 
 MODAL_ENV="${1:?Modal environment required}"
 FORCE="${2:-false}"
+COUNTRY="${3:-us}"
 
 if [ -z "${POLICYENGINE_ARTIFACT_BUCKET:-}" ]; then
   echo "POLICYENGINE_ARTIFACT_BUCKET is required (the GCS artifact store bucket)." >&2
@@ -26,13 +29,13 @@ if [ -z "${GITHUB_OUTPUT:-}" ]; then
   exit 1
 fi
 
-RUN_COMMAND=(uv run --frozen modal run --env="$MODAL_ENV" src/modal/precompute_app.py)
+RUN_COMMAND=(uv run --frozen modal run --env="$MODAL_ENV" src/modal/precompute_app.py --country "$COUNTRY")
 if [[ "$FORCE" == "true" || "$FORCE" == "1" ]]; then
     RUN_COMMAND+=(--force)
 fi
 
 echo "========================================"
-echo "Precomputing artifacts in Modal environment: $MODAL_ENV"
+echo "Precomputing ${COUNTRY} artifacts in Modal environment: $MODAL_ENV"
 echo "  Bucket: gs://${POLICYENGINE_ARTIFACT_BUCKET}"
 echo "  Force recompute: ${FORCE}"
 echo "========================================"

@@ -15,10 +15,6 @@ column the request asks for (the defaults plus the UK budget totals).
 
 Groups of nations keep their fixed ID but are not precomputed: nothing sends
 them (API v1 sends only ``region``, and the UK has no segmented runs).
-
-The plan tests need the UK precompute years and the national year file that
-task 2.2 · 2 adds (2026, 2027 and 2028, task 2.2 · 1's decision); until it
-merges they fail.
 """
 
 from __future__ import annotations
@@ -212,7 +208,7 @@ def test_a_precomputed_baseline_carries_the_columns_a_uk_wide_request_asks_for()
 
 @pytest.mark.usefixtures("inputs")
 class TestTheUkPlan:
-    """These need the UK years and national year file of task 2.2 · 2."""
+    """The precompute plan, over the UK years and their national year files."""
 
     def test_the_plan_has_one_uk_wide_baseline_per_year_on_its_year_file(self):
         years = levels.prebuilt_for(UK).years

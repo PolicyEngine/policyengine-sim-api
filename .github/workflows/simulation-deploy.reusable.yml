@@ -334,6 +334,7 @@ jobs:
     outputs:
       app_name: ${{ steps.app.outputs.name }}
       manifest_digest: ${{ steps.precompute.outputs.manifest_digest }}
+      uk_manifest_digest: ${{ steps.precompute_uk.outputs.manifest_digest }}
     env:
       POLICYENGINE_VERSION: ${{ needs.prepare.outputs.policyengine_version }}
       POLICYENGINE_CORE_VERSION: ${{ needs.prepare.outputs.policyengine_core_version }}
@@ -361,7 +362,16 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           POLICYENGINE_ARTIFACT_BUCKET: ${{ vars.POLICYENGINE_ARTIFACT_BUCKET }}
-        run: ../../.github/scripts/modal-precompute.sh "${{ inputs.modal_environment }}" "${{ inputs.force_recompute }}"
+        run: ../../.github/scripts/modal-precompute.sh "${{ inputs.modal_environment }}" "${{ inputs.force_recompute }}" us
+
+      - name: Run UK artifact precompute
+        id: precompute_uk
+        working-directory: projects/policyengine-simulation-executor
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          POLICYENGINE_ARTIFACT_BUCKET: ${{ vars.POLICYENGINE_ARTIFACT_BUCKET }}
+        run: ../../.github/scripts/modal-precompute.sh "${{ inputs.modal_environment }}" "${{ inputs.force_recompute }}" uk
 
       - name: Select versioned executor app
         id: app
@@ -374,6 +384,7 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           MODAL_APP_NAME: ${{ steps.app.outputs.name }}
           POLICYENGINE_MANIFEST_DIGEST: ${{ steps.precompute.outputs.manifest_digest }}
+          POLICYENGINE_UK_MANIFEST_DIGEST: ${{ steps.precompute_uk.outputs.manifest_digest }}
           POLICYENGINE_ARTIFACT_BUCKET: ${{ vars.POLICYENGINE_ARTIFACT_BUCKET }}
           GCP_CREDENTIALS_JSON: ${{ secrets.GCP_CREDENTIALS_JSON }}
           OBSERVABILITY_SERVICE_NAMESPACE: ${{ vars.OBSERVABILITY_SERVICE_NAMESPACE }}
@@ -817,7 +828,7 @@ jobs:
           POLICYENGINE_UK_VERSION: ${{ needs.prepare.outputs.uk_version }}
           US_DATA_VERSION: ${{ needs.prepare.outputs.us_data_version }}
           UK_DATA_VERSION: ${{ needs.prepare.outputs.uk_data_version }}
-        run: ../../.github/scripts/modal-record-deployment.sh "${{ inputs.release_environment }}" "${{ needs.deploy_executor.outputs.manifest_digest }}"
+        run: ../../.github/scripts/modal-record-deployment.sh "${{ inputs.release_environment }}" "${{ needs.deploy_executor.outputs.manifest_digest }}" "${{ needs.deploy_executor.outputs.uk_manifest_digest }}"
 
   authenticated_test:
     name: Run authenticated deployment tests
