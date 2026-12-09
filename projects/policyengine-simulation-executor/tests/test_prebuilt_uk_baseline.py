@@ -17,7 +17,8 @@ Groups of nations keep their fixed ID but are not precomputed: nothing sends
 them (API v1 sends only ``region``, and the UK has no segmented runs).
 
 The plan tests need the UK precompute years and the national year file that
-task 2.2 · 2 adds; until it merges they fail.
+task 2.2 · 2 adds (2026, 2027 and 2028, task 2.2 · 1's decision); until it
+merges they fail.
 """
 
 from __future__ import annotations
@@ -133,7 +134,7 @@ class TestUkBaselineSettings:
         assert prebuilt.baseline_levels == (DatasetLevel.NATIONAL,)
 
     @pytest.mark.usefixtures("inputs")
-    @pytest.mark.parametrize("year", [2026, 2027, 2025])
+    @pytest.mark.parametrize("year", [2026, 2027, 2028])
     def test_the_national_level_owns_one_uk_wide_baseline_per_year(self, year):
         handler = levels.handler_for(UK, DatasetLevel.NATIONAL)
 
@@ -158,7 +159,7 @@ class TestUkBaselineSettings:
 
 @pytest.mark.usefixtures("inputs")
 class TestThePlannedBaselineIsTheOneAUkWideRequestReads:
-    @pytest.mark.parametrize("year", [2026, 2027, 2025])
+    @pytest.mark.parametrize("year", [2026, 2027, 2028])
     def test_the_planned_id_is_the_one_an_api_v1_request_gets(self, year):
         targets = levels.handler_for(UK, DatasetLevel.NATIONAL).baseline_targets(year)
         assert len(targets) == 1
@@ -214,13 +215,14 @@ class TestTheUkPlan:
     """These need the UK years and national year file of task 2.2 · 2."""
 
     def test_the_plan_has_one_uk_wide_baseline_per_year_on_its_year_file(self):
+        years = levels.prebuilt_for(UK).years
+        assert years
+
         plan = precompute.plan_artifacts_impl(BUCKET, UK)
 
         year_file_paths = {entry.year: entry.path for entry in plan.year_files}
         assert [(entry.year, entry.level, entry.label) for entry in plan.baselines] == [
-            (2026, DatasetLevel.NATIONAL, UK_WIDE_LABEL),
-            (2027, DatasetLevel.NATIONAL, UK_WIDE_LABEL),
-            (2025, DatasetLevel.NATIONAL, UK_WIDE_LABEL),
+            (year, DatasetLevel.NATIONAL, UK_WIDE_LABEL) for year in years
         ]
         for entry in plan.baselines:
             assert entry.region == "national"
@@ -242,4 +244,6 @@ class TestTheUkPlan:
         work = precompute.select_work(plan, force=False)
 
         assert plan.baselines[0].exists is True
-        assert [entry.year for entry in work.baselines] == [2027, 2025]
+        assert [entry.year for entry in work.baselines] == [
+            entry.year for entry in plan.baselines[1:]
+        ]
