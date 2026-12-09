@@ -175,6 +175,17 @@ class TestUkLocalAreaSettings:
 
         assert _local_area_handler().year_file_targets(2026) == []
 
+    @pytest.mark.usefixtures("inputs")
+    def test_a_routed_dataset_the_bundle_does_not_list_fails_the_plan(
+        self, area_routing
+    ):
+        # As a US state routed to an unlisted dataset does: the plan stops
+        # rather than leaving local-area runs without their year files.
+        area_routing.routed_to = "microcosm_not_in_the_bundle"
+
+        with pytest.raises(ValueError, match="Unsupported dataset"):
+            _local_area_handler().year_file_targets(2026)
+
 
 @pytest.mark.usefixtures("area_routing")
 class TestWritingDenseYearFiles:

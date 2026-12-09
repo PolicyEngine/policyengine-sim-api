@@ -385,8 +385,9 @@ def _load_run_dataset(
     A run on a non-default dataset records where its year file came from as
     the ``dataset_source`` attribute: the prebuilt handler's value
     (``baked_state`` or ``baked_local_area``), or ``on_demand`` when the run
-    prepares the year file itself. Every run, single-region or local-area
-    breakdown, loads through here.
+    prepares the year file itself. Both of this module's run paths, the
+    single-region run and the local-area breakdown, load through here; API
+    v2's worker loads its datasets separately.
     """
     prebuilt = _prebuilt_folder(
         params.get("country", "us").lower(), region, selection, parse_year(params)
