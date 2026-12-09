@@ -1,12 +1,12 @@
 """The UK level handlers: national, nation and local-area runs.
 
-The UK precompute builds two whole-dataset year files for each UK year, the
-same way as the US national year file: the default dataset's, which UK-wide
-runs, groups of nations and single nations read, and the dense dataset's (the
-one the bundle routes constituency and local-authority regions to), which
-local-area breakdowns and single constituency and local-authority runs read.
-UK-wide runs keep the fixed baseline ID they have today, and no UK baseline is
-precomputed.
+The UK precompute builds two whole-dataset year files for each UK year
+(2026, 2027 and 2028), the same way as the US national year file: the
+default dataset's, which UK-wide runs, groups of nations and single nations
+read, and the dense dataset's (the one the bundle routes constituency and
+local-authority regions to), which local-area breakdowns and single
+constituency and local-authority runs read. UK-wide runs keep the fixed
+baseline ID they have today, and no UK baseline is precomputed.
 """
 
 from __future__ import annotations
@@ -29,7 +29,11 @@ from policyengine_simulation_executor.stage12_cache.levels import (
     SourceFileTarget,
     YearFileTarget,
     prebuilt_folder,
+    prebuilt_year_file_folder,
     write_whole_dataset_year_files,
+)
+from policyengine_simulation_executor.stage12_cache.state_datasets import (
+    uk_year_file_reuse_problem,
 )
 
 if TYPE_CHECKING:
@@ -41,7 +45,18 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 UK = "uk"
+# The years the UK precompute builds, in build order: 2026 first, the year
+# most UK reports ask for. Other years build their year file on the container.
+UK_PREBUILT_YEARS = (2026, 2027, 2028)
 _NATION_PREFIX = "country/"
+
+
+def _default_dataset() -> str:
+    from policyengine_simulation_executor.release_bundle import (  # noqa: PLC0415  # resolved per call so tests can patch release_bundle.get_country_release_bundle
+        get_country_release_bundle,
+    )
+
+    return get_country_release_bundle(UK).default_dataset
 
 
 def _whole_dataset_year_file(
@@ -58,14 +73,14 @@ def _whole_dataset_year_file(
 
 
 class _UkLevel:
-    """What every UK level shares today: nothing built, nothing prebuilt."""
+    """What every UK level shares: no targets by default, and the baked-folder rule."""
 
     country = UK
     level: DatasetLevel
     baked_dataset_source: str | None = None
 
-    def year_file_targets(self, year: int) -> Sequence[YearFileTarget]:  # noqa: ARG002  # no UK year file is prebuilt yet
-        """Return no year files."""
+    def year_file_targets(self, year: int) -> Sequence[YearFileTarget]:  # noqa: ARG002  # a level that owns no year files
+        """Return no year files: this level reads another level's, or none."""
         return []
 
     def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:  # noqa: ARG002  # no UK baseline is precomputed yet
@@ -82,9 +97,9 @@ class _UkLevel:
         targets: Sequence[YearFileTarget],
         work_folder: Path,  # noqa: ARG002  # the protocol's signature
     ) -> Mapping[YearFileTarget, Path]:
-        """Refuse targets: no UK year file is built yet."""
+        """Refuse targets: this level owns no year files."""
         if targets:
-            msg = f"The UK {self.level} level builds no year files yet"
+            msg = f"The UK {self.level} level owns no year files"
             raise ValueError(msg)
         return {}
 
@@ -96,9 +111,11 @@ class _UkLevel:
             DatasetLevel.NATIONAL, run.year, run.dataset.name
         )
 
-    def baked_data_folder(self, run: RunScope, data_folder: str) -> str | None:  # noqa: ARG002  # no UK file is prebuilt yet
-        """Return no folder: no UK file is prebuilt."""
-        return None
+    def baked_data_folder(self, run: RunScope, data_folder: str) -> str | None:
+        """Return the folder of ``run``'s year file if it is there and .py reuses it."""
+        return prebuilt_year_file_folder(
+            self.year_file_for(run), data_folder, uk_year_file_reuse_problem
+        )
 
     def baseline_scope(self, run: RunScope) -> BaselineScope | None:  # noqa: ARG002  # overridden by the national level
         """Return no scope: these baselines get random IDs."""
@@ -109,6 +126,19 @@ class UkNationalHandler(_UkLevel):
     """A UK-wide run, or a run over a group of nations, on the default dataset."""
 
     level = DatasetLevel.NATIONAL
+
+    def year_file_targets(self, year: int) -> Sequence[YearFileTarget]:
+        """Return the default dataset's year file."""
+        return [_whole_dataset_year_file(self.level, year, _default_dataset())]
+
+    def write_year_files(
+        self,
+        year: int,
+        targets: Sequence[YearFileTarget],
+        work_folder: Path,  # noqa: ARG002  # the default dataset's source file sits in the image data folder
+    ) -> Mapping[YearFileTarget, Path]:
+        """Prepare each year file in the image data folder, beside its source file."""
+        return write_whole_dataset_year_files(UK, self.level, year, targets)
 
     def baseline_scope(self, run: RunScope) -> BaselineScope | None:
         """Give an unscoped UK-wide run or a group of nations a fixed ID.
@@ -243,7 +273,7 @@ def uk_prebuilt() -> CountryPrebuilt:
     handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
     return CountryPrebuilt(
         country=UK,
-        years=(),
+        years=UK_PREBUILT_YEARS,
         year_file_levels=(DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
         baseline_levels=(),
         handlers={handler.level: handler for handler in handlers},

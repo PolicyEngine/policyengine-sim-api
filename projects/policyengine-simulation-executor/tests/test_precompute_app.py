@@ -38,8 +38,9 @@ def precompute_module(monkeypatch):
     # Image construction requires a reviewed bundle's calculator selection.
     monkeypatch.setenv("POLICYENGINE_VERSION", "5.2.0")
     # A developer following the local-deploy instructions may have the
-    # digest exported; importing src.modal.app must not reach for GCS.
+    # digests exported; importing src.modal.app must not reach for GCS.
     monkeypatch.delenv("POLICYENGINE_MANIFEST_DIGEST", raising=False)
+    monkeypatch.delenv("POLICYENGINE_UK_MANIFEST_DIGEST", raising=False)
     for module in ("src.modal.app", "src.modal.precompute_app"):
         sys.modules.pop(module, None)
     module = importlib.import_module("src.modal.precompute_app")
