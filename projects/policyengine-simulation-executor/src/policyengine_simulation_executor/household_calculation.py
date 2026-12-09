@@ -211,29 +211,48 @@ def _spm_failure(error: BaseException) -> _CalculationFailedError | None:
 
 
 def _find_geography_conflict(error: BaseException) -> BaseException | None:
-    """Return the underlying ``GeographyConflictError`` in ``error``'s chain, if any."""
+    """Return a ``GeographyConflictError`` linked to ``error``, if any.
+
+    The walk follows both ``__cause__`` and ``__context__`` from every
+    exception it reaches, depth first with each cause before its context, so a
+    conflict that is only the context of an error raised from an unrelated
+    cause is found. Its first path takes each cause, else each context, so
+    when that path holds a conflict, that conflict is the one returned. Each
+    exception is visited once, so a looping chain ends.
+    """
     seen: set[int] = set()
-    current: BaseException | None = error
-    while current is not None and id(current) not in seen:
+    pending: list[BaseException] = [error]
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
         seen.add(id(current))
         if type(current).__name__ == "GeographyConflictError":
             return current
-        current = current.__cause__ or current.__context__
+        pending.extend(
+            linked
+            for linked in (current.__context__, current.__cause__)
+            if linked is not None
+        )
     return None
 
 
 def _is_geography_conflict(error: BaseException) -> bool:
-    """Return True if ``error`` (or its cause/context) is a GeographyConflictError."""
+    """Return True if a ``GeographyConflictError`` is linked to ``error``.
+
+    ``error`` itself counts, as does any exception reachable from it through
+    causes and contexts.
+    """
     return _find_geography_conflict(error) is not None
 
 
 def _geography_conflict_failure(
     error: BaseException,
 ) -> _CalculationFailedError | None:
-    """Report a ``GeographyConflictError`` in ``error``'s chain in its own words.
+    """Report a ``GeographyConflictError`` linked to ``error`` in its own words.
 
     The geography resolver raises it for geography inputs that conflict or
-    name an unknown code. Returns None when the chain holds none.
+    name an unknown code. Returns None when none is linked to ``error``.
     """
     conflict = _find_geography_conflict(error)
     if conflict is None:
