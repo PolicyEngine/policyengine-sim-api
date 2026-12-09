@@ -233,8 +233,10 @@ def run_precompute(
     # A run that computed baselines checks one of each planned level: the
     # first it computed of that level, else the level's first planned one,
     # so the new determinism record covers every level. A run that computed
-    # none still checks one of each level when no earlier run recorded a
-    # pass, so a failed check cannot be skipped by running again.
+    # none still checks each level's first planned one when no earlier run
+    # recorded a pass, so a plan is never published unchecked. That may not
+    # be the baseline a failed earlier run checked: the store keeps no
+    # record of which one failed.
     if work.baselines or not plan.determinism_verified:
         probes = _determinism_probes(work.baselines, plan.baselines)
         verdict = DeterminismVerdict.model_validate(

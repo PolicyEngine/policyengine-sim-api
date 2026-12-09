@@ -44,7 +44,9 @@ def test_precompute_app_declares_independent_worker_resources(monkeypatch) -> No
     assert module.app.name == "policyengine-stage12-cache-precompute"
 
 
-def test_the_determinism_check_passes_every_probe_on(monkeypatch) -> None:
+def test_the_determinism_check_passes_every_probe_to_the_comparison(
+    monkeypatch,
+) -> None:
     module = _load(monkeypatch)
     from test_stage12_cache_precompute import _plan, _state_baseline_entry
 
