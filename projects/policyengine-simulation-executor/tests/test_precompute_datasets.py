@@ -243,6 +243,22 @@ class TestBuildingStateYearFiles:
         assert sources.stored_weights(utah, "person") == [10.0, 11.0, 20.0]
         assert sources.stored_weights(utah, "marital_unit") == [10.0, 11.0, 20.0]
 
+    def test_state_files_keep_the_source_files_record_of_its_data_and_packages(
+        self, state_build
+    ):
+        from policyengine.tax_benefit_models.us.legacy_inputs import (
+            read_year_file_stamp,
+        )
+
+        self._build(state_build, self._both_states(state_build))
+
+        (source,) = (state_build.work_folder / "source").glob("*_year_*.h5")
+        source_stamp = read_year_file_stamp(source)
+        for _path, local in state_build.uploads:
+            stamp = read_year_file_stamp(local)
+            assert stamp == source_stamp
+            assert stamp.get("identity") is not None
+
     def test_state_files_pass_dotpy_reuse_checks(self, state_build):
         from policyengine.tax_benefit_models.us.datasets import (
             _expected_legacy_spm_profile,
