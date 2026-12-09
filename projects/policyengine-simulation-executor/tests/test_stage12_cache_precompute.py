@@ -832,6 +832,46 @@ def test_precompute_with_only_group_baselines_to_compute_also_checks_a_state() -
     ]
 
 
+def test_the_first_deploy_computes_only_the_state_baselines_on_stored_files() -> None:
+    # The first deploy after state baselines are added: every year file, group
+    # baseline and state year file is stored; only the state baselines are not.
+    events = []
+    plan = _plan_with_state_baselines(groups_exist=True)
+    plan = plan.model_copy(
+        update={
+            "state_datasets": tuple(
+                entry.model_copy(update={"exists": True})
+                for entry in plan.state_datasets
+            )
+        }
+    )
+    handles = _state_run_handles(events, plan)
+
+    digest = precompute.run_precompute(
+        "cache-bucket",
+        functions=precompute.CachePrecomputeFunctions(**handles),
+        echo=lambda _line: None,
+    )
+
+    state_baselines = [entry for entry in plan.baselines if entry.level == "state"]
+    assert handles["build_dataset"].spawn_calls == []
+    assert handles["build_state_datasets"].spawn_calls == []
+    assert [
+        call[1]["region_codes"] for call in handles["compute_baseline"].spawn_calls
+    ] == [entry.region_codes for entry in state_baselines]
+    assert handles["verify_determinism"].remote_calls == [
+        (
+            "cache-bucket",
+            plan.model_dump(),
+            [plan.baselines[0].model_dump(), state_baselines[0].model_dump()],
+        )
+    ]
+    assert handles["publish_manifest"].remote_calls == [
+        ("cache-bucket", plan.model_dump())
+    ]
+    assert digest == "manifest-digest"
+
+
 def test_an_unverified_stored_plan_checks_a_baseline_of_each_level() -> None:
     events = []
     plan = _plan_with_state_baselines(groups_exist=True, states_exist=True)
