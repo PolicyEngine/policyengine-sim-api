@@ -51,7 +51,7 @@ def baseline_target_identity(target: BaselineTarget) -> BaselineIdentity | None:
     )
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
         _country_module,
-        _resolve_dataset_selection,
+        _resolve_request_dataset,
         resolve_region,
     )
 
@@ -61,7 +61,7 @@ def baseline_target_identity(target: BaselineTarget) -> BaselineIdentity | None:
         country=target.country,
         params=params,
     )
-    dataset = _resolve_dataset_selection(params, region_resolution=region)
+    dataset = _resolve_request_dataset(params, region=region)
     return qualifying_baseline_identity(
         BaselineIdentityRequest(
             params,

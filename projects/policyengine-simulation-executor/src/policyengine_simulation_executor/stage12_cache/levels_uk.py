@@ -1,8 +1,9 @@
 """The UK level handlers: national, nation and local-area runs.
 
-Nothing UK is prebuilt yet, so every UK handler builds nothing and finds no
-prebuilt folder. UK-wide runs keep the fixed baseline ID they have today; 2.2's
-tasks add the UK years, year files and baselines through these handlers.
+No UK year file is prebuilt yet, so every UK handler finds no prebuilt folder.
+UK-wide runs keep the fixed baseline ID they have today, and a UK-wide
+local-area breakdown's baseline gets one on the local-area year file, which the
+precompute computes for each local-area year file it builds.
 """
 
 from __future__ import annotations
@@ -11,6 +12,9 @@ import logging
 from typing import TYPE_CHECKING
 
 from policyengine.core.scoping_strategy import RegionGroupStrategy
+from policyengine_simulation_contract.local_area_breakdown import (
+    LOCAL_AREAS_BREAKDOWN,
+)
 
 from policyengine_simulation_executor.simulation_output_budget import (
     configure_budget_total_variables,
@@ -94,7 +98,7 @@ class _UkLevel:
         """Return no folder: no UK file is prebuilt."""
         return None
 
-    def baseline_scope(self, run: RunScope) -> BaselineScope | None:  # noqa: ARG002  # overridden by the national level
+    def baseline_scope(self, run: RunScope) -> BaselineScope | None:  # noqa: ARG002  # overridden by the national and local-area levels
         """Return no scope: these baselines get random IDs."""
         return None
 
@@ -131,11 +135,52 @@ class UkLocalAreaHandler(_UkLevel):
 
     level = DatasetLevel.LOCAL_AREA
 
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:
+        """Return the UK-wide local-area breakdown's current-law baseline.
+
+        One per local-area year file: the request a UK-wide breakdown sends,
+        computed on that year file.
+        """
+        return [
+            BaselineTarget(
+                country=UK,
+                level=self.level,
+                year=year,
+                request={
+                    "country": UK,
+                    "scope": "macro",
+                    "region": UK,
+                    "time_period": year,
+                    "breakdown": LOCAL_AREAS_BREAKDOWN,
+                },
+                year_file=year_file,
+                label="UK-wide local-area breakdown",
+            )
+            for year_file in self.year_file_targets(year)
+        ]
+
     def year_file_for(self, run: RunScope) -> YearFileTarget | None:
         """Return the local-area dataset's whole year file."""
         if run.dataset.is_default:
             return None
         return _whole_dataset_year_file(self.level, run.year, run.dataset.name)
+
+    def baseline_scope(self, run: RunScope) -> BaselineScope | None:
+        """Give the baseline of a UK-wide run of the whole dataset a fixed ID.
+
+        That run is a UK-wide local-area breakdown, which simulates the whole
+        local-area dataset as a UK-wide run simulates the national one; the
+        year file's identity names the dataset, so the two IDs differ. A
+        one-nation breakdown and a single constituency or local-authority run
+        filter the dataset and keep random IDs.
+        """
+        if (
+            run.dataset.is_default
+            or run.region.code != UK
+            or run.region.scoping_strategy is not None
+        ):
+            return None
+        return BaselineScope(region="national", scope_key=None)
 
 
 def _routed_area_dataset_name() -> str | None:
@@ -179,13 +224,17 @@ def _prepare_uk_baseline_outputs(baseline: Simulation) -> None:
 
 
 def uk_prebuilt() -> CountryPrebuilt:
-    """Return the UK settings: no prebuilt files yet, and the UK-wide fixed ID."""
+    """Return the UK settings: no year files yet, and the UK-wide fixed IDs.
+
+    The UK-wide local-area breakdown's baseline is precomputed on each
+    local-area year file.
+    """
     handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
     return CountryPrebuilt(
         country=UK,
         years=(),
         year_file_levels=(),
-        baseline_levels=(),
+        baseline_levels=(DatasetLevel.LOCAL_AREA,),
         handlers={handler.level: handler for handler in handlers},
         classify=uk_level_of,
         baseline_output_preparer=_prepare_uk_baseline_outputs,
