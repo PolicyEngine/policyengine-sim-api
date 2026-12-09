@@ -367,7 +367,7 @@ year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
 and year. For the UK it builds the default dataset's year file for 2026, 2027
-and 2025, the same way as the US national year file; UK-wide, group-of-nations
+and 2028, the same way as the US national year file; UK-wide, group-of-nations
 and nation runs read it. The deploy copies the files into the image, and the
 runtime loads them instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:

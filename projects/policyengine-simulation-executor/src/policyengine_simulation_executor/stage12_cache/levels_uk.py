@@ -1,7 +1,7 @@
 """The UK level handlers: national, nation and local-area runs.
 
 The UK precompute builds the default dataset's year file for 2026, 2027 and
-2025, the same way as the US national year file. UK-wide runs, groups of
+2028, the same way as the US national year file. UK-wide runs, groups of
 nations and single nations read it from its prebuilt folder; local-area runs
 read nothing prebuilt yet. UK-wide runs keep the fixed baseline ID they have
 today, and no UK baseline is precomputed.
@@ -42,8 +42,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 UK = "uk"
-# The years the UK precompute builds, in the US order (2026 first).
-UK_PREBUILT_YEARS = (2026, 2027, 2025)
+# The years the UK precompute builds, in build order: 2026 first, the year
+# most UK reports ask for. Other years build their year file on the container.
+UK_PREBUILT_YEARS = (2026, 2027, 2028)
 _NATION_PREFIX = "country/"
 
 
