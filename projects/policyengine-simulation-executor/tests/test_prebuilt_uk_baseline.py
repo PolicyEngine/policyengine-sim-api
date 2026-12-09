@@ -28,7 +28,11 @@ import pytest
 from fixtures.us_prebuilt_inputs import install_us_prebuilt_inputs
 from policyengine_simulation_executor import baseline_artifacts, precompute
 from policyengine_simulation_executor import simulation_runtime as runtime
-from policyengine_simulation_executor.request_policy import parse_year
+from policyengine_simulation_executor.request_policy import (
+    compile_interval_policy,
+    normalise_policy,
+    parse_year,
+)
 from policyengine_simulation_executor.simulation_output_budget import (
     configure_budget_total_variables,
 )
@@ -61,10 +65,12 @@ def _uk_wide_request(year: int) -> dict:
 def _api_v1_uk_wide_request(year: int) -> dict:
     """Return the payload API v1 sends for a UK-wide report under current law.
 
-    API v1's ``SimulationOptions`` always sets ``region`` and sends the year
-    as it was asked for, often a string.
+    API v1's ``SimulationOptions`` always sets ``region``, sends the year as
+    it was asked for (often a string), the current-law baseline as ``{}`` and
+    no SPM selection for the UK, and adds the versions it resolved.
     """
     return {
+        "spm": None,
         "country": UK,
         "scope": "macro",
         "reform": {"gov.hmrc.income_tax.rates.uk[0].rate": {"2026-01-01": 0.21}},
@@ -72,6 +78,8 @@ def _api_v1_uk_wide_request(year: int) -> dict:
         "time_period": str(year),
         "include_cliffs": False,
         "region": UK,
+        "model_version": "2.0.0",
+        "policyengine_version": "4.22.0",
     }
 
 
@@ -87,25 +95,32 @@ def _national_year_file(year: int) -> YearFileTarget:
 
 
 def _runtime_baseline_id(params: dict) -> str | None:
-    """Return the baseline ID the runtime gives a current-law request.
+    """Return the baseline ID the runtime gives the request's baseline.
 
-    Resolves the region and dataset as ``run_simulation_impl`` does, then
-    asks ``deterministic_baseline_id`` as ``_build_simulation`` does for a
-    baseline with no policy.
+    Resolves the region and dataset as ``run_simulation_impl`` does, turns
+    the request's ``baseline`` into a policy as it and ``_build_simulation``
+    do, then asks ``deterministic_baseline_id`` as ``_build_simulation`` does.
     """
+    country_module = runtime._country_module(UK)
     region = runtime.resolve_region(
-        country_module=runtime._country_module(UK), country=UK, params=params
+        country_module=country_module, country=UK, params=params
     )
     dataset = runtime._resolve_dataset_selection(params, region_resolution=region)
+    year = parse_year(params)
+    policy = compile_interval_policy(
+        normalise_policy(params.get("baseline")),
+        country_module=country_module,
+        year=year,
+    )
     return baseline_artifacts.deterministic_baseline_id(
         baseline_artifacts.BaselineIdentityRequest(
             params,
             country=UK,
             dataset=dataset,
-            policy=None,
+            policy=policy,
             region_code=region.code,
             scoping_strategy=region.scoping_strategy,
-            year=parse_year(params),
+            year=year,
             state_code=region.state_code,
         )
     )

@@ -68,7 +68,7 @@ def _whole_dataset_year_file(
 
 
 class _UkLevel:
-    """What every UK level shares today: nothing built, nothing prebuilt."""
+    """What every UK level shares: no targets of its own, and no prebuilt folder."""
 
     country = UK
     level: DatasetLevel

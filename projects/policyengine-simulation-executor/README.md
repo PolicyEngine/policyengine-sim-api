@@ -366,8 +366,11 @@ current-law baseline of each of the 20 groups of states per year, and state
 year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
-and year. The UK builds nothing yet. The deploy copies the files into the
-image, and the runtime loads them instead of computing them. Library logic
+and year. For the UK it computes the UK-wide current-law baseline per year,
+on the default dataset's year file, which UK-wide runs load under the fixed
+ID they already get; the UK has no years or year files yet, so it builds
+nothing. The deploy copies the files into the image, and the runtime loads
+them instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
