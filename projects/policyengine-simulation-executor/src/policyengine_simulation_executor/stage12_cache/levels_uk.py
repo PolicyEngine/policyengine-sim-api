@@ -1,8 +1,15 @@
 """The UK level handlers: national, nation and local-area runs.
 
-Nothing UK is prebuilt yet, so every UK handler builds nothing and finds no
-prebuilt folder. UK-wide runs keep the fixed baseline ID they have today; 2.2's
-tasks add the UK years, year files and baselines through these handlers.
+The UK national level precomputes one baseline per UK precompute year: the
+UK-wide current-law baseline, computed on the default dataset's year file and
+stored beside it, which UK-wide runs load under the fixed ID they already
+have. Groups of nations keep a fixed ID too, but nothing sends them (API v1
+sends only ``region``, and the UK has no segmented runs), so their baselines
+are not precomputed. Nations and local areas precompute nothing.
+
+The UK settings have no years yet, so the precompute plans nothing UK and
+every UK run finds no prebuilt folder; 2.2's tasks add the UK years and year
+files through these handlers.
 """
 
 from __future__ import annotations
@@ -36,6 +43,15 @@ logger = logging.getLogger(__name__)
 
 UK = "uk"
 _NATION_PREFIX = "country/"
+UK_WIDE_BASELINE_LABEL = "UK-wide"
+
+
+def _default_dataset() -> str:
+    from policyengine_simulation_executor.release_bundle import (  # noqa: PLC0415  # resolved per call so tests can patch release_bundle.get_country_release_bundle
+        get_country_release_bundle,
+    )
+
+    return get_country_release_bundle(UK).default_dataset
 
 
 def _whole_dataset_year_file(
@@ -62,7 +78,7 @@ class _UkLevel:
         """Return no year files."""
         return []
 
-    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:  # noqa: ARG002  # no UK baseline is precomputed yet
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:  # noqa: ARG002  # a level without precomputed baselines
         """Return no baselines."""
         return []
 
@@ -103,6 +119,30 @@ class UkNationalHandler(_UkLevel):
     """A UK-wide run, or a run over a group of nations, on the default dataset."""
 
     level = DatasetLevel.NATIONAL
+
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:
+        """Return the UK-wide current-law baseline, on the default dataset's year file.
+
+        The request is an unscoped UK-wide run as API v1 sends it, so its
+        fixed ID is the one ``baseline_scope`` gives such a run.
+        """
+        return [
+            BaselineTarget(
+                country=UK,
+                level=self.level,
+                year=year,
+                request={
+                    "country": UK,
+                    "scope": "macro",
+                    "region": UK,
+                    "time_period": year,
+                },
+                year_file=_whole_dataset_year_file(
+                    self.level, year, _default_dataset()
+                ),
+                label=UK_WIDE_BASELINE_LABEL,
+            )
+        ]
 
     def baseline_scope(self, run: RunScope) -> BaselineScope | None:
         """Give an unscoped UK-wide run or a group of nations a fixed ID.
@@ -179,13 +219,13 @@ def _prepare_uk_baseline_outputs(baseline: Simulation) -> None:
 
 
 def uk_prebuilt() -> CountryPrebuilt:
-    """Return the UK settings: no prebuilt files yet, and the UK-wide fixed ID."""
+    """Return the UK settings: the UK-wide baseline, and no years or year files yet."""
     handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
     return CountryPrebuilt(
         country=UK,
         years=(),
         year_file_levels=(),
-        baseline_levels=(),
+        baseline_levels=(DatasetLevel.NATIONAL,),
         handlers={handler.level: handler for handler in handlers},
         classify=uk_level_of,
         baseline_output_preparer=_prepare_uk_baseline_outputs,
