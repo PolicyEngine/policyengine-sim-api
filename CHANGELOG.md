@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.36.1] - 2026-12-09
+
+### Changed
+
+- A current-law, economy-wide single-state run on the state-level dataset (ACS-local) now gives its baseline a fixed simulation ID, built from that state's year file, as nationwide and group-of-states runs already do. A later run for the same state and year in the same container reuses the baseline after checking its columns and SPM record, and a precomputed state baseline baked into the image will be found by that ID. Results are unchanged; congressional-district runs keep random IDs.
+
+
 ## [0.36.0] - 2026-12-07
 
 ### Added

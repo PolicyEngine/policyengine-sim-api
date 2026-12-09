@@ -7,7 +7,11 @@ from fixtures.macro_output import (
     CURRENT_SINGLE_YEAR_MACRO_KEYS,
     CURRENT_SINGLE_YEAR_MACRO_RESULT,
 )
-from fixtures.test_simulation_output_builder import FakeCollection
+from fixtures.test_simulation_output_builder import (
+    INTRA_DECILE_COLLECTION,
+    FakeCollection,
+    fake_analysis,
+)
 from policyengine_simulation_executor.simulation_macro_output import (
     AgePovertyOutput,
     BaselineReformValue,
@@ -40,6 +44,7 @@ from test_simulation_output_fakes import (
     build_schema_output,
     macro_baseline_reform,
     make_output_builder,
+    stub_policyengine_output_calls,
     with_observability_timings,
 )
 
@@ -474,6 +479,52 @@ def test_decile_relative_is_a_fraction_of_the_baseline_mean():
 
     assert output.average == {"1": 180.7, "2": 0.0, "10": 1410.3}
     assert output.relative == pytest.approx({"1": 0.011254, "2": 0.0, "10": 0.008227})
+
+
+def test_no_simulation_id_reaches_the_result(monkeypatch):
+    """A baseline's fixed ID, such as a single state's, stays out of the result.
+
+    .py's program, decile and intra-decile frames carry each simulation's ID
+    in ``baseline_simulation_id`` and ``reform_simulation_id`` columns; the
+    builder reads only their values, so a run's result is the same whether its
+    baseline has a fixed or a random ID.
+    """
+    baseline_id = "bl3-0123456789abcdef"
+    reform_id = "reform-simulation-id"
+    analysis = fake_analysis()
+    intra_decile = FakeCollection(
+        INTRA_DECILE_COLLECTION.dataframe.to_dict(orient="records")
+    )
+    for collection in (
+        analysis.program_statistics,
+        analysis.decile_impacts,
+        analysis.wealth_decile_impacts,
+        analysis.intra_wealth_decile_impacts,
+        intra_decile,
+    ):
+        collection.dataframe["baseline_simulation_id"] = baseline_id
+        collection.dataframe["reform_simulation_id"] = reform_id
+    baseline, reform = macro_baseline_reform()
+    baseline.id = baseline_id
+    reform.id = reform_id
+    stub_policyengine_output_calls(monkeypatch, baseline, reform)
+    monkeypatch.setattr(
+        SimulationOutputBuilder,
+        "_build_intra_decile_output",
+        lambda self: self._build_intra_decile_output_from_collection(intra_decile),
+    )
+
+    result = make_output_builder(
+        "us",
+        baseline,
+        reform,
+        BuilderOptions(analysis=analysis, resolved_region_code="state/ca"),
+    ).build()
+    payload = result.model_dump_json()
+
+    assert result.decile.average == {"1": 10.0, "2": 20.0}
+    assert baseline_id not in payload
+    assert reform_id not in payload
 
 
 def test_builder_maps_uk_wealth_outputs_and_omits_us_only_race(monkeypatch):
