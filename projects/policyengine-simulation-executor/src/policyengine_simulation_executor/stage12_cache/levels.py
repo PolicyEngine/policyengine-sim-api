@@ -301,11 +301,13 @@ def write_whole_dataset_year_files(
 ) -> Mapping[YearFileTarget, Path]:
     """Prepare each whole-dataset year file in the image data folder.
 
-    The US and UK national levels both write their default dataset's year
-    files this way: the country's ``ensure_datasets`` runs in the image data
-    folder, beside the source file the bundle installed there, so the file
-    is the one a request would prepare. Refuses a target of another country
-    or level, or one that keeps a subset of the rows.
+    The US and UK national levels write their default dataset's year files
+    this way, and the UK local-area level its dense dataset's: the country's
+    ``ensure_datasets`` runs in the image data folder, beside the default
+    dataset's source file the bundle installed there, and downloads any other
+    dataset's source file there first, so the file is the one a request would
+    prepare. Refuses a target of another country or level, or one that keeps
+    a subset of the rows.
     """
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch _country_module and resolve_data_folder
         _country_module,
