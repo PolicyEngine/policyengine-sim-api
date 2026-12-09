@@ -536,6 +536,100 @@ def test_wrapped_build_time_geography_conflict_keeps_its_own_code() -> None:
     )
 
 
+def _conflict_behind_an_unrelated_cause(message: str) -> RuntimeError:
+    """Return a wrapper whose explicit cause is not the conflict it was raised in.
+
+    The wrapper is raised from ``ValueError("secondary")`` while a
+    ``GeographyConflictError`` is being handled, so its ``__cause__`` is the
+    unrelated error and the conflict is only its ``__context__``.
+    """
+    conflict = type("GeographyConflictError", (ValueError,), {})(message)
+    secondary = ValueError("secondary")
+    wrapper = RuntimeError("wrapper")
+
+    def raise_the_wrapper_while_handling_the_conflict() -> None:
+        try:
+            raise conflict
+        except ValueError:
+            raise wrapper from secondary
+
+    with pytest.raises(RuntimeError) as raised:
+        raise_the_wrapper_while_handling_the_conflict()
+    assert raised.value is wrapper
+    assert wrapper.__cause__ is secondary
+    assert wrapper.__context__ is conflict
+    return wrapper
+
+
+def test_build_time_conflict_behind_an_unrelated_cause_is_found() -> None:
+    message = "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
+    wrapper = _conflict_behind_an_unrelated_cause(message)
+
+    def failing_simulation(**_: object):
+        raise wrapper
+
+    outcome = _calculate_with_stand_in(failing_simulation)
+
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "geography_conflict"
+    assert outcome.error.message == message
+    assert outcome.worker == _worker("uk")
+    assert outcome.calculation_id == CALCULATION_ID
+
+
+def test_calculation_time_conflict_behind_an_unrelated_cause_is_found() -> None:
+    message = "Incompatible geographic inputs: state_code='CA', zip_code='10001'"
+    wrapper = _conflict_behind_an_unrelated_cause(message)
+
+    outcome = _calculate_with_stand_in(_stand_in_simulation({"net_income": wrapper}))
+
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "geography_conflict"
+    assert outcome.error.message == message
+    assert outcome.worker == _worker("uk")
+    assert outcome.calculation_id == CALCULATION_ID
+
+
+def _looping_error() -> RuntimeError:
+    """Return an error whose context chain loops back to it and holds no conflict."""
+    error = RuntimeError("model exploded")
+    partner = ValueError("raised while handling the first")
+    error.__context__ = partner
+    partner.__context__ = error
+    return error
+
+
+def test_a_looping_exception_chain_ends_as_a_generic_build_failure() -> None:
+    error = _looping_error()
+
+    def failing_simulation(**_: object):
+        raise error
+
+    outcome = _calculate_with_stand_in(failing_simulation)
+
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "calculation_failed"
+    assert outcome.error.message == (
+        "Error calculating household under policy: model exploded"
+    )
+    assert outcome.worker == _worker("uk")
+    assert outcome.calculation_id == CALCULATION_ID
+
+
+def test_a_looping_exception_chain_at_calculation_ends_as_a_null_value() -> None:
+    outcome = _calculate_with_stand_in(
+        _stand_in_simulation(
+            {"net_income": np.array([1.5]), "spm_resources": _looping_error()}
+        )
+    )
+
+    assert isinstance(outcome, HouseholdExecutionResult)
+    home = outcome.output.household.to_situation()["households"]["home"]
+    assert home["net_income"] == {"2026": 1.5}
+    assert home["spm_resources"] == {"2026": None}
+    assert outcome.output.warnings == ()
+
+
 @pytest.mark.parametrize(
     ("country", "settings", "spm_code"),
     [
