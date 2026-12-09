@@ -366,33 +366,39 @@ current-law baseline of each of the 20 groups of states per year, and state
 year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
-and year. The UK builds nothing yet. The deploy copies the files into the
-image, and the runtime loads them instead of computing them. Library logic
+and year. For the UK it builds the default dataset's year file for 2026, 2027
+and 2025, the same way as the US national year file; UK-wide, group-of-nations
+and nation runs read it. The deploy copies the files into the image, and the
+runtime loads them instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
 
-The deploy pipeline runs it automatically: a `precompute` job in the
-reusable deploy workflow fills the store on both legs before each deploy
-(via `.github/scripts/modal-precompute.sh`, bucket from the repo-level
+The deploy pipeline runs it automatically: two steps of the reusable deploy
+workflow's executor job fill the store on both legs before each deploy, the
+US first and then the UK (via `.github/scripts/modal-precompute.sh
+<environment> <force> <country>`, bucket from the repo-level
 `POLICYENGINE_ARTIFACT_BUCKET` Actions variable), and the deploy
-workflow's `force_recompute` dispatch input threads through as `--force`.
-Manual runs remain valid for ad-hoc warming:
+workflow's `force_recompute` dispatch input threads through as `--force`
+to both. Manual runs remain valid for ad-hoc warming:
 
     export POLICYENGINE_ARTIFACT_BUCKET=<bucket-name>
     uv run modal run --env=staging src/modal/precompute_app.py
+    uv run modal run --env=staging src/modal/precompute_app.py --country uk
 
-The deploy job consumes the precompute job's manifest digest:
-`src/modal/app.py` resolves the manifest from GCS on the deploying
-machine and passes its content as the `fetch_artifacts` image layer's
-args (`src/modal/_image_setup.py`); each country with a manifest gets one
-such layer, US only today. The layer downloads the country's full file set
-under `POLICYENGINE_DATA_FOLDER`, each file in
+The deploy step consumes both precompute steps' manifest digests
+(`POLICYENGINE_MANIFEST_DIGEST` for the US, `POLICYENGINE_UK_MANIFEST_DIGEST`
+for the UK): `src/modal/app.py` resolves each manifest from GCS on the
+deploying machine and passes its content as a `fetch_artifacts` image
+layer's args (`src/modal/_image_setup.py`), one layer per country, the US
+first. Each layer downloads its country's full file set under
+`POLICYENGINE_DATA_FOLDER`, each file in
 `prebuilt/<country>/<dataset>/<state code or all>/` under its own name: for
 the US, about 430 MB of national year files and group-of-states baselines in
 `prebuilt/us/<default dataset>/all/`, plus several GB of state year files in
-`prebuilt/us/<state-level dataset>/<state>/`. It sits between the version
-env and the source mount — do not reorder. Because the manifest is
+`prebuilt/us/<state-level dataset>/<state>/`; for the UK, the national year
+files in `prebuilt/uk/<default dataset>/all/`. The layers sit between the
+version env and the source mount — do not reorder. Because the manifest is
 content-addressed and rides in the layer args, Modal's layer cache rebuilds
 the layer exactly when the file set changes and never otherwise; there is no
 forced rebuild to run. The layer refuses a manifest of another schema or one
@@ -402,17 +408,18 @@ already in the image, and fails the build on any missing store object.
 
 After the health check, each deploy leg writes a
 `deployed/<environment>.json` marker (`deployed/beta.json`,
-`deployed/prod.json`) recording the manifest digest, versions, and run
-identity — the liveness signal for artifact garbage collection.
+`deployed/prod.json`) recording the US and UK manifest digests
+(`manifest_digest`, `uk_manifest_digest`), versions, and run identity — the liveness signal for artifact garbage collection.
 
 Local `modal deploy` runs need the same inputs the CI deploy job has:
 
     export POLICYENGINE_ARTIFACT_BUCKET=<bucket-name>
-    export POLICYENGINE_MANIFEST_DIGEST=<from a precompute run's MANIFEST_DIGEST= line>
+    export POLICYENGINE_MANIFEST_DIGEST=<from a US precompute run's MANIFEST_DIGEST= line>
+    export POLICYENGINE_UK_MANIFEST_DIGEST=<from a UK precompute run's MANIFEST_DIGEST= line>
     # plus GCP credentials (GCP_CREDENTIALS_JSON, or gcloud ADC)
 
-Without a digest the deploy fails at the fetch layer, by design: a
-digest-less deploy can never silently ship an artifact-less image.
+Without either digest the deploy fails at that country's fetch layer, by
+design: a digest-less deploy can never silently ship an artifact-less image.
 
 Operational notes:
 
