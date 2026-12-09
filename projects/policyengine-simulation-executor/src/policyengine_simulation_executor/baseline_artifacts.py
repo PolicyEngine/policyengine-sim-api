@@ -187,9 +187,11 @@ class ArtifactBaselineSimulation(StageReportingSimulation):
 
         Every request ensures its baseline more than once (the economic
         impact analysis and the decile impacts each call ``ensure()``), and
-        after a miss the later calls self-hit the in-process cache with a
-        now-complete column set — without the latch they would overwrite a
-        genuine ``miss`` with ``hit`` and blind the rollout metric. The
+        after a miss the later calls reuse the output the first call
+        computed — from the in-process cache, or from the file it saved when
+        .py kept an older cache entry it refuses — without the latch they
+        would overwrite a genuine ``miss`` with ``hit`` and blind the rollout
+        metric. The
         runtime builds a fresh instance per request, so latching per
         instance is latching per request.
         """
