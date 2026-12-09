@@ -286,8 +286,10 @@ def build_base_simulation_image() -> modal.Image:
             secrets=[gcp_secret],
             cpu=2.0,
             memory=4096,
-            # The US national files and baselines are about 430 MB; the
-            # per-state year files (51 states for each year) add several GB.
+            # The US national files and group baselines are about 430 MB;
+            # the per-state year files (51 states for each year) add about
+            # 8.4 GB and the per-state baselines about 3.5 to 3.9 GB. The
+            # download was meant to stay under 600 s (about 220 s expected).
             # The UK step downloads only the national year files.
             timeout=3600,
         )
