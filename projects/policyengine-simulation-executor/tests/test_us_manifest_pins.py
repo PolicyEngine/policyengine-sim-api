@@ -11,7 +11,9 @@ inputs in ``fixtures.us_prebuilt_inputs``. Write-once publishing, the
 ``MANIFEST_DIGEST=`` output line and the deployed marker are unchanged from
 ``main`` before the handlers (commit 544ff628). The digests were recorded
 again on 2026-12-09, when each year's state baselines joined the manifest
-after its group baselines.
+after its group baselines; those need the state level's fixed baseline IDs
+(``UsStateHandler.baseline_scope``), without which the plan stops at the
+first state baseline.
 """
 
 from __future__ import annotations

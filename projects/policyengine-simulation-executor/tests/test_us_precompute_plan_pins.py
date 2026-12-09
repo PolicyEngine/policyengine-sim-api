@@ -171,7 +171,9 @@ RECORDED_SPM_BASELINES_DIGEST = (
 
 # Recorded on 2026-12-09 for the fixed inputs, when state baselines were
 # added: each keyed by its state's region code and row filter, on its state's
-# year file.
+# year file. They need the state level's fixed baseline IDs
+# (``UsStateHandler.baseline_scope``); without them the plan stops at the
+# first state baseline, and no value can be recorded.
 RECORDED_FIRST_STATE_BASELINE = [
     2026,
     "state/ak",
