@@ -436,8 +436,8 @@ Operational notes:
   clobbering trusted artifacts. The heal procedure for a bad artifact is
   therefore always: delete its object from the bucket, then re-run the
   precompute — deletion turns the key back into an ordinary miss, and the
-  next deploy's precompute job recomputes it before the deploy leg builds
-  the image.
+  next deploy's precompute step for that country recomputes it before the
+  deploy leg builds the image.
 - A determinism check runs whenever baselines were computed: for each
   level that computed any, one uploaded baseline is compared column by
   column against an independent fresh run. The run fails if they differ.

@@ -288,6 +288,7 @@ def build_base_simulation_image() -> modal.Image:
             memory=4096,
             # The US national files and baselines are about 430 MB; the
             # per-state year files (51 states for each year) add several GB.
+            # The UK step downloads only the national year files.
             timeout=3600,
         )
     return image

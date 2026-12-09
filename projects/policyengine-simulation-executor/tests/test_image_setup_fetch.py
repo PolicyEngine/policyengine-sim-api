@@ -67,6 +67,7 @@ def _artifact(kind, digest, *, filename, folder, **placement):
 
 
 NATIONAL_FOLDER = "prebuilt/us/populace/all"
+UK_NATIONAL_FOLDER = "prebuilt/uk/enhanced_frs/all"
 
 
 def _manifest(*extra_artifacts):
@@ -108,6 +109,32 @@ def _manifest(*extra_artifacts):
     ).canonical_payload()
 
 
+def _uk_manifest():
+    """Return a UK manifest: one national year file, as the UK precompute plans."""
+    year_file = _artifact(
+        "year_file",
+        "u1",
+        filename="enhanced_frs_year_2026.h5",
+        folder=UK_NATIONAL_FOLDER,
+    )
+    year_file["path"] = "year-files/uk/u1/enhanced_frs_year_2026.h5"
+    return ArtifactManifest.model_validate(
+        {
+            "schema": "mf2",
+            "country": "uk",
+            "receipt": {
+                "policyengine_version": "4.22.0",
+                "policyengine_core_version": "3.33.3",
+                "model_version": "2.9.0",
+                "data_version": "3.4.5",
+                "data_artifact_revision": "rev-uk",
+                "default_dataset": "enhanced_frs",
+            },
+            "artifacts": [year_file],
+        }
+    ).canonical_payload()
+
+
 def _store_every_artifact(client, manifest):
     for artifact in manifest["artifacts"]:
         client.objects[artifact["path"]] = _content(artifact["digest"])
@@ -141,6 +168,34 @@ class TestFetchArtifacts:
             target = data_folder / NATIONAL_FOLDER / artifact["filename"]
             assert target.read_bytes() == _content(artifact["digest"])
         assert not (data_folder / "populace_year_2026.h5").exists()
+
+    def test_the_us_then_the_uk_step_fill_their_own_folders(
+        self, fake_client, data_folder, monkeypatch
+    ):
+        # The image runs one download step per country, US first, into the
+        # same data folder.
+        monkeypatch.setenv("POLICYENGINE_UK_VERSION", "2.9.0")
+        _store_every_artifact(fake_client, _uk_manifest())
+
+        fetch_artifacts("test-bucket", _manifest(), client=fake_client)
+        fetch_artifacts("test-bucket", _uk_manifest(), client=fake_client)
+
+        uk_year_file = data_folder / UK_NATIONAL_FOLDER / "enhanced_frs_year_2026.h5"
+        assert uk_year_file.read_bytes() == _content("u1")
+        for artifact in _manifest()["artifacts"]:
+            target = data_folder / NATIONAL_FOLDER / artifact["filename"]
+            assert target.read_bytes() == _content(artifact["digest"])
+
+    @pytest.mark.usefixtures("data_folder")
+    def test_a_uk_manifest_is_checked_against_the_images_uk_version(
+        self, fake_client, monkeypatch
+    ):
+        monkeypatch.setenv("POLICYENGINE_UK_VERSION", "9.9.9")
+        _store_every_artifact(fake_client, _uk_manifest())
+
+        with pytest.raises(RuntimeError, match="POLICYENGINE_UK_VERSION"):
+            fetch_artifacts("test-bucket", _uk_manifest(), client=fake_client)
+        assert fake_client.downloads == []
 
     @pytest.mark.usefixtures("data_folder")
     def test_missing_store_object_fails_before_any_download(self, fake_client):
