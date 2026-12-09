@@ -49,9 +49,10 @@ def fetch_artifacts(
     busts exactly when the deployed artifact set changes.
 
     ``manifest`` is None when the deploying machine resolved no manifest
-    (POLICYENGINE_MANIFEST_DIGEST unset) — importing the app module must
-    stay safe for the precompute and smoke apps, so that case fails here,
-    at build time, instead of at import time.
+    for this step's country (POLICYENGINE_MANIFEST_DIGEST unset for the US
+    step, POLICYENGINE_UK_MANIFEST_DIGEST for the UK one) — importing the
+    app module must stay safe for the precompute and smoke apps, so that
+    case fails here, at build time, instead of at import time.
 
     ``client`` is a test seam; real builds construct a storage client from
     the layer's GCP secret (or ambient ADC for local drill runs).
@@ -60,10 +61,13 @@ def fetch_artifacts(
 
     if not manifest:
         msg = (
-            "No artifact manifest was resolved on the deploying machine. "
-            "Set POLICYENGINE_MANIFEST_DIGEST (from the precompute run's "
-            "MANIFEST_DIGEST= output line) and POLICYENGINE_ARTIFACT_BUCKET, "
-            "with GCP credentials available, then redeploy."
+            "No artifact manifest was resolved on the deploying machine for "
+            "this download step's country. Set its digest variable, "
+            "POLICYENGINE_MANIFEST_DIGEST for the US or "
+            "POLICYENGINE_UK_MANIFEST_DIGEST for the UK (from that country's "
+            "precompute run's MANIFEST_DIGEST= output line), and "
+            "POLICYENGINE_ARTIFACT_BUCKET, with GCP credentials available, "
+            "then redeploy."
         )
         raise RuntimeError(msg)
 

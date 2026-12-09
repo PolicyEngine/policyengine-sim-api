@@ -14,8 +14,6 @@ keep random ones.
 from __future__ import annotations
 
 import gc
-import logging
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from policyengine.core.scoping_strategy import RegionGroupStrategy, RowFilterStrategy
@@ -31,6 +29,8 @@ from policyengine_simulation_executor.stage12_cache.levels import (
     SubsetFilter,
     YearFileTarget,
     prebuilt_folder,
+    prebuilt_year_file_folder,
+    write_whole_dataset_year_files,
     year_file_name,
 )
 from policyengine_simulation_executor.stage12_cache.partition import (
@@ -42,12 +42,12 @@ from policyengine_simulation_executor.stage12_cache.state_datasets import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+    from pathlib import Path
     from types import ModuleType
 
     from microdf import MicroDataFrame
     from policyengine.core import Simulation
 
-logger = logging.getLogger(__name__)
 
 US = "us"
 # The user-facing priority order (2026 first); with parallel builds it only
@@ -150,36 +150,10 @@ class _UsLevel:
         return None
 
     def baked_data_folder(self, run: RunScope, data_folder: str) -> str | None:
-        """Return the folder of ``run``'s year file if it is there and .py reuses it.
-
-        A file that fails .py's reuse checks would make ``ensure_datasets``
-        rebuild the whole dataset inside the prebuilt folder, so the run
-        reads today's folders instead.
-        """
-        target = self.year_file_for(run)
-        if target is None:
-            return None
-        folder = Path(data_folder) / target.folder
-        year_file = folder / year_file_name(target)
-        if not year_file.is_file():
-            return None
-        try:
-            problem = year_file_reuse_problem(year_file, target.dataset)
-        except ImportError:
-            # The reuse checks read private .py helpers. If an upgrade moves
-            # one, the request prepares its dataset instead of failing.
-            logger.warning(
-                "Not reading the prebuilt year file %s: .py's year-file reuse "
-                "checks could not be imported",
-                year_file,
-            )
-            return None
-        if problem is not None:
-            logger.warning(
-                "Not reading the prebuilt year file %s: %s", year_file, problem
-            )
-            return None
-        return str(folder)
+        """Return the folder of ``run``'s year file if it is there and .py reuses it."""
+        return prebuilt_year_file_folder(
+            self.year_file_for(run), data_folder, year_file_reuse_problem
+        )
 
     def baseline_scope(self, run: RunScope) -> BaselineScope | None:  # noqa: ARG002  # overridden by the levels with fixed baseline IDs
         """Return no scope: this level's baselines get random IDs."""
@@ -202,25 +176,7 @@ class UsNationalHandler(_UsLevel):
         work_folder: Path,  # noqa: ARG002  # the default dataset's source file sits in the image data folder
     ) -> Mapping[YearFileTarget, Path]:
         """Prepare each year file in the image data folder, beside its source file."""
-        from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch resolve_data_folder
-            resolve_data_folder,
-        )
-
-        data_folder = resolve_data_folder()
-        written: dict[YearFileTarget, Path] = {}
-        for target in targets:
-            if target.level != self.level or target.subset is not None:
-                msg = f"Not a whole-dataset national year file: {target}"
-                raise ValueError(msg)
-            _us_country_module().ensure_datasets(
-                datasets=[target.dataset], years=[year], data_folder=data_folder
-            )
-            year_file = Path(data_folder) / year_file_name(target)
-            if not year_file.exists():
-                msg = f"ensure_datasets produced no file at {year_file}"
-                raise RuntimeError(msg)
-            written[target] = year_file
-        return written
+        return write_whole_dataset_year_files(US, self.level, year, targets)
 
     def year_file_for(self, run: RunScope) -> YearFileTarget | None:
         """Return the default dataset's year file."""
