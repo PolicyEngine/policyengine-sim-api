@@ -774,7 +774,7 @@ def test_precompute_checks_the_first_computed_baseline_of_each_level() -> None:
     ]
 
 
-def test_precompute_with_only_state_baselines_to_compute_checks_a_state() -> None:
+def test_precompute_with_only_state_baselines_to_compute_also_checks_a_group() -> None:
     events = []
     plan = _plan_with_state_baselines(groups_exist=True)
     handles = _state_run_handles(events, plan)
@@ -789,8 +789,46 @@ def test_precompute_with_only_state_baselines_to_compute_checks_a_state() -> Non
     assert [
         call[1]["region_codes"] for call in handles["compute_baseline"].spawn_calls
     ] == [entry.region_codes for entry in state_baselines]
+    # The group level computed nothing, so its first planned baseline stands
+    # in: the new determinism record covers the groups too.
     assert handles["verify_determinism"].remote_calls == [
-        ("cache-bucket", plan.model_dump(), [state_baselines[0].model_dump()])
+        (
+            "cache-bucket",
+            plan.model_dump(),
+            [plan.baselines[0].model_dump(), state_baselines[0].model_dump()],
+        )
+    ]
+
+
+def test_precompute_with_only_group_baselines_to_compute_also_checks_a_state() -> None:
+    events = []
+    plan = _plan_with_state_baselines(states_exist=True)
+    first_group, *later_baselines = plan.baselines
+    plan = plan.model_copy(
+        update={
+            "baselines": (
+                first_group.model_copy(update={"exists": True}),
+                *later_baselines,
+            )
+        }
+    )
+    handles = _state_run_handles(events, plan)
+
+    precompute.run_precompute(
+        "cache-bucket",
+        functions=precompute.CachePrecomputeFunctions(**handles),
+        echo=lambda _line: None,
+    )
+
+    first_computed_group = plan.baselines[1]
+    first_state = next(entry for entry in plan.baselines if entry.level == "state")
+    assert first_computed_group.level == "state_group"
+    assert handles["verify_determinism"].remote_calls == [
+        (
+            "cache-bucket",
+            plan.model_dump(),
+            [first_computed_group.model_dump(), first_state.model_dump()],
+        )
     ]
 
 
