@@ -39,7 +39,9 @@ RESOLVED_BUNDLE = load_stage12_bundle()
 app = modal.App("policyengine-stage12-cache-precompute")
 gcp_secret = modal.Secret.from_name("stage12-evaluation-gcp-credentials")
 # The read-only Hugging Face credential the other simulation apps mount. The
-# US cache reads only the public policyengine/populace-us dataset repository.
+# US cache reads only the public policyengine/populace-us dataset repository;
+# the UK cache reads the UK data with this credential, as the UK worker
+# image's install step does.
 hf_secret = modal.Secret.from_name(
     HF_MODAL_SECRET_NAME,
     required_keys=[HF_RUNTIME_ENV_NAME],

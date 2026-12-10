@@ -184,13 +184,14 @@ def build_v2_image(
     The bundle manifest digest and per-country bundle values are baked into
     the image environment, which worker validation checks at run time. With
     ``cache_country``, the image also holds that country's published cache,
-    and its environment names the cache manifest's digest in that country's
-    variable, which the download step and the worker check compare with.
+    and its environment names that cache manifest's digest in the country's
+    variable, which the download step and the worker check compare with; it
+    names no other country's digest, so a new manifest of the other
+    country's cache doesn't rebuild this image's cache layer. An image
+    without a cache names the US digest, as before the UK cache.
     """
-    digest_names = {"STAGE12_CACHE_MANIFEST_DIGEST"}
-    if cache_country is not None:
-        digest_names.add(cache_manifest_digest_env_name(cache_country))
-    cache_digests = {name: os.environ.get(name, "") for name in sorted(digest_names)}
+    digest_name = cache_manifest_digest_env_name(cache_country or "us")
+    cache_digests = {digest_name: os.environ.get(digest_name, "")}
     country_values = {
         country: _country_bundle(country).model_dump(mode="json")
         for country in countries
