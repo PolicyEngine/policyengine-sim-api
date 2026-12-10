@@ -20,6 +20,9 @@ from src.modal import v2_household_scaling as scaling
 MIN_CONTAINERS = "HOUSEHOLD_FUNCTION_MIN_CONTAINERS"
 SCALEDOWN_WINDOW = "HOUSEHOLD_FUNCTION_SCALEDOWN_WINDOW_SECONDS"
 HOUSEHOLD_FUNCTIONS = ("calculate_household_us", "calculate_household_uk")
+# The classes the simulation service calls; the plain functions of the same
+# method names stay for callers deployed before them.
+HOUSEHOLD_CLASSES = ("HouseholdWorkerUS", "HouseholdWorkerUK")
 OTHER_FUNCTIONS = ("validate_worker_us", "validate_worker_uk", "coordinate_report")
 
 
@@ -118,12 +121,19 @@ def test_a_production_deploy_keeps_a_household_container_for_each_country(
     monkeypatch.setenv(SCALEDOWN_WINDOW, "600")
 
     module = _load_v2_app(monkeypatch)
+    classes = dict(module.app.cls_calls)
     functions = dict(module.app.function_calls)
 
-    for function_name in HOUSEHOLD_FUNCTIONS:
-        assert functions[function_name].get("min_containers") == 1
-        assert functions[function_name].get("scaledown_window") == 600
+    for class_name in HOUSEHOLD_CLASSES:
+        assert classes.get(class_name, {}).get("min_containers") == 1
+        assert classes.get(class_name, {}).get("scaledown_window") == 600
         # Unchanged: extra containers still stop at 20.
+        assert classes.get(class_name, {}).get("max_containers") == 20
+    # The plain functions keep no container running, so production doesn't
+    # run two for each country.
+    for function_name in HOUSEHOLD_FUNCTIONS:
+        assert functions[function_name].get("min_containers") == 0
+        assert "scaledown_window" not in functions[function_name]
         assert functions[function_name]["max_containers"] == 20
     assert getattr(module, "HOUSEHOLD_FUNCTION_SCALING", None) == {
         "min_containers": 1,
@@ -143,7 +153,9 @@ def test_the_settings_apply_only_to_the_household_functions(
     for function_name in OTHER_FUNCTIONS:
         assert "min_containers" not in functions[function_name]
         assert "scaledown_window" not in functions[function_name]
-    for _class_name, options in module.app.cls_calls:
+    for class_name, options in module.app.cls_calls:
+        if class_name in HOUSEHOLD_CLASSES:
+            continue
         assert "min_containers" not in options
         assert "scaledown_window" not in options
 
@@ -153,8 +165,12 @@ def test_without_the_settings_the_household_functions_keep_no_container(
 ):
     """As in a Modal container, or a deploy that sets neither."""
     module = _load_v2_app(monkeypatch)
+    classes = dict(module.app.cls_calls)
     functions = dict(module.app.function_calls)
 
+    for class_name in HOUSEHOLD_CLASSES:
+        assert classes.get(class_name, {}).get("min_containers") == 0
+        assert "scaledown_window" not in classes.get(class_name, {})
     for function_name in HOUSEHOLD_FUNCTIONS:
         assert functions[function_name].get("min_containers") == 0
         assert "scaledown_window" not in functions[function_name]

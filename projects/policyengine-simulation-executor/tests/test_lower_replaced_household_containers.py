@@ -40,6 +40,9 @@ from src.modal.utils import lower_replaced_household_containers as lowering
 CORE_PACKAGE_VERSION = "3.33.3"
 BUNDLE_MANIFEST_SHA256 = "b" * 64
 HOUSEHOLD_FUNCTIONS = ("calculate_household_us", "calculate_household_uk")
+# The classes whose methods have the household functions' names, in the
+# same order; apps deployed before them have only the functions.
+HOUSEHOLD_CLASSES = ("HouseholdWorkerUS", "HouseholdWorkerUK")
 OLDEST = "6.19.0"
 OLDER = "6.20.4"
 NEWEST = "6.21.0"
@@ -65,6 +68,7 @@ def stand_in_modal(monkeypatch):
         SimpleNamespace(
             exception=SimpleNamespace(NotFoundError=NotFoundError),
             Function=SimpleNamespace(from_name=None),
+            Cls=SimpleNamespace(from_name=None),
             Dict=SimpleNamespace(from_name=None),
         ),
     )
@@ -176,6 +180,8 @@ class FakeModal:
         missing_at_lookup: frozenset[tuple[str, str]] = frozenset(),
         failing: frozenset[tuple[str, str]] = frozenset(),
         returned_minimums: dict[tuple[str, str], int | None] | None = None,
+        classes: frozenset[tuple[str, str]] = frozenset(),
+        failing_classes: frozenset[tuple[str, str]] = frozenset(),
     ) -> None:
         self.store = store
         self.app_list = app_list
@@ -191,6 +197,12 @@ class FakeModal:
         self.updates: list[tuple[str, str, str, dict[str, object]]] = []
         # Each update Modal accepted: the function and the minimum it reported.
         self.applied: list[tuple[str, str, int | None]] = []
+        # The household classes each app defines: none unless a test says so,
+        # as in apps deployed before them.
+        self.classes = classes
+        self.failing_classes = failing_classes
+        self.class_lookups: list[tuple[str, str, str]] = []
+        self.class_updates: list[tuple[str, str, str, dict[str, object]]] = []
 
     def open_manifest(self, manifest_name: str, environment: str):
         self.manifests_opened.append((manifest_name, environment))
@@ -234,6 +246,43 @@ class FakeModal:
         # Only the current API: the deprecated update_autoscaler is absent.
         return SimpleNamespace(autoscaler=SimpleNamespace(update=update))
 
+    def class_lookup(self, application_name: str, class_name: str, environment: str):
+        """Stand in for an instance of ``modal.Cls.from_name``'s class.
+
+        As in Modal, the class is found only when it is used, so a class the
+        app doesn't define raises NotFoundError from the update.
+        """
+        self.class_lookups.append((application_name, class_name, environment))
+
+        def update_autoscaler(**settings: object) -> SimpleNamespace:
+            """Stand in for ``Obj.update_autoscaler``."""
+            self.class_updates.append(
+                (application_name, class_name, environment, settings)
+            )
+            household_class = (application_name, class_name)
+            if household_class not in self.classes:
+                msg = f"Class '{application_name}.{class_name}' not found"
+                raise NotFoundError(msg)
+            if household_class in self.failing_classes:
+                msg = "the autoscaler update was refused"
+                raise RuntimeError(msg)
+            return SimpleNamespace(
+                min_containers=settings["min_containers"],
+                max_containers=20,
+                scaledown_window=600,
+                buffer_containers=None,
+            )
+
+        return SimpleNamespace(update_autoscaler=update_autoscaler)
+
+    def classes_set_on(self, application_name: str) -> list[tuple[str, dict]]:
+        """Return each update requested for ``application_name``'s classes."""
+        return [
+            (class_name, settings)
+            for name, class_name, _environment, settings in self.class_updates
+            if name == application_name
+        ]
+
     def lowered(self) -> list[tuple[str, str]]:
         """Return each function whose update Modal reports left a minimum of 0."""
         return [
@@ -260,6 +309,7 @@ def _run(fake: FakeModal, environment: str = "main", **overrides) -> int:
         open_manifest=fake.open_manifest,
         list_apps=fake.list_apps,
         lookup=fake.lookup,
+        class_lookup=fake.class_lookup,
         **overrides,
     )
 
@@ -902,6 +952,7 @@ def test_main_runs_with_the_arguments_the_workflow_passes():
         open_manifest=fake.open_manifest,
         list_apps=fake.list_apps,
         lookup=fake.lookup,
+        class_lookup=fake.class_lookup,
     )
 
     assert result == 0
@@ -960,7 +1011,145 @@ def test_main_refuses_missing_or_invalid_arguments(arguments):
             open_manifest=fake.open_manifest,
             list_apps=fake.list_apps,
             lookup=fake.lookup,
+            class_lookup=fake.class_lookup,
         )
 
     assert exited.value.code == 2
     assert fake.manifests_opened == []
+
+
+def _both_classes(*versions: str) -> frozenset[tuple[str, str]]:
+    return frozenset(
+        (v2_application_name(version), class_name)
+        for version in versions
+        for class_name in HOUSEHOLD_CLASSES
+    )
+
+
+def test_the_defaults_household_classes_keep_its_containers(capsys):
+    # The simulation service calls the classes, so the default's minimum
+    # goes to them; its plain functions keep none, as deployed.
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        classes=_both_classes(NEWEST),
+    )
+
+    assert _run(fake) == 0
+
+    assert fake.classes_set_on(v2_application_name(NEWEST)) == [
+        (class_name, {"min_containers": 1}) for class_name in HOUSEHOLD_CLASSES
+    ]
+    assert fake.set_on(v2_application_name(NEWEST)) == []
+    # The replaced app, deployed before the classes, has only its functions
+    # lowered.
+    assert fake.classes_set_on(v2_application_name(OLDER)) == [
+        (class_name, {"min_containers": 0}) for class_name in HOUSEHOLD_CLASSES
+    ]
+    assert fake.lowered() == _both_functions(OLDER)
+    assert {lookup[2] for lookup in fake.class_lookups} == {"main"}
+    output = capsys.readouterr().out
+    for class_name in HOUSEHOLD_CLASSES:
+        assert f"set: {v2_application_name(NEWEST)}.{class_name}: minimum 1" in output
+        assert f"no such class: {v2_application_name(OLDER)}.{class_name}" in output
+
+
+def test_a_replaced_app_has_its_household_classes_and_functions_lowered(capsys):
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        classes=_both_classes(OLDER, NEWEST),
+    )
+
+    assert _run(fake) == 0
+
+    assert fake.classes_set_on(v2_application_name(OLDER)) == [
+        (class_name, {"min_containers": 0}) for class_name in HOUSEHOLD_CLASSES
+    ]
+    # Callers deployed before the classes still reach the plain functions,
+    # which an older deploy may have kept containers for.
+    assert fake.lowered() == _both_functions(OLDER)
+    output = capsys.readouterr().out
+    for class_name in HOUSEHOLD_CLASSES:
+        assert f"lowered: {v2_application_name(OLDER)}.{class_name}" in output
+
+
+def test_a_default_without_household_classes_keeps_containers_in_its_functions(
+    capsys,
+):
+    # A rollback or a move can make an app deployed before the classes the
+    # default; the simulation service then calls its plain functions.
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=OLDER),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        classes=_both_classes(NEWEST),
+    )
+
+    assert _run(fake) == 0
+
+    assert fake.set_on(v2_application_name(OLDER)) == [
+        (function_name, {"min_containers": 1}) for function_name in HOUSEHOLD_FUNCTIONS
+    ]
+    assert fake.classes_set_on(v2_application_name(NEWEST)) == [
+        (class_name, {"min_containers": 0}) for class_name in HOUSEHOLD_CLASSES
+    ]
+    assert fake.lowered() == _both_functions(NEWEST)
+    output = capsys.readouterr().out
+    for class_name, function_name in zip(
+        HOUSEHOLD_CLASSES, HOUSEHOLD_FUNCTIONS, strict=True
+    ):
+        assert f"no such class: {v2_application_name(OLDER)}.{class_name}" in output
+        assert f"set: {v2_application_name(OLDER)}.{function_name}: minimum 1" in output
+
+
+def test_a_failed_class_update_of_the_default_fails_the_run(capsys):
+    failed = (v2_application_name(NEWEST), "HouseholdWorkerUK")
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        classes=_both_classes(NEWEST),
+        failing_classes=frozenset({failed}),
+    )
+
+    assert _run(fake) == 1
+
+    # Only a class the app doesn't define falls back to its function.
+    assert fake.set_on(v2_application_name(NEWEST)) == []
+    assert fake.lowered() == _both_functions(OLDER)
+    output = capsys.readouterr().out
+    assert (
+        f"failed: {failed[0]}.{failed[1]}: "
+        "RuntimeError: the autoscaler update was refused"
+    ) in output
+    assert f"1 household function was not changed: {failed[0]}.{failed[1]}" in output
+
+
+def test_modal_classes_are_looked_up_in_the_given_environment(monkeypatch):
+    looked_up: list[tuple[tuple[object, ...], dict[str, object]]] = []
+
+    def from_name(*args: object, **kwargs: object):
+        looked_up.append((args, kwargs))
+        return lambda: "an instance of the class"
+
+    monkeypatch.setattr(lowering.modal.Cls, "from_name", from_name)
+
+    assert (
+        lowering.modal_class(
+            "policyengine-simulation-v2-py6-20-4", "HouseholdWorkerUS", "main"
+        )
+        == "an instance of the class"
+    )
+    assert looked_up == [
+        (
+            ("policyengine-simulation-v2-py6-20-4", "HouseholdWorkerUS"),
+            {"environment_name": "main"},
+        )
+    ]
