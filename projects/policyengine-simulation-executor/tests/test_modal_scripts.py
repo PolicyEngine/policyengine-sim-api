@@ -1032,9 +1032,10 @@ class TestStage12CachePrecompute:
         workflow = (
             REPO_ROOT / ".github" / "workflows" / "simulation-deploy.reusable.yml"
         ).read_text(encoding="utf-8")
+        # The jobs, not the inputs of the same names.
         job = workflow[
-            workflow.index("  deploy_stage12_v2:") : workflow.index(
-                "  publish_stage12_v2_manifest:"
+            workflow.index("\n  deploy_stage12_v2:\n") : workflow.index(
+                "\n  publish_stage12_v2_manifest:\n"
             )
         ]
         steps = job.split("\n      - ")

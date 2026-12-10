@@ -55,7 +55,6 @@ from policyengine_simulation_contract.stage12_execution import (
 )
 from policyengine_simulation_executor import simulation_runtime
 from policyengine_simulation_executor.spm import normalize_runtime_spm
-from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
 from policyengine_simulation_executor.stage12_cache import (
     levels_uk,
     precompute,
@@ -112,6 +111,13 @@ def uk_inputs():
 def uk_plan(uk_inputs):
     """Plan the UK cache, or give the error planning raised (before this change)."""
     return outcome_of(lambda: precompute.plan_artifacts_impl(BUCKET, UK))
+
+
+@pytest.fixture(autouse=True)
+def empty_bucket(uk_plan, uk_inputs):
+    """Start each test with the empty bucket the module's plan was made against."""
+    uk_inputs.cache_bucket.objects.clear()
+    uk_inputs.cache_bucket.metadata.clear()
 
 
 def _planned(uk_plan) -> PrecomputePlan:
@@ -190,7 +196,8 @@ def _worker_identity(simulation):
     """Return the cache identity the v2 worker gives a planned simulation."""
     return qualifying_cache_identity(
         simulation,
-        resolved=load_stage12_bundle(),
+        # The bundle the worker's build reads (fixed by the UK inputs).
+        resolved=stage12_simulation.load_stage12_bundle(),
         run=_worker_run_scope(simulation),
         spm=normalize_runtime_spm(simulation_runtime_params(simulation)),
     )

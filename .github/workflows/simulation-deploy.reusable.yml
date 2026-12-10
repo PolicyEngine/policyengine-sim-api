@@ -591,6 +591,7 @@ jobs:
       application_name: ${{ steps.application.outputs.name }}
       validation_file: ${{ steps.validation.outputs.file }}
       cache_manifest_digest: ${{ steps.stage12_cache.outputs.manifest_digest }}
+      uk_cache_manifest_digest: ${{ steps.stage12_cache_uk.outputs.manifest_digest }}
     steps:
       - uses: actions/checkout@v6
 
@@ -644,6 +645,17 @@ jobs:
           STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
         run: ../../.github/scripts/stage12-cache-precompute.sh "${{ inputs.modal_environment }}"
 
+      # The UK cache has its own manifest and digest, which the UK worker
+      # image downloads and checks (STAGE12_UK_CACHE_MANIFEST_DIGEST).
+      - name: Build the independent Stage 12 UK cache
+        id: stage12_cache_uk
+        working-directory: projects/policyengine-simulation-executor
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
+        run: ../../.github/scripts/stage12-cache-precompute.sh "${{ inputs.modal_environment }}" uk
+
       - name: Deploy the additional versioned v2 Modal application
         working-directory: projects/policyengine-simulation-executor
         env:
@@ -656,6 +668,7 @@ jobs:
           STAGE12_ARTIFACT_BUCKET: ${{ vars.STAGE12_ARTIFACT_BUCKET }}
           STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
           STAGE12_CACHE_MANIFEST_DIGEST: ${{ steps.stage12_cache.outputs.manifest_digest }}
+          STAGE12_UK_CACHE_MANIFEST_DIGEST: ${{ steps.stage12_cache_uk.outputs.manifest_digest }}
           OBSERVABILITY_SERVICE_NAMESPACE: ${{ vars.OBSERVABILITY_SERVICE_NAMESPACE }}
           OBSERVABILITY_TRACE_PROJECT_ID: ${{ vars.OBSERVABILITY_TRACE_PROJECT_ID }}
           OBSERVABILITY_LOGGING_PROJECT_ID: ${{ vars.OBSERVABILITY_LOGGING_PROJECT_ID }}
@@ -677,7 +690,7 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: ../../.github/scripts/stage12-validate-v2-workers.sh "${{ inputs.modal_environment }}" "${{ steps.stage12_cache.outputs.manifest_digest }}"
+        run: ../../.github/scripts/stage12-validate-v2-workers.sh "${{ inputs.modal_environment }}" "${{ steps.stage12_cache.outputs.manifest_digest }}" "${{ steps.stage12_cache_uk.outputs.manifest_digest }}"
 
       - name: Retain worker validation for manifest publication
         uses: actions/upload-artifact@v7

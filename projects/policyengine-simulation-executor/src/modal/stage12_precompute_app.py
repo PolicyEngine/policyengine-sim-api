@@ -61,11 +61,12 @@ precompute_image = (
         uv_version="0.13.6",
     )
     # The locked environment already holds .py and the country packages, so
-    # the bundle installs only the US data, as the v2 worker images do.
+    # the bundle installs only the data, as the v2 worker images do: each
+    # country's, since one image builds either country's cache.
     .run_commands(
         bundle_data_install_command(
             RESOLVED_BUNDLE.bundle.policyengine_version,
-            countries=("us",),
+            countries=("us", "uk"),
             data_dir=STAGE12_DATA_DIR,
         ),
         secrets=[hf_secret],
@@ -90,9 +91,9 @@ precompute_image = (
     timeout=1800,
     secrets=worker_secrets,
 )
-def plan_artifacts(bucket: str) -> dict:
-    """Plan the cache's datasets and baselines, marking those ``bucket`` holds."""
-    return plan_artifacts_impl(bucket).model_dump()
+def plan_artifacts(bucket: str, country: str = "us") -> dict:
+    """Plan ``country``'s cache files, marking those ``bucket`` holds."""
+    return plan_artifacts_impl(bucket, country).model_dump()
 
 
 @app.function(
@@ -175,10 +176,15 @@ def publish_manifest(bucket: str, plan: dict) -> str:
 
 
 @app.local_entrypoint()
-def main() -> None:
-    """Build any missing cache files, check determinism and publish the manifest."""
+def main(country: str = "us") -> None:
+    """Build ``country``'s missing cache files, check determinism, publish the manifest.
+
+    ``country`` is ``us`` or ``uk`` (``--country uk``); each country's
+    manifest is published, and its digest printed, on its own.
+    """
     run_precompute(
         resolve_cache_bucket(),
+        country=country,
         functions=CachePrecomputeFunctions(
             plan_artifacts=plan_artifacts,
             build_dataset=build_dataset,

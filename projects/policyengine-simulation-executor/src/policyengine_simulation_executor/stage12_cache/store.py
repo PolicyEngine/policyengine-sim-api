@@ -22,6 +22,26 @@ if TYPE_CHECKING:
     from google.cloud import storage
 
 CACHE_BUCKET_ENV = "STAGE12_CACHE_BUCKET"
+# The variable that carries each country's published cache manifest digest,
+# from the deploy job to the image build and the deployed worker's check.
+# ``src/modal/stage12_cache_image.py`` keeps its own copy, since it imports
+# nothing from this package.
+CACHE_MANIFEST_DIGEST_ENV_NAMES = {
+    "us": "STAGE12_CACHE_MANIFEST_DIGEST",
+    "uk": "STAGE12_UK_CACHE_MANIFEST_DIGEST",
+}
+
+
+def cache_manifest_digest_env_name(country: str) -> str:
+    """Return the variable naming ``country``'s cache manifest digest.
+
+    Raises ``ValueError`` for a country the v2 cache has no manifest for.
+    """
+    try:
+        return CACHE_MANIFEST_DIGEST_ENV_NAMES[country.lower()]
+    except KeyError:
+        msg = f"The v2 cache has no manifest for {country!r}"
+        raise ValueError(msg) from None
 
 
 def _file_sha256(path: Path) -> str:

@@ -13,7 +13,12 @@ run whose level the cache precomputes baselines for. For the US that is the
 20 groups of states a nationwide report splits into, then each single state
 on its own state year file (the state-level dataset). The group level stays
 first: the v2 snapshot warm-up calculates the first level's first target,
-which must be a region group. UK levels join at task 2.2 · 6.
+which must be a region group. For the UK it is the UK-wide run on each of its
+two whole-dataset year files: the default (national) dataset's, and the
+dense dataset's that the release routes constituencies and local authorities
+to, which a UK-wide local-area report reads. Groups of nations get a fixed ID
+from the national level without a precomputed file; the four nations,
+one-nation local-area runs and reforms get none.
 
 Every function reads the settings when called, so tests can replace them.
 """
@@ -25,10 +30,12 @@ from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
 # The year-file levels the cache builds and the image holds, per country.
 CACHE_YEAR_FILE_LEVELS: dict[str, tuple[DatasetLevel, ...]] = {
     "us": (DatasetLevel.NATIONAL, DatasetLevel.STATE),
+    "uk": (DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
 }
 # The levels whose current-law baselines the cache precomputes, per country.
 CACHE_BASELINE_LEVELS: dict[str, tuple[DatasetLevel, ...]] = {
     "us": (DatasetLevel.STATE_GROUP, DatasetLevel.STATE),
+    "uk": (DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
 }
 
 

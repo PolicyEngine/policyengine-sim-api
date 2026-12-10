@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
 
-from .keys import collect_dataset_identity, collect_state_dataset_identity
+from .keys import collect_state_dataset_identity
 from .levels import DatasetLevel
 from .models import (
     DatasetBuildResult,
@@ -24,7 +24,12 @@ from .models import (
     StateDatasetBuildResult,
     StateDatasetPlanEntry,
 )
-from .precompute_planning import bundle_country, country_prebuilt
+from .precompute_planning import (
+    bundle_country,
+    country_prebuilt,
+    whole_year_file_identity,
+    whole_year_file_target,
+)
 from .store import Stage12CacheStore
 
 if TYPE_CHECKING:
@@ -34,32 +39,22 @@ if TYPE_CHECKING:
 
 
 def build_dataset_impl(bucket: str, expected: DatasetPlanEntry) -> DatasetBuildResult:
-    """Have the national handler write one planned year file, then upload it.
+    """Have the planned year file's level handler write it, then upload it.
 
-    Raises ``RuntimeError`` when the installed bundle gives another identity
-    than the plan, when the handler plans no year file in the entry's folder,
-    or when the cache path already holds other data.
+    The year file is the whole-dataset one the handlers plan in the entry's
+    folder: the national handler's for the default dataset, or the UK
+    local-area handler's for the dense dataset. Raises ``RuntimeError`` when
+    the handlers plan no year file there, when the installed bundle gives
+    another identity than the plan, or when the cache path already holds
+    other data.
     """
-    identity = collect_dataset_identity(
-        load_stage12_bundle(),
-        country=bundle_country(expected.country),
-        year=expected.year,
-    )
+    target = whole_year_file_target(expected.country, expected.year, expected.folder)
+    identity = whole_year_file_identity(target)
     if identity.store_path != expected.path:
         msg = "planned and runtime Stage 12 dataset identities differ"
         raise RuntimeError(msg)
-    handler = country_prebuilt(expected.country).handlers[DatasetLevel.NATIONAL]
-    targets = [
-        target
-        for target in handler.year_file_targets(expected.year)
-        if target.folder == expected.folder
-    ]
-    if len(targets) != 1:
-        msg = (
-            f"The national handler plans no {expected.year} year file in "
-            f"{expected.folder}"
-        )
-        raise RuntimeError(msg)
+    handler = country_prebuilt(expected.country).handlers[target.level]
+    targets = [target]
     started = time.monotonic()
     with tempfile.TemporaryDirectory(
         prefix="policyengine-stage12-datasets-"

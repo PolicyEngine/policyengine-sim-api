@@ -17,7 +17,7 @@ columns the area outputs read as it loads.
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from policyengine_simulation_contract.stage12_bundle import region_type_of
 
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     )
 
     from policyengine_simulation_executor.region_resolution import RegionResolution
+    from policyengine_simulation_executor.simulation_runtime import DatasetSelection
 
 # The region types a local-area report run covers: the UK and its nations.
 LOCAL_AREA_RUN_REGION_TYPES = frozenset({"national", "country"})
@@ -86,7 +87,13 @@ def named_local_area_dataset(
 
 
 def local_area_dataset_name(simulation: SimulationExecutionInput) -> str | None:
-    """Return the local-area dataset ``simulation`` names in the installed bundle."""
+    """Return the local-area dataset ``simulation`` names in the installed bundle.
+
+    None without reading the bundle for a simulation that isn't calculated on
+    the local-area dataset, such as any US simulation.
+    """
+    if not calculates_on_local_area_dataset(simulation):
+        return None
     country = next(
         (
             item
@@ -113,3 +120,26 @@ def dataset_region(
     if local_area_dataset is None:
         return region
     return replace(region, dataset_reference=local_area_dataset)
+
+
+def run_dataset_selection(
+    params: dict[str, Any],
+    *,
+    region: RegionResolution,
+    simulation: SimulationExecutionInput,
+) -> DatasetSelection:
+    """Select the dataset a run of ``simulation`` loads, as the v2 worker selects it.
+
+    The dataset ``region`` names, or the local-area dataset for a local-area
+    run (``dataset_region``). The worker's calculation, the v2 cache's
+    precompute and the snapshot warm-up all select through here, so they
+    agree on the year file a run reads and on the baseline ID it gets.
+    """
+    from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
+        _resolve_dataset_selection,
+    )
+
+    return _resolve_dataset_selection(
+        params,
+        region_resolution=dataset_region(region, local_area_dataset_name(simulation)),
+    )
