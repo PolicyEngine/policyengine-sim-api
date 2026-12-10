@@ -290,7 +290,8 @@ def build_base_simulation_image() -> modal.Image:
             # the per-state year files (51 states for each year) add about
             # 8.4 GB and the per-state baselines about 3.5 to 3.9 GB. The
             # download was meant to stay under 600 s (about 220 s expected).
-            # The UK step downloads only the national year files.
+            # The UK step downloads the national and dense year files; the
+            # dense ones were estimated at 1.3 to 1.6 GB per year.
             timeout=3600,
         )
     return image

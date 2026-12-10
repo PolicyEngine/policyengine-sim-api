@@ -42,9 +42,11 @@ logger = logging.getLogger(__name__)
 PREBUILT_DIRECTORY = "prebuilt"
 WHOLE_DATASET_FOLDER = "all"
 # Values of the run's ``dataset_source`` attribute when its region loads a
-# non-default dataset: read from the image's prebuilt file, or prepared from
-# the full dataset during the request.
+# non-default dataset: read from the image's prebuilt file (a US state's rows
+# of the state-level dataset, or the UK dense dataset's whole year), or
+# prepared from the full dataset during the request.
 BAKED_STATE_DATASET_SOURCE = "baked_state"
+BAKED_LOCAL_AREA_DATASET_SOURCE = "baked_local_area"
 ON_DEMAND_DATASET_SOURCE = "on_demand"
 
 
@@ -299,11 +301,13 @@ def write_whole_dataset_year_files(
 ) -> Mapping[YearFileTarget, Path]:
     """Prepare each whole-dataset year file in the image data folder.
 
-    The US and UK national levels both write their default dataset's year
-    files this way: the country's ``ensure_datasets`` runs in the image data
-    folder, beside the source file the bundle installed there, so the file
-    is the one a request would prepare. Refuses a target of another country
-    or level, or one that keeps a subset of the rows.
+    The US and UK national levels write their default dataset's year files
+    this way, and the UK local-area level its dense dataset's: the country's
+    ``ensure_datasets`` runs in the image data folder, beside the default
+    dataset's source file the bundle installed there, and downloads any other
+    dataset's source file there first, so the file is the one a request would
+    prepare. Refuses a target of another country or level, or one that keeps
+    a subset of the rows.
     """
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch _country_module and resolve_data_folder
         _country_module,
