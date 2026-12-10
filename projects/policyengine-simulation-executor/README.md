@@ -362,6 +362,10 @@ job succeeds, or until someone runs the script by hand (below):
 - **A default an operator moves by hand**, with `--restore-plan` or a
   publication, keeps the minimums the last run gave: 0 on the new default's
   classes, and the deploy's minimum on the app it replaced.
+- **"Re-run failed jobs" on a deployment from before the household
+  classes** runs that commit's script, which changes only household
+  functions. An app with the classes that it doesn't make the default keeps
+  the deploy's minimum on its classes: one container each in production.
 
 To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run

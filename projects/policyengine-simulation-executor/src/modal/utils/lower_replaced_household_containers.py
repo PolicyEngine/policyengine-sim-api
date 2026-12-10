@@ -75,13 +75,14 @@ if TYPE_CHECKING:
 HOUSEHOLD_FUNCTION_NAMES: tuple[str, ...] = tuple(
     household_callable_name(country) for country in SUPPORTED_COUNTRIES
 )
-# Each household function's name, and the class whose method has that name.
+# Each household function's name, and the class whose method has that name. A
+# function without a class (none today) gets the default's minimum itself.
 HOUSEHOLD_CLASS_BY_FUNCTION: dict[str, str] = {
     function_name: class_name
     for function_name in HOUSEHOLD_FUNCTION_NAMES
     if (class_name := household_worker_class_name(function_name)) is not None
 }
-# The minimum a replaced app's household functions keep.
+# The minimum a replaced app's household classes and functions keep.
 REPLACED_MIN_CONTAINERS = 0
 _WHOLE_NUMBER = re.compile(r"[0-9]+")
 # The state ``modal app list --json`` gives an app that is deployed.
@@ -253,13 +254,7 @@ def planned_changes(
     stop. Each replaced app's classes come before its functions.
     """
     return [
-        MinimumChange(
-            default_application,
-            HOUSEHOLD_CLASS_BY_FUNCTION[function_name],
-            "class",
-            default_min_containers,
-            of_default=True,
-        )
+        _default_change(default_application, function_name, default_min_containers)
         for function_name in HOUSEHOLD_FUNCTION_NAMES
     ] + [
         change
@@ -287,6 +282,27 @@ def planned_changes(
             ),
         )
     ]
+
+
+def _default_change(
+    default_application: str, function_name: str, min_containers: int
+) -> MinimumChange:
+    """Return the change to the default's class for ``function_name``.
+
+    For a function without a class, the change is to the function itself.
+    """
+    class_name = HOUSEHOLD_CLASS_BY_FUNCTION.get(function_name)
+    if class_name is None:
+        return MinimumChange(
+            default_application,
+            function_name,
+            "function",
+            min_containers,
+            of_default=True,
+        )
+    return MinimumChange(
+        default_application, class_name, "class", min_containers, of_default=True
+    )
 
 
 def apply_changes(
@@ -467,6 +483,9 @@ def modal_class(
     """Return an instance of the deployed Modal class, found when it is first used.
 
     Its ``update_autoscaler`` raises NotFoundError for a missing app or class.
+    Modal 1.6.4 implements it with the deprecated
+    ``Function.update_autoscaler``, so each class update prints Modal's
+    deprecation warning; an ``Obj`` has no ``autoscaler`` to use instead.
     """
     return modal.Cls.from_name(
         application_name, class_name, environment_name=environment
@@ -532,9 +551,11 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
         f"{outcome.application_name}.{outcome.name}" for outcome in failed
     )
     if len(failed) == 1:
-        report(f"1 household function was not changed: {names}")
+        report(f"1 household class or function was not changed: {names}")
     else:
-        report(f"{len(failed)} household functions were not changed: {names}")
+        report(
+            f"{len(failed)} household classes or functions were not changed: {names}"
+        )
     return 1
 
 

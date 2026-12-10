@@ -378,8 +378,9 @@ class _V2RandomReseededAfterRestore:
     Modal runs ``snap=True`` hooks in every container that isn't restored, and
     takes the memory snapshot from such a container when it starts it with
     snapshots enabled; ``snap=False`` hooks run after each restore.
-    Observability is configured per call instead, after the restore, so each
-    restored container reports its own process identity.
+    Observability is configured in a call instead, after the restore (in each
+    simulation worker call, and at a household container's first call), so
+    each restored container reports its own process identity.
     """
 
     @modal.enter(snap=False)

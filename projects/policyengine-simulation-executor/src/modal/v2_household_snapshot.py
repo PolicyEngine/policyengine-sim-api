@@ -42,6 +42,7 @@ from __future__ import annotations
 import gc
 import logging
 import os
+import time
 from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
@@ -58,13 +59,14 @@ def load_household_model_before_snapshot(
     """Load ``country``'s household model, and calculate once where Modal snapshots.
 
     ``application_name`` is the v2 app's name, which the calculation reports
-    as its worker's, as a call's does. Raises nothing.
+    as its worker's, as a call's does. Raises nothing: an exception from a
+    snapshot hook would fail the container's start.
     """
-    from policyengine_simulation_executor import (  # noqa: PLC0415  # Modal class body: loaded in the worker container, not at deploy time
-        household_calculation,
-    )
-
     try:
+        from policyengine_simulation_executor import (  # noqa: PLC0415  # Modal class body: loaded in the worker container, not at deploy time
+            household_calculation,
+        )
+
         household_calculation.load_country_household_model(country)
     except Exception:  # noqa: BLE001  # the hook only makes first calls faster
         logger.warning(
@@ -76,8 +78,15 @@ def load_household_model_before_snapshot(
         return
     if os.environ.get(SNAPSHOT_FLAG_ENV_NAME) != "1":
         return
+    started = time.perf_counter()
     try:
         _calculate_validation_household(country, application_name=application_name)
+        # The container's log shows the calculation ran before the snapshot.
+        logger.info(
+            "Warm-up household calculation before the %s snapshot took %.1f s",
+            country.upper(),
+            time.perf_counter() - started,
+        )
     except Exception:  # noqa: BLE001  # the hook only makes first calls faster
         logger.warning(
             "Warm-up household calculation failed before the %s snapshot; "
