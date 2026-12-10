@@ -316,6 +316,33 @@ async def test_a_failed_spawn_on_the_class_is_not_retried_on_the_function(
     assert looked_up_functions == []
 
 
+@pytest.mark.asyncio
+async def test_a_failed_class_lookup_is_raised_without_trying_the_function(
+    modal_functions, modal_household_classes
+):
+    # Only a class the app doesn't define falls back to the function; a
+    # lookup that fails otherwise may have reached the class, so nothing is
+    # started.
+    looked_up_functions, function = modal_functions
+    _looked_up_classes, household_class = modal_household_classes
+
+    async def unreachable():
+        msg = "Modal could not be reached"
+        raise ConnectionError(msg)
+
+    household_class.hydrate = SimpleNamespace(aio=unreachable)
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("us")
+
+    with pytest.raises(ConnectionError, match="could not be reached"):
+        await ModalHouseholdFunctionCaller("staging").spawn(
+            worker, {}, household_job_id=JOB_ID, observability_context=None
+        )
+    assert looked_up_functions == []
+    assert function.spawned == []
+
+
 REPORT_RUN_ID = UUID("00000000-0000-4000-8000-0000000000ab")
 
 

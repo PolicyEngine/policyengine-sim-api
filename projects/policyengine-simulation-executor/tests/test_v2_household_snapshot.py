@@ -13,6 +13,7 @@ import gc
 import logging
 import os
 import socket
+import sys
 from datetime import UTC, datetime
 
 import pytest
@@ -154,6 +155,47 @@ def test_a_failed_model_load_only_logs_a_warning_and_calculates_nothing(
     (record,) = caplog.records
     assert record.levelno == logging.WARNING
     assert "US household model not loaded" in record.getMessage()
+
+
+def test_a_failed_import_of_the_household_code_only_logs_a_warning(
+    monkeypatch, caplog
+) -> None:
+    # An exception from the snapshot hook would fail the container's start,
+    # and Modal would start the container again and again.
+    import policyengine_simulation_executor
+
+    monkeypatch.delattr(policyengine_simulation_executor, "household_calculation")
+    monkeypatch.setitem(
+        sys.modules, "policyengine_simulation_executor.household_calculation", None
+    )
+
+    with caplog.at_level(logging.WARNING, logger=SNAPSHOT_LOGGER):
+        v2_household_snapshot.load_household_model_before_snapshot(
+            "us", application_name=APPLICATION_NAME
+        )
+
+    (record,) = caplog.records
+    assert record.levelno == logging.WARNING
+    assert "US household model not loaded" in record.getMessage()
+
+
+def test_a_successful_warm_up_logs_how_long_it_took(
+    stand_in, monkeypatch, caplog
+) -> None:
+    # The container's log then shows that Modal snapshotted it after the
+    # calculation.
+    monkeypatch.setenv(SNAPSHOT_FLAG, "1")
+
+    with caplog.at_level(logging.INFO, logger=SNAPSHOT_LOGGER):
+        v2_household_snapshot.load_household_model_before_snapshot(
+            "uk", application_name=APPLICATION_NAME
+        )
+
+    (record,) = caplog.records
+    assert record.levelno == logging.INFO
+    assert record.getMessage().startswith(
+        "Warm-up household calculation before the UK snapshot took "
+    )
 
 
 @pytest.mark.parametrize(

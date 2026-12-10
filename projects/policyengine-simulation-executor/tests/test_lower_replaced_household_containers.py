@@ -622,7 +622,10 @@ def test_a_failed_update_fails_the_run_after_every_other_function_is_tried(capsy
         f"failed: {failed[0]}.{failed[1]}: "
         "RuntimeError: the autoscaler update was refused"
     ) in output
-    assert f"1 household function was not changed: {failed[0]}.{failed[1]}" in output
+    assert (
+        f"1 household class or function was not changed: {failed[0]}.{failed[1]}"
+        in output
+    )
 
 
 @pytest.mark.parametrize("where", ["lookup", "update"])
@@ -648,7 +651,7 @@ def test_a_default_without_household_functions_fails_the_run(where, capsys):
             f"failed: {application_name}.{function_name}: NotFoundError: "
             f"Function '{application_name}.{function_name}' not found"
         ) in output
-    assert "2 household functions were not changed: " in output
+    assert "2 household classes or functions were not changed: " in output
 
 
 def test_a_failed_update_of_the_default_fails_the_run(capsys):
@@ -664,8 +667,9 @@ def test_a_failed_update_of_the_default_fails_the_run(capsys):
     assert _run(fake) == 1
 
     assert fake.lowered() == _both_functions(OLDER)
-    assert f"1 household function was not changed: {failed[0]}.{failed[1]}" in (
-        capsys.readouterr().out
+    assert (
+        f"1 household class or function was not changed: {failed[0]}.{failed[1]}"
+        in (capsys.readouterr().out)
     )
 
 
@@ -696,8 +700,9 @@ def test_an_update_modal_reports_as_not_applied_fails_the_run(
         f"failed: {function[0]}.{function[1]}: Modal reports a minimum of "
         f"{returned or 0}, not {requested}"
     ) in output
-    assert f"1 household function was not changed: {function[0]}.{function[1]}" in (
-        output
+    assert (
+        f"1 household class or function was not changed: {function[0]}.{function[1]}"
+        in (output)
     )
 
 
@@ -1129,7 +1134,10 @@ def test_a_failed_class_update_of_the_default_fails_the_run(capsys):
         f"failed: {failed[0]}.{failed[1]}: "
         "RuntimeError: the autoscaler update was refused"
     ) in output
-    assert f"1 household function was not changed: {failed[0]}.{failed[1]}" in output
+    assert (
+        f"1 household class or function was not changed: {failed[0]}.{failed[1]}"
+        in output
+    )
 
 
 def test_modal_classes_are_looked_up_in_the_given_environment(monkeypatch):
@@ -1153,3 +1161,30 @@ def test_modal_classes_are_looked_up_in_the_given_environment(monkeypatch):
             {"environment_name": "main"},
         )
     ]
+
+
+def test_a_household_function_without_a_class_is_set_on_the_default(monkeypatch):
+    # A country whose household calculation has no class yet keeps its
+    # function's containers in the default, instead of stopping the run.
+    monkeypatch.setattr(
+        lowering,
+        "HOUSEHOLD_CLASS_BY_FUNCTION",
+        {"calculate_household_us": "HouseholdWorkerUS"},
+    )
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        classes=_both_classes(NEWEST),
+    )
+
+    assert _run(fake) == 0
+
+    assert fake.classes_set_on(v2_application_name(NEWEST)) == [
+        ("HouseholdWorkerUS", {"min_containers": 1})
+    ]
+    assert fake.set_on(v2_application_name(NEWEST)) == [
+        ("calculate_household_uk", {"min_containers": 1})
+    ]
+    assert fake.lowered() == _both_functions(OLDER)
