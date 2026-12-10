@@ -27,10 +27,13 @@ from uuid import uuid4
 import pytest
 from conftest import NoOpObservabilityRuntime
 from environment_reads import SECRET_ENVIRONMENT_NAMES, EnvironmentReadRecorder
+from fixtures import v2_cache_uk_inputs as uk_inputs
 from fixtures.fake_modal import install_fake_modal
+from fixtures.v2_cache_uk_inputs import install_v2_cache_uk_inputs
 from policyengine_observability.runtime import ObservabilityRuntime
 from policyengine_simulation_contract.stage12_execution import (
     EntityOutputPlan,
+    GeographySelection,
     PlannedSimulationExecutionInput,
     ReportAggregate,
     ReportOutputRequirements,
@@ -63,6 +66,11 @@ PREBUILT_FOLDER = "prebuilt/us/populace_us_2024/all"
 PREBUILT_YEAR_FILENAME = "populace_us_2024_year_2026.h5"
 SNAPSHOT_TASK_ID = "ta-01SNAPSHOTTING"
 US_MODEL_MODULES = ("policyengine_us", "policyengine.tax_benefit_models.us")
+UK_MODEL_MODULES = ("policyengine_uk", "policyengine.tax_benefit_models.uk")
+# The UK warm-up's 2026 national year file, in the default dataset's folder.
+UK_YEAR_FILENAME = f"{uk_inputs.DEFAULT_DATASET}_year_2026.h5"
+UK_WARM_UP_PARAMETER = "gov.hmrc.income_tax.rates.uk[0].rate"
+UK_WARM_UP_VALUE = 0.21
 # The run_simulation app's own modules, which the v2 app must not need: that
 # app is to be removed while the v2 app stays.
 RUN_SIMULATION_APP_MODULES = (
@@ -365,8 +373,9 @@ def test_the_v2_snapshot_hook_runs_the_warm_up_after_the_preload_in_every_worker
     )
     monkeypatch.setattr(
         v2_app,
-        "warm_up_first_us_calculation",
+        "warm_up_first_calculation",
         lambda countries: steps.append(("warm-up", tuple(countries))),
+        raising=False,
     )
 
     for worker_class_name in (
@@ -389,17 +398,185 @@ def test_the_v2_snapshot_hook_runs_the_warm_up_after_the_preload_in_every_worker
     ]
 
 
-@pytest.mark.usefixtures("snapshotted_container")
-def test_only_the_us_workers_calculate_a_warm_up(warm_up_module, calculation):
-    # The UK image holds no prebuilt UK year file yet, so a UK warm-up would
-    # build its dataset before the snapshot.
-    warm_up_module.warm_up_first_us_calculation(("uk",))
+@pytest.fixture
+def uk_snapshotted_container(monkeypatch):
+    """Act as a UK worker container Modal snapshots, with the UK models loaded.
 
-    assert calculation.payloads == []
+    The warm-up's planning reads the installed UK model, as in the worker.
+    """
+    monkeypatch.setenv("MODAL_ENABLE_SNAP_RESTORE", "1")
+    monkeypatch.setenv("MODAL_TASK_ID", SNAPSHOT_TASK_ID)
+    for module_name in UK_MODEL_MODULES:
+        importlib.import_module(module_name)
 
-    warm_up_module.warm_up_first_us_calculation(("us",))
 
-    assert len(calculation.payloads) == 1
+@pytest.fixture
+def uk_image(tmp_path, monkeypatch):
+    """Give the UK worker image its 2026 national year file, and fixed UK inputs.
+
+    The prebuilt-folder lookup answers as the real one does: the folder when
+    it holds the year file, None otherwise.
+    """
+    install_v2_cache_uk_inputs(monkeypatch)
+    data_folder = tmp_path / "data"
+    prebuilt_folder = data_folder / uk_inputs.NATIONAL_FOLDER
+    prebuilt_folder.mkdir(parents=True)
+    (prebuilt_folder / UK_YEAR_FILENAME).write_bytes(b"prebuilt UK year file")
+    monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(data_folder))
+    image = SimpleNamespace(prebuilt_folder=prebuilt_folder, folder_lookups=[])
+
+    def prebuilt_folder_lookup(run, _data_folder):
+        image.folder_lookups.append(run)
+        if not (prebuilt_folder / UK_YEAR_FILENAME).is_file():
+            return None
+        return levels.PrebuiltFolder(folder=str(prebuilt_folder), dataset_source=None)
+
+    monkeypatch.setattr(levels, "prebuilt_dataset_folder", prebuilt_folder_lookup)
+    return image
+
+
+class _PolicyEngineLikeSimulationCalculation:
+    """Stands in for ``calculate_simulation_frames``, leaving what a real one leaves.
+
+    As ``_PolicyEngineLikeSegmentCalculation`` does for a segment: it sets up
+    Google Cloud credentials, then adds the reform to .py's in-process cache
+    and saves its output in the prebuilt folder.
+    """
+
+    def __init__(self, cache: LRUCache, output_folder: Path) -> None:
+        self.cache = cache
+        self.output_folder = output_folder
+        self.simulations: list[PlannedSimulationExecutionInput] = []
+        self.runtimes: list[object] = []
+        self.credential_paths: list[str | None] = []
+        self.segments: list[dict] = []
+
+    def __call__(self, simulation, *, runtime=None, **_options) -> SimpleNamespace:
+        self.simulations.append(simulation)
+        self.runtimes.append(runtime)
+        with simulation_runtime.setup_gcp_credentials():
+            self.credential_paths.append(
+                os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+            )
+        reform_storage_id = str(uuid4())
+        self.cache.add(reform_storage_id, SimpleNamespace(role="reform"))
+        (self.output_folder / f"{reform_storage_id}.h5").write_bytes(b"reform output")
+        return SimpleNamespace(frames={}, cache_outcome=None)
+
+
+@pytest.fixture
+def uk_calculation(monkeypatch, simulation_cache, uk_image):
+    """Replace the simulation calculation with a .py-like fake; record segments."""
+    fake_calculation = _PolicyEngineLikeSimulationCalculation(
+        simulation_cache, uk_image.prebuilt_folder
+    )
+    monkeypatch.setattr(
+        stage12_runtime, "calculate_simulation_frames", fake_calculation
+    )
+    monkeypatch.setattr(
+        stage12_runtime,
+        "calculate_segment",
+        lambda payload, **_options: fake_calculation.segments.append(payload),
+    )
+    return fake_calculation
+
+
+@pytest.mark.usefixtures("uk_snapshotted_container", "credentials_in_environment")
+def test_the_uk_worker_warms_up_on_a_northern_ireland_reform(
+    v2_app, uk_calculation, uk_image, simulation_cache, caplog
+):
+    files_before = sorted(path.name for path in uk_image.prebuilt_folder.iterdir())
+
+    with caplog.at_level(logging.WARNING, logger="src.modal.v2_snapshot_warm_up"):
+        v2_app.SimulationWorkerUK().load_country_models()
+
+    assert caplog.records == []
+    # One UK simulation, calculated as a simulation run's worker calculates
+    # it: Northern Ireland's reform, under a small income tax reform.
+    assert len(uk_calculation.simulations) == 1
+    [simulation] = uk_calculation.simulations
+    assert simulation.geography == GeographySelection(
+        country="uk", region="country/northern_ireland"
+    )
+    assert simulation.year == 2026
+    assert simulation.role is SimulationRole.REFORM
+    assert simulation.policy == {
+        UK_WARM_UP_PARAMETER: {"2026-01-01.2100-12-31": UK_WARM_UP_VALUE}
+    }
+    assert simulation.bundle.dataset.identity == uk_inputs.DEFAULT_DATASET
+    assert "region_group" not in simulation.options
+    assert uk_calculation.segments == []
+    assert uk_calculation.runtimes == [None]
+    # Inside the credential switch, so no credential file was written.
+    assert uk_calculation.credential_paths == [None]
+    # Its year file was found in the image, looked up as a run looks it up.
+    [run] = uk_image.folder_lookups
+    assert (run.country, run.region.code, run.dataset.name, run.year) == (
+        "uk",
+        "country/northern_ireland",
+        uk_inputs.DEFAULT_DATASET,
+        2026,
+    )
+    # Nothing left in .py's cache or the prebuilt folder.
+    assert list(simulation_cache._cache) == []
+    assert (
+        sorted(path.name for path in uk_image.prebuilt_folder.iterdir()) == files_before
+    )
+
+
+@pytest.mark.usefixtures("uk_snapshotted_container")
+def test_a_uk_warm_up_without_a_prebuilt_year_file_is_skipped_with_a_warning(
+    v2_app, uk_calculation, uk_image, caplog
+):
+    (uk_image.prebuilt_folder / UK_YEAR_FILENAME).unlink()
+
+    with caplog.at_level(logging.WARNING, logger="src.modal.v2_snapshot_warm_up"):
+        v2_app.SimulationWorkerUK().load_country_models()
+
+    assert uk_calculation.simulations == []
+    assert "Warm-up calculation skipped" in caplog.text
+    assert "prebuilt year file" in caplog.text
+
+
+@pytest.mark.usefixtures("uk_snapshotted_container", "credentials_in_environment")
+def test_the_uk_warm_up_reads_no_secret_and_writes_no_telemetry(
+    v2_app, uk_calculation, monkeypatch, caplog
+):
+    refusals: list[str] = []
+
+    def refuse_observability(*_args, **_kwargs):
+        refusals.append("observability configured")
+        msg = "the warm-up must not configure observability"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(v2_app, "init_process_observability", refuse_observability)
+    monkeypatch.setattr(ObservabilityRuntime, "__init__", refuse_observability)
+    environment = EnvironmentReadRecorder(os.environ)
+    monkeypatch.setattr(os, "environ", environment)
+
+    worker = v2_app.SimulationWorkerUK()
+    with caplog.at_level(logging.WARNING, logger="src.modal.v2_snapshot_warm_up"):
+        worker.load_country_models()
+
+    assert len(uk_calculation.simulations) == 1
+    assert refusals == []
+    assert caplog.records == []
+    assert environment.names_read.isdisjoint(SECRET_ENVIRONMENT_NAMES)
+    assert uk_calculation.runtimes == [None]
+
+    call_runtime = _RecordingRuntime()
+    monkeypatch.setattr(
+        v2_app, "init_process_observability", lambda **_identity: call_runtime
+    )
+    monkeypatch.setattr(
+        stage12_runtime, "simulation_worker_record_attributes", lambda *_: {}
+    )
+    monkeypatch.setattr(stage12_runtime, "run_single_simulation", lambda *_, **__: {})
+
+    worker.run_single_simulation_uk({"role": "baseline"}, {})
+
+    assert call_runtime.attributes["container_start"] == "took_snapshot"
+    assert call_runtime.attributes["container_call_number"] == 1
 
 
 @pytest.mark.usefixtures("prebuilt_image")

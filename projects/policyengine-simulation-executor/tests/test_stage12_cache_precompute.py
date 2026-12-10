@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from fixtures.v2_cache_uk_inputs import outcome_of
 from google.api_core.exceptions import NotFound, PreconditionFailed
 from policyengine_simulation_executor import simulation_runtime
 from policyengine_simulation_executor.stage12_cache import (
@@ -321,7 +322,7 @@ class _Function:
 def test_precompute_finishes_dataset_wave_before_baseline_wave() -> None:
     events = []
     plan = _plan()
-    planner = _Function(lambda _: plan.model_dump(), events, "plan")
+    planner = _Function(lambda _bucket, _country: plan.model_dump(), events, "plan")
     dataset = _Function(
         lambda _, entry: {
             "path": entry["path"],
@@ -420,7 +421,9 @@ def _state_run_handles(events, plan):
         ]
 
     return {
-        "plan_artifacts": _Function(lambda _: plan.model_dump(), events, "plan"),
+        "plan_artifacts": _Function(
+            lambda _bucket, _country: plan.model_dump(), events, "plan"
+        ),
         "build_dataset": _Function(dataset_result, events, "dataset"),
         "build_state_datasets": _Function(state_results, events, "state"),
         "compute_baseline": _Function(baseline_result, events, "baseline"),
@@ -487,6 +490,26 @@ def test_precompute_reports_each_builds_uploads_bytes_and_time() -> None:
     assert lines[-1] == "STAGE12_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
+def test_run_precompute_plans_the_given_country() -> None:
+    events = []
+    lines = []
+    handles = _state_run_handles(events, _plan_with_state_datasets())
+
+    outcome = outcome_of(
+        lambda: precompute.run_precompute(
+            "cache-bucket",
+            functions=precompute.CachePrecomputeFunctions(**handles),
+            country="uk",
+            echo=lines.append,
+        )
+    )
+
+    assert handles["plan_artifacts"].remote_calls == [("cache-bucket", "uk")], outcome
+    # Both countries' runs print the digest on the same kind of line; the
+    # deploy job's step for each country reads its own run's output.
+    assert lines[-1] == "STAGE12_CACHE_MANIFEST_DIGEST=manifest-digest"
+
+
 def test_precompute_builds_each_year_and_dataset_in_its_own_call() -> None:
     events = []
     plan = _plan_with_state_datasets()
@@ -516,7 +539,7 @@ def test_precompute_builds_each_year_and_dataset_in_its_own_call() -> None:
 def test_warm_verified_precompute_skips_builds_and_determinism_check() -> None:
     events = []
     plan = _plan(exists=True)
-    planner = _Function(lambda _: plan.model_dump(), events, "plan")
+    planner = _Function(lambda _bucket, _country: plan.model_dump(), events, "plan")
     unused = _Function(lambda *_: pytest.fail("unexpected build"), events, "build")
     verify = _Function(
         lambda *_: pytest.fail("unexpected validation"), events, "verify"
@@ -542,7 +565,7 @@ def test_warm_verified_precompute_skips_builds_and_determinism_check() -> None:
 def test_failed_determinism_validation_prevents_manifest_publication() -> None:
     events = []
     plan = _plan()
-    planner = _Function(lambda _: plan.model_dump(), events, "plan")
+    planner = _Function(lambda _bucket, _country: plan.model_dump(), events, "plan")
     dataset = _Function(
         lambda _, entry: {
             "path": entry["path"],
@@ -681,7 +704,7 @@ def test_a_run_with_no_new_baselines_still_checks_unverified_ones(
 ) -> None:
     events = []
     plan = _plan(exists=True, verified=False)
-    planner = _Function(lambda _: plan.model_dump(), events, "plan")
+    planner = _Function(lambda _bucket, _country: plan.model_dump(), events, "plan")
     unused = _Function(lambda *_: pytest.fail("unexpected build"), events, "build")
     verify = _Function(
         lambda *_: {

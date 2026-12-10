@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from hashlib import sha256
 from types import SimpleNamespace
 
 import pytest
+from fixtures import v2_cache_uk_inputs as uk_inputs
+from fixtures.v2_cache_uk_inputs import install_v2_cache_uk_inputs, outcome_of
 from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
 from policyengine_simulation_executor.stage12_worker_validation import (
     WorkerValidationSeams,
@@ -38,7 +41,7 @@ def test_validation_checks_dataset_and_non_serving_calculation() -> None:
             dataset_path_resolver=lambda _: "/installed/populace_us_2024.h5",
             dataset_check=lambda path, digest: datasets.append((path, digest)),
             calculation_check=countries.append,
-            cache_check=lambda digest: {"manifest_sha256": digest},
+            cache_check=lambda digest, _country: {"manifest_sha256": digest},
         ),
     )
 
@@ -171,11 +174,11 @@ def test_us_validation_reports_the_verified_cache_release() -> None:
             dataset_path_resolver=lambda _: "/installed/populace_us_2024.h5",
             dataset_check=lambda *_: None,
             calculation_check=lambda _: None,
-            cache_check=lambda digest: seen.append(digest) or cache,
+            cache_check=lambda digest, country: seen.append((digest, country)) or cache,
         ),
     )
 
-    assert seen == ["c" * 64]
+    assert seen == [("c" * 64, "us")]
     assert result["cache"] == cache
 
 
@@ -641,3 +644,137 @@ def test_the_reported_cache_release_still_matches_its_contract_with_state_files(
     release = Stage12CacheRelease.model_validate(summary)
     assert release.dataset_count == 3
     assert release.baseline_count == 60
+
+
+def test_uk_validation_checks_the_installed_uk_cache() -> None:
+    resolved = load_stage12_bundle()
+    seen = []
+    cache = {
+        "manifest_sha256": "d" * 64,
+        "years": [2026, 2027, 2028],
+        "dataset_count": 6,
+        "baseline_count": 6,
+    }
+
+    result = outcome_of(
+        lambda: validate_country_worker(
+            country="uk",
+            expected_bundle_manifest_sha256=resolved.bundle_manifest_sha256,
+            expected_cache_manifest_sha256="d" * 64,
+            seams=WorkerValidationSeams(
+                environment=_environment(),
+                dataset_path_resolver=lambda _: "/installed/populace_uk_2024.h5",
+                dataset_check=lambda *_: None,
+                calculation_check=lambda _: None,
+                local_authority_resource_check=lambda _: None,
+                cache_check=lambda digest, country: (
+                    seen.append((digest, country)) or cache
+                ),
+            ),
+        )
+    )
+
+    assert seen == [("d" * 64, "uk")], result
+    assert result["cache"] == cache
+
+
+def _installed_uk_cache(data_folder) -> str:
+    """Install a UK cache manifest and its files; return the manifest's digest."""
+    artifacts = []
+    for kind in ("dataset", "baseline"):
+        for year in (2026, 2027, 2028):
+            for folder in (uk_inputs.NATIONAL_FOLDER, uk_inputs.DENSE_FOLDER):
+                filename = f"{kind}-{year}-{folder.split('/')[2]}.h5"
+                (data_folder / folder).mkdir(parents=True, exist_ok=True)
+                (data_folder / folder / filename).write_bytes(b"h5")
+                artifacts.append(
+                    {
+                        "type": kind,
+                        "path": f"{kind}s/uk/{year}/{filename}",
+                        "filename": filename,
+                        "folder": folder,
+                        "year": year,
+                        "identity_digest": f"{kind}-{year}-{folder}",
+                        "content_sha256": sha256(b"h5").hexdigest(),
+                        "size_bytes": 2,
+                    }
+                )
+    manifest = {
+        "schema": "stage12-mf1",
+        "country": "uk",
+        "years": [2026, 2027, 2028],
+        "partition_sha256": "d" * 64,
+        "bundle": {
+            "bundle_manifest_sha256": "b" * 64,
+            "policyengine_version": "5.2.0",
+            "core_package_version": "3.0.0",
+            "country_package_version": "1.0.0",
+            "data_package_version": "2.0.0",
+            "data_artifact_revision": "revision",
+            "default_dataset": uk_inputs.DEFAULT_DATASET,
+        },
+        "artifacts": artifacts,
+    }
+    payload = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+    (data_folder / ".stage12-cache-manifest.json").write_bytes(payload)
+    return sha256(payload).hexdigest()
+
+
+def test_the_uk_cache_probes_must_load_the_uk_wide_baselines(
+    monkeypatch, tmp_path
+) -> None:
+    from policyengine_simulation_executor import stage12_worker_validation as module
+
+    install_v2_cache_uk_inputs(monkeypatch)
+    monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
+    digest = _installed_uk_cache(tmp_path)
+    checked_files = []
+    calculated = []
+    outcomes = {uk_inputs.DEFAULT_DATASET: "hit", uk_inputs.DENSE_DATASET: "hit"}
+
+    def calculate(simulation, **_options):
+        calculated.append(simulation)
+        return SimpleNamespace(
+            cache_outcome=outcomes[simulation.bundle.dataset.identity]
+        )
+
+    monkeypatch.setattr(
+        module,
+        "_check_dataset_access",
+        lambda path, _digest: checked_files.append(path),
+    )
+    monkeypatch.setattr(module, "calculate_simulation_frames", calculate)
+
+    summary = outcome_of(lambda: module._check_installed_cache(digest, "uk"))
+
+    assert checked_files == [
+        str(tmp_path / uk_inputs.NATIONAL_FOLDER / "baseline-2026-populace_uk_2024.h5"),
+        str(
+            tmp_path
+            / uk_inputs.DENSE_FOLDER
+            / "baseline-2026-populace_uk_2024_dense.h5"
+        ),
+    ], summary
+    assert [
+        (
+            simulation.year,
+            simulation.geography.region,
+            simulation.bundle.dataset.identity,
+            "region_group" in simulation.options,
+            simulation.policy,
+        )
+        for simulation in calculated
+    ] == [
+        (2026, "uk", uk_inputs.DEFAULT_DATASET, False, {}),
+        (2026, "uk", uk_inputs.DENSE_DATASET, False, {}),
+    ]
+    assert summary == {
+        "manifest_sha256": digest,
+        "years": [2026, 2027, 2028],
+        "dataset_count": 6,
+        "baseline_count": 6,
+    }
+
+    outcomes[uk_inputs.DENSE_DATASET] = "miss"
+    with pytest.raises(RuntimeError, match="did not load a cache hit"):
+        module._check_installed_cache(digest, "uk")

@@ -71,14 +71,18 @@ def test_the_determinism_check_passes_every_probe_to_the_comparison(
     assert received == [("bucket-x", plan, (plan.baselines[0], state_probe))]
 
 
-def test_precompute_image_installs_only_the_us_bundle(monkeypatch) -> None:
+def test_the_precompute_image_installs_the_us_and_uk_bundle_data(monkeypatch) -> None:
     module = _load(monkeypatch)
-    command = next(
+    install = next(
         call for call in module.precompute_image.calls if call[0] == "run_commands"
-    )[1][0]
+    )
+    command = install[1][0]
 
+    # The UK cache's year files are built from the UK datasets, which are
+    # private, so the install step mounts the Hugging Face secret.
     assert "--country us" in command
-    assert "--country uk" not in command
+    assert "--country uk" in command
+    assert install[2]["secrets"] == [module.hf_secret]
     # Packages come from the locked environment; the uv environment has no pip.
     assert "--no-packages" in command
     assert "--venv" not in command

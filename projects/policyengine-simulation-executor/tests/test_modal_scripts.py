@@ -1005,6 +1005,105 @@ class TestStage12CachePrecompute:
         )
         assert "--force" not in self.script.read_text(encoding="utf-8")
 
+    def test_stage12_cache_precompute_runs_the_given_country(self, tmp_path):
+        digest = "b" * 64
+
+        result, calls, emitted = self._run_with_fake_uv(
+            tmp_path, f"STAGE12_CACHE_MANIFEST_DIGEST={digest}", "uk"
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert calls.strip() == (
+            "run --frozen modal run --env=staging "
+            "src/modal/stage12_precompute_app.py --country uk"
+        )
+        assert emitted == f"manifest_digest={digest}\n"
+
+    def test_stage12_cache_precompute_refuses_an_unknown_country(self, tmp_path):
+        result, calls, emitted = self._run_with_fake_uv(
+            tmp_path, "STAGE12_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
+        )
+
+        assert result.returncode != 0
+        assert calls == ""
+        assert emitted == ""
+
+    def test_the_v2_deploy_builds_the_uk_cache_and_passes_its_digest(self):
+        workflow = (
+            REPO_ROOT / ".github" / "workflows" / "simulation-deploy.reusable.yml"
+        ).read_text(encoding="utf-8")
+        job = workflow[
+            workflow.index("  deploy_stage12_v2:") : workflow.index(
+                "  publish_stage12_v2_manifest:"
+            )
+        ]
+        steps = job.split("\n      - ")
+
+        def step(marker: str) -> str:
+            found = [text for text in steps if marker in text]
+            assert len(found) == 1, f"{len(found)} steps match {marker!r}"
+            return found[0]
+
+        uk_digest = "${{ steps.stage12_cache_uk.outputs.manifest_digest }}"
+        uk_cache = step("id: stage12_cache_uk")
+        assert steps.index(step("id: stage12_cache\n")) < steps.index(uk_cache)
+        assert uk_cache.rstrip().endswith(
+            "run: ../../.github/scripts/stage12-cache-precompute.sh "
+            '"${{ inputs.modal_environment }}" uk'
+        )
+        for variable in (
+            "MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}",
+            "MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}",
+            "STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}",
+        ):
+            assert variable in uk_cache
+        assert f"STAGE12_UK_CACHE_MANIFEST_DIGEST: {uk_digest}" in step("modal deploy")
+        assert (
+            step("id: validation")
+            .rstrip()
+            .endswith(
+                "stage12-validate-v2-workers.sh "
+                '"${{ inputs.modal_environment }}" '
+                '"${{ steps.stage12_cache.outputs.manifest_digest }}" '
+                f'"{uk_digest}"'
+            )
+        )
+        assert f"uk_cache_manifest_digest: {uk_digest}" in job
+
+    def test_the_worker_validation_script_passes_the_uk_digest(self, tmp_path):
+        bin_dir = tmp_path / "bin"
+        bin_dir.mkdir()
+        log_path = tmp_path / "uv-calls.log"
+        (bin_dir / "uv").write_text(
+            '#!/bin/bash\nprintf \'%s\\n\' "$*" >> "$UV_FAKE_LOG"\n',
+            encoding="utf-8",
+        )
+        (bin_dir / "uv").chmod(0o755)
+        github_output = tmp_path / "github-output.txt"
+        env = {
+            **os.environ,
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "UV_FAKE_LOG": str(log_path),
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(github_output),
+        }
+
+        result = _run_bash(
+            str(SCRIPTS_DIR / "stage12-validate-v2-workers.sh"),
+            "staging",
+            "c" * 64,
+            "d" * 64,
+            env=env,
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert log_path.read_text(encoding="utf-8").strip() == (
+            "run --frozen python -m src.modal.utils.validate_v2_worker_release "
+            f"--environment staging --cache-manifest-sha256 {'c' * 64} "
+            f"--uk-cache-manifest-sha256 {'d' * 64} "
+            f"--output {tmp_path}/stage12-worker-validation.json"
+        )
+
 
 class TestModalRecordDeployment:
     """Tests for modal-record-deployment.sh."""
