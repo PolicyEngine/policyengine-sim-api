@@ -251,15 +251,21 @@ def test_v2_image_retains_required_runtime_dependencies() -> None:
     assert {"sqlalchemy", "psycopg"} <= installed_packages
 
 
-def test_v2_static_runtime_file_smoke_uses_exact_uk_worker_image(monkeypatch) -> None:
+def test_v2_static_runtime_file_smoke_uses_the_uk_worker_image_without_its_cache(
+    monkeypatch,
+) -> None:
     module = _load(monkeypatch)
     sys.modules.pop("src.modal.v2_static_runtime_files_smoke", None)
     smoke = importlib.import_module("src.modal.v2_static_runtime_files_smoke")
     functions = dict(smoke.app.function_calls)
 
-    assert functions["smoke_stage12_static_runtime_files"]["image"] is (
-        module.uk_worker_image
-    )
+    # The UK worker image's layers but its last, the UK cache, which only a
+    # deployment can fetch.
+    image = functions["smoke_stage12_static_runtime_files"]["image"]
+    assert not any(call[0] == "run_function" for call in image.calls)
+    assert [call[0] for call in image.calls] == [
+        call[0] for call in module.uk_worker_image.calls if call[0] != "run_function"
+    ]
     # A routed area dataset is private: checking it needs the Hugging Face token.
     assert functions["smoke_stage12_static_runtime_files"]["secrets"] == [
         module.hf_secret
@@ -352,11 +358,28 @@ def test_v2_static_runtime_file_smoke_requires_every_area_output_column(
         smoke.validate_installed_uk_local_authority_dataset()
 
 
-def test_only_us_worker_image_fetches_stage12_cache(monkeypatch) -> None:
+def test_each_worker_image_fetches_its_own_stage12_cache(monkeypatch) -> None:
     module = _load(monkeypatch)
+    images = sys.modules["src.modal.v2_images"]
 
-    assert any(call[0] == "run_function" for call in module.us_worker_image.calls)
-    assert not any(call[0] == "run_function" for call in module.uk_worker_image.calls)
+    for image, cache_inputs, digest_variable in (
+        (module.us_worker_image, "us", "STAGE12_CACHE_MANIFEST_DIGEST"),
+        (module.uk_worker_image, "uk", "STAGE12_UK_CACHE_MANIFEST_DIGEST"),
+    ):
+        fetches = [call for call in image.calls if call[0] == "run_function"]
+        assert len(fetches) == 1
+        assert fetches[0][2]["args"] == images.CACHE_INPUTS[cache_inputs]
+        # The image's environment names only its own cache's digest, so a
+        # new manifest of the other country's cache doesn't rebuild it.
+        environment = {
+            name: value
+            for call in image.calls
+            if call[0] == "env"
+            for name, value in call[1].items()
+        }
+        assert {
+            name for name in environment if name.endswith("CACHE_MANIFEST_DIGEST")
+        } == {digest_variable}
     assert not any(call[0] == "run_function" for call in module.coordinator_image.calls)
 
 

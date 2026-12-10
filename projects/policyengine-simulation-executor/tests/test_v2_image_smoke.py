@@ -28,19 +28,20 @@ def test_the_smoke_builds_every_v2_image(v2_modules) -> None:
     functions = dict(smoke.app.function_calls)
 
     assert functions["smoke_v2_coordinator_image"]["image"] is v2_app.coordinator_image
-    assert functions["smoke_v2_uk_worker_image"]["image"] is v2_app.uk_worker_image
     assert functions["smoke_v2_household_image"]["image"] is v2_app.household_image
-    # The US worker image without its last data layer, the Stage 12 cache,
-    # which only a deployment can fetch: the deployment's precompute writes it
-    # with the deployment's Cloud Storage credential.
-    us_image = functions["smoke_v2_us_worker_image"]["image"]
-    data_install = next(call for call in us_image.calls if call[0] == "run_commands")
-    assert "--country us" in data_install[1][0]
-    assert "--country uk" not in data_install[1][0]
-    assert not any(call[0] == "run_function" for call in us_image.calls)
-    assert [call[0] for call in us_image.calls] == [
-        call[0] for call in v2_app.us_worker_image.calls if call[0] != "run_function"
-    ]
+    # Each worker image without its last data layer, its country's Stage 12
+    # cache, which only a deployment can fetch: the deployment's precompute
+    # writes it with the deployment's Cloud Storage credential.
+    for country, other_country in (("us", "uk"), ("uk", "us")):
+        image = functions[f"smoke_v2_{country}_worker_image"]["image"]
+        deployed = getattr(v2_app, f"{country}_worker_image")
+        data_install = next(call for call in image.calls if call[0] == "run_commands")
+        assert f"--country {country}" in data_install[1][0]
+        assert f"--country {other_country}" not in data_install[1][0]
+        assert not any(call[0] == "run_function" for call in image.calls)
+        assert [call[0] for call in image.calls] == [
+            call[0] for call in deployed.calls if call[0] != "run_function"
+        ]
     assert all(
         declaration.get("secrets") in (None, []) for declaration in functions.values()
     )
