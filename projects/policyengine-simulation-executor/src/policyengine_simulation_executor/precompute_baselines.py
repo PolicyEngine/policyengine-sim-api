@@ -44,7 +44,7 @@ def _prepare_baseline(
         _build_simulation,
         _country_module,
         _load_dataset,
-        _resolve_dataset_selection,
+        _resolve_request_dataset,
         resolve_data_folder,
         resolve_region,
     )
@@ -61,7 +61,7 @@ def _prepare_baseline(
     resolution = resolve_region(
         country_module=country_module, country=expected.country, params=params
     )
-    dataset_selection = _resolve_dataset_selection(params, region_resolution=resolution)
+    dataset_selection = _resolve_request_dataset(params, region=resolution)
     prebuilt = prebuilt_dataset_folder(
         RunScope(
             country=expected.country,

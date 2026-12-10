@@ -369,8 +369,11 @@ dataset's year file filtered to the state's households, one file per state
 and year, and each such state's current-law baseline on its own year file.
 For the UK it builds the default dataset's year file for 2026, 2027 and 2028,
 the same way as the US national year file; UK-wide, group-of-nations and
-nation runs read it. The deploy copies the files into the image, and the
-runtime loads them instead of computing them. Library logic
+nation runs read it. It also computes a UK-wide local-area breakdown's
+current-law baseline on each local-area year file it builds, under a fixed
+ID keyed to that year file; it builds no local-area year file yet. The deploy
+copies the files into the image, and the runtime loads them instead of
+computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
