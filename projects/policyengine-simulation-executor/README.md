@@ -378,10 +378,11 @@ job succeeds, or until someone runs the script by hand (below):
   classes** runs that commit's script, which changes only household
   functions. An app with the classes that it doesn't make the default keeps
   the deploy's minimum on its classes: one container each in production. If
-  the default has the classes, that script also sets the default's plain
-  functions to the minimum, and this script never lowers a default's
-  functions, so they keep their containers until the app is deployed again
-  or replaced.
+  the default has the classes, that script leaves them as an earlier run
+  left them, possibly at 0, so calls wait for a restored container; it also
+  sets the default's plain functions to the minimum, and this script never
+  lowers a default's functions, so they keep their containers until the app
+  is deployed again or replaced.
 
 To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run

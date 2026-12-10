@@ -175,10 +175,14 @@ class ManifestHouseholdWorkers:
 
 
 class ModalHouseholdFunctionCaller:
-    """Start household function calls on Modal, by application and function name."""
+    """Start household calls on Modal, by application and function name.
+
+    A call starts on the method of that name of the country's household
+    class, or, in an app deployed before the classes, on the plain function.
+    """
 
     def __init__(self, environment: str) -> None:
-        """Look up household functions in this Modal environment."""
+        """Look up household classes and functions in this Modal environment."""
         self._environment = environment
 
     async def spawn(

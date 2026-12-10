@@ -1305,7 +1305,8 @@ jobs:
 
       # Reads the default from the environment's v2 manifest and lists the
       # environment's apps with modal app list; only Modal's tokens. The
-      # default's classes get the minimum the v2 deploy step gave the app.
+      # default's classes (or, in an app deployed before them, its household
+      # functions) get the minimum the v2 deploy step gave the app.
       - name: Keep household containers running only in the v2 default's app
         working-directory: projects/policyengine-simulation-executor
         env:
