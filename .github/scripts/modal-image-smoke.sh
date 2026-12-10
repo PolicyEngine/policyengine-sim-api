@@ -3,8 +3,10 @@
 # Usage: ./modal-image-smoke.sh <modal-environment>
 #
 # Each smoke imports the true app entrypoints inside the real (or, for
-# the executor and the v2 US worker, prefix-identical) Modal image —
+# the executor and the v2 US and UK workers, prefix-identical) Modal image —
 # catching in-image dependency breakage (issue #602's class) before merge.
+# The v2 worker images are built without their last layer, their country's
+# cache, which only a deployment can download.
 # The v2 image smoke builds every image of the v2 application: the report
 # coordinator, the country simulation workers and the household functions.
 
