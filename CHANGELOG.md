@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.39.0] - 2026-12-10
+
+### Added
+
+- Precomputed the UK-wide current-law baseline for each UK precompute year, so UK-wide current-law reports load it instead of computing it.
+
+
 ## [0.38.0] - 2026-12-09
 
 ### Added
