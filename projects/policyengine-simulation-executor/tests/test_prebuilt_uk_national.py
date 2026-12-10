@@ -129,14 +129,18 @@ class TestUkSettings:
 
         assert prebuilt.years == YEARS
         assert prebuilt.year_file_levels == (DatasetLevel.NATIONAL,)
-        assert prebuilt.baseline_levels == ()
+        assert prebuilt.baseline_levels == (DatasetLevel.NATIONAL,)
 
     @pytest.mark.usefixtures("inputs")
     def test_the_national_level_owns_the_default_datasets_year_file(self):
         handler = levels.handler_for(UK, DatasetLevel.NATIONAL)
 
         assert handler.year_file_targets(2027) == [_national_target(2027)]
-        assert handler.baseline_targets(2027) == []
+        # The UK-wide baseline is pinned in test_prebuilt_uk_baseline; it reads
+        # this year file.
+        assert [target.year_file for target in handler.baseline_targets(2027)] == [
+            _national_target(2027)
+        ]
         assert handler.source_file_targets() == []
 
     @pytest.mark.usefixtures("inputs")
@@ -399,7 +403,8 @@ class TestUkPlan:
                 f"year-files/uk/{identity.digest}/enhanced_frs_year_{entry.year}.h5"
             )
             assert entry.exists is False
-        assert (plan.baselines, plan.source_files) == ([], [])
+        # The UK-wide baselines in the plan are pinned in test_prebuilt_uk_baseline.
+        assert plan.source_files == []
         assert plan.receipt.default_dataset == UK_DATASET
         assert plan.receipt.model_version == "2.0.0"
 

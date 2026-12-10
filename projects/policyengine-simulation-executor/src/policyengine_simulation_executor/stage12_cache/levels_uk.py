@@ -1,13 +1,17 @@
 """The UK level handlers: national, nation and local-area runs.
 
 The UK precompute builds the default dataset's year file for 2026, 2027 and
-2028, the same way as the US national year file. UK-wide runs, groups of
-nations and single nations read it from its prebuilt folder; local-area runs
-read nothing prebuilt yet. UK-wide runs keep the fixed baseline ID they have
-today. A UK-wide local-area breakdown's current-law baseline gets a fixed ID
-keyed to the local-area year file, and the precompute computes it for each
-local-area year file it builds; it builds none yet, so no UK baseline is
-precomputed.
+2028, the same way as the US national year file, and for each of those years
+the UK-wide current-law baseline on it. UK-wide runs, groups of nations and
+single nations read the year file from its prebuilt folder; UK-wide runs also
+load the baseline stored beside it, under the fixed ID they already had.
+Groups of nations keep a fixed ID too, but nothing sends them (API v1 sends
+only ``region``, and the UK has no segmented runs), so their baselines are
+not precomputed. Nations precompute no baseline. A UK-wide local-area
+breakdown's current-law baseline gets a fixed ID keyed to the local-area year
+file, and the precompute computes it for each local-area year file it builds;
+it builds none yet, so local-area runs read nothing prebuilt and no breakdown
+baseline is precomputed.
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ UK = "uk"
 # most UK reports ask for. Other years build their year file on the container.
 UK_PREBUILT_YEARS = (2026, 2027, 2028)
 _NATION_PREFIX = "country/"
+UK_WIDE_BASELINE_LABEL = "UK-wide"
 
 
 def _default_dataset() -> str:
@@ -86,7 +91,7 @@ class _UkLevel:
         """Return no year files: this level reads another level's, or none."""
         return []
 
-    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:  # noqa: ARG002  # no UK baseline is precomputed yet
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:  # noqa: ARG002  # a level without precomputed baselines
         """Return no baselines."""
         return []
 
@@ -142,6 +147,30 @@ class UkNationalHandler(_UkLevel):
     ) -> Mapping[YearFileTarget, Path]:
         """Prepare each year file in the image data folder, beside its source file."""
         return write_whole_dataset_year_files(UK, self.level, year, targets)
+
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:
+        """Return the UK-wide current-law baseline, on the default dataset's year file.
+
+        The request is an unscoped UK-wide run as API v1 sends it, so its
+        fixed ID is the one ``baseline_scope`` gives such a run.
+        """
+        return [
+            BaselineTarget(
+                country=UK,
+                level=self.level,
+                year=year,
+                request={
+                    "country": UK,
+                    "scope": "macro",
+                    "region": UK,
+                    "time_period": year,
+                },
+                year_file=_whole_dataset_year_file(
+                    self.level, year, _default_dataset()
+                ),
+                label=UK_WIDE_BASELINE_LABEL,
+            )
+        ]
 
     def baseline_scope(self, run: RunScope) -> BaselineScope | None:
         """Give an unscoped UK-wide run or a group of nations a fixed ID.
@@ -259,17 +288,17 @@ def _prepare_uk_baseline_outputs(baseline: Simulation) -> None:
 
 
 def uk_prebuilt() -> CountryPrebuilt:
-    """Return the UK settings: national year files, the UK-wide fixed IDs.
+    """Return the UK settings: national year files and the UK-wide baselines.
 
-    The UK-wide local-area breakdown's baseline is precomputed on each
-    local-area year file.
+    The UK-wide run's baseline is precomputed on each national year file, and
+    the UK-wide local-area breakdown's on each local-area year file.
     """
     handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
     return CountryPrebuilt(
         country=UK,
         years=UK_PREBUILT_YEARS,
         year_file_levels=(DatasetLevel.NATIONAL,),
-        baseline_levels=(DatasetLevel.LOCAL_AREA,),
+        baseline_levels=(DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
         handlers={handler.level: handler for handler in handlers},
         classify=uk_level_of,
         baseline_output_preparer=_prepare_uk_baseline_outputs,
