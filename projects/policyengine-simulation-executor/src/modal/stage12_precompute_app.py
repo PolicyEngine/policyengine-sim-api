@@ -29,6 +29,7 @@ from policyengine_simulation_executor.stage12_cache.precompute import (
 from policyengine_simulation_executor.stage12_cache.store import resolve_cache_bucket
 from src.modal.bundle_data import bundle_data_install_command
 from src.modal.ca_certificates import GRPC_CA_BUNDLE_ENV, OPERATING_SYSTEM_CA_PACKAGE
+from src.modal.static_runtime_files import add_static_runtime_files
 
 import modal
 
@@ -49,7 +50,7 @@ hf_secret = modal.Secret.from_name(
 worker_secrets = [gcp_secret, hf_secret]
 
 
-precompute_image = (
+precompute_image_without_static_files = (
     modal.Image.debian_slim(python_version="3.13")
     # Upgrade Debian's CA store before anything is downloaded, and make grpcio
     # verify servers against it (src/modal/ca_certificates.py).
@@ -83,6 +84,11 @@ precompute_image = (
         "policyengine_stage12_persistence",
         copy=True,
     )
+)
+# A baseline on the UK's dense dataset reads the local-authority names, so
+# the image holds the executor's static files, as every v2 image does.
+precompute_image = add_static_runtime_files(
+    precompute_image_without_static_files, uv_project_dir=_UV_PROJECT_DIR
 )
 
 
