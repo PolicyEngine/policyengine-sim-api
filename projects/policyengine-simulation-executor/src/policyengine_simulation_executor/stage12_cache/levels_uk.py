@@ -1,17 +1,20 @@
 """The UK level handlers: national, nation and local-area runs.
 
-The UK precompute builds the default dataset's year file for 2026, 2027 and
-2028, the same way as the US national year file, and for each of those years
-the UK-wide current-law baseline on it. UK-wide runs, groups of nations and
-single nations read the year file from its prebuilt folder; UK-wide runs also
+The UK precompute builds two whole-dataset year files for each UK year
+(2026, 2027 and 2028), the same way as the US national year file, and for
+each of those years the UK-wide current-law baseline on the default
+dataset's year file. UK-wide runs, groups of nations and single nations read
+the default dataset's year file from its prebuilt folder; UK-wide runs also
 load the baseline stored beside it, under the fixed ID they already had.
-Groups of nations keep a fixed ID too, but nothing sends them (API v1 sends
-only ``region``, and the UK has no segmented runs), so their baselines are
-not precomputed. Nations precompute no baseline. A UK-wide local-area
-breakdown's current-law baseline gets a fixed ID keyed to the local-area year
-file, and the precompute computes it for each local-area year file it builds;
-it builds none yet, so local-area runs read nothing prebuilt and no breakdown
-baseline is precomputed.
+Local-area breakdowns and single constituency and local-authority runs read
+the dense dataset's year file (the dataset the bundle routes constituency
+and local-authority regions to), and the precompute computes a UK-wide
+local-area breakdown's current-law baseline on each dense year file, under a
+fixed ID keyed to that year file. Groups of nations keep a fixed ID too, but
+nothing sends them (API v1 sends only ``region``, and the UK has no
+segmented runs), so their baselines are not precomputed. Nations, one-nation
+breakdowns and single constituency and local-authority runs precompute no
+baseline.
 """
 
 from __future__ import annotations
@@ -28,6 +31,7 @@ from policyengine_simulation_executor.simulation_output_budget import (
     configure_budget_total_variables,
 )
 from policyengine_simulation_executor.stage12_cache.levels import (
+    BAKED_LOCAL_AREA_DATASET_SOURCE,
     BaselineScope,
     BaselineTarget,
     CountryPrebuilt,
@@ -195,9 +199,40 @@ class UkNationHandler(_UkLevel):
 
 
 class UkLocalAreaHandler(_UkLevel):
-    """A run on the dataset the bundle routes UK area regions to."""
+    """A run on the dataset the bundle routes UK area regions to.
+
+    Local-area breakdowns, UK-wide or for one nation, and single constituency
+    and local-authority runs all read that dataset's whole year file.
+    """
 
     level = DatasetLevel.LOCAL_AREA
+    baked_dataset_source = BAKED_LOCAL_AREA_DATASET_SOURCE
+
+    def year_file_targets(self, year: int) -> Sequence[YearFileTarget]:
+        """Return the routed dataset's year file, if area regions load another dataset.
+
+        The dataset is resolved as a local-area request resolves it, so a
+        bundle that routes area regions to no dataset, or to the default one,
+        gets no year file here, as a bundle that sends US states back to the
+        default dataset gets no state files.
+        """
+        dataset = _routed_area_dataset()
+        if dataset is None:
+            return []
+        return [_whole_dataset_year_file(self.level, year, dataset)]
+
+    def write_year_files(
+        self,
+        year: int,
+        targets: Sequence[YearFileTarget],
+        work_folder: Path,  # noqa: ARG002  # the shared writer prepares year files in the image data folder
+    ) -> Mapping[YearFileTarget, Path]:
+        """Prepare each year file in the image data folder, as the national levels do.
+
+        The image holds no copy of the dense source file, so ``ensure_datasets``
+        downloads it into the data folder before writing the year file.
+        """
+        return write_whole_dataset_year_files(UK, self.level, year, targets)
 
     def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:
         """Return the UK-wide local-area breakdown's current-law baseline.
@@ -258,6 +293,29 @@ def _routed_area_dataset_name() -> str | None:
         return None
 
 
+def _routed_area_dataset() -> str | None:
+    """Return the managed name of the dataset a local-area request loads, or None.
+
+    None when the bundle routes area regions to no dataset, or to the default
+    dataset, which the national level already builds.
+    """
+    from policyengine_simulation_executor.region_resolution import (  # noqa: PLC0415  # loaded per call, as the US state level resolves its regions
+        RegionResolution,
+    )
+    from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
+        _resolve_dataset_selection,
+    )
+
+    name = _routed_area_dataset_name()
+    if name is None:
+        return None
+    selection = _resolve_dataset_selection(
+        {"country": UK},
+        region_resolution=RegionResolution(code=UK, dataset_reference=name),
+    )
+    return None if selection.is_default else selection.name
+
+
 def uk_level_of(run: RunScope) -> DatasetLevel | None:
     """Return a UK run's level: local area, national, nation, or None.
 
@@ -288,16 +346,16 @@ def _prepare_uk_baseline_outputs(baseline: Simulation) -> None:
 
 
 def uk_prebuilt() -> CountryPrebuilt:
-    """Return the UK settings: national year files and the UK-wide baselines.
+    """Return the UK settings: national and dense year files, UK-wide baselines.
 
     The UK-wide run's baseline is precomputed on each national year file, and
-    the UK-wide local-area breakdown's on each local-area year file.
+    the UK-wide local-area breakdown's on each dense year file.
     """
     handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
     return CountryPrebuilt(
         country=UK,
         years=UK_PREBUILT_YEARS,
-        year_file_levels=(DatasetLevel.NATIONAL,),
+        year_file_levels=(DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
         baseline_levels=(DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
         handlers={handler.level: handler for handler in handlers},
         classify=uk_level_of,

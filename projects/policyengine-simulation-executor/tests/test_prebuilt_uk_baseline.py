@@ -210,7 +210,7 @@ def test_a_precomputed_baseline_carries_the_columns_a_uk_wide_request_asks_for()
     assert precomputed.extra_variables["household"][0] == "gov_tax"
 
 
-@pytest.mark.usefixtures("inputs")
+@pytest.mark.usefixtures("inputs", "no_area_routing")
 class TestTheUkPlan:
     """The precompute plan, over the UK years and their national year files."""
 

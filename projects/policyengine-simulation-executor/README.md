@@ -367,15 +367,19 @@ year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
 and year, and each such state's current-law baseline on its own year file.
-For the UK it builds the default dataset's year file for 2026, 2027 and 2028,
+For the UK it builds two whole-dataset year files for 2026, 2027 and 2028,
 the same way as the US national year file, and each year's UK-wide
-current-law baseline on it; UK-wide, group-of-nations and nation runs read
-the year file, and UK-wide runs load the baseline under the fixed ID they
-already get. It also computes a UK-wide local-area breakdown's current-law
-baseline on each local-area year file it builds, under a fixed ID keyed to
-that year file; it builds no local-area year file yet. The deploy copies the
-files into the image, and the runtime loads them instead of computing them.
-Library logic
+current-law baseline on the default dataset's year file, and each year's
+UK-wide local-area breakdown baseline on the dense dataset's year file.
+UK-wide, group-of-nations and nation runs read the default dataset's year
+file, and UK-wide runs load the baseline under the fixed ID they already get.
+Local-area breakdowns and single constituency and local-authority runs read
+the dense dataset's year file (the dataset the bundle routes constituency and
+local-authority regions to), and UK-wide local-area breakdowns load their
+baseline under a fixed ID keyed to that year file. The image holds no copy of
+the dense source file; the precompute downloads it before writing each dense
+year file. The deploy copies the files into the image, and the runtime loads
+them instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
@@ -404,7 +408,8 @@ the US, about 430 MB of national year files and group-of-states baselines in
 `prebuilt/us/<default dataset>/all/`, plus several GB of state year files and
 state baselines in `prebuilt/us/<state-level dataset>/<state>/`; for the UK,
 the national year files and UK-wide baselines in
-`prebuilt/uk/<default dataset>/all/`. The layers
+`prebuilt/uk/<default dataset>/all/` and the dense year files and UK-wide
+breakdown baselines in `prebuilt/uk/<dense dataset>/all/`. The layers
 sit between the version env and the source mount — do not reorder. Because
 the manifest is
 content-addressed and rides in the layer args, Modal's layer cache rebuilds
@@ -455,15 +460,17 @@ Operational notes:
   explicit `data` dataset or pinning a `data_version` bypasses it (see
   `_load_dataset` in `simulation_runtime.py`).
 - Every run whose region has a dataset level (US national, group of states,
-  state or congressional district; UK-wide, group of nations or nation)
+  state or congressional district; UK-wide, group of nations, nation or
+  UK local area)
   reads its year file from its prebuilt folder when the image has one for the requested year and .py's year-file
   reuse checks accept it (see `prebuilt_dataset_folder` in
   `stage12_cache/levels.py`). A district reads its state's file. Otherwise
   the run uses the folder it used before the prebuilt files: the data
   folder's root for the default dataset, or a temporary folder where it
-  prepares the full state-level dataset. A run on a non-default dataset
-  records which in its `dataset_source` attribute: `baked_state` or
-  `on_demand`.
+  prepares the full non-default dataset. A run on a non-default dataset,
+  local-area breakdowns included, records which in its `dataset_source`
+  attribute: `baked_state` (a US state's file), `baked_local_area` (the UK
+  dense dataset's whole file, which local-area runs read) or `on_demand`.
 - Known residual, inherited rather than introduced: a data re-release
   under the same revision labels leaves the cached bundle-install layer —
   and therefore the receipt every artifact key derives from — unchanged.

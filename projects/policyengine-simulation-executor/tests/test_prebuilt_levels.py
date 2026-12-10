@@ -141,7 +141,10 @@ class TestCountrySettings:
             assert (handler.country, handler.level) == (US, level)
 
     def test_uk_handlers(self):
-        # The UK years and levels are pinned in test_prebuilt_uk_national.
+        # The UK years, year-file levels and baseline levels are pinned in
+        # test_prebuilt_uk_national, the dense year files in
+        # test_prebuilt_uk_local_area, the UK-wide baseline in
+        # test_prebuilt_uk_baseline.
         prebuilt = levels.prebuilt_for("UK")
 
         assert prebuilt.country == UK
@@ -367,11 +370,11 @@ class TestTargets:
             (US, DatasetLevel.STATE_GROUP, 2025)
         }
 
-    def test_districts_and_uk_nations_and_local_areas_build_nothing(self):
+    def test_districts_and_uk_nations_build_nothing(self):
+        # UK nation runs read the national year file.
         for country, level in [
             ("us", DatasetLevel.DISTRICT),
             ("uk", DatasetLevel.NATION),
-            ("uk", DatasetLevel.LOCAL_AREA),
         ]:
             handler = levels.handler_for(country, level)
             assert handler.year_file_targets(2026) == []

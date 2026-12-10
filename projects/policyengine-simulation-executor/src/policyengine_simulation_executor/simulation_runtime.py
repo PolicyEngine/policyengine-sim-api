@@ -430,6 +430,42 @@ def _record_baseline_artifact_outcome(
         logger.info("Baseline artifact outcome: %s", artifact_outcome)
 
 
+def _load_run_dataset(
+    params: dict[str, Any],
+    *,
+    runtime: ObservabilityRuntime,
+    region: RegionResolution,
+    selection: DatasetSelection,
+    country_module: ModuleType,
+) -> Dataset:
+    """Load a run's dataset, from the image's prebuilt year file when there is one.
+
+    A run on a non-default dataset records where its year file came from as
+    the ``dataset_source`` attribute: the prebuilt handler's value
+    (``baked_state`` or ``baked_local_area``), or ``on_demand`` when the run
+    prepares the year file itself. Both of this module's run paths, the
+    single-region run and the local-area breakdown, load through here; API
+    v2's worker loads its datasets separately.
+    """
+    prebuilt = _prebuilt_folder(
+        params.get("country", "us").lower(), region, selection, parse_year(params)
+    )
+    if not selection.is_default:
+        runtime.set_context(
+            dataset_source=(
+                prebuilt.dataset_source
+                if prebuilt is not None and prebuilt.dataset_source
+                else levels.ON_DEMAND_DATASET_SOURCE
+            )
+        )
+    return _load_dataset_retrying_downloads(
+        params,
+        selection=selection,
+        country_module=country_module,
+        data_folder=None if prebuilt is None else prebuilt.folder,
+    )
+
+
 def _report_calculation_start(
     simulation: StageReportingSimulation, progress: JobProgressReporter, stage: JobStage
 ) -> None:
@@ -464,14 +500,12 @@ def _uk_area_simulations(
     with runtime.span(
         ANNUAL_IMPACT_STAGES.name(Stage.DATASET_LOAD), attributes=area_role
     ):
-        prebuilt = _prebuilt_folder(
-            params.get("country", "uk").lower(), region, selection, parse_year(params)
-        )
-        dataset = _load_dataset_retrying_downloads(
+        dataset = _load_run_dataset(
             params,
+            runtime=runtime,
+            region=region,
             selection=selection,
             country_module=country_module,
-            data_folder=None if prebuilt is None else prebuilt.folder,
         )
     local_authority_metadata = detect_uk_area_dataset_metadata(
         dataset, dataset_name=selection.name
@@ -608,25 +642,12 @@ def _run_simulation_impl_core(
             simulation_params, region_resolution=region_resolution
         )
     with runtime.span(ANNUAL_IMPACT_STAGES.name(Stage.DATASET_LOAD)):
-        prebuilt = _prebuilt_folder(
-            country,
-            region_resolution,
-            dataset_selection,
-            parse_year(simulation_params),
-        )
-        if not dataset_selection.is_default:
-            runtime.set_context(
-                dataset_source=(
-                    prebuilt.dataset_source
-                    if prebuilt is not None and prebuilt.dataset_source
-                    else levels.ON_DEMAND_DATASET_SOURCE
-                )
-            )
-        dataset = _load_dataset_retrying_downloads(
+        dataset = _load_run_dataset(
             simulation_params,
+            runtime=runtime,
+            region=region_resolution,
             selection=dataset_selection,
             country_module=country_module,
-            data_folder=None if prebuilt is None else prebuilt.folder,
         )
     from policyengine_simulation_executor.uk_local_authority_metadata import (  # noqa: PLC0415  # the UK metadata module is not loaded at import; loaded per call
         detect_uk_run_dataset_metadata,
