@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.39.1] - 2026-12-10
+
+### Changed
+
+- The UK precompute now also builds the dense dataset's year files (the dataset the bundle routes constituency and local-authority regions to) for each UK year, and the deploy puts them in the image, so local-area breakdowns and single constituency and local-authority runs read them instead of downloading the dense dataset and building its year file on a new container. Such runs record `baked_local_area` as their `dataset_source`, and local-area breakdowns now record `dataset_source` as single-region runs do.
+
+
 ## [0.39.0] - 2026-12-10
 
 ### Added
