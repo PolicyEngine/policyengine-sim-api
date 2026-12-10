@@ -33,6 +33,12 @@ from policyengine_simulation_executor.household_calculation import (
 from policyengine_simulation_executor.household_inputs import HouseholdModelMetadata
 
 STAND_IN_PACKAGE_NAME = "stand_in_country_package"
+SYSTEM_MODULE_CONTENTS = (
+    "the import-time system",
+    "nothing",
+    "an object of another type",
+    "no system module",
+)
 
 
 class StandInPackage:
@@ -69,6 +75,9 @@ def _install_stand_in_package(
     as ``system``: "the import-time system", "nothing" or "an object of
     another type"; with "no system module", the package has no such module.
     """
+    if system_module_contents not in SYSTEM_MODULE_CONTENTS:
+        msg = f"unknown system module contents: {system_module_contents!r}"
+        raise ValueError(msg)
     stand_in = StandInPackage()
     monkeypatch.setitem(sys.modules, STAND_IN_PACKAGE_NAME, stand_in.package)
     if system_module_contents != "no system module":
@@ -94,8 +103,9 @@ def _install_stand_in_package(
     return stand_in
 
 
-# Each stand-in test uses its own country code, because the loader keeps every
-# country's model for the life of the process.
+# Each stand-in test uses its own country code: the loader keeps the models of
+# up to four countries for the life of the process (``lru_cache``), so a model
+# kept for one test's stand-in would answer for the next.
 
 
 def test_the_model_is_the_system_the_package_built_at_import(
@@ -136,6 +146,31 @@ def test_a_package_without_its_import_time_system_is_refused(
     ):
         load_country_household_model(country)
 
+    assert stand_in.builds_after_import == 0
+
+
+def test_a_missing_dependency_of_the_system_module_is_raised_unchanged(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stand_in = _install_stand_in_package(
+        monkeypatch,
+        "stand_in_with_missing_dependency",
+        system_module_contents="no system module",
+    )
+    import_module = importlib.import_module
+
+    def import_module_missing_a_dependency(name: str, package: str | None = None):
+        if name == f"{STAND_IN_PACKAGE_NAME}.system":
+            msg = "No module named 'missing_dependency'"
+            raise ModuleNotFoundError(msg, name="missing_dependency")
+        return import_module(name, package)
+
+    monkeypatch.setattr(importlib, "import_module", import_module_missing_a_dependency)
+
+    with pytest.raises(ModuleNotFoundError) as raised:
+        load_country_household_model("stand_in_with_missing_dependency")
+
+    assert raised.value.name == "missing_dependency"
     assert stand_in.builds_after_import == 0
 
 
@@ -263,7 +298,8 @@ def test_calculations_leave_the_shared_system_as_a_fresh_build(country: str) -> 
         {reformed_parameter: {"2026-01-01.2100-12-31": reformed_value}},
     )
 
-    # The reform applied in its own system, not the shared one.
+    # The reform changed the result, so it was applied; the checks below show
+    # that the shared system still holds current law.
     assert reform_income != current_law_income
     package = importlib.import_module(COUNTRY_PACKAGE_NAMES[country])
     fresh_system = package.CountryTaxBenefitSystem()

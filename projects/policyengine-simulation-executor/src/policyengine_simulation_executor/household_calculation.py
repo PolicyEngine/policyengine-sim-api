@@ -168,7 +168,8 @@ def _import_time_tax_benefit_system(
 
     Both country packages keep it as ``system`` in their ``system`` module
     (policyengine-uk's re-exports it from ``tax_benefit_system``), and
-    policyengine-us's ``Simulation`` type calculates current law with it.
+    policyengine-us's ``Simulation`` type calculates current law with a copy
+    that shares its parameters.
     Raises LookupError, naming ``<package>.system.system``, when the package
     has no such module, or the module holds no instance of the package's
     ``CountryTaxBenefitSystem`` there.
@@ -184,9 +185,10 @@ def _import_time_tax_benefit_system(
         raise LookupError(msg) from error
     system = getattr(system_module, "system", None)
     if system is None or not isinstance(system, package.CountryTaxBenefitSystem):
+        found = "nothing" if system is None else type(system).__name__
         msg = (
             f"{location} is not the {package_name} package's "
-            f"CountryTaxBenefitSystem built at import: found {type(system).__name__}"
+            f"CountryTaxBenefitSystem built at import: found {found}"
         )
         raise LookupError(msg)
     return system
