@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.40.0] - 2026-12-10
+
+### Added
+
+- A UK-wide local-area breakdown's current-law baseline now has a fixed ID on the dense local-area dataset's year file. The precompute computes it for each UK year it prebuilds, so breakdown runs load that baseline instead of computing it, and each UK-wide current-law breakdown records whether it loaded the baseline (`baseline_artifact`). One-nation breakdowns, single constituency and local-authority runs, and custom baselines still compute their own.
+
+
 ## [0.39.1] - 2026-12-10
 
 ### Changed
