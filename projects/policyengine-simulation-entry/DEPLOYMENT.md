@@ -114,7 +114,12 @@ seconds. Each caller of the reusable deploy sets these with the
 moves, `lower_replaced_household_containers` sets the default's household
 classes to that minimum and every other deployed v2 app's classes and
 functions to 0, so only the default's containers keep running. The executor's README describes the
-job and the cases it leaves to the next deployment.
+job and the cases it leaves to the next deployment. A call that falls back
+to the plain function logs, at INFO, the app that has no household class.
+A revision from before the classes calls only the plain functions, which
+keep no container running, so its household calculations after a quiet
+minute wait for the model to load; the executor's README lists when that
+revision serves traffic.
 
 ### The staging household check
 

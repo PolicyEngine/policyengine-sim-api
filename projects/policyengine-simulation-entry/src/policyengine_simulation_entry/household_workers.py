@@ -17,6 +17,7 @@ comparison path's.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -34,6 +35,8 @@ if TYPE_CHECKING:
         V2ManifestStore,
         V2VersionManifest,
     )
+
+logger = logging.getLogger(__name__)
 
 
 class HouseholdFunctionUnavailableError(LookupError):
@@ -266,7 +269,13 @@ class ModalHouseholdFunctionCaller:
             try:
                 await household_class.hydrate.aio()
             except modal.exception.NotFoundError:
-                pass
+                # Such a call has no snapshot and may wait for a container.
+                logger.info(
+                    "%s has no household class %s; calling its function %s",
+                    worker.application_name,
+                    class_name,
+                    worker.function_name,
+                )
             else:
                 return getattr(household_class(), worker.function_name)
         return modal.Function.from_name(

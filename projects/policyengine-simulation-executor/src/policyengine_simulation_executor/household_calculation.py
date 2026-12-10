@@ -1,4 +1,4 @@
-"""Household calculations for the v2 Modal household functions.
+"""Household calculations for the v2 Modal household classes and functions.
 
 ``calculate_household`` runs one ``HouseholdExecutionRequest``: it calculates
 the household under the request's one policy and returns a

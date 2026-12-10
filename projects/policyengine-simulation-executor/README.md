@@ -321,6 +321,17 @@ deploy. At list price, a 2-core, 4 GiB container running all month costs about
 $92. Apps deployed before the classes gave these settings to their household
 functions.
 
+A simulation service revision deployed before the classes calls only the
+plain functions, which keep no container running and stop idle ones after
+60 seconds. While such a revision serves traffic, a production household
+calculation after a quiet minute waits for a new container that loads the
+model in its first call, as before memory snapshots; it still succeeds. That
+happens in a deployment that deploys the default's app again (the same
+policyengine.py version), from `deploy_stage12_v2` until `promote_entrypoint`
+moves the traffic, and until a later deployment succeeds if a job between
+them fails; and after a rollback of the simulation service to such a
+revision.
+
 Every policyengine.py version's v2 app stays deployed, and the simulation
 service calls only the default worker's household classes, or, in an app
 deployed before them, its household functions. So after
@@ -350,7 +361,7 @@ job, after every other class and function has been tried, and so the
 deployment; the default stays where it moved. A later `modal deploy` of an app
 gives its classes and functions the deploy's minimums again.
 
-Three cases leave the minimums wrong until the next deployment whose default
+Four cases leave the minimums wrong until the next deployment whose default
 job succeeds, or until someone runs the script by hand (below):
 
 - **A deployment that fails after deploying its v2 app**, before or during
@@ -361,11 +372,16 @@ job succeeds, or until someone runs the script by hand (below):
   the new default's classes at 0.
 - **A default an operator moves by hand**, with `--restore-plan` or a
   publication, keeps the minimums the last run gave: 0 on the new default's
-  classes, and the deploy's minimum on the app it replaced.
+  household classes (or, in an app from before the classes, its functions),
+  and the deploy's minimum on the app it replaced.
 - **"Re-run failed jobs" on a deployment from before the household
   classes** runs that commit's script, which changes only household
   functions. An app with the classes that it doesn't make the default keeps
-  the deploy's minimum on its classes: one container each in production.
+  the deploy's minimum on its classes: one container each in production. If
+  the default has the classes, that script also sets the default's plain
+  functions to the minimum, and this script never lowers a default's
+  functions, so they keep their containers until the app is deployed again
+  or replaced.
 
 To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run

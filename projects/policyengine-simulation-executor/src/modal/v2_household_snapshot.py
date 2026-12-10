@@ -30,8 +30,13 @@ the year. The hook:
   request's reform builds its own parameter values.
 - **Is never fatal.** A failure logs a warning, and the container starts as
   it would without the hook's work: its first call loads the model, or runs
-  the model's first calculation, itself. It then collects garbage, also
-  after a failure.
+  the model's first calculation, itself. After the calculation it collects
+  garbage, also when the calculation failed.
+- **Says the calculation ran.** It writes the calculation's duration to
+  standard error, which Modal keeps in the container's log. Nothing has
+  configured logging when the hook runs (the observability runtime is built
+  at the first call), so Python's logging drops an INFO record and writes
+  only warnings, through its last-resort handler.
 
 The executor modules it uses are looked up when it runs, not when ``v2_app``
 imports this module, as the household calls look them up.
@@ -42,6 +47,7 @@ from __future__ import annotations
 import gc
 import logging
 import os
+import sys
 import time
 from datetime import UTC, datetime
 
@@ -82,10 +88,9 @@ def load_household_model_before_snapshot(
     try:
         _calculate_validation_household(country, application_name=application_name)
         # The container's log shows the calculation ran before the snapshot.
-        logger.info(
-            "Warm-up household calculation before the %s snapshot took %.1f s",
-            country.upper(),
-            time.perf_counter() - started,
+        sys.stderr.write(
+            f"Warm-up household calculation before the {country.upper()} "
+            f"snapshot took {time.perf_counter() - started:.1f} s\n"
         )
     except Exception:  # noqa: BLE001  # the hook only makes first calls faster
         logger.warning(
