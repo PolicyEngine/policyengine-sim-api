@@ -201,10 +201,11 @@ def _resolve_dataset_selection(
 
 
 def _is_local_area_breakdown(params: dict[str, Any]) -> bool:
-    """Return whether a request runs as a UK local-area breakdown.
+    """Return whether a request takes the local-area breakdown path.
 
-    Any request with a ``breakdown`` does: ``require_local_area_breakdown``
-    then refuses one it cannot run.
+    Any request with a ``breakdown`` does. At run time,
+    ``require_local_area_breakdown`` then refuses one it cannot run. The
+    precompute doesn't check: it sends only UK-wide ``local_areas`` breakdowns.
     """
     return params.get("breakdown") is not None
 
