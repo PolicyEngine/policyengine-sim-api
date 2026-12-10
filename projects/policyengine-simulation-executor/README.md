@@ -369,15 +369,17 @@ dataset's year file filtered to the state's households, one file per state
 and year, and each such state's current-law baseline on its own year file.
 For the UK it builds two whole-dataset year files for 2026, 2027 and 2028,
 the same way as the US national year file, and each year's UK-wide
-current-law baseline on the default dataset's year file. UK-wide,
-group-of-nations and nation runs read the default dataset's year file, and
-UK-wide runs load the baseline under the fixed ID they already get.
+current-law baseline on the default dataset's year file, and each year's
+UK-wide local-area breakdown baseline on the dense dataset's year file.
+UK-wide, group-of-nations and nation runs read the default dataset's year
+file, and UK-wide runs load the baseline under the fixed ID they already get.
 Local-area breakdowns and single constituency and local-authority runs read
 the dense dataset's year file (the dataset the bundle routes constituency and
-local-authority regions to). The image holds no copy of the dense source
-file; the precompute downloads it before writing each dense year file. The
-deploy copies the files into the image, and the runtime loads them instead of
-computing them. Library logic
+local-authority regions to), and UK-wide local-area breakdowns load their
+baseline under a fixed ID keyed to that year file. The image holds no copy of
+the dense source file; the precompute downloads it before writing each dense
+year file. The deploy copies the files into the image, and the runtime loads
+them instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
@@ -406,8 +408,8 @@ the US, about 430 MB of national year files and group-of-states baselines in
 `prebuilt/us/<default dataset>/all/`, plus several GB of state year files and
 state baselines in `prebuilt/us/<state-level dataset>/<state>/`; for the UK,
 the national year files and UK-wide baselines in
-`prebuilt/uk/<default dataset>/all/` and the dense year files in
-`prebuilt/uk/<dense dataset>/all/`. The layers
+`prebuilt/uk/<default dataset>/all/` and the dense year files and UK-wide
+breakdown baselines in `prebuilt/uk/<dense dataset>/all/`. The layers
 sit between the version env and the source mount — do not reorder. Because
 the manifest is
 content-addressed and rides in the layer args, Modal's layer cache rebuilds
