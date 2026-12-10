@@ -179,21 +179,19 @@ def test_a_failed_import_of_the_household_code_only_logs_a_warning(
     assert "US household model not loaded" in record.getMessage()
 
 
-def test_a_successful_warm_up_logs_how_long_it_took(
-    stand_in, monkeypatch, caplog
+def test_a_successful_warm_up_writes_how_long_it_took_to_standard_error(
+    stand_in, monkeypatch, capsys
 ) -> None:
     # The container's log then shows that Modal snapshotted it after the
-    # calculation.
+    # calculation. Nothing has configured logging when the hook runs, so the
+    # logging levels stay as they are: an INFO record would be dropped.
     monkeypatch.setenv(SNAPSHOT_FLAG, "1")
 
-    with caplog.at_level(logging.INFO, logger=SNAPSHOT_LOGGER):
-        v2_household_snapshot.load_household_model_before_snapshot(
-            "uk", application_name=APPLICATION_NAME
-        )
+    v2_household_snapshot.load_household_model_before_snapshot(
+        "uk", application_name=APPLICATION_NAME
+    )
 
-    (record,) = caplog.records
-    assert record.levelno == logging.INFO
-    assert record.getMessage().startswith(
+    assert capsys.readouterr().err.startswith(
         "Warm-up household calculation before the UK snapshot took "
     )
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -289,6 +290,31 @@ async def test_an_app_without_the_household_class_gets_the_household_function(
             {"household_job_id": str(JOB_ID), "observability_context": None},
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_a_call_on_the_household_function_says_the_class_is_missing(
+    modal_functions, modal_household_classes, caplog
+):
+    # Such a call has no snapshot and may wait for a container that keeps
+    # none running, so the service's log says which app lacks the class.
+    _looked_up_classes, household_class = modal_household_classes
+    household_class.deployed = False
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("us")
+
+    with caplog.at_level(logging.INFO, logger=household_workers.__name__):
+        await ModalHouseholdFunctionCaller("staging").spawn(
+            worker, {}, household_job_id=JOB_ID, observability_context=None
+        )
+
+    (record,) = caplog.records
+    assert record.levelno == logging.INFO
+    assert record.getMessage() == (
+        f"{v2_application_name(POLICYENGINE_VERSION)} has no household class "
+        "HouseholdWorkerUS; calling its function calculate_household_us"
+    )
 
 
 @pytest.mark.asyncio
