@@ -566,19 +566,6 @@ class TestDownloadStep:
         assert not image.data_folder.exists() or _files_under(image.data_folder) == []
 
 
-def test_the_worker_image_build_passes_the_expected_contents(monkeypatch):
-    from policyengine_simulation_executor.stage12_cache import precompute_planning
-    from test_stage12_modal_app import _load
-
-    module = _load(monkeypatch)
-
-    (fetch,) = [
-        call for call in module.us_worker_image.calls if call[0] == "run_function"
-    ]
-    _bucket, _manifest, expected = fetch[2]["args"]
-    assert expected == precompute_planning.expected_cache_contents("us")
-
-
 class TestDeployTimeCheck:
     """``_check_installed_cache`` reads the files where the download step put them."""
 

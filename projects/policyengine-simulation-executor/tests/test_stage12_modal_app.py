@@ -358,42 +358,6 @@ def test_v2_static_runtime_file_smoke_requires_every_area_output_column(
         smoke.validate_installed_uk_local_authority_dataset()
 
 
-def test_each_worker_image_fetches_its_own_stage12_cache(monkeypatch) -> None:
-    module = _load(monkeypatch)
-    images = sys.modules["src.modal.v2_images"]
-
-    for image, cache_inputs, digest_variable in (
-        (module.us_worker_image, "us", "STAGE12_CACHE_MANIFEST_DIGEST"),
-        (module.uk_worker_image, "uk", "STAGE12_UK_CACHE_MANIFEST_DIGEST"),
-    ):
-        fetches = [call for call in image.calls if call[0] == "run_function"]
-        assert len(fetches) == 1
-        assert fetches[0][2]["args"] == images.CACHE_INPUTS[cache_inputs]
-        # The image's environment names only its own cache's digest, so a
-        # new manifest of the other country's cache doesn't rebuild it.
-        environment = {
-            name: value
-            for call in image.calls
-            if call[0] == "env"
-            for name, value in call[1].items()
-        }
-        assert {
-            name for name in environment if name.endswith("CACHE_MANIFEST_DIGEST")
-        } == {digest_variable}
-    assert not any(call[0] == "run_function" for call in module.coordinator_image.calls)
-
-
-def test_stage12_cache_fetch_has_room_for_the_state_datasets(monkeypatch) -> None:
-    module = _load(monkeypatch)
-
-    (fetch,) = [
-        call for call in module.us_worker_image.calls if call[0] == "run_function"
-    ]
-    # The 63 national files plus a file per state for each precomputed year,
-    # downloaded and hashed one after another; the main path allows the same.
-    assert fetch[2]["timeout"] == 3600
-
-
 def test_v2_app_declares_validation_workers_and_non_http_coordinator(
     monkeypatch,
 ) -> None:

@@ -29,6 +29,8 @@ from .precompute_planning import (
     determinism_record,
     determinism_record_path,
     planned_simulation,
+    scoped_planned_simulation,
+    state_planned_simulation,
     whole_year_file_identity,
     whole_year_file_target,
 )
@@ -53,13 +55,27 @@ def _baseline_folder(expected: BaselinePlanEntry) -> Path:
 def _planned_side(
     expected: BaselinePlanEntry, *, reform: bool = False
 ) -> PlannedSimulationExecutionInput:
-    """Return the planned baseline, or reform, of a planned baseline at its level."""
-    return planned_simulation(
-        expected.year,
-        expected.level,
-        tuple(expected.region_codes),
-        reform=reform,
-        country=bundle_country(expected.country),
+    """Return the planned baseline, or reform, of a planned baseline at its level.
+
+    A group's or a state's is planned as before the UK cache; a whole
+    dataset's (the UK's) by its level handler's year file.
+    """
+    country = bundle_country(expected.country)
+    if expected.level in WHOLE_DATASET_BASELINE_LEVELS:
+        return planned_simulation(
+            expected.year,
+            expected.level,
+            tuple(expected.region_codes),
+            reform=reform,
+            country=country,
+        )
+    if expected.level == STATE_BASELINE_LEVEL:
+        (region,) = expected.region_codes
+        return state_planned_simulation(
+            expected.year, region, reform=reform, country=country
+        )
+    return scoped_planned_simulation(
+        expected.year, tuple(expected.region_codes), reform=reform, country=country
     )
 
 
