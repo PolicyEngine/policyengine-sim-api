@@ -154,7 +154,11 @@ class TestUkLocalAreaSettings:
         handler = _local_area_handler()
 
         assert handler.year_file_targets(2027) == [_dense_target(2027)]
-        assert handler.baseline_targets(2027) == []
+        # The UK-wide breakdown baseline on it is pinned in test_prebuilt_levels
+        # and test_prebuilt_plan.
+        assert [target.year_file for target in handler.baseline_targets(2027)] == [
+            _dense_target(2027)
+        ]
         # The image holds no copy of the dense source file (2.2 · 1's decision).
         assert handler.source_file_targets() == []
 
@@ -336,16 +340,20 @@ class TestUkPlanWithDenseYearFiles:
                 f"microcosm_uk_2024_25_dense_year_{entry.year}.h5"
             )
             assert entry.exists is False
-        # Each UK-wide baseline (test_prebuilt_uk_baseline) still reads its
-        # year's national file, never the dense one.
-        national_paths = {
-            entry.year: entry.path
-            for entry in plan.year_files
-            if entry.level == DatasetLevel.NATIONAL
+        # Each UK-wide baseline (test_prebuilt_uk_baseline) reads its year's
+        # national file, and each UK-wide breakdown baseline (test_prebuilt_plan)
+        # its year's dense file.
+        year_file_paths = {
+            (entry.year, entry.level): entry.path for entry in plan.year_files
         }
         assert [
-            (baseline.year, baseline.year_file_path) for baseline in plan.baselines
-        ] == [(year, national_paths[year]) for year in YEARS]
+            (baseline.year, baseline.level, baseline.year_file_path)
+            for baseline in plan.baselines
+        ] == [
+            (year, level, year_file_paths[(year, level)])
+            for year in YEARS
+            for level in (DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA)
+        ]
         assert plan.source_files == []
 
     def test_a_planned_dense_year_file_is_built_and_uploaded_under_its_key(

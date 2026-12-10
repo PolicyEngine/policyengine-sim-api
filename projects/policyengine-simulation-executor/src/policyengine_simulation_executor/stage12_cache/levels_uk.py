@@ -8,10 +8,13 @@ the default dataset's year file from its prebuilt folder; UK-wide runs also
 load the baseline stored beside it, under the fixed ID they already had.
 Local-area breakdowns and single constituency and local-authority runs read
 the dense dataset's year file (the dataset the bundle routes constituency
-and local-authority regions to). Groups of nations keep a fixed ID too, but
+and local-authority regions to), and the precompute computes a UK-wide
+local-area breakdown's current-law baseline on each dense year file, under a
+fixed ID keyed to that year file. Groups of nations keep a fixed ID too, but
 nothing sends them (API v1 sends only ``region``, and the UK has no
-segmented runs), so their baselines are not precomputed. Nations and local
-areas precompute no baseline.
+segmented runs), so their baselines are not precomputed. Nations, one-nation
+breakdowns and single constituency and local-authority runs precompute no
+baseline.
 """
 
 from __future__ import annotations
@@ -20,6 +23,9 @@ import logging
 from typing import TYPE_CHECKING
 
 from policyengine.core.scoping_strategy import RegionGroupStrategy
+from policyengine_simulation_contract.local_area_breakdown import (
+    LOCAL_AREAS_BREAKDOWN,
+)
 
 from policyengine_simulation_executor.simulation_output_budget import (
     configure_budget_total_variables,
@@ -123,7 +129,7 @@ class _UkLevel:
             self.year_file_for(run), data_folder, uk_year_file_reuse_problem
         )
 
-    def baseline_scope(self, run: RunScope) -> BaselineScope | None:  # noqa: ARG002  # overridden by the national level
+    def baseline_scope(self, run: RunScope) -> BaselineScope | None:  # noqa: ARG002  # overridden by the national and local-area levels
         """Return no scope: these baselines get random IDs."""
         return None
 
@@ -228,11 +234,52 @@ class UkLocalAreaHandler(_UkLevel):
         """
         return write_whole_dataset_year_files(UK, self.level, year, targets)
 
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:
+        """Return the UK-wide local-area breakdown's current-law baseline.
+
+        One per local-area year file: the request a UK-wide breakdown sends,
+        computed on that year file.
+        """
+        return [
+            BaselineTarget(
+                country=UK,
+                level=self.level,
+                year=year,
+                request={
+                    "country": UK,
+                    "scope": "macro",
+                    "region": UK,
+                    "time_period": year,
+                    "breakdown": LOCAL_AREAS_BREAKDOWN,
+                },
+                year_file=year_file,
+                label="UK-wide local-area breakdown",
+            )
+            for year_file in self.year_file_targets(year)
+        ]
+
     def year_file_for(self, run: RunScope) -> YearFileTarget | None:
         """Return the local-area dataset's whole year file."""
         if run.dataset.is_default:
             return None
         return _whole_dataset_year_file(self.level, run.year, run.dataset.name)
+
+    def baseline_scope(self, run: RunScope) -> BaselineScope | None:
+        """Give the baseline of a UK-wide run of the whole dataset a fixed ID.
+
+        That run is a UK-wide local-area breakdown, which simulates the whole
+        local-area dataset as a UK-wide run simulates the national one; the
+        year file's identity names the dataset, so the two IDs differ. A
+        one-nation breakdown and a single constituency or local-authority run
+        filter the dataset and keep random IDs.
+        """
+        if (
+            run.dataset.is_default
+            or run.region.code != UK
+            or run.region.scoping_strategy is not None
+        ):
+            return None
+        return BaselineScope(region="national", scope_key=None)
 
 
 def _routed_area_dataset_name() -> str | None:
@@ -299,13 +346,17 @@ def _prepare_uk_baseline_outputs(baseline: Simulation) -> None:
 
 
 def uk_prebuilt() -> CountryPrebuilt:
-    """Return the UK settings: national and dense year files, the UK-wide baseline."""
+    """Return the UK settings: national and dense year files, UK-wide baselines.
+
+    The UK-wide run's baseline is precomputed on each national year file, and
+    the UK-wide local-area breakdown's on each dense year file.
+    """
     handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
     return CountryPrebuilt(
         country=UK,
         years=UK_PREBUILT_YEARS,
         year_file_levels=(DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
-        baseline_levels=(DatasetLevel.NATIONAL,),
+        baseline_levels=(DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
         handlers={handler.level: handler for handler in handlers},
         classify=uk_level_of,
         baseline_output_preparer=_prepare_uk_baseline_outputs,

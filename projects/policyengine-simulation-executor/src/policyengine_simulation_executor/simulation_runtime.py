@@ -200,6 +200,50 @@ def _resolve_dataset_selection(
     raise ValueError(msg)
 
 
+def _is_local_area_breakdown(params: dict[str, Any]) -> bool:
+    """Return whether a request takes the local-area breakdown path.
+
+    Any request with a ``breakdown`` does. At run time,
+    ``require_local_area_breakdown`` then refuses one it cannot run. The
+    precompute doesn't check: it sends only UK-wide ``local_areas`` breakdowns.
+    """
+    return params.get("breakdown") is not None
+
+
+def _routed_area_dataset_selection(
+    params: dict[str, Any], *, region: RegionResolution
+) -> DatasetSelection:
+    """Return the dataset the bundle routes UK area regions to.
+
+    A local-area breakdown loads it whatever its region: UK-wide or one
+    nation.
+    """
+    from policyengine_simulation_executor.uk_local_authority_metadata import (  # noqa: PLC0415  # the UK metadata module is not loaded at import; loaded per call
+        routed_uk_area_dataset_name,
+    )
+
+    return _resolve_dataset_selection(
+        params,
+        region_resolution=RegionResolution(
+            code=region.code, dataset_reference=routed_uk_area_dataset_name()
+        ),
+    )
+
+
+def _resolve_request_dataset(
+    params: dict[str, Any], *, region: RegionResolution
+) -> DatasetSelection:
+    """Return the dataset a request's run loads.
+
+    A local-area breakdown loads the routed area dataset; any other request
+    loads its region's dataset. The precompute chooses a baseline's
+    dataset here, so it computes the baseline on the dataset its run loads.
+    """
+    if _is_local_area_breakdown(params):
+        return _routed_area_dataset_selection(params, region=region)
+    return _resolve_dataset_selection(params, region_resolution=region)
+
+
 def _selected_dataset_revision(country: str, selection: DatasetSelection) -> str | None:
     """Return the release revision of the dataset a US state or district run loads.
 
@@ -372,6 +416,20 @@ def _build_simulation(
     )
 
 
+def _record_baseline_artifact_outcome(
+    runtime: ObservabilityRuntime, baseline: StageReportingSimulation
+) -> None:
+    """Record whether a fixed-ID baseline was loaded, recomputed or computed.
+
+    Call it once the baseline's ``ensure()`` has run. A baseline with a random
+    ID records nothing.
+    """
+    artifact_outcome = getattr(baseline, "artifact_outcome", None)
+    if artifact_outcome is not None:
+        runtime.set_context(baseline_artifact=artifact_outcome)
+        logger.info("Baseline artifact outcome: %s", artifact_outcome)
+
+
 def _load_run_dataset(
     params: dict[str, Any],
     *,
@@ -431,7 +489,6 @@ def _uk_area_simulations(
     """
     from policyengine_simulation_executor.uk_local_authority_metadata import (  # noqa: PLC0415  # the UK metadata module is not loaded at import; loaded per call
         detect_uk_area_dataset_metadata,
-        routed_uk_area_dataset_name,
     )
 
     area_role = {"dataset_role": "uk_area"}
@@ -439,12 +496,7 @@ def _uk_area_simulations(
         ANNUAL_IMPACT_STAGES.name(Stage.DATASET_RESOLUTION),
         attributes=area_role,
     ):
-        selection = _resolve_dataset_selection(
-            params,
-            region_resolution=RegionResolution(
-                code=region.code, dataset_reference=routed_uk_area_dataset_name()
-            ),
-        )
+        selection = _routed_area_dataset_selection(params, region=region)
     with runtime.span(
         ANNUAL_IMPACT_STAGES.name(Stage.DATASET_LOAD), attributes=area_role
     ):
@@ -538,6 +590,7 @@ def _run_local_area_breakdown_core(
         progress=progress,
     )
     output = builder.serialize()
+    _record_baseline_artifact_outcome(runtime, area.baseline)
     logger.info("Local-area breakdown complete")
     return output
 
@@ -570,7 +623,7 @@ def _run_simulation_impl_core(
         metadata=metadata,
         country=country,
     )
-    if simulation_params.get("breakdown") is not None:
+    if _is_local_area_breakdown(simulation_params):
         return _run_local_area_breakdown_core(
             simulation_params, runtime=runtime, progress=progress, country=country
         )
@@ -667,10 +720,7 @@ def _run_simulation_impl_core(
     )
     # ensure() has run inside the builder by now, so the artifact outcome
     # (hit / incomplete / miss) is known for deterministic-id baselines.
-    artifact_outcome = getattr(baseline, "artifact_outcome", None)
-    if artifact_outcome is not None:
-        runtime.set_context(baseline_artifact=artifact_outcome)
-        logger.info("Baseline artifact outcome: %s", artifact_outcome)
+    _record_baseline_artifact_outcome(runtime, baseline)
     logger.info("Comparison complete")
     if params.get("_emit_microdata"):
         from policyengine_simulation_executor.simulation_microdata import (  # noqa: PLC0415  # the microdata export loads only when a run asks for it

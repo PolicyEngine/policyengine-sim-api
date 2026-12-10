@@ -133,7 +133,10 @@ class TestUkSettings:
             DatasetLevel.NATIONAL,
             DatasetLevel.LOCAL_AREA,
         )
-        assert prebuilt.baseline_levels == (DatasetLevel.NATIONAL,)
+        assert prebuilt.baseline_levels == (
+            DatasetLevel.NATIONAL,
+            DatasetLevel.LOCAL_AREA,
+        )
 
     @pytest.mark.usefixtures("inputs")
     def test_the_national_level_owns_the_default_datasets_year_file(self):
