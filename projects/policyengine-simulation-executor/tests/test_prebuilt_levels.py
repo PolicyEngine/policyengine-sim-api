@@ -141,12 +141,13 @@ class TestCountrySettings:
             assert (handler.country, handler.level) == (US, level)
 
     def test_uk_handlers(self):
-        # The UK years and year-file levels are pinned in
-        # test_prebuilt_uk_national and test_prebuilt_uk_local_area.
+        # The UK years, year-file levels and baseline levels are pinned in
+        # test_prebuilt_uk_national, the dense year files in
+        # test_prebuilt_uk_local_area, the UK-wide baseline in
+        # test_prebuilt_uk_baseline.
         prebuilt = levels.prebuilt_for("UK")
 
         assert prebuilt.country == UK
-        assert prebuilt.baseline_levels == ()
         assert set(prebuilt.handlers) == {
             DatasetLevel.NATIONAL,
             DatasetLevel.NATION,
