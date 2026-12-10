@@ -431,7 +431,7 @@ def test_digest_mismatch_is_checked_before_any_dataset_access() -> None:
     assert events == []
 
 
-def _installed_manifest(*, state_codes=("UT", "WY")):
+def _installed_manifest(*, state_codes=("UT", "WY"), state_baselines=True):
     from policyengine_simulation_executor.stage12_cache.models import CacheManifest
     from policyengine_simulation_executor.stage12_cache.precompute_planning import (
         country_prebuilt,
@@ -475,6 +475,23 @@ def _installed_manifest(*, state_codes=("UT", "WY")):
         for year in years
         for state in state_codes
     ]
+    if state_baselines:
+        artifacts += [
+            {
+                "type": "state_baseline",
+                "path": f"baselines/us/{year}-{state}/stage12-bl1-{year}-{state}.h5",
+                "filename": f"stage12-bl1-{year}-{state}.h5",
+                "folder": f"prebuilt/us/acs/{state}",
+                "state_code": state,
+                "region": f"state/{state.lower()}",
+                "year": year,
+                "identity_digest": f"state-baseline-{year}-{state}",
+                "content_sha256": "f" * 64,
+                "size_bytes": 1,
+            }
+            for year in years
+            for state in state_codes
+        ]
     return CacheManifest.model_validate(
         {
             "schema": "stage12-mf1",
@@ -495,9 +512,11 @@ def _installed_manifest(*, state_codes=("UT", "WY")):
     )
 
 
-def _install_state_files(data_folder, manifest):
+def _install_state_files(
+    data_folder, manifest, kinds=("state_dataset", "state_baseline")
+):
     for item in manifest.artifacts:
-        if item.type == "state_dataset":
+        if item.type in kinds:
             folder = data_folder / item.folder
             folder.mkdir(parents=True, exist_ok=True)
             (folder / item.filename).write_bytes(b"h5")
@@ -509,7 +528,9 @@ def test_installed_cache_accepts_the_expected_state_files(tmp_path) -> None:
     manifest = _installed_manifest()
     _install_state_files(tmp_path, manifest)
 
-    module._require_installed_artifacts(manifest, tmp_path, state_dataset_count=6)
+    module._require_installed_artifacts(
+        manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+    )
 
 
 def test_installed_cache_refuses_a_state_file_count_the_bundle_does_not_give(
@@ -521,7 +542,23 @@ def test_installed_cache_refuses_a_state_file_count_the_bundle_does_not_give(
     _install_state_files(tmp_path, manifest)
 
     with pytest.raises(RuntimeError, match="artifact count differs"):
-        module._require_installed_artifacts(manifest, tmp_path, state_dataset_count=6)
+        module._require_installed_artifacts(
+            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+        )
+
+
+def test_installed_cache_refuses_a_state_baseline_count_the_bundle_does_not_give(
+    tmp_path,
+) -> None:
+    from policyengine_simulation_executor import stage12_worker_validation as module
+
+    manifest = _installed_manifest(state_baselines=False)
+    _install_state_files(tmp_path, manifest)
+
+    with pytest.raises(RuntimeError, match="artifact count differs"):
+        module._require_installed_artifacts(
+            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+        )
 
 
 def test_installed_cache_refuses_a_missing_state_file(tmp_path) -> None:
@@ -530,7 +567,21 @@ def test_installed_cache_refuses_a_missing_state_file(tmp_path) -> None:
     manifest = _installed_manifest()
 
     with pytest.raises(RuntimeError, match="state dataset file is missing"):
-        module._require_installed_artifacts(manifest, tmp_path, state_dataset_count=6)
+        module._require_installed_artifacts(
+            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+        )
+
+
+def test_installed_cache_refuses_a_missing_state_baseline_file(tmp_path) -> None:
+    from policyengine_simulation_executor import stage12_worker_validation as module
+
+    manifest = _installed_manifest()
+    _install_state_files(tmp_path, manifest, kinds=("state_dataset",))
+
+    with pytest.raises(RuntimeError, match="state baseline file is missing"):
+        module._require_installed_artifacts(
+            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+        )
 
 
 def test_expected_state_file_count_follows_the_installed_bundle(monkeypatch) -> None:
@@ -551,9 +602,35 @@ def test_expected_state_file_count_follows_the_installed_bundle(monkeypatch) -> 
     )
 
 
+def test_expected_state_baseline_count_follows_the_installed_bundle(
+    monkeypatch,
+) -> None:
+    from policyengine_simulation_executor import stage12_worker_validation as module
+    from policyengine_simulation_executor.stage12_cache import cache_levels, levels_us
+    from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
+    from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+        country_prebuilt,
+    )
+
+    monkeypatch.setattr(
+        levels_us.UsStateHandler,
+        "baseline_targets",
+        lambda _handler, _year: ("UT", "WY"),
+    )
+
+    assert module.expected_state_baseline_count() == 2 * len(
+        country_prebuilt("us").years
+    )
+    monkeypatch.setattr(
+        cache_levels, "CACHE_BASELINE_LEVELS", {"us": (DatasetLevel.STATE_GROUP,)}
+    )
+    assert module.expected_state_baseline_count() == 0
+
+
 def test_the_reported_cache_release_still_matches_its_contract_with_state_files(
     tmp_path,
 ) -> None:
+    """State files and state baselines are not counted in the release."""
     from policyengine_simulation_contract.stage12_manifest import Stage12CacheRelease
     from policyengine_simulation_executor import stage12_worker_validation as module
 

@@ -19,6 +19,7 @@ from policyengine_simulation_executor.simulation_runtime import (
 )
 from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
 from policyengine_simulation_executor.stage12_cache.cache_levels import (
+    cache_baseline_levels,
     cache_year_file_levels,
 )
 from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
@@ -27,6 +28,7 @@ from policyengine_simulation_executor.stage12_cache.precompute_planning import (
     country_prebuilt,
     expected_cache_contents,
     scoped_planned_simulation,
+    state_planned_simulation,
 )
 from policyengine_simulation_executor.stage12_runtime.dependencies import (
     SIMULATION_OUTPUT_BUCKET_ENV,
@@ -40,6 +42,9 @@ from policyengine_simulation_executor.stage12_runtime.simulation import (
 
 if TYPE_CHECKING:
     from policyengine_simulation_contract.stage12_bundle import CountryId
+    from policyengine_simulation_contract.stage12_execution import (
+        PlannedSimulationExecutionInput,
+    )
 
 REQUIRED_SECRET_ALTERNATIVES = (
     ("HUGGING_FACE_TOKEN",),
@@ -169,20 +174,42 @@ def expected_state_dataset_count() -> int:
     return sum(len(handler.year_file_targets(year)) for year in prebuilt.years)
 
 
+def expected_state_baseline_count() -> int:
+    """Return how many state baseline files the installed bundle's cache holds.
+
+    One per precomputed year for each state the state handler precomputes a
+    baseline for (one per state file); none when the cache precomputes no
+    state baselines.
+    """
+    if DatasetLevel.STATE not in cache_baseline_levels(CACHE_COUNTRY):
+        return 0
+    prebuilt = country_prebuilt(CACHE_COUNTRY)
+    handler = prebuilt.handlers[DatasetLevel.STATE]
+    return sum(len(handler.baseline_targets(year)) for year in prebuilt.years)
+
+
 def _require_installed_artifacts(
-    manifest: CacheManifest, data_folder: Path, *, state_dataset_count: int
+    manifest: CacheManifest,
+    data_folder: Path,
+    *,
+    state_dataset_count: int,
+    state_baseline_count: int,
 ) -> None:
     """Require the expected number of listed files and every state file on disk."""
     counts = expected_cache_contents(CACHE_COUNTRY)["artifact_counts"]
-    if len(manifest.artifacts) != sum(counts.values()) + state_dataset_count:
+    if (
+        len(manifest.artifacts)
+        != sum(counts.values()) + state_dataset_count + state_baseline_count
+    ):
         msg = "installed Stage 12 cache artifact count differs"
         raise RuntimeError(msg)
     for item in manifest.artifacts:
         if (
-            item.type == "state_dataset"
+            item.type in {"state_dataset", "state_baseline"}
             and not (data_folder / item.folder / item.filename).is_file()
         ):
-            msg = f"installed Stage 12 state dataset file is missing: {item.path}"
+            kind = item.type.replace("_", " ")
+            msg = f"installed Stage 12 {kind} file is missing: {item.path}"
             raise RuntimeError(msg)
 
 
@@ -203,23 +230,47 @@ def _check_installed_cache(expected_manifest_sha256: str) -> dict[str, Any]:
         manifest,
         data_folder,
         state_dataset_count=expected_state_dataset_count(),
+        state_baseline_count=expected_state_baseline_count(),
     )
-    # The deploy check probes the first year's first group baseline.
+    # The deploy check probes the first year's first group baseline, and its
+    # first state baseline when the cache holds state baselines.
     probe_year = years[0]
-    probe = next(
+    group_probe = next(
         item
         for item in manifest.artifacts
         if item.type == "baseline" and item.year == probe_year
     )
-    probe_path = data_folder / probe.folder / probe.filename
-    _check_dataset_access(str(probe_path), probe.content_sha256)
-    calculation = calculate_simulation_frames(
-        scoped_planned_simulation(probe_year, US_REGION_GROUPS[0])
+    _require_probe_hit(
+        data_folder / group_probe.folder / group_probe.filename,
+        group_probe.content_sha256,
+        scoped_planned_simulation(probe_year, US_REGION_GROUPS[0]),
     )
+    state_probe = next(
+        (
+            item
+            for item in manifest.artifacts
+            if item.type == "state_baseline" and item.year == probe_year
+        ),
+        None,
+    )
+    if state_probe is not None:
+        _require_probe_hit(
+            data_folder / state_probe.folder / state_probe.filename,
+            state_probe.content_sha256,
+            state_planned_simulation(probe_year, state_probe.region),
+        )
+    return _cache_release_summary(manifest, expected_manifest_sha256)
+
+
+def _require_probe_hit(
+    path: Path, content_sha256: str, simulation: PlannedSimulationExecutionInput
+) -> None:
+    """Require a baked baseline file's digest, and that its run loads it as a hit."""
+    _check_dataset_access(str(path), content_sha256)
+    calculation = calculate_simulation_frames(simulation)
     if calculation.cache_outcome != "hit":
         msg = "deployed Stage 12 cache probe did not load a cache hit"
         raise RuntimeError(msg)
-    return _cache_release_summary(manifest, expected_manifest_sha256)
 
 
 def _cache_release_summary(
@@ -227,8 +278,9 @@ def _cache_release_summary(
 ) -> dict[str, Any]:
     """Return the cache release a worker reports, in ``Stage12CacheRelease`` form.
 
-    Only national datasets and baselines are counted: the release model pins
-    those counts and forbids other fields, so state datasets are not reported.
+    Only national datasets and the region groups' baselines are counted: the
+    release model pins those counts and forbids other fields, so state
+    datasets and state baselines are not reported.
     """
     return {
         "manifest_sha256": manifest_sha256,

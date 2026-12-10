@@ -16,6 +16,13 @@ deploying machine (``EXPECTED_CONTENTS`` here) instead of holding them as
 constants; what it accepts and refuses is unchanged. Where it places the
 files is pinned apart, in ``TestImageFolders``: they moved to the handlers'
 ``prebuilt/…`` folders that day, in a commit of their own.
+
+Since 2026-12-10 (task 2.1 · 4) the cache also holds one current-law
+baseline per state file, listed as ``state_baseline`` entries that the 3 and
+60 counts leave out. The deploying machine passes ``state_baselines: True``,
+and the step then requires one state baseline for each state file's year and
+state; the deploy-time check also loads the first year's first state
+baseline. Everything pinned before that date is unchanged.
 """
 
 from __future__ import annotations
@@ -42,10 +49,12 @@ if TYPE_CHECKING:
 
 BUCKET = "bucket-pins"
 # What the deploying machine passes the download step for the US cache: the
-# years and the year-file and baseline counts ``main`` held as constants.
+# years and the year-file and baseline counts ``main`` held as constants, and
+# whether each state file has a state baseline.
 EXPECTED_CONTENTS = {
     "years": [2026, 2027, 2025],
     "artifact_counts": {"dataset": 3, "baseline": 60},
+    "state_baselines": True,
 }
 MANIFEST_COPY = ".stage12-cache-manifest.json"
 NATIONAL_FOLDER = "prebuilt/us/populace_us_2024/all"
@@ -111,7 +120,7 @@ def test_downloads_the_published_manifest_of_the_plan(published, image):
     h5_files = [
         path for path in _files_under(image.data_folder) if path.suffix == ".h5"
     ]
-    assert len(h5_files) == 3 + 60 + 153
+    assert len(h5_files) == 3 + 60 + 153 + 153
     copy = (image.data_folder / MANIFEST_COPY).read_bytes()
     assert copy == _canonical_bytes(published.manifest)
     assert sha256(copy).hexdigest() == keys.canonical_digest(published.manifest)
@@ -163,6 +172,12 @@ def _without_the_first_artifact(manifest: dict, kind: str) -> dict:
             "^Stage 12 cache manifest has an unexpected artifact count$",
             id="sixty-one-baselines",
         ),
+        pytest.param(
+            lambda manifest: _without_the_first_artifact(manifest, "state_baseline"),
+            "^Stage 12 cache manifest's state baselines differ from its state "
+            "datasets$",
+            id="a-state-without-its-baseline",
+        ),
     ],
 )
 def test_refuses_a_manifest_with_other_counts_or_years_before_downloading(
@@ -208,6 +223,7 @@ class TestDeployTimeCheck:
         # STAGE12_CACHE_PROBE_YEAR (2026).
         assert precompute_planning.expected_cache_contents("us") == (EXPECTED_CONTENTS)
         assert stage12_worker_validation.expected_state_dataset_count() == 153
+        assert stage12_worker_validation.expected_state_baseline_count() == 153
 
     def test_accepts_the_downloaded_cache_and_reports_its_release(
         self, published, image, monkeypatch
@@ -238,9 +254,12 @@ class TestDeployTimeCheck:
             "dataset_count": 3,
             "baseline_count": 60,
         }
-        (probe,) = probes
-        assert probe.year == 2026
-        assert probe.options == {"region_group": list(US_REGION_GROUPS[0])}
+        group_probe, state_probe = probes
+        assert group_probe.year == 2026
+        assert group_probe.options == {"region_group": list(US_REGION_GROUPS[0])}
+        assert state_probe.year == 2026
+        assert state_probe.geography.region == "state/ak"
+        assert state_probe.options == {}
 
 
 class TestImageFolders:
@@ -256,10 +275,27 @@ class TestImageFolders:
     ):
         image.fetch(published.manifest)
 
-        for entry in (*published.plan.datasets, *published.plan.baselines):
+        group_baselines = [
+            entry
+            for entry in published.plan.baselines
+            if entry.segment_index is not None
+        ]
+        for entry in (*published.plan.datasets, *group_baselines):
             destination = image.data_folder / NATIONAL_FOLDER / entry.filename
             assert destination.read_bytes() == _stored_bytes(entry.path)
         assert not list(image.data_folder.glob("*.h5"))
+
+    def test_state_baselines_land_beside_their_state_files(self, published, image):
+        image.fetch(published.manifest)
+
+        state_baselines = [
+            entry for entry in published.plan.baselines if entry.segment_index is None
+        ]
+        assert len(state_baselines) == 153
+        for entry in state_baselines:
+            folder = image.data_folder / "prebuilt" / "us" / STATE_LEVEL_DATASET
+            destination = folder / entry.state_code / entry.filename
+            assert destination.read_bytes() == _stored_bytes(entry.path)
 
     def test_state_files_land_in_their_state_folders(self, published, image):
         image.fetch(published.manifest)
@@ -301,10 +337,21 @@ class TestImageFolders:
             keys.canonical_digest(published.manifest)
         )
 
+        state_probe = next(
+            entry for entry in published.plan.baselines if entry.segment_index is None
+        )
         assert checked == [
             str(
                 image.data_folder
                 / NATIONAL_FOLDER
                 / published.plan.baselines[0].filename
-            )
+            ),
+            str(
+                image.data_folder
+                / "prebuilt"
+                / "us"
+                / STATE_LEVEL_DATASET
+                / "AK"
+                / state_probe.filename
+            ),
         ]

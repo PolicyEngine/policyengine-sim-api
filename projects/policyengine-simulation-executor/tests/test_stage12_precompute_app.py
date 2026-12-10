@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from types import SimpleNamespace
 
 from fixtures.fake_modal import install_fake_modal
 
@@ -37,7 +38,37 @@ def test_precompute_app_declares_independent_worker_resources(monkeypatch) -> No
     assert functions["compute_baseline"]["cpu"] == 8.0
     assert functions["compute_baseline"]["memory"] == 32768
     assert functions["compute_baseline"]["timeout"] == 3600
+    # One cached load and one fresh calculation per baseline level.
+    assert functions["verify_determinism"]["memory"] == 32768
+    assert functions["verify_determinism"]["timeout"] == 7200
     assert module.app.name == "policyengine-stage12-cache-precompute"
+
+
+def test_the_determinism_check_passes_every_probe_to_the_comparison(
+    monkeypatch,
+) -> None:
+    module = _load(monkeypatch)
+    from test_stage12_cache_precompute import _plan, _state_baseline_entry
+
+    plan = _plan(exists=True, verified=False)
+    state_probe = _state_baseline_entry(2026, "UT", exists=True)
+    plan = plan.model_copy(update={"baselines": (*plan.baselines, state_probe)})
+    received = []
+
+    def verify(bucket, checked_plan, *probes):
+        received.append((bucket, checked_plan, probes))
+        return SimpleNamespace(model_dump=lambda: {"equal": True, "differences": []})
+
+    monkeypatch.setattr(module, "verify_determinism_impl", verify)
+
+    verdict = module.verify_determinism(
+        "bucket-x",
+        plan.model_dump(),
+        [plan.baselines[0].model_dump(), state_probe.model_dump()],
+    )
+
+    assert verdict == {"equal": True, "differences": []}
+    assert received == [("bucket-x", plan, (plan.baselines[0], state_probe))]
 
 
 def test_precompute_image_installs_only_the_us_bundle(monkeypatch) -> None:

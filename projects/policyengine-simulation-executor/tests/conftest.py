@@ -139,3 +139,25 @@ def _forget_spm_runtime_caches():
     reset_spm_runtime_caches()
     yield
     reset_spm_runtime_caches()
+
+
+@pytest.fixture
+def no_area_routing(monkeypatch):
+    """Route UK area regions to no dataset, so a UK plan holds only national files.
+
+    The UK local-area level adds the dense dataset's year files to a UK plan
+    when the bundle routes constituency regions to a dataset it lists; those
+    are tested in ``test_prebuilt_uk_local_area``. The fixture bundles list no
+    such dataset, so a UK plan test that is not about them routes to none.
+    """
+    from policyengine_simulation_executor import uk_local_authority_metadata
+
+    def routed_uk_area_dataset_name() -> str:
+        msg = "The UK bundle routes constituency regions to no certified dataset"
+        raise ValueError(msg)
+
+    monkeypatch.setattr(
+        uk_local_authority_metadata,
+        "routed_uk_area_dataset_name",
+        routed_uk_area_dataset_name,
+    )

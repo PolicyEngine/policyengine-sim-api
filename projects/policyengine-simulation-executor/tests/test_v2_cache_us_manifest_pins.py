@@ -13,6 +13,12 @@ manifest's digest through the ``folder`` fields alone, so the digest is
 pinned twice: without the folder fields
 (``test_digest_without_the_image_folders``), unchanged since ``main``, and in
 full (``TestImageFolders``), with the value of the new layout.
+
+On 2026-12-10 (task 2.1 · 4) the manifest began to list a current-law
+baseline per state file, after the state files, as ``state_baseline``
+entries. The entries listed before are unchanged, so the digests above are
+pinned over them alone, and the full digest is pinned with the state
+baselines too.
 """
 
 from __future__ import annotations
@@ -35,6 +41,9 @@ SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26a
 YEAR_FILE_2026 = "e4a6dacf5954ccac03abfbcba50c44a3a156d351ed25e3214ae20d7e093e0dac"
 FIRST_BASELINE = "88acdd57481da78416475d199be783bb06732a81094dd3658518ad028e0502bd"
 ALASKA_2026 = "be2d28af31a275139be0a74a47d02582ca4f6cbfa10d956c3f3c4f227113bbbc"
+ALASKA_2026_BASELINE = (
+    "c0f2e30e818ff800c99095459aa7db40a2ac714a74819508f70660cf98629807"
+)
 
 
 def _stored_bytes(path: str) -> bytes:
@@ -61,21 +70,43 @@ def manifest_payload(stored_plan):
     ).canonical_payload()
 
 
+def _without_state_baselines(payload: dict) -> dict:
+    """Return the manifest as it was before it listed state baselines."""
+    return {
+        **payload,
+        "artifacts": [
+            item for item in payload["artifacts"] if item["type"] != "state_baseline"
+        ],
+    }
+
+
 def test_lists_year_files_then_baselines_then_state_files_in_plan_order(
     stored_plan, manifest_payload
 ):
     plan, _inputs = stored_plan
     artifacts = manifest_payload["artifacts"]
+    group_baselines = [
+        entry for entry in plan.baselines if entry.segment_index is not None
+    ]
+    state_baselines = [entry for entry in plan.baselines if entry.segment_index is None]
+    in_manifest_order = (
+        *plan.datasets,
+        *group_baselines,
+        *plan.state_datasets,
+        *state_baselines,
+    )
 
     assert [item["type"] for item in artifacts] == (
-        ["dataset"] * 3 + ["baseline"] * 60 + ["state_dataset"] * 153
+        ["dataset"] * 3
+        + ["baseline"] * 60
+        + ["state_dataset"] * 153
+        + ["state_baseline"] * 153
     )
     assert [item["path"] for item in artifacts] == [
-        entry.path for entry in (*plan.datasets, *plan.baselines, *plan.state_datasets)
+        entry.path for entry in in_manifest_order
     ]
     assert [item["identity_digest"] for item in artifacts] == [
-        entry.digest
-        for entry in (*plan.datasets, *plan.baselines, *plan.state_datasets)
+        entry.digest for entry in in_manifest_order
     ]
 
 
@@ -109,11 +140,12 @@ def test_the_top_level_fields(manifest_payload):
 
 
 def test_digest_without_the_image_folders(manifest_payload):
+    listed_before = _without_state_baselines(manifest_payload)
     without_folders = {
-        **manifest_payload,
+        **listed_before,
         "artifacts": [
             {key: value for key, value in item.items() if key != "folder"}
-            for item in manifest_payload["artifacts"]
+            for item in listed_before["artifacts"]
         ],
     }
 
@@ -124,10 +156,13 @@ def test_digest_without_the_image_folders(manifest_payload):
 
 def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
     plan, _inputs = stored_plan
+    alaska_baseline = next(
+        entry for entry in plan.baselines if entry.segment_index is None
+    )
     small_plan = plan.model_copy(
         update={
             "datasets": plan.datasets[:1],
-            "baselines": plan.baselines[:1],
+            "baselines": (plan.baselines[0], alaska_baseline),
             "state_datasets": plan.state_datasets[:1],
         }
     )
@@ -179,6 +214,23 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             ),
             "size_bytes": 135,
         },
+        {
+            "type": "state_baseline",
+            "path": (
+                f"baselines/us/{ALASKA_2026_BASELINE}/"
+                f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5"
+            ),
+            "filename": f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5",
+            "folder": f"prebuilt/us/{STATE_LEVEL_DATASET}/AK",
+            "state_code": "AK",
+            "region": "state/ak",
+            "year": 2026,
+            "identity_digest": ALASKA_2026_BASELINE,
+            "content_sha256": (
+                "8866756742d8b8e5f4d4aab40ae25438116f6473b38bbe7447a8aa5b0d7b2ceb"
+            ),
+            "size_bytes": 191,
+        },
     ]
     assert CacheManifest.model_validate(payload).canonical_payload() == payload
 
@@ -229,6 +281,11 @@ class TestImageFolders:
     """
 
     def test_full_digest(self, manifest_payload):
-        assert keys.canonical_digest(manifest_payload) == (
+        assert keys.canonical_digest(_without_state_baselines(manifest_payload)) == (
             "eeaaf3bab1c0eeaaa23499129cd59af0d24896e89ad24d167443e37ab01a477e"
+        )
+
+    def test_full_digest_with_the_state_baselines(self, manifest_payload):
+        assert keys.canonical_digest(manifest_payload) == (
+            "5d84c7ad9187f35c090aace5e55bba3ffd349a2dd7474cf8126596a11c1fb949"
         )

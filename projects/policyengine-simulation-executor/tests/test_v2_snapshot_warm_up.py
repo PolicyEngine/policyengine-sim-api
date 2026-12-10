@@ -331,13 +331,18 @@ def _first_precompute_year() -> int:
 
 
 def _first_precomputed_group() -> tuple[str, ...]:
-    """Return the first region group whose baseline the v2 cache precomputes."""
+    """Return the first region group whose baseline the v2 cache precomputes.
+
+    The cache's first baseline level is the region groups'; single states
+    follow it, and the warm-up never calculates one.
+    """
     prebuilt = levels.prebuilt_for("us")
     assert prebuilt is not None
-    [baseline_level] = cache_baseline_levels("us")
-    [first_target, *_other_targets] = prebuilt.handlers[
-        baseline_level
-    ].baseline_targets(_first_precompute_year())
+    group_level, *_later_levels = cache_baseline_levels("us")
+    assert group_level is levels.DatasetLevel.STATE_GROUP
+    [first_target, *_other_targets] = prebuilt.handlers[group_level].baseline_targets(
+        _first_precompute_year()
+    )
     return tuple(first_target.request["region_group"])
 
 

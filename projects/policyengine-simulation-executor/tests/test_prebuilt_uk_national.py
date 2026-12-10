@@ -133,14 +133,18 @@ class TestUkSettings:
             DatasetLevel.NATIONAL,
             DatasetLevel.LOCAL_AREA,
         )
-        assert prebuilt.baseline_levels == ()
+        assert prebuilt.baseline_levels == (DatasetLevel.NATIONAL,)
 
     @pytest.mark.usefixtures("inputs")
     def test_the_national_level_owns_the_default_datasets_year_file(self):
         handler = levels.handler_for(UK, DatasetLevel.NATIONAL)
 
         assert handler.year_file_targets(2027) == [_national_target(2027)]
-        assert handler.baseline_targets(2027) == []
+        # The UK-wide baseline is pinned in test_prebuilt_uk_baseline; it reads
+        # this year file.
+        assert [target.year_file for target in handler.baseline_targets(2027)] == [
+            _national_target(2027)
+        ]
         assert handler.source_file_targets() == []
 
     @pytest.mark.usefixtures("inputs")
@@ -386,26 +390,6 @@ class TestUkNationalIdentity:
         }
 
 
-@pytest.fixture
-def no_area_routing(monkeypatch):
-    """Route UK area regions to no dataset, so a UK plan holds only national files.
-
-    The dense dataset's year files, which the local-area level adds when the
-    bundle routes area regions to it, are tested in test_prebuilt_uk_local_area.
-    """
-    from policyengine_simulation_executor import uk_local_authority_metadata
-
-    def routed_uk_area_dataset_name() -> str:
-        msg = "The UK bundle routes constituency regions to no certified dataset"
-        raise ValueError(msg)
-
-    monkeypatch.setattr(
-        uk_local_authority_metadata,
-        "routed_uk_area_dataset_name",
-        routed_uk_area_dataset_name,
-    )
-
-
 @pytest.mark.usefixtures("no_area_routing")
 class TestUkPlan:
     def test_the_uk_plan_lists_one_national_year_file_per_year(self, inputs):
@@ -425,7 +409,8 @@ class TestUkPlan:
                 f"year-files/uk/{identity.digest}/enhanced_frs_year_{entry.year}.h5"
             )
             assert entry.exists is False
-        assert (plan.baselines, plan.source_files) == ([], [])
+        # The UK-wide baselines in the plan are pinned in test_prebuilt_uk_baseline.
+        assert plan.source_files == []
         assert plan.receipt.default_dataset == UK_DATASET
         assert plan.receipt.model_version == "2.0.0"
 

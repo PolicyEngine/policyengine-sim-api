@@ -336,7 +336,17 @@ class TestUkPlanWithDenseYearFiles:
                 f"microcosm_uk_2024_25_dense_year_{entry.year}.h5"
             )
             assert entry.exists is False
-        assert (plan.baselines, plan.source_files) == ([], [])
+        # Each UK-wide baseline (test_prebuilt_uk_baseline) still reads its
+        # year's national file, never the dense one.
+        national_paths = {
+            entry.year: entry.path
+            for entry in plan.year_files
+            if entry.level == DatasetLevel.NATIONAL
+        }
+        assert [
+            (baseline.year, baseline.year_file_path) for baseline in plan.baselines
+        ] == [(year, national_paths[year]) for year in YEARS]
+        assert plan.source_files == []
 
     def test_a_planned_dense_year_file_is_built_and_uploaded_under_its_key(
         self, inputs, uk_module, tmp_path, monkeypatch

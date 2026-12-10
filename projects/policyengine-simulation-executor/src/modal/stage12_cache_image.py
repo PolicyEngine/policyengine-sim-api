@@ -3,8 +3,9 @@
 It runs as an image-build step before the package source is added to the
 image, so it imports only the standard library at module level and nothing
 from the package. The deploying machine passes it the manifest and the
-contents the cache must hold (``expected_cache_contents``: the years and the
-year-file and baseline counts), and each manifest entry names the prebuilt
+contents the cache must hold (``expected_cache_contents``: the years, the
+year-file and region-group baseline counts, and whether each state year file
+has a state baseline beside it), and each manifest entry names the prebuilt
 folder its file lands in.
 """
 
@@ -34,8 +35,10 @@ def fetch_stage12_cache(
 ) -> None:
     """Download and verify every manifest-listed cache file into the image.
 
-    ``expected_contents`` holds the years and the ``dataset`` and ``baseline``
-    counts the manifest must list.
+    ``expected_contents`` holds the years, the ``dataset`` and ``baseline``
+    counts the manifest must list, and ``state_baselines``: whether each
+    state dataset's year and state must have one state baseline, or no state
+    baseline may be listed.
     """
     artifacts, canonical, country = _validated_manifest(
         bucket, manifest, expected_contents
@@ -61,9 +64,9 @@ def _validated_manifest(
     if not bucket or not manifest:
         msg = "Stage 12 cache deployment has no bucket or manifest"
         raise RuntimeError(msg)
-    years, counts = _expected_years_and_counts(expected_contents)
+    years, counts, state_baselines = _expected_years_and_counts(expected_contents)
     _require_installed_identity(manifest, years)
-    artifacts = _expected_artifacts(manifest, counts)
+    artifacts = _expected_artifacts(manifest, counts, state_baselines=state_baselines)
     canonical = json.dumps(
         manifest,
         sort_keys=True,
@@ -80,14 +83,15 @@ def _validated_manifest(
 
 def _expected_years_and_counts(
     expected_contents: dict | None,
-) -> tuple[list, dict]:
-    """Return the years and artifact counts the deployment expects.
+) -> tuple[list, dict, bool]:
+    """Return the years, artifact counts and state-baseline flag the deployment expects.
 
     Raises ``RuntimeError`` when the deploying machine passed none, or ones
     of another shape.
     """
     years = (expected_contents or {}).get("years")
     counts = (expected_contents or {}).get("artifact_counts")
+    state_baselines = (expected_contents or {}).get("state_baselines")
     if (
         not isinstance(years, list)
         or not years
@@ -95,10 +99,11 @@ def _expected_years_and_counts(
         or not isinstance(counts, dict)
         or set(counts) != {"dataset", "baseline"}
         or not all(isinstance(count, int) for count in counts.values())
+        or not isinstance(state_baselines, bool)
     ):
         msg = "Stage 12 cache deployment has no expected contents"
         raise RuntimeError(msg)
-    return years, counts
+    return years, counts, state_baselines
 
 
 def _require_installed_identity(manifest: dict, years: list) -> None:
@@ -117,12 +122,14 @@ def _require_installed_identity(manifest: dict, years: list) -> None:
         raise RuntimeError(msg)
 
 
-def _expected_artifacts(manifest: dict, counts: dict) -> list:
+def _expected_artifacts(manifest: dict, counts: dict, *, state_baselines: bool) -> list:
     """Return the manifest's artifact list once its contents are as expected.
 
     It must have the expected numbers of datasets and baselines, no artifact
     of another kind, and either no state datasets or the same states' files
-    for every year.
+    for every year. With ``state_baselines``, each state dataset's year and
+    state have exactly one state baseline, and there is no other; without,
+    there is none.
     """
     artifacts = manifest.get("artifacts")
     if not isinstance(artifacts, list):
@@ -137,7 +144,8 @@ def _expected_artifacts(manifest: dict, counts: dict) -> list:
         msg = "Stage 12 cache manifest has an unexpected artifact count"
         raise RuntimeError(msg)
     if any(
-        item.get("type") not in {"dataset", "baseline", "state_dataset"}
+        item.get("type")
+        not in {"dataset", "baseline", "state_dataset", "state_baseline"}
         for item in entries
     ):
         msg = "Stage 12 cache manifest has an unexpected artifact type"
@@ -151,7 +159,31 @@ def _expected_artifacts(manifest: dict, counts: dict) -> list:
     if len({frozenset(states) for states in states_by_year.values()}) > 1:
         msg = "Stage 12 cache manifest's state datasets differ between years"
         raise RuntimeError(msg)
+    _require_state_baselines(entries, expected=state_baselines)
     return artifacts
+
+
+def _require_state_baselines(entries: list, *, expected: bool) -> None:
+    """Require one state baseline for each state dataset's year and state, or none.
+
+    Each entry's folder is checked with the others before anything downloads.
+    """
+    state_datasets = sorted(
+        _year_and_state(item) for item in entries if item.get("type") == "state_dataset"
+    )
+    state_baselines = sorted(
+        _year_and_state(item)
+        for item in entries
+        if item.get("type") == "state_baseline"
+    )
+    if state_baselines != (state_datasets if expected else []):
+        msg = "Stage 12 cache manifest's state baselines differ from its state datasets"
+        raise RuntimeError(msg)
+
+
+def _year_and_state(item: dict) -> tuple[str, str]:
+    """Return a state file's year and state code, as text for sorting."""
+    return (str(item.get("year")), str(item.get("state_code")))
 
 
 def _relative_destination(artifact: dict, *, country: str) -> PurePosixPath | None:

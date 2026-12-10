@@ -368,13 +368,16 @@ the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
 and year, and each such state's current-law baseline on its own year file.
 For the UK it builds two whole-dataset year files for 2026, 2027 and 2028,
-the same way as the US national year file: the default dataset's, which
-UK-wide, group-of-nations and nation runs read, and the dense dataset's (the
-one the bundle routes constituency and local-authority regions to), which
-local-area breakdowns and single constituency and local-authority runs read.
-The image holds no copy of the dense source file; the precompute downloads it
-before writing each dense year file. The deploy copies the files into the
-image, and the runtime loads them instead of computing them. Library logic
+the same way as the US national year file, and each year's UK-wide
+current-law baseline on the default dataset's year file. UK-wide,
+group-of-nations and nation runs read the default dataset's year file, and
+UK-wide runs load the baseline under the fixed ID they already get.
+Local-area breakdowns and single constituency and local-authority runs read
+the dense dataset's year file (the dataset the bundle routes constituency and
+local-authority regions to). The image holds no copy of the dense source
+file; the precompute downloads it before writing each dense year file. The
+deploy copies the files into the image, and the runtime loads them instead of
+computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
@@ -402,8 +405,9 @@ first. Each layer downloads its country's full file set under
 the US, about 430 MB of national year files and group-of-states baselines in
 `prebuilt/us/<default dataset>/all/`, plus several GB of state year files and
 state baselines in `prebuilt/us/<state-level dataset>/<state>/`; for the UK,
-the national year files in `prebuilt/uk/<default dataset>/all/` and the dense
-year files in `prebuilt/uk/<dense dataset>/all/`. The layers
+the national year files and UK-wide baselines in
+`prebuilt/uk/<default dataset>/all/` and the dense year files in
+`prebuilt/uk/<dense dataset>/all/`. The layers
 sit between the version env and the source mount — do not reorder. Because
 the manifest is
 content-addressed and rides in the layer args, Modal's layer cache rebuilds
@@ -524,14 +528,19 @@ by the same correlation ID.
 
 Stage 12 deployments run `src/modal/stage12_precompute_app.py` against the
 dedicated `STAGE12_CACHE_BUCKET`. It publishes three annual datasets, 60
-current-law US baseline files and, for each state region whose requests load
-a dataset other than the bundle default, that dataset's year file filtered to
-the state's households (one per state and year), and emits
-`STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
+current-law US baseline files (one per year and group of states) and, for
+each state region whose requests load a dataset other than the bundle
+default, that dataset's year file filtered to the state's households and the
+state's current-law baseline computed on it (one of each per state and
+year), and emits `STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
 saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a
-determinism check of the planned baselines has a recorded pass. Like the v2
+determinism check of the planned baselines has a recorded pass. That check
+loads one baseline of each level (a group of states and a state): the first
+the run computed of that level, else the level's first planned one. It
+compares each with a fresh calculation. State baselines start only
+after the state year files are built, since each is computed on its own. Like the v2
 workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
@@ -542,20 +551,24 @@ the level handlers in `stage12_cache/levels*.py` and the cache's own levels in
 the manifest's files during image construction, each into the prebuilt folder
 its manifest entry names: the 63 national files into
 `prebuilt/us/<default dataset>/all/`, and each state dataset into
-`prebuilt/us/<dataset>/<state>/` under the year file's own name. The
-deploying machine passes the image build the years and file counts to expect
-(`expected_cache_contents`). The
-release validation checks the recorded manifest, hashes a baseline file, and
-requires a real calculation to load that file without recomputing it. Worker
+`prebuilt/us/<dataset>/<state>/` under the year file's own name, with the
+state's baseline (a `state_baseline` manifest entry) beside it. The
+deploying machine passes the image build the years and file counts to expect,
+and whether each state file has a baseline (`expected_cache_contents`). The
+release validation checks the recorded manifest, hashes the first year's
+first group baseline and first state baseline, and requires a real
+calculation to load each without recomputing it. The cache release it
+reports counts only the 3 national datasets and 60 group baselines. Worker
 validation also calculates a US household under a nonempty CTC reform using
 the frontend interval format `2026-01-01.2100-12-31`. The cache manifest
 digest is then stored in the separate v2 version manifest.
 
 The cache is an optimization, not required state for a calculation: an absent
 file causes a normal calculation, and a file missing planned output columns is
-recalculated. Only empty-policy baseline calculations of a group of states against
-the bundle's default dataset, at a level `cache_levels.py` lists, are eligible
-to read it. Reform calculations never
+recalculated. Only empty-policy baseline calculations at a level
+`cache_levels.py` lists are eligible to read it: a group of states against
+the bundle's default dataset, or a single state on its state year file (the
+state-level dataset), whose cache identity names that file's identity. Reform calculations never
 read a baseline file.
 
 ## Observability

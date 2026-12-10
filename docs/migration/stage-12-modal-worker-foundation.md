@@ -818,21 +818,22 @@ Precompute plans these files through the level handlers in
 `stage12_cache/levels*.py`, which the run_simulation app also uses: the years
 come from the US handler settings, the files from the handlers of the levels
 `stage12_cache/cache_levels.py` lists for this cache (US national and state
-year files, and the state-group baselines). It publishes a canonical manifest
-containing the 63 national files and the state datasets, each entry naming the
+year files, the state-group baselines, and each state's baseline on its state
+year file). It publishes a canonical manifest containing the 63 national
+files, the state datasets and the state baselines, each entry naming the
 prebuilt folder its file lands in. The deployment passes that manifest's
 SHA-256 digest, and the years and counts the cache must hold
 (`expected_cache_contents`), into the US image build. The image build
 downloads and verifies every listed file into its folder under the data
 folder: the national year files and the baselines computed on them in
-`prebuilt/us/<default dataset>/all/`, and each state dataset in
-`prebuilt/us/<dataset>/<state>/`. It then records the exact cache release in
+`prebuilt/us/<default dataset>/all/`, and each state dataset and its state's
+baseline in `prebuilt/us/<dataset>/<state>/`. It then records the exact cache release in
 worker-validation metadata and the v2 version manifest. A state or district calculation reads
 its state's file when the image holds it for the requested year and .py would
 reuse it, and prepares the dataset during the calculation otherwise. The UK
 and coordinator images do not contain these files. Deployment validation runs
-one real 2026 region-group baseline and requires it to load the precomputed
-file without recalculation.
+one real 2026 region-group baseline and the first 2026 state baseline, and
+requires each to load its precomputed file without recalculation.
 
 Manifest schema version 2 records, for each country a worker application
 serves, whether it is economy-capable (it has a single-simulation worker, so
