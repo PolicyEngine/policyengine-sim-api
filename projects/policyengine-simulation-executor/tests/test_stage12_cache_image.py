@@ -9,6 +9,8 @@ from types import SimpleNamespace
 
 import pytest
 from fixtures.v2_cache_uk_inputs import outcome_of
+from policyengine_simulation_executor.stage12_cache import store
+from src.modal import stage12_cache_image
 from src.modal.stage12_cache_image import fetch_stage12_cache
 
 # What the deploying machine passes for a US cache without state baselines
@@ -676,3 +678,12 @@ def test_a_uk_manifest_is_checked_against_the_uk_digest(monkeypatch, tmp_path) -
         fetch_stage12_cache(
             "cache-bucket", manifest, UK_EXPECTED_CONTENTS, client=_Client(payloads)
         )
+
+
+def test_the_digest_variable_names_match_the_packages():
+    # The download step keeps its own copy, since it imports nothing from
+    # the package.
+    assert (
+        stage12_cache_image._CACHE_MANIFEST_DIGEST_ENV_NAMES
+        == store.CACHE_MANIFEST_DIGEST_ENV_NAMES
+    )

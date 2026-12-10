@@ -15,6 +15,7 @@ from policyengine_simulation_contract.stage12_execution import (
 from pydantic import PrivateAttr
 
 from policyengine_simulation_executor.stage12_cache.cache_levels import (
+    WHOLE_DATASET_LEVELS,
     cache_baseline_levels,
 )
 from policyengine_simulation_executor.stage12_cache.keys import (
@@ -45,8 +46,6 @@ logger = logging.getLogger(__name__)
 CACHE_HIT = "hit"
 CACHE_INCOMPLETE = "incomplete"
 CACHE_MISS = "miss"
-# The levels whose runs simulate a whole dataset's year file (the UK's).
-_WHOLE_DATASET_LEVELS = frozenset({DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA})
 
 
 def qualifying_cache_identity(
@@ -84,7 +83,7 @@ def qualifying_cache_identity(
     if not _is_current_law_baseline(simulation):
         return None
     if any(
-        level in _WHOLE_DATASET_LEVELS for level in cache_baseline_levels(run.country)
+        level in WHOLE_DATASET_LEVELS for level in cache_baseline_levels(run.country)
     ):
         return _whole_dataset_identity(simulation, resolved=resolved, run=run, spm=spm)
     if "region_group" in simulation.options:
@@ -156,7 +155,7 @@ def _whole_dataset_identity(
         level = prebuilt.level_of(run)
         if (
             level is None
-            or level not in _WHOLE_DATASET_LEVELS
+            or level not in WHOLE_DATASET_LEVELS
             or level not in cache_baseline_levels(run.country)
         ):
             return None

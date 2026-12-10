@@ -32,6 +32,10 @@ CACHE_YEAR_FILE_LEVELS: dict[str, tuple[DatasetLevel, ...]] = {
     "us": (DatasetLevel.NATIONAL, DatasetLevel.STATE),
     "uk": (DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA),
 }
+# The levels whose year files and baselines cover a whole dataset (the UK's):
+# the precompute plans their baselines, and the worker keys their runs, by
+# this one set.
+WHOLE_DATASET_LEVELS = (DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA)
 # The levels whose current-law baselines the cache precomputes, per country.
 CACHE_BASELINE_LEVELS: dict[str, tuple[DatasetLevel, ...]] = {
     "us": (DatasetLevel.STATE_GROUP, DatasetLevel.STATE),

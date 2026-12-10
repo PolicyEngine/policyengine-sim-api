@@ -45,7 +45,11 @@ from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
     simulation_runtime_params,
 )
 
-from .cache_levels import cache_baseline_levels, cache_year_file_levels
+from .cache_levels import (
+    WHOLE_DATASET_LEVELS,
+    cache_baseline_levels,
+    cache_year_file_levels,
+)
 from .keys import (
     Stage12BaselineCacheIdentity,
     Stage12DatasetCacheIdentity,
@@ -117,9 +121,7 @@ def country_prebuilt(country: str) -> CountryPrebuilt:
     return prebuilt
 
 
-# The levels whose year files and baselines cover a whole dataset (the UK's),
-# and the plan entry level each one's baselines are listed under.
-WHOLE_DATASET_LEVELS = (DatasetLevel.NATIONAL, DatasetLevel.LOCAL_AREA)
+# The plan entry level each whole-dataset level's baselines are listed under.
 WHOLE_DATASET_ENTRY_LEVELS: dict[DatasetLevel, Literal["national", "local_area"]] = {
     DatasetLevel.NATIONAL: "national",
     DatasetLevel.LOCAL_AREA: "local_area",

@@ -4,9 +4,11 @@ It runs as an image-build step before the package source is added to the
 image, so it imports only the standard library at module level and nothing
 from the package. The deploying machine passes it the manifest and the
 contents the cache must hold (``expected_cache_contents``: the years, the
-year-file and region-group baseline counts, and whether each state year file
-has a state baseline beside it), and each manifest entry names the prebuilt
-folder its file lands in.
+whole-dataset year-file and baseline counts, which are the US region groups'
+and the UK-wide baselines, and whether each state year file has a state
+baseline beside it), and each manifest entry names the prebuilt folder its
+file lands in. The manifest's digest must equal the one the image's
+environment names for the manifest's country.
 """
 
 from __future__ import annotations
