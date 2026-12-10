@@ -1,7 +1,8 @@
-"""CPU, memory, time and container limits of the v2 app's simulation workers.
+"""CPU, memory, time and container limits of the v2 app's workers.
 
-``src/modal/v2_app.py`` gives each simulation worker class these settings
-together with its image and secrets.
+``src/modal/v2_app.py`` gives each simulation worker class and each
+household class and function these settings together with its image and
+secrets.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from policyengine_simulation_executor.stage12_timeouts import (
+    HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
     UK_SIMULATION_TIMEOUT_SECONDS,
     US_SEGMENT_TIMEOUT_SECONDS,
     US_SIMULATION_TIMEOUT_SECONDS,
@@ -43,4 +45,24 @@ US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
 UK_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
     **US_SIMULATION_WORKER_RESOURCES,
     "timeout": UK_SIMULATION_TIMEOUT_SECONDS,
+}
+# A household call holds one country model and a simulation of the household,
+# under one policy, at every axis point; a household report run's call
+# calculates its baseline and then its reform, which the simulation service
+# builds without axes, and an extra calculation's call calculates one side's
+# household, with or without axes. Each container reserves 4 GiB and may use
+# up to 16 GiB before Modal stops it, so a large household calculated with
+# every variable at many axis points still fits. The timeout
+# (stage12_timeouts.HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS) is three times the
+# 300-second request timeout of API v1; a household report run's two
+# calculations, as the simulation service builds them without axes, take a
+# small part of it. A report run's call may also wait, until two minutes
+# before it, for a side another call holds (HOUSEHOLD_SIDE_WAIT_SECONDS),
+# holding one of these containers meanwhile.
+HOUSEHOLD_WORKER_RESOURCES: dict[str, Any] = {
+    "cpu": 2.0,
+    "memory": (4096, 16384),
+    "timeout": HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
+    "retries": 0,
+    "max_containers": 20,
 }

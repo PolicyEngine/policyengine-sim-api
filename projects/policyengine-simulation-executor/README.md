@@ -295,46 +295,60 @@ an operator repairs them by hand.
 
 ### Household containers
 
-The v2 app's household functions (`calculate_household_us` and
-`calculate_household_uk`) take their minimum container count and idle window
-from the deploy, which passes the reusable deploy workflow's
+The v2 app calculates households in the methods `calculate_household_us` and
+`calculate_household_uk` of the Modal classes `HouseholdWorkerUS` and
+`HouseholdWorkerUK`. Their containers start from a memory snapshot taken
+after the classes' snapshot hook loaded the country's household model and,
+in the container Modal snapshots, calculated the release validation's
+household under current law (`src/modal/v2_household_snapshot.py`), so a new
+container no longer loads the model in its first call. The app also keeps
+plain functions of the same names, without snapshots, for callers deployed
+before the classes; they keep no container running, and a later D2 task
+removes them.
+
+The classes take their minimum container count and idle window from the
+deploy, which passes the reusable deploy workflow's
 `household_function_min_containers` and
 `household_function_scaledown_window_seconds` inputs to `modal deploy` as
 `HOUSEHOLD_FUNCTION_MIN_CONTAINERS` and
 `HOUSEHOLD_FUNCTION_SCALEDOWN_WINDOW_SECONDS`
 (`src/modal/v2_household_scaling.py`). Production keeps one container per
-function running, so a household calculation after a quiet period doesn't wait
+class running, so a household calculation after a quiet period doesn't wait
 for a container to start, and stops extra containers after 600 idle seconds;
 staging keeps none, with Modal's 60 seconds. Without the variables, the
-functions keep none and use Modal's idle window; an invalid value stops the
+classes keep none and use Modal's idle window; an invalid value stops the
 deploy. At list price, a 2-core, 4 GiB container running all month costs about
-$92.
+$92. Apps deployed before the classes gave these settings to their household
+functions.
 
 Every policyengine.py version's v2 app stays deployed, and the simulation
-service calls only the default worker's household functions. So after
+service calls only the default worker's household classes, or, in an app
+deployed before them, its household functions. So after
 `publish_stage12_v2_default` succeeds, the job
 `lower_replaced_household_containers` runs
 `src/modal/utils/lower_replaced_household_containers.py`, which changes only
-minimums, through Modal's `Function.autoscaler.update`:
+minimums, through Modal's `Obj.update_autoscaler` for a class and
+`Function.autoscaler.update` for a function:
 
 1. It reads the default from the manifest and lists the Modal environment's
    apps with `modal app list --json`. If the list doesn't show the default's
    app as deployed, it can't be trusted, and nothing changes.
-2. It sets the default's household functions to the environment's minimum,
+2. It sets the default's household classes to the environment's minimum,
    the same input the v2 deploy step uses. An earlier run may have set them
    to 0 while the app wasn't the default, and "Re-run failed jobs" on an
    older deployment can make that app the default again without deploying
-   it.
-3. It sets the minimum to 0 on the household functions of every other
-   deployed v2 worker app, including one whose deploy failed before the
+   it. For a class the default doesn't define, as in an app deployed before
+   the classes, it sets the household function of the method's name instead.
+3. It sets the minimum to 0 on the household classes and functions of every
+   other deployed v2 worker app, including one whose deploy failed before the
    manifest named it.
 
 It leaves the idle window, the container limit and every other app as they
-are. A failed update, a default without household functions, or a minimum
-Modal reports other than the one requested fails the job, after every other
-function has been tried, and so the deployment; the default stays where it
-moved. A later `modal deploy` of an app gives its functions the deploy's
-minimum again.
+are. A failed update, a default with neither a household class nor its
+function, or a minimum Modal reports other than the one requested fails the
+job, after every other class and function has been tried, and so the
+deployment; the default stays where it moved. A later `modal deploy` of an app
+gives its classes and functions the deploy's minimums again.
 
 Three cases leave the minimums wrong until the next deployment whose default
 job succeeds, or until someone runs the script by hand (below):
@@ -344,10 +358,10 @@ job succeeds, or until someone runs the script by hand (below):
   runs only after a successful move.
 - **A run cancelled after the default moved, or a failed run of this job**,
   leaves the previous default's household containers running, and possibly
-  the new default's functions at 0.
+  the new default's classes at 0.
 - **A default an operator moves by hand**, with `--restore-plan` or a
   publication, keeps the minimums the last run gave: 0 on the new default's
-  functions, and the deploy's minimum on the app it replaced.
+  classes, and the deploy's minimum on the app it replaced.
 
 To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run

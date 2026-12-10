@@ -1,22 +1,28 @@
 """Keep household containers running only in the v2 default's app.
 
-The simulation service sends household calculations only to the household
-functions of the v2 version manifest's default worker. A deploy of
-``src/modal/v2_app.py`` gives each household function its environment's
-minimum container count (``src/modal/v2_household_scaling.py``; one in
-production), and every .py version's v2 app stays deployed. So once a deploy
-has moved the default, the deploy workflow runs this, which, through Modal's
-``Function.autoscaler.update``:
+The simulation service sends household calculations only to the v2 version
+manifest's default worker: to its household classes' methods
+(``HouseholdWorkerUS``, ``HouseholdWorkerUK``), or, in an app deployed before
+the classes, to its household functions of the same names. A deploy of
+``src/modal/v2_app.py`` gives each household class its environment's minimum
+container count (``src/modal/v2_household_scaling.py``; one in production),
+and its plain household functions none; apps deployed before the classes
+gave the functions that minimum. Every .py version's v2 app stays deployed.
+So once a deploy has moved the default, the deploy workflow runs this, which,
+through Modal's ``Obj.update_autoscaler`` for a class and
+``Function.autoscaler.update`` for a function:
 
-1. sets the default's household functions to the environment's minimum
+1. sets the default's household classes to the environment's minimum
    (``--default-min-containers``), since an earlier run may have set them to
    0 while the app wasn't the default, and a rerun of a deployment's failed
-   jobs can make it the default without deploying it again;
-2. sets the minimum to 0 on the household functions of every other deployed
-   v2 app in the environment.
+   jobs can make it the default without deploying it again. For a class the
+   default doesn't define, it sets the household function of the method's
+   name instead; the default's functions are otherwise left as deployed;
+2. sets the minimum to 0 on the household classes and functions of every
+   other deployed v2 app in the environment.
 
-A later ``modal deploy`` of an app gives its functions the deploy's minimum
-again.
+A later ``modal deploy`` of an app gives its classes and functions the
+deploy's minimums again.
 
 - **The default** is the default worker's app, read from the manifest as
   stored. ``modal app list`` must list it as deployed, or the list can't be
@@ -31,10 +37,11 @@ again.
   hold the minimum requested.
 
 Exit status 0 when every change was made, a replaced app without household
-functions (an app from before them) included; 1 when any update failed, a
-default's function was missing, or Modal reported another minimum, after
-every other function was tried. When the manifest or the app list can't be
-read, it raises before changing anything.
+classes or functions (an app from before them) included; 1 when any update
+failed, the default had neither a household class nor its function, or Modal
+reported another minimum, after every other class and function was tried.
+When the manifest or the app list can't be read, it raises before changing
+anything.
 """
 
 from __future__ import annotations
@@ -51,6 +58,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 import modal
 from policyengine_simulation_contract.household_execution import (
     household_callable_name,
+    household_worker_class_name,
 )
 from policyengine_simulation_contract.stage12_bundle import SUPPORTED_COUNTRIES
 from policyengine_simulation_contract.stage12_manifest import (
@@ -67,6 +75,12 @@ if TYPE_CHECKING:
 HOUSEHOLD_FUNCTION_NAMES: tuple[str, ...] = tuple(
     household_callable_name(country) for country in SUPPORTED_COUNTRIES
 )
+# Each household function's name, and the class whose method has that name.
+HOUSEHOLD_CLASS_BY_FUNCTION: dict[str, str] = {
+    function_name: class_name
+    for function_name in HOUSEHOLD_FUNCTION_NAMES
+    if (class_name := household_worker_class_name(function_name)) is not None
+}
 # The minimum a replaced app's household functions keep.
 REPLACED_MIN_CONTAINERS = 0
 _WHOLE_NUMBER = re.compile(r"[0-9]+")
@@ -121,29 +135,50 @@ class FunctionLookup(Protocol):
         ...
 
 
+class AutoscaledClassInstance(Protocol):
+    """An instance of a deployed Modal class, whose autoscaler can be changed."""
+
+    def update_autoscaler(self, *, min_containers: int) -> AutoscalerSettings:
+        """Change the class's minimum container count until the app's next deploy."""
+        ...
+
+
+class ClassLookup(Protocol):
+    """Find an instance of a deployed class by app, class and Modal environment."""
+
+    def __call__(
+        self, application_name: str, class_name: str, environment: str
+    ) -> AutoscaledClassInstance:
+        """Return the instance; Modal raises NotFoundError when it is used."""
+        ...
+
+
 @dataclass(frozen=True)
 class MinimumChange:
-    """A minimum container count to give one household function."""
+    """A minimum container count to give one household class or function."""
 
     application_name: str
-    function_name: str
+    # The class's or function's name.
+    name: str
+    kind: Literal["class", "function"]
     min_containers: int
-    # The default's functions must exist: the simulation service calls them.
+    # The simulation service calls the default's classes, or, in an app
+    # deployed before them, its functions.
     of_default: bool
 
 
 @dataclass(frozen=True)
 class MinimumOutcome:
-    """What happened to one household function's minimum."""
+    """What happened to one household class's or function's minimum."""
 
     application_name: str
-    function_name: str
-    result: Literal["set", "lowered", "no such function", "failed"]
+    name: str
+    result: Literal["set", "lowered", "no such class", "no such function", "failed"]
     detail: str = ""
 
     def line(self) -> str:
         """Return the outcome as one line of the run's output."""
-        line = f"{self.result}: {self.application_name}.{self.function_name}"
+        line = f"{self.result}: {self.application_name}.{self.name}"
         return f"{line}: {self.detail}" if self.detail else line
 
 
@@ -212,78 +247,161 @@ def planned_changes(
     *,
     default_min_containers: int,
 ) -> list[MinimumChange]:
-    """Return the default's functions at ``default_min_containers``, then the rest at 0.
+    """Return the default's classes at ``default_min_containers``, then the rest at 0.
 
     The default comes first, so its containers start before any other app's
-    stop.
+    stop. Each replaced app's classes come before its functions.
     """
     return [
         MinimumChange(
-            default_application, function_name, default_min_containers, of_default=True
+            default_application,
+            HOUSEHOLD_CLASS_BY_FUNCTION[function_name],
+            "class",
+            default_min_containers,
+            of_default=True,
         )
         for function_name in HOUSEHOLD_FUNCTION_NAMES
     ] + [
-        MinimumChange(
-            application_name,
-            function_name,
-            REPLACED_MIN_CONTAINERS,
-            of_default=False,
-        )
+        change
         for application_name in replaced_applications
-        for function_name in HOUSEHOLD_FUNCTION_NAMES
+        for change in (
+            *(
+                MinimumChange(
+                    application_name,
+                    class_name,
+                    "class",
+                    REPLACED_MIN_CONTAINERS,
+                    of_default=False,
+                )
+                for class_name in HOUSEHOLD_CLASS_BY_FUNCTION.values()
+            ),
+            *(
+                MinimumChange(
+                    application_name,
+                    function_name,
+                    "function",
+                    REPLACED_MIN_CONTAINERS,
+                    of_default=False,
+                )
+                for function_name in HOUSEHOLD_FUNCTION_NAMES
+            ),
+        )
     ]
 
 
 def apply_changes(
-    changes: Iterable[MinimumChange], *, environment: str, lookup: FunctionLookup
+    changes: Iterable[MinimumChange],
+    *,
+    environment: str,
+    lookup: FunctionLookup,
+    class_lookup: ClassLookup,
 ) -> list[MinimumOutcome]:
-    """Make each change; every one is tried, whatever happened to those before it."""
-    return [
-        _apply(change, environment=environment, lookup=lookup) for change in changes
-    ]
+    """Make each change; every one is tried, whatever happened to those before it.
+
+    A default's class the app doesn't define is followed by its function's
+    change, at the same minimum.
+    """
+    outcomes: list[MinimumOutcome] = []
+    for change in changes:
+        outcome = _apply(
+            change, environment=environment, lookup=lookup, class_lookup=class_lookup
+        )
+        outcomes.append(outcome)
+        if change.of_default and outcome.result == "no such class":
+            outcomes.append(
+                _apply(
+                    MinimumChange(
+                        change.application_name,
+                        _function_of_class(change.name),
+                        "function",
+                        change.min_containers,
+                        of_default=True,
+                    ),
+                    environment=environment,
+                    lookup=lookup,
+                    class_lookup=class_lookup,
+                )
+            )
+    return outcomes
+
+
+def _function_of_class(class_name: str) -> str:
+    return next(
+        function_name
+        for function_name, name in HOUSEHOLD_CLASS_BY_FUNCTION.items()
+        if name == class_name
+    )
+
+
+def _update(
+    change: MinimumChange,
+    *,
+    environment: str,
+    lookup: FunctionLookup,
+    class_lookup: ClassLookup,
+) -> AutoscalerSettings:
+    if change.kind == "class":
+        return class_lookup(
+            change.application_name, change.name, environment
+        ).update_autoscaler(min_containers=change.min_containers)
+    return lookup(change.application_name, change.name, environment).autoscaler.update(
+        min_containers=change.min_containers
+    )
+
+
+def _not_found_outcome(
+    change: MinimumChange, error: modal.exception.NotFoundError
+) -> MinimumOutcome:
+    """Return the outcome of a change whose class or function Modal can't find.
+
+    A default's missing class falls back to its function (``apply_changes``),
+    so only a default's missing function fails the run.
+    """
+    if change.of_default and change.kind == "function":
+        return MinimumOutcome(
+            change.application_name,
+            change.name,
+            "failed",
+            f"{type(error).__name__}: {error}",
+        )
+    if change.kind == "class":
+        return MinimumOutcome(change.application_name, change.name, "no such class")
+    return MinimumOutcome(change.application_name, change.name, "no such function")
 
 
 def _apply(
-    change: MinimumChange, *, environment: str, lookup: FunctionLookup
+    change: MinimumChange,
+    *,
+    environment: str,
+    lookup: FunctionLookup,
+    class_lookup: ClassLookup,
 ) -> MinimumOutcome:
-    application_name, function_name = change.application_name, change.function_name
+    application_name, name = change.application_name, change.name
     try:
-        settings = lookup(
-            application_name, function_name, environment
-        ).autoscaler.update(min_containers=change.min_containers)
+        settings = _update(
+            change, environment=environment, lookup=lookup, class_lookup=class_lookup
+        )
     except modal.exception.NotFoundError as error:
-        if change.of_default:
-            return MinimumOutcome(
-                application_name,
-                function_name,
-                "failed",
-                f"{type(error).__name__}: {error}",
-            )
-        return MinimumOutcome(application_name, function_name, "no such function")
-    # Each failure is reported, and the other functions are still changed.
+        return _not_found_outcome(change, error)
+    # Each failure is reported, and the other classes and functions are still
+    # changed.
     except Exception as error:  # noqa: BLE001
         return MinimumOutcome(
-            application_name,
-            function_name,
-            "failed",
-            f"{type(error).__name__}: {error}",
+            application_name, name, "failed", f"{type(error).__name__}: {error}"
         )
     reported = settings.min_containers or 0
     if reported != change.min_containers:
         return MinimumOutcome(
             application_name,
-            function_name,
+            name,
             "failed",
             f"Modal reports a minimum of {reported}, not {change.min_containers}",
         )
     if change.of_default:
         return MinimumOutcome(
-            application_name,
-            function_name,
-            "set",
-            f"minimum {change.min_containers}",
+            application_name, name, "set", f"minimum {change.min_containers}"
         )
-    return MinimumOutcome(application_name, function_name, "lowered")
+    return MinimumOutcome(application_name, name, "lowered")
 
 
 def list_applications(
@@ -343,6 +461,18 @@ def modal_function(
     )
 
 
+def modal_class(
+    application_name: str, class_name: str, environment: str
+) -> AutoscaledClassInstance:
+    """Return an instance of the deployed Modal class, found when it is first used.
+
+    Its ``update_autoscaler`` raises NotFoundError for a missing app or class.
+    """
+    return modal.Cls.from_name(
+        application_name, class_name, environment_name=environment
+    )()
+
+
 def open_manifest(manifest_name: str, environment: str) -> V2ManifestStore:
     """Return the manifest's Modal Dict, which must already exist."""
     return modal.Dict.from_name(
@@ -358,9 +488,10 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
     open_manifest: Callable[[str, str], V2ManifestStore],
     list_apps: Callable[[str], str],
     lookup: FunctionLookup,
+    class_lookup: ClassLookup,
     report: Callable[[str], object] = print,
 ) -> int:
-    """Set the default's household functions, lower the rest; return the exit status.
+    """Set the default's household classes, lower the rest; return the exit status.
 
     Reads the default before listing the apps, and changes nothing unless
     both could be read. Raises ValueError for a manifest name that is empty
@@ -390,6 +521,7 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
         ),
         environment=environment,
         lookup=lookup,
+        class_lookup=class_lookup,
     )
     for outcome in outcomes:
         report(outcome.line())
@@ -397,7 +529,7 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
     if not failed:
         return 0
     names = ", ".join(
-        f"{outcome.application_name}.{outcome.function_name}" for outcome in failed
+        f"{outcome.application_name}.{outcome.name}" for outcome in failed
     )
     if len(failed) == 1:
         report(f"1 household function was not changed: {names}")
@@ -409,8 +541,9 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Set the v2 default's household functions to the environment's "
-            "minimum container count, and every other deployed v2 app's to 0."
+            "Set the v2 default's household classes to the environment's "
+            "minimum container count, and every other deployed v2 app's "
+            "household classes and functions to 0."
         )
     )
     parser.add_argument(
@@ -425,7 +558,7 @@ def _argument_parser() -> argparse.ArgumentParser:
         "--default-min-containers",
         required=True,
         type=_container_count,
-        help="The minimum the deploy gave the v2 app's household functions.",
+        help="The minimum the deploy gave the v2 app's household classes.",
     )
     return parser
 
@@ -444,6 +577,7 @@ def main(
     open_manifest: Callable[[str, str], V2ManifestStore] = open_manifest,
     list_apps: Callable[[str], str] = list_applications,
     lookup: FunctionLookup = modal_function,
+    class_lookup: ClassLookup = modal_class,
 ) -> int:
     """Run with the command line's environment and manifest; return the exit status."""
     parser = _argument_parser()
@@ -457,6 +591,7 @@ def main(
         open_manifest=open_manifest,
         list_apps=list_apps,
         lookup=lookup,
+        class_lookup=class_lookup,
     )
 
 

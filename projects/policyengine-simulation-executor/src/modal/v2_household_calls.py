@@ -1,8 +1,10 @@
-"""One call of a v2 household function: what it calculates and where it records it.
+"""One v2 household call: what it calculates and where it records it.
 
 ``calculate_household_us`` and ``calculate_household_uk`` in
-``src/modal/v2_app.py`` pass each call here with their container's
-observability runtime, their application's name and the call's Modal call ID.
+``src/modal/v2_app.py``, as ``HouseholdWorkerUS`` and ``HouseholdWorkerUK``
+methods and as plain functions, pass each call here with their container's
+observability runtime and call counter, their application's name and the
+call's Modal call ID.
 A call names at most one row: a household job, a household report run or an
 extra calculation of a household run. It claims that row, then calculates and
 records the outcome on it; a call that names none calculates without a
@@ -35,15 +37,17 @@ if TYPE_CHECKING:
         HouseholdExecutionResult,
     )
     from policyengine_simulation_contract.stage12_bundle import CountryId
+    from src.modal.container_calls import ContainerCalls
 
 
-def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's runtime, app and ID, and each row a call may name
+def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's runtime, counter, app and ID, and each row a call may name
     country: CountryId,
     payload: dict,
     *,
     runtime: ObservabilityRuntime,
     application_name: str,
     modal_call_id: str | None,
+    container_calls: ContainerCalls,
     observability_context: dict | None,
     household_job_id: str | None,
     household_report_run_id: str | None = None,
@@ -65,7 +69,9 @@ def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's
     of a household run and records the outcome on it, as for a household
     job (``stage12_runtime.run_household_run_calculation``). A call names at
     most one of the three; without any, the call touches no database. The
-    call uses ``runtime`` and leaves it open.
+    call uses ``runtime`` and leaves it open. Before anything else, the
+    call's operation records how its container started and the call's number
+    in that container, from ``container_calls``.
     """
     from policyengine_simulation_contract.household_execution import (  # noqa: PLC0415  # Modal function body: loaded in the worker container, not at deploy time
         HouseholdExecutionRequest,
@@ -114,6 +120,7 @@ def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's
         attributes={"country": country, **record_attributes},
         remote_context=propagated,
     ):
+        container_calls.set_call_attributes(runtime)
         if household_report_run_id is not None:
             # The recording code validates the payload once it holds
             # the report run, so a refused payload fails the run.

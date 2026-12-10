@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self
 from uuid import UUID
 
@@ -473,6 +474,28 @@ class HouseholdBundleProvenance(StrictHouseholdModel):
 def household_callable_name(country: str) -> str:
     """Return the name of a v2 worker application's household function."""
     return f"{HOUSEHOLD_CALLABLE_PREFIX}{country}"
+
+
+# The v2 application defines each household calculation as a method of a Modal
+# class, whose containers start from a memory snapshot taken with the
+# country's household model loaded. Each method keeps the household function's
+# name, which the v2 version manifest stores. Apps deployed before the classes
+# define the calculations only as plain functions of these names, and the v2
+# application keeps those functions for callers deployed before the classes.
+_HOUSEHOLD_WORKER_CLASS_BY_CALLABLE = MappingProxyType(
+    {
+        "calculate_household_us": "HouseholdWorkerUS",
+        "calculate_household_uk": "HouseholdWorkerUK",
+    }
+)
+
+
+def household_worker_class_name(callable_name: str) -> str | None:
+    """Return the Modal class whose method ``callable_name`` is, or None.
+
+    None means ``callable_name`` names no household calculation.
+    """
+    return _HOUSEHOLD_WORKER_CLASS_BY_CALLABLE.get(callable_name)
 
 
 class HouseholdExecutionRequest(StrictHouseholdModel):

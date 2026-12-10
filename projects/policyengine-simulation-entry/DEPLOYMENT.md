@@ -102,14 +102,18 @@ Without the database URL or the Modal environment the routes answer 503
 release's household functions serve calculations once
 `publish_stage12_v2_default` has moved the default to its worker.
 
-In production, each household function keeps one container running, and
-stops extra containers after ten idle minutes; staging keeps none, with
-Modal's 60 seconds. Each caller of the reusable deploy sets these with the
+The household routes call each household function's name as a method of
+its country's Modal class (`HouseholdWorkerUS`, `HouseholdWorkerUK`), whose
+containers start from a memory snapshot with the household model loaded, or
+as the plain function in an app deployed before the classes. In production,
+each household class keeps one container running, and stops extra
+containers after ten idle minutes; staging keeps none, with Modal's 60
+seconds. Each caller of the reusable deploy sets these with the
 `household_function_min_containers` and
 `household_function_scaledown_window_seconds` inputs. After the default
 moves, `lower_replaced_household_containers` sets the default's household
-functions to that minimum and every other deployed v2 app's to 0, so only
-the default's containers keep running. The executor's README describes the
+classes to that minimum and every other deployed v2 app's classes and
+functions to 0, so only the default's containers keep running. The executor's README describes the
 job and the cases it leaves to the next deployment.
 
 ### The staging household check

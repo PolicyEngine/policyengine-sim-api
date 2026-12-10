@@ -4,9 +4,12 @@ The household routes use only the v2 version manifest's default worker: the
 Modal application deployed for one .py version, which names each country's
 household function and the bundle it runs. A calculation's request carries
 that bundle, and the household function refuses any other. The manifest is a
-Modal Dict, read through the contract's ``V2ManifestLoader``; the function is
-called by name with ``spawn``, so the route waits only for Modal to accept
-the call.
+Modal Dict, read through the contract's ``V2ManifestLoader``. Each call starts
+with ``spawn``, so the route waits only for Modal to accept it, on the method
+of the function's name on its country's Modal class, whose containers start
+from a memory snapshot with the household model loaded. An app deployed
+before those classes, which the manifest's default can name after a move or
+a rollback, has only the plain function, which is called instead.
 
 This is the household path's own Modal access, apart from the Stage 12
 comparison path's.
@@ -20,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 import modal
 from policyengine_simulation_contract.household_execution import (
     HouseholdBundleProvenance,
+    household_worker_class_name,
 )
 from policyengine_simulation_contract.stage12_manifest import V2ManifestLoader
 
@@ -238,14 +242,35 @@ class ModalHouseholdFunctionCaller:
     async def _spawn(
         self, worker: HouseholdWorker, payload: dict[str, Any], **keywords: object
     ) -> str:
-        function = modal.Function.from_name(
-            worker.application_name,
-            worker.function_name,
-            environment_name=self._environment,
-        )
-        call = await function.spawn.aio(payload, **keywords)
+        household_calculation = await self._household_calculation(worker)
+        call = await household_calculation.spawn.aio(payload, **keywords)
         call_id = getattr(call, "object_id", None)
         if not isinstance(call_id, str) or not call_id:
             msg = "Modal returned no call ID for the household function's call"
             raise RuntimeError(msg)
         return call_id
+
+    async def _household_calculation(self, worker: HouseholdWorker) -> modal.Function:
+        """Return the class method of the function's name, or the plain function.
+
+        Only a class the app doesn't define falls back to the function; any
+        other failure is raised, and a call is never started on both.
+        """
+        class_name = household_worker_class_name(worker.function_name)
+        if class_name is not None:
+            household_class = modal.Cls.from_name(
+                worker.application_name,
+                class_name,
+                environment_name=self._environment,
+            )
+            try:
+                await household_class.hydrate.aio()
+            except modal.exception.NotFoundError:
+                pass
+            else:
+                return getattr(household_class(), worker.function_name)
+        return modal.Function.from_name(
+            worker.application_name,
+            worker.function_name,
+            environment_name=self._environment,
+        )
