@@ -809,7 +809,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.household-containers-follow-the-default"
 category = "deployment"
-statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household functions for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household functions to that minimum and every other deployed v2 app's to 0, so a failure there never puts the previous default back."
+statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, so a failure there never puts the previous default back."
 rationale = "projects/policyengine-simulation-executor/README.md#household-containers"
 scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/workflows/simulation-deploy.yml", ".github/workflows/stage12-deploy.yml", "projects/policyengine-simulation-executor/src/modal/v2_app.py", "projects/policyengine-simulation-executor/src/modal/v2_household_scaling.py", "projects/policyengine-simulation-executor/src/modal/utils/lower_replaced_household_containers.py"]
 tier = "mechanical"
@@ -858,6 +858,14 @@ nodes = [
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_failed_update_of_the_default_fails_the_run",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_an_update_modal_reports_as_not_applied_fails_the_run",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_modal_reporting_no_minimum_after_lowering_counts_as_0",
+  "projects/policyengine-simulation-executor/tests/test_v2_household_worker_classes.py::test_the_household_calculations_are_classes_restored_from_memory_snapshots",
+  "projects/policyengine-simulation-executor/tests/test_v2_household_worker_classes.py::test_the_plain_household_functions_stay_without_running_containers",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_the_defaults_household_classes_keep_its_containers",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_replaced_app_has_its_household_classes_and_functions_lowered",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_default_without_household_classes_keeps_containers_in_its_functions",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_failed_class_update_of_the_default_fails_the_run",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_modal_classes_are_looked_up_in_the_given_environment",
+  "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_a_household_function_without_a_class_is_set_on_the_default",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_without_a_valid_manifest_nothing_is_listed_or_lowered",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_an_unreadable_app_list_lowers_nothing",
   "projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py::test_without_the_default_listed_as_deployed_nothing_changes",

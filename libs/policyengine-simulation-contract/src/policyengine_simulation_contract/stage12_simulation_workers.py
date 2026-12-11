@@ -40,7 +40,9 @@ _WORKER_CLASS_BY_METHOD = MappingProxyType(
 def worker_class_name(method_name: str) -> str | None:
     """Return the Modal class whose method ``method_name`` is, or None.
 
-    None means the v2 application defines ``method_name`` only as a plain
-    function, as it does its coordinator and household functions.
+    None means ``method_name`` is no simulation worker's method: the v2
+    application defines its coordinator as a plain function, and its household
+    calculations' classes are named by ``household_worker_class_name`` in
+    ``household_execution``.
     """
     return _WORKER_CLASS_BY_METHOD.get(method_name)

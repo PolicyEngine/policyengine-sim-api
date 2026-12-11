@@ -8,16 +8,19 @@ and ``SimulationSegmentWorkerUS``), whose containers restore from a memory
 snapshot with their country's models loaded; their callers find each class
 in ``policyengine_simulation_contract.stage12_simulation_workers``. Besides
 the Stage 12 report coordinator and simulation workers, it defines a
-household function for each country, ``calculate_household_us`` and
-``calculate_household_uk``, in an image without datasets. A call calculates
-one household under one policy, and records it on the household job it
-names; or it calculates a household report run's baseline and, if it has
-one, its reform, and records them on the report run and its simulation
-runs. Both record with the Modal worker role's database secret, the
-functions' only secret. A call that names neither, as deployment
-validation makes, records nothing. A call may also name an extra
-calculation of a household run; ``src/modal/v2_household_calls.py`` runs
-each household call.
+household calculation for each country, ``calculate_household_us`` and
+``calculate_household_uk``, in an image without datasets: a method of a
+Modal class (``HouseholdWorkerUS``, ``HouseholdWorkerUK``) whose containers
+restore from a memory snapshot with the country's household model loaded,
+and a plain function of the same name for callers deployed before the
+classes. A call calculates one household under one policy, and records it on
+the household job it names; or it calculates a household report run's
+baseline and, if it has one, its reform, and records them on the report run
+and its simulation runs. Both record with the Modal worker role's database
+secret, the household calculations' only secret. A call that names neither,
+as deployment validation makes, records nothing. A call may also name an
+extra calculation of a household run; ``src/modal/v2_household_calls.py``
+runs each household call.
 
 This module defines additional resources. It does not rename or modify the
 existing ``policyengine-simulation-py{version}`` applications.
@@ -42,7 +45,6 @@ from policyengine_simulation_executor.stage12_runtime.report_run_access import (
 )
 from policyengine_simulation_executor.stage12_timeouts import (
     COORDINATOR_TIMEOUT_SECONDS,
-    HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
 )
 from policyengine_simulation_observability.observability import (
     init_process_observability,
@@ -63,6 +65,7 @@ from src.modal.country_model_preload import preload_country_models
 from src.modal.interrupted_inputs import stop_fetching_inputs_after_interruption
 from src.modal.v2_household_calls import run_household_call
 from src.modal.v2_household_scaling import household_function_scaling
+from src.modal.v2_household_snapshot import load_household_model_before_snapshot
 from src.modal.v2_images import (
     BUNDLE_VALUES,
     RESOLVED_BUNDLE,
@@ -81,6 +84,7 @@ from src.modal.v2_images import (
 )
 from src.modal.v2_snapshot_warm_up import warm_up_first_calculation
 from src.modal.v2_worker_resources import (
+    HOUSEHOLD_WORKER_RESOURCES,
     SEGMENT_WORKER_RESOURCES,
     UK_SIMULATION_WORKER_RESOURCES,
     US_SIMULATION_WORKER_RESOURCES,
@@ -373,18 +377,35 @@ def _run_single_simulation_uk(
         runtime.shutdown()
 
 
-class _V2CountryModelsLoadedBeforeSnapshot:
-    """Base of the v2 simulation workers: loads the models before the snapshot.
+class _V2RandomReseededAfterRestore:
+    """Base of every v2 class restored from a memory snapshot.
 
     Modal runs ``snap=True`` hooks in every container that isn't restored, and
     takes the memory snapshot from such a container when it starts it with
-    snapshots enabled; every container restored from the snapshot starts with
-    the loaded models in memory. The hook also runs one warm-up calculation
-    of the worker's country in a container Modal snapshots
-    (``v2_snapshot_warm_up``).
-    ``snap=False`` hooks run after each restore. Observability is configured
-    per call instead, after the restore, so each restored container reports
-    its own process identity.
+    snapshots enabled; ``snap=False`` hooks run after each restore.
+    Observability is configured in a call instead, after the restore (in each
+    simulation worker call, and at a household container's first call), so
+    each restored container reports its own process identity.
+    """
+
+    @modal.enter(snap=False)
+    def reseed_random_after_restore(self) -> None:
+        """Give each restored container its own random sequence.
+
+        The snapshot holds the state of Python's ``random`` module, and Python
+        reseeds it only after a fork, so every restored container would draw
+        the same numbers: OpenTelemetry's span IDs, for one, and the delays of
+        the database and dataset download retries.
+        """
+        random.seed()
+
+
+class _V2CountryModelsLoadedBeforeSnapshot(_V2RandomReseededAfterRestore):
+    """Base of the v2 simulation workers: loads the models before the snapshot.
+
+    Every container restored from the snapshot starts with the loaded models
+    in memory. The hook also runs one warm-up calculation of the worker's
+    country in a container Modal snapshots (``v2_snapshot_warm_up``).
     """
 
     # The image's own country: a failed import of one country's models can't
@@ -398,17 +419,6 @@ class _V2CountryModelsLoadedBeforeSnapshot:
         _CONTAINER_CALLS.try_record_snapshot_hook()
         preload_country_models(self.snapshot_countries)
         warm_up_first_calculation(self.snapshot_countries)
-
-    @modal.enter(snap=False)
-    def reseed_random_after_restore(self) -> None:
-        """Give each restored container its own random sequence.
-
-        The snapshot holds the state of Python's ``random`` module, and Python
-        reseeds it only after a fork, so every restored container would draw
-        the same numbers: OpenTelemetry's span IDs, for one, and the delays of
-        the database and dataset download retries.
-        """
-        random.seed()
 
 
 @app.cls(**_SEGMENT_WORKER_OPTIONS, enable_memory_snapshot=True)
@@ -576,27 +586,18 @@ def coordinate_report(
         runtime.shutdown()
 
 
-# Household function sizing. A call holds one country model and a simulation
-# of the household, under one policy, at every axis point; a household report
-# run's call calculates its baseline and then its reform, which the
-# simulation service builds without axes, and an extra calculation's call
-# calculates one side's household, with or without axes. Each container
-# reserves 4 GiB and may use up to 16 GiB before Modal stops it, so a large
-# household calculated with every variable at many axis points still fits.
-# The timeout (stage12_timeouts.HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS) is three
-# times the Public API's 300-second request timeout; a household report run's
-# two calculations, as the simulation service builds them without axes, take a
-# small part of it. A report run's call may also wait, until two minutes before
-# it, for a side another call holds (HOUSEHOLD_SIDE_WAIT_SECONDS), holding one
-# of these containers meanwhile.
-HOUSEHOLD_FUNCTION_CPU = 2.0
-HOUSEHOLD_FUNCTION_MEMORY_MIB = (4096, 16384)
-HOUSEHOLD_FUNCTION_MAX_CONTAINERS = 20
-# The containers each household function keeps running, and how long extra
-# ones stay idle, from the deploy's settings for its environment
+# The household classes' and functions' options; their sizing is in
+# src/modal/v2_worker_resources.py.
+_HOUSEHOLD_OPTIONS: dict[str, Any] = {
+    "image": household_image,
+    **HOUSEHOLD_WORKER_RESOURCES,
+    "secrets": [modal_worker_database_secret],
+}
+# The containers each household class keeps running, and how long extra ones
+# stay idle, from the deploy's settings for its environment
 # (src/modal/v2_household_scaling.py): one per country in production.
 HOUSEHOLD_FUNCTION_SCALING = household_function_scaling(
-    os.environ, max_containers=HOUSEHOLD_FUNCTION_MAX_CONTAINERS
+    os.environ, max_containers=HOUSEHOLD_WORKER_RESOURCES["max_containers"]
 )
 
 
@@ -609,9 +610,10 @@ def _build_household_runtime(country: CountryId) -> ObservabilityRuntime:
     )
 
 
-# Each household function's observability runtime is its container's: built
-# at the container's first call, never shut down by a call, so no answer waits
-# for its telemetry to be sent (src/modal/container_observability.py).
+# Each household container's observability runtime: built at the container's
+# first call, never in the snapshot hook, and never shut down by a call, so no
+# answer waits for its telemetry to be sent
+# (src/modal/container_observability.py).
 _HOUSEHOLD_OBSERVABILITY = {
     country: ContainerObservability(partial(_build_household_runtime, country))
     for country in ("us", "uk")
@@ -627,9 +629,10 @@ def _run_household_calculation(  # noqa: PLR0913  # the country, the payload and
     household_report_run_id: str | None = None,
     household_run_calculation_id: str | None = None,
 ) -> dict:
-    """Run one household function call (``v2_household_calls.run_household_call``).
+    """Run one household call (``v2_household_calls.run_household_call``).
 
-    The call uses its container's observability runtime and leaves it open.
+    The call uses its container's observability runtime and leaves it open,
+    and records how the container started and the call's number in it.
     """
     return run_household_call(
         country,
@@ -637,6 +640,7 @@ def _run_household_calculation(  # noqa: PLR0913  # the country, the payload and
         runtime=_HOUSEHOLD_OBSERVABILITY[country].runtime(),
         application_name=APP_NAME,
         modal_call_id=modal.current_function_call_id(),
+        container_calls=_CONTAINER_CALLS,
         observability_context=observability_context,
         household_job_id=household_job_id,
         household_report_run_id=household_report_run_id,
@@ -644,16 +648,91 @@ def _run_household_calculation(  # noqa: PLR0913  # the country, the payload and
     )
 
 
-@app.function(
-    image=household_image,
-    cpu=HOUSEHOLD_FUNCTION_CPU,
-    memory=HOUSEHOLD_FUNCTION_MEMORY_MIB,
-    timeout=HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
-    retries=0,
-    max_containers=HOUSEHOLD_FUNCTION_MAX_CONTAINERS,
-    **HOUSEHOLD_FUNCTION_SCALING,
-    secrets=[modal_worker_database_secret],
+class _V2HouseholdModelLoadedBeforeSnapshot(_V2RandomReseededAfterRestore):
+    """Base of the household classes: loads the household model before the snapshot.
+
+    Every container restored from the snapshot starts with the country's
+    household model in memory, and, where Modal took the snapshot after the
+    hook's current-law calculation, with that calculation's one-time work
+    done (``src/modal/v2_household_snapshot.py``).
+    """
+
+    # The class's own country. Annotated with names Python can resolve when it
+    # runs, since Modal reads class annotations.
+    snapshot_country: ClassVar[str] = ""
+
+    @modal.enter(snap=True)
+    def load_household_model(self) -> None:
+        """Load the country's household model, and calculate once where snapshotted."""
+        _CONTAINER_CALLS.try_record_snapshot_hook()
+        load_household_model_before_snapshot(
+            self.snapshot_country, application_name=APP_NAME
+        )
+
+
+@app.cls(
+    **_HOUSEHOLD_OPTIONS, **HOUSEHOLD_FUNCTION_SCALING, enable_memory_snapshot=True
 )
+class HouseholdWorkerUS(_V2HouseholdModelLoadedBeforeSnapshot):
+    """Calculates US households: household jobs, report runs and extra calculations."""
+
+    snapshot_country = "us"
+
+    @modal.method()
+    def calculate_household_us(
+        self,
+        payload: dict,
+        *,
+        observability_context: dict | None = None,
+        household_job_id: str | None = None,
+        household_report_run_id: str | None = None,
+        household_run_calculation_id: str | None = None,
+    ) -> dict:
+        """Calculate one US household call (see ``run_household_call``)."""
+        return _run_household_calculation(
+            "us",
+            payload,
+            observability_context=observability_context,
+            household_job_id=household_job_id,
+            household_report_run_id=household_report_run_id,
+            household_run_calculation_id=household_run_calculation_id,
+        )
+
+
+@app.cls(
+    **_HOUSEHOLD_OPTIONS, **HOUSEHOLD_FUNCTION_SCALING, enable_memory_snapshot=True
+)
+class HouseholdWorkerUK(_V2HouseholdModelLoadedBeforeSnapshot):
+    """Calculates UK households: household jobs, report runs and extra calculations."""
+
+    snapshot_country = "uk"
+
+    @modal.method()
+    def calculate_household_uk(
+        self,
+        payload: dict,
+        *,
+        observability_context: dict | None = None,
+        household_job_id: str | None = None,
+        household_report_run_id: str | None = None,
+        household_run_calculation_id: str | None = None,
+    ) -> dict:
+        """Calculate one UK household call (see ``run_household_call``)."""
+        return _run_household_calculation(
+            "uk",
+            payload,
+            observability_context=observability_context,
+            household_job_id=household_job_id,
+            household_report_run_id=household_report_run_id,
+            household_run_calculation_id=household_run_calculation_id,
+        )
+
+
+# The plain functions serve callers deployed before the classes, such as the
+# simulation service's revision kept for rollback. They load the model at a
+# container's first call and keep no container running; a later D2 task
+# removes them.
+@app.function(**_HOUSEHOLD_OPTIONS, min_containers=0)
 def calculate_household_us(
     payload: dict,
     *,
@@ -662,14 +741,7 @@ def calculate_household_us(
     household_report_run_id: str | None = None,
     household_run_calculation_id: str | None = None,
 ) -> dict:
-    """Calculate one US household under the request's policy.
-
-    With ``household_job_id``, record the calculation on that household job.
-    With ``household_report_run_id``, ``payload`` is that household report
-    run's calculation: calculate and record each side, then the report run.
-    With ``household_run_calculation_id``, record the calculation on that
-    extra calculation of a household run.
-    """
+    """Calculate one US household call, as ``HouseholdWorkerUS`` does."""
     return _run_household_calculation(
         "us",
         payload,
@@ -680,16 +752,7 @@ def calculate_household_us(
     )
 
 
-@app.function(
-    image=household_image,
-    cpu=HOUSEHOLD_FUNCTION_CPU,
-    memory=HOUSEHOLD_FUNCTION_MEMORY_MIB,
-    timeout=HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
-    retries=0,
-    max_containers=HOUSEHOLD_FUNCTION_MAX_CONTAINERS,
-    **HOUSEHOLD_FUNCTION_SCALING,
-    secrets=[modal_worker_database_secret],
-)
+@app.function(**_HOUSEHOLD_OPTIONS, min_containers=0)
 def calculate_household_uk(
     payload: dict,
     *,
@@ -698,14 +761,7 @@ def calculate_household_uk(
     household_report_run_id: str | None = None,
     household_run_calculation_id: str | None = None,
 ) -> dict:
-    """Calculate one UK household under the request's policy.
-
-    With ``household_job_id``, record the calculation on that household job.
-    With ``household_report_run_id``, ``payload`` is that household report
-    run's calculation: calculate and record each side, then the report run.
-    With ``household_run_calculation_id``, record the calculation on that
-    extra calculation of a household run.
-    """
+    """Calculate one UK household call, as ``HouseholdWorkerUK`` does."""
     return _run_household_calculation(
         "uk",
         payload,

@@ -1,4 +1,4 @@
-"""Household calculations for the v2 Modal household functions.
+"""Household calculations for the v2 Modal household classes and functions.
 
 ``calculate_household`` runs one ``HouseholdExecutionRequest``: it calculates
 the household under the request's one policy and returns a
@@ -100,6 +100,7 @@ from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from types import ModuleType
 
     from policyengine_core.periods import Period
     from policyengine_core.simulations import Simulation
@@ -119,8 +120,10 @@ logger = logging.getLogger(__name__)
 class CountryHouseholdModel:
     """A loaded country model: its ``Simulation`` type, tax-benefit system and metadata.
 
-    The tax-benefit system supplies the metadata and the value types of
-    reform parameters; simulations build their own, as in the Public API.
+    The tax-benefit system is the one the country package built when it was
+    imported, which the rest of the process shares: it supplies the metadata
+    and the value types of reform parameters, and is only read here.
+    Simulations take their systems from the ``Simulation`` type, as in API v1.
     """
 
     country: str
@@ -131,11 +134,14 @@ class CountryHouseholdModel:
 
 @lru_cache(maxsize=4)
 def load_country_household_model(country: str) -> CountryHouseholdModel:
-    """Import ``country``'s model package and build its tax-benefit system once.
+    """Import ``country``'s model package and read the system it built at import.
 
     The package is the one the installed PolicyEngine.py bundle names for the
-    country. The result is kept for the life of the process, so warm Modal
-    containers reuse it. Raises ValueError for a country the bundle lacks.
+    country. No second tax-benefit system is built
+    (``_import_time_tax_benefit_system``). The result is kept for the life of
+    the process, so warm Modal containers reuse it. Raises ValueError for a
+    country the bundle lacks, and LookupError for a package without the
+    system it builds at import.
     """
     bundle = load_stage12_bundle().bundle
     country_bundle = next(
@@ -144,16 +150,48 @@ def load_country_household_model(country: str) -> CountryHouseholdModel:
     if country_bundle is None:
         msg = f"the installed bundle does not carry country {country!r}"
         raise ValueError(msg)
-    package = importlib.import_module(
-        country_bundle.country_package_name.replace("-", "_")
-    )
-    system = package.CountryTaxBenefitSystem()
+    package_name = country_bundle.country_package_name.replace("-", "_")
+    package = importlib.import_module(package_name)
+    system = _import_time_tax_benefit_system(package_name, package)
     return CountryHouseholdModel(
         country=country,
         simulation_type=package.Simulation,
         tax_benefit_system=system,
         metadata=HouseholdModelMetadata.from_tax_benefit_system(system),
     )
+
+
+def _import_time_tax_benefit_system(
+    package_name: str, package: ModuleType
+) -> TaxBenefitSystem:
+    """Return the tax-benefit system ``package`` built when it was imported.
+
+    Both country packages keep it as ``system`` in their ``system`` module
+    (policyengine-uk's re-exports it from ``tax_benefit_system``), and
+    policyengine-us's ``Simulation`` type calculates current law with a copy
+    that shares its parameters.
+    Raises LookupError, naming ``<package>.system.system``, when the package
+    has no such module, or the module holds no instance of the package's
+    ``CountryTaxBenefitSystem`` there.
+    """
+    module_name = f"{package_name}.system"
+    location = f"{module_name}.system"
+    try:
+        system_module = importlib.import_module(module_name)
+    except ModuleNotFoundError as error:
+        if error.name != module_name:
+            raise
+        msg = f"{location} not found: the {package_name} package has no system module"
+        raise LookupError(msg) from error
+    system = getattr(system_module, "system", None)
+    if system is None or not isinstance(system, package.CountryTaxBenefitSystem):
+        found = "nothing" if system is None else type(system).__name__
+        msg = (
+            f"{location} is not the {package_name} package's "
+            f"CountryTaxBenefitSystem built at import: found {found}"
+        )
+        raise LookupError(msg)
+    return system
 
 
 def installed_household_bundle(country: str) -> HouseholdBundleProvenance:

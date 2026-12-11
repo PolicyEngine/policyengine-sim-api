@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from types import SimpleNamespace
 from uuid import UUID
 
+import modal
 import pytest
 from household_fixtures import (
     BUNDLE_MANIFEST_SHA256,
@@ -115,7 +117,7 @@ def test_a_store_that_stops_answering_is_unavailable_even_after_a_read() -> None
 
 
 class FakeModalFunction:
-    """A deployed Modal function, as ``modal.Function.from_name`` returns it."""
+    """A deployed Modal function or class method, recording each spawn."""
 
     def __init__(self, call_id: str | None) -> None:
         self.call_id = call_id
@@ -127,19 +129,92 @@ class FakeModalFunction:
         return SimpleNamespace(object_id=self.call_id)
 
 
-JOB_ID = UUID("00000000-0000-4000-8000-0000000000aa")
+# Each household class defines only its own country's method.
+HOUSEHOLD_METHOD_BY_CLASS = {
+    "HouseholdWorkerUS": "calculate_household_us",
+    "HouseholdWorkerUK": "calculate_household_uk",
+}
 
 
-@pytest.mark.asyncio
-async def test_a_household_function_is_called_by_name_with_its_job(monkeypatch):
-    function = FakeModalFunction("fc-household-1")
-    looked_up: list[tuple] = []
+class FakeHouseholdClass:
+    """A Modal class looked up by name, whose household method spawns ``method``.
+
+    The instance has only the looked-up class's method, under its name. With
+    ``deployed`` False, hydrating it fails as it does for an app deployed
+    before the household calculations were classes.
+    """
+
+    def __init__(self, method: FakeModalFunction) -> None:
+        self.method = method
+        self.method_name: str | None = None
+        self.deployed = True
+        self.hydrate = SimpleNamespace(aio=self._hydrate)
+
+    async def _hydrate(self) -> FakeHouseholdClass:
+        if not self.deployed:
+            msg = "the app defines no such class"
+            raise modal.exception.NotFoundError(msg)
+        return self
+
+    def __call__(self) -> SimpleNamespace:
+        assert self.method_name is not None
+        return SimpleNamespace(**{self.method_name: self.method})
+
+
+@pytest.fixture(autouse=True)
+def no_modal_lookup(monkeypatch):
+    """Refuse every Modal lookup a test hasn't replaced.
+
+    These tests run where Modal credentials may be configured, so a lookup
+    left to Modal would start real calls in the environment it names.
+    """
+
+    def refuse(*arguments, **keywords):
+        msg = f"a test reached Modal: from_name{arguments!r} {keywords!r}"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(household_workers.modal.Function, "from_name", refuse)
+    monkeypatch.setattr(household_workers.modal.Cls, "from_name", refuse)
+
+
+@pytest.fixture
+def modal_functions(monkeypatch):
+    """Replace Modal's function lookup by name; return the lookups and the function."""
+    looked_up: list[tuple[str, str, str]] = []
+    function = FakeModalFunction("fc-household-function")
 
     def from_name(application_name, function_name, *, environment_name):
         looked_up.append((application_name, function_name, environment_name))
         return function
 
     monkeypatch.setattr(household_workers.modal.Function, "from_name", from_name)
+    return looked_up, function
+
+
+@pytest.fixture
+def modal_household_classes(monkeypatch):
+    """Replace Modal's class lookup by name; return the lookups and the class."""
+    looked_up: list[tuple[str, str, str]] = []
+    household_class = FakeHouseholdClass(FakeModalFunction("fc-household-1"))
+
+    def from_name(application_name, class_name, *, environment_name):
+        looked_up.append((application_name, class_name, environment_name))
+        household_class.method_name = HOUSEHOLD_METHOD_BY_CLASS[class_name]
+        return household_class
+
+    monkeypatch.setattr(household_workers.modal.Cls, "from_name", from_name)
+    return looked_up, household_class
+
+
+JOB_ID = UUID("00000000-0000-4000-8000-0000000000aa")
+
+
+@pytest.mark.asyncio
+async def test_a_household_calculation_starts_on_its_countrys_class_with_its_job(
+    modal_functions, modal_household_classes
+):
+    looked_up_classes, household_class = modal_household_classes
+    looked_up_functions, _function = modal_functions
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
     ).default_worker("us")
@@ -152,10 +227,13 @@ async def test_a_household_function_is_called_by_name_with_its_job(monkeypatch):
     )
 
     assert call_id == "fc-household-1"
-    assert looked_up == [
-        (v2_application_name(POLICYENGINE_VERSION), "calculate_household_us", "staging")
+    # The class restores from a memory snapshot with the model loaded; its
+    # method keeps the name the manifest stores.
+    assert looked_up_classes == [
+        (v2_application_name(POLICYENGINE_VERSION), "HouseholdWorkerUS", "staging")
     ]
-    assert function.spawned == [
+    assert looked_up_functions == []
+    assert household_class.method.spawned == [
         (
             ({"calculation_id": str(JOB_ID)},),
             {
@@ -167,12 +245,9 @@ async def test_a_household_function_is_called_by_name_with_its_job(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_a_call_modal_gives_no_id_is_refused(monkeypatch):
-    monkeypatch.setattr(
-        household_workers.modal.Function,
-        "from_name",
-        lambda *names, environment_name: FakeModalFunction(None),
-    )
+async def test_a_call_modal_gives_no_id_is_refused(modal_household_classes):
+    _looked_up, household_class = modal_household_classes
+    household_class.method.call_id = None
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
     ).default_worker("uk")
@@ -183,19 +258,126 @@ async def test_a_call_modal_gives_no_id_is_refused(monkeypatch):
         )
 
 
+@pytest.mark.asyncio
+async def test_an_app_without_the_household_class_gets_the_household_function(
+    modal_functions, modal_household_classes
+):
+    # An app deployed for an older .py version, which the manifest's default
+    # can name after a move or a rollback, defines the household calculation
+    # only as a plain function of the same name.
+    looked_up_functions, function = modal_functions
+    _looked_up_classes, household_class = modal_household_classes
+    household_class.deployed = False
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("uk")
+
+    call_id = await ModalHouseholdFunctionCaller("staging").spawn(
+        worker,
+        {"calculation_id": str(JOB_ID)},
+        household_job_id=JOB_ID,
+        observability_context=None,
+    )
+
+    assert call_id == "fc-household-function"
+    assert looked_up_functions == [
+        (v2_application_name(POLICYENGINE_VERSION), "calculate_household_uk", "staging")
+    ]
+    assert household_class.method.spawned == []
+    assert function.spawned == [
+        (
+            ({"calculation_id": str(JOB_ID)},),
+            {"household_job_id": str(JOB_ID), "observability_context": None},
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_a_call_on_the_household_function_says_the_class_is_missing(
+    modal_functions, modal_household_classes, caplog
+):
+    # Such a call has no snapshot and may wait for a container that keeps
+    # none running, so the service's log says which app lacks the class.
+    _looked_up_classes, household_class = modal_household_classes
+    household_class.deployed = False
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("us")
+
+    with caplog.at_level(logging.INFO, logger=household_workers.__name__):
+        await ModalHouseholdFunctionCaller("staging").spawn(
+            worker, {}, household_job_id=JOB_ID, observability_context=None
+        )
+
+    (record,) = caplog.records
+    assert record.levelno == logging.INFO
+    assert record.getMessage() == (
+        f"{v2_application_name(POLICYENGINE_VERSION)} has no household class "
+        "HouseholdWorkerUS; calling its function calculate_household_us"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_failed_spawn_on_the_class_is_not_retried_on_the_function(
+    modal_functions, modal_household_classes
+):
+    # Only the class lookup falls back: once the class resolves, the call
+    # runs there or fails, and is never started twice.
+    looked_up_functions, _function = modal_functions
+    _looked_up_classes, household_class = modal_household_classes
+
+    async def refuse(*_arguments, **_keywords):
+        msg = "Modal refused the call"
+        raise ConnectionError(msg)
+
+    household_class.method.spawn = SimpleNamespace(aio=refuse)
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("us")
+
+    with pytest.raises(ConnectionError, match="refused"):
+        await ModalHouseholdFunctionCaller("staging").spawn(
+            worker, {}, household_job_id=JOB_ID, observability_context=None
+        )
+    assert looked_up_functions == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_class_lookup_is_raised_without_trying_the_function(
+    modal_functions, modal_household_classes
+):
+    # Only a class the app doesn't define falls back to the function; a
+    # lookup that fails otherwise may have reached the class, so nothing is
+    # started.
+    looked_up_functions, function = modal_functions
+    _looked_up_classes, household_class = modal_household_classes
+
+    async def unreachable():
+        msg = "Modal could not be reached"
+        raise ConnectionError(msg)
+
+    household_class.hydrate = SimpleNamespace(aio=unreachable)
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("us")
+
+    with pytest.raises(ConnectionError, match="could not be reached"):
+        await ModalHouseholdFunctionCaller("staging").spawn(
+            worker, {}, household_job_id=JOB_ID, observability_context=None
+        )
+    assert looked_up_functions == []
+    assert function.spawned == []
+
+
 REPORT_RUN_ID = UUID("00000000-0000-4000-8000-0000000000ab")
 
 
 @pytest.mark.asyncio
-async def test_a_household_report_run_is_started_by_name_with_its_run(monkeypatch):
-    function = FakeModalFunction("fc-household-report-1")
-    looked_up: list[tuple] = []
-
-    def from_name(application_name, function_name, *, environment_name):
-        looked_up.append((application_name, function_name, environment_name))
-        return function
-
-    monkeypatch.setattr(household_workers.modal.Function, "from_name", from_name)
+async def test_a_household_report_run_is_started_on_its_countrys_class_with_its_run(
+    modal_household_classes,
+):
+    looked_up, household_class = modal_household_classes
+    household_class.method.call_id = "fc-household-report-1"
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
     ).default_worker("uk")
@@ -210,9 +392,9 @@ async def test_a_household_report_run_is_started_by_name_with_its_run(monkeypatc
 
     assert call_id == "fc-household-report-1"
     assert looked_up == [
-        (v2_application_name(POLICYENGINE_VERSION), "calculate_household_uk", "staging")
+        (v2_application_name(POLICYENGINE_VERSION), "HouseholdWorkerUK", "staging")
     ]
-    assert function.spawned == [
+    assert household_class.method.spawned == [
         (
             (payload,),
             {
@@ -224,12 +406,9 @@ async def test_a_household_report_run_is_started_by_name_with_its_run(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_a_report_run_call_modal_gives_no_id_is_refused(monkeypatch):
-    monkeypatch.setattr(
-        household_workers.modal.Function,
-        "from_name",
-        lambda *names, environment_name: FakeModalFunction(None),
-    )
+async def test_a_report_run_call_modal_gives_no_id_is_refused(modal_household_classes):
+    _looked_up, household_class = modal_household_classes
+    household_class.method.call_id = None
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
     ).default_worker("us")
@@ -244,14 +423,12 @@ CALCULATION_ID = UUID("00000000-0000-4000-8000-0000000000ac")
 
 
 @pytest.mark.asyncio
-async def test_an_extra_calculation_is_started_by_name_with_its_row(monkeypatch):
-    """The household function is given the extra calculation's row to record."""
-    function = FakeModalFunction("fc-extra-calculation-1")
-    monkeypatch.setattr(
-        household_workers.modal.Function,
-        "from_name",
-        lambda *names, environment_name: function,
-    )
+async def test_an_extra_calculation_is_started_on_its_countrys_class_with_its_row(
+    modal_household_classes,
+):
+    """The household method is given the extra calculation's row to record."""
+    looked_up, household_class = modal_household_classes
+    household_class.method.call_id = "fc-extra-calculation-1"
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
     ).default_worker("us")
@@ -267,7 +444,10 @@ async def test_an_extra_calculation_is_started_by_name_with_its_row(monkeypatch)
     )
 
     assert call_id == "fc-extra-calculation-1"
-    assert function.spawned == [
+    assert looked_up == [
+        (v2_application_name(POLICYENGINE_VERSION), "HouseholdWorkerUS", "staging")
+    ]
+    assert household_class.method.spawned == [
         (
             (payload,),
             {

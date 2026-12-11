@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.40.1] - 2026-12-11
+
+### Changed
+
+- The v2 household functions read the variable, entity and parameter lists and each reform parameter's value type from the tax-benefit system the country package builds when it is imported (`<package>.system.system`), instead of building a second one, so a new US household container answers about 12 s sooner and holds about 0.45 GiB less. A country package without that system fails each household call with a `LookupError` naming where it was looked for.
+
+
 ## [0.40.0] - 2026-12-10
 
 ### Added

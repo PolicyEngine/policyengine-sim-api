@@ -32,7 +32,7 @@ on:
       household_function_min_containers:
         required: true
         type: number
-        description: "Containers each v2 household function keeps running"
+        description: "Containers each v2 household class keeps running"
       household_function_scaledown_window_seconds:
         required: true
         type: number
@@ -677,9 +677,10 @@ jobs:
           OBSERVABILITY_GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ vars.OBSERVABILITY_GOOGLE_SERVICE_ACCOUNT_EMAIL }}
           OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OBSERVABILITY_OTLP_ENDPOINT }}
           POLICYENGINE_OTEL_GOOGLE_AUDIENCE: ${{ vars.OBSERVABILITY_OTLP_GOOGLE_AUDIENCE }}
-          # The containers each household function keeps running, and how
-          # long extra ones stay idle, read when the app is deployed
-          # (src/modal/v2_household_scaling.py).
+          # The containers each household class keeps running, and how long
+          # extra ones stay idle, read when the app is deployed
+          # (src/modal/v2_household_scaling.py). The app's plain household
+          # functions, kept for callers deployed before the classes, keep none.
           HOUSEHOLD_FUNCTION_MIN_CONTAINERS: ${{ inputs.household_function_min_containers }}
           HOUSEHOLD_FUNCTION_SCALEDOWN_WINDOW_SECONDS: ${{ inputs.household_function_scaledown_window_seconds }}
         run: uv run --frozen modal deploy --env="${{ inputs.modal_environment }}" src/modal/v2_app.py
@@ -1276,12 +1277,13 @@ jobs:
   lower_replaced_household_containers:
     name: Keep household containers running only in the v2 default's app
     # Each .py version's v2 app stays deployed, and a deploy gives its
-    # household functions the environment's minimum container count, one in
-    # production. The simulation service calls only the v2 default's, so once
-    # the default has moved, this sets the default's household functions to
+    # household classes (household functions, in apps deployed before the
+    # classes) the environment's minimum container count, one in production.
+    # The simulation service calls only the v2 default's, so once the default
+    # has moved, this sets the default's household classes, or functions, to
     # that minimum (an earlier run may have set them to 0, and a rerun of
     # failed jobs can make them the default without deploying them) and every
-    # other deployed v2 app's to 0. Its own job, after the default job
+    # other deployed v2 app's household classes and functions to 0. Its own job, after the default job
     # succeeded, so a failed run puts back no Stage 12 default. A failure
     # fails this workflow call, so in the beta deployment it skips the
     # production deployment and the client publishing, as a failed runtime
@@ -1316,7 +1318,8 @@ jobs:
 
       # Reads the default from the environment's v2 manifest and lists the
       # environment's apps with modal app list; only Modal's tokens. The
-      # default's functions get the minimum the v2 deploy step gave the app.
+      # default's classes (or, in an app deployed before them, its household
+      # functions) get the minimum the v2 deploy step gave the app.
       - name: Keep household containers running only in the v2 default's app
         working-directory: projects/policyengine-simulation-executor
         env:
