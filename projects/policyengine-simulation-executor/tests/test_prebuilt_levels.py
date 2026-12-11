@@ -141,7 +141,10 @@ class TestCountrySettings:
             assert (handler.country, handler.level) == (US, level)
 
     def test_uk_handlers(self):
-        # The UK years and levels are pinned in test_prebuilt_uk_national.
+        # The UK years, year-file levels and baseline levels are pinned in
+        # test_prebuilt_uk_national, the dense year files in
+        # test_prebuilt_uk_local_area, the UK-wide baseline in
+        # test_prebuilt_uk_baseline.
         prebuilt = levels.prebuilt_for("UK")
 
         assert prebuilt.country == UK
@@ -367,16 +370,67 @@ class TestTargets:
             (US, DatasetLevel.STATE_GROUP, 2025)
         }
 
-    def test_districts_and_uk_nations_and_local_areas_build_nothing(self):
+    def test_districts_and_uk_nations_build_nothing(self):
+        # UK nation runs read the national year file.
         for country, level in [
             ("us", DatasetLevel.DISTRICT),
             ("uk", DatasetLevel.NATION),
-            ("uk", DatasetLevel.LOCAL_AREA),
         ]:
             handler = levels.handler_for(country, level)
             assert handler.year_file_targets(2026) == []
             assert handler.baseline_targets(2026) == []
             assert handler.source_file_targets() == []
+
+    def test_the_uk_wide_breakdown_baseline_on_each_local_area_year_file(
+        self, monkeypatch
+    ):
+        year_files = [
+            YearFileTarget(
+                country=UK,
+                level=DatasetLevel.LOCAL_AREA,
+                dataset="microcosm_dense",
+                year=2027,
+                subset=None,
+                folder="prebuilt/uk/microcosm_dense/all",
+            )
+        ]
+        handler = levels.handler_for("uk", DatasetLevel.LOCAL_AREA)
+        monkeypatch.setattr(
+            levels_uk.UkLocalAreaHandler,
+            "year_file_targets",
+            lambda _handler, year: [
+                year_file for year_file in year_files if year_file.year == year
+            ],
+        )
+
+        assert [
+            (
+                target.country,
+                target.level,
+                target.year,
+                target.year_file,
+                target.label,
+                target.request,
+            )
+            for target in handler.baseline_targets(2027)
+        ] == [
+            (
+                UK,
+                DatasetLevel.LOCAL_AREA,
+                2027,
+                year_file,
+                "UK-wide local-area breakdown",
+                {
+                    "country": "uk",
+                    "scope": "macro",
+                    "region": "uk",
+                    "time_period": 2027,
+                    "breakdown": "local_areas",
+                },
+            )
+            for year_file in year_files
+        ]
+        assert handler.baseline_targets(2026) == []
 
     def test_national_partition_is_stage12s(self):
         assert national_partition.national_region_groups("us") == [
@@ -460,15 +514,31 @@ class TestWhatARunReads:
             )
             is None
         )
-        assert (
-            scope(
-                "uk",
-                DatasetLevel.LOCAL_AREA,
-                RegionResolution(code="uk"),
-                DatasetSelection("microcosm_dense", "hf://dense", is_default=False),
-            )
-            is None
+
+    def test_only_a_uk_wide_local_area_run_gets_a_fixed_id(self):
+        dense = DatasetSelection("microcosm_dense", "hf://dense", is_default=False)
+        handler = levels.handler_for("uk", DatasetLevel.LOCAL_AREA)
+        wales = RegionResolution(
+            code="country/wales",
+            scoping_strategy=RowFilterStrategy(
+                variable_name="country", variable_value="WALES"
+            ),
         )
+        constituency = RegionResolution(
+            code="constituency/E14001063",
+            dataset_reference="microcosm_dense",
+            scoping_strategy=RowFilterStrategy(
+                variable_name="constituency_code_oa", variable_value="E14001063"
+            ),
+        )
+
+        # A UK-wide breakdown simulates the whole local-area dataset.
+        assert handler.baseline_scope(
+            _run(UK, RegionResolution(code="uk"), dense)
+        ) == BaselineScope(region="national", scope_key=None)
+        # A one-nation breakdown and a single area run filter it.
+        assert handler.baseline_scope(_run(UK, wales, dense)) is None
+        assert handler.baseline_scope(_run(UK, constituency, dense)) is None
 
     @pytest.mark.parametrize(
         ("state_code", "state_fips"), [("CA", 6), ("DC", 11), ("WY", 56)]

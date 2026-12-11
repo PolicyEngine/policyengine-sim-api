@@ -10,6 +10,27 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.40.1] - 2026-12-11
+
+### Changed
+
+- The v2 household functions read the variable, entity and parameter lists and each reform parameter's value type from the tax-benefit system the country package builds when it is imported (`<package>.system.system`), instead of building a second one, so a new US household container answers about 12 s sooner and holds about 0.45 GiB less. A country package without that system fails each household call with a `LookupError` naming where it was looked for.
+
+
+## [0.40.0] - 2026-12-10
+
+### Added
+
+- A UK-wide local-area breakdown's current-law baseline now has a fixed ID on the dense local-area dataset's year file. The precompute computes it for each UK year it prebuilds, so breakdown runs load that baseline instead of computing it, and each UK-wide current-law breakdown records whether it loaded the baseline (`baseline_artifact`). One-nation breakdowns, single constituency and local-authority runs, and custom baselines still compute their own.
+
+
+## [0.39.1] - 2026-12-10
+
+### Changed
+
+- The UK precompute now also builds the dense dataset's year files (the dataset the bundle routes constituency and local-authority regions to) for each UK year, and the deploy puts them in the image, so local-area breakdowns and single constituency and local-authority runs read them instead of downloading the dense dataset and building its year file on a new container. Such runs record `baked_local_area` as their `dataset_source`, and local-area breakdowns now record `dataset_source` as single-region runs do.
+
+
 ## [0.39.0] - 2026-12-10
 
 ### Added

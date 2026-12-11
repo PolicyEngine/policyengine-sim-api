@@ -128,8 +128,15 @@ class TestUkSettings:
         prebuilt = levels.prebuilt_for(UK)
 
         assert prebuilt.years == YEARS
-        assert prebuilt.year_file_levels == (DatasetLevel.NATIONAL,)
-        assert prebuilt.baseline_levels == (DatasetLevel.NATIONAL,)
+        # The local-area level's dense year files: test_prebuilt_uk_local_area.
+        assert prebuilt.year_file_levels == (
+            DatasetLevel.NATIONAL,
+            DatasetLevel.LOCAL_AREA,
+        )
+        assert prebuilt.baseline_levels == (
+            DatasetLevel.NATIONAL,
+            DatasetLevel.LOCAL_AREA,
+        )
 
     @pytest.mark.usefixtures("inputs")
     def test_the_national_level_owns_the_default_datasets_year_file(self):
@@ -144,15 +151,15 @@ class TestUkSettings:
         assert handler.source_file_targets() == []
 
     @pytest.mark.usefixtures("inputs")
-    def test_nations_and_local_areas_still_own_no_files(self):
-        for level in (DatasetLevel.NATION, DatasetLevel.LOCAL_AREA):
-            handler = levels.handler_for(UK, level)
+    def test_nations_own_no_files(self):
+        # Nation runs read the national year file.
+        handler = levels.handler_for(UK, DatasetLevel.NATION)
 
-            assert handler.year_file_targets(2026) == []
-            assert handler.baseline_targets(2026) == []
-            assert handler.source_file_targets() == []
-            with pytest.raises(ValueError, match="no year files"):
-                handler.write_year_files(2026, [_national_target()], Path("unused"))
+        assert handler.year_file_targets(2026) == []
+        assert handler.baseline_targets(2026) == []
+        assert handler.source_file_targets() == []
+        with pytest.raises(ValueError, match="no year files"):
+            handler.write_year_files(2026, [_national_target()], Path("unused"))
 
 
 class TestWritingUkNationalYearFiles:
@@ -306,8 +313,9 @@ class TestReadingThePrebuiltUkNationalYearFile:
     def test_a_local_area_run_does_not_read_the_national_folder(
         self, uk_data_folder, monkeypatch
     ):
-        # A local-area run reads its own dataset's year file, which no plan
-        # builds yet, so it reads nothing prebuilt.
+        # A local-area run reads its own dataset's year file, in that
+        # dataset's folder, so a data folder holding only the national file
+        # gives it nothing prebuilt.
         from policyengine_simulation_executor import uk_local_authority_metadata
 
         monkeypatch.setattr(
@@ -385,6 +393,7 @@ class TestUkNationalIdentity:
         }
 
 
+@pytest.mark.usefixtures("no_area_routing")
 class TestUkPlan:
     def test_the_uk_plan_lists_one_national_year_file_per_year(self, inputs):
         plan = precompute.plan_artifacts_impl(BUCKET, UK)

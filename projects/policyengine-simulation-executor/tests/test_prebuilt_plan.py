@@ -17,7 +17,12 @@ from collections import Counter
 
 import pytest
 from fixtures.us_prebuilt_inputs import US_STATE_FIPS, install_us_prebuilt_inputs
-from policyengine_simulation_executor import artifact_keys, precompute
+from policyengine_simulation_executor import (
+    artifact_keys,
+    precompute,
+    precompute_planning,
+    uk_local_authority_metadata,
+)
 from policyengine_simulation_executor import simulation_runtime as runtime
 from policyengine_simulation_executor.artifact_store import ArtifactStore
 from policyengine_simulation_executor.baseline_artifacts import (
@@ -30,10 +35,16 @@ from policyengine_simulation_executor.precompute_models import (
     PrecomputePlan,
     YearFilePlanEntry,
 )
-from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
+from policyengine_simulation_executor.stage12_cache.levels import (
+    BaselineTarget,
+    DatasetLevel,
+    YearFileTarget,
+    prebuilt_for,
+)
 from policyengine_simulation_executor.stage12_runtime.partition import (
     US_REGION_GROUPS,
 )
+from test_simulation_output_fakes import TrackingRuntime
 
 BUCKET = "bucket-plan"
 YEARS = [2026, 2027, 2025]
@@ -276,6 +287,140 @@ class TestUsPlan:
 def test_a_country_without_settings_is_refused():
     with pytest.raises(ValueError, match="fr"):
         precompute.plan_artifacts_impl(BUCKET, "fr")
+
+
+UK_LOCAL_AREA_DATASET = "microcosm_dense"
+UK_LOCAL_AREA_FOLDER = "prebuilt/uk/microcosm_dense/all"
+
+
+def _route_uk_area_regions_to_a_local_area_dataset(inputs, monkeypatch):
+    inputs.uk_bundle.dataset_uris[UK_LOCAL_AREA_DATASET] = (
+        "hf://org/uk-repo/microcosm_dense.h5@rev-uk"
+    )
+    monkeypatch.setattr(
+        uk_local_authority_metadata,
+        "routed_uk_area_dataset_name",
+        lambda: UK_LOCAL_AREA_DATASET,
+    )
+
+
+def _uk_wide_breakdown_request(year):
+    return {
+        "country": "uk",
+        "scope": "macro",
+        "region": "uk",
+        "time_period": year,
+        "breakdown": "local_areas",
+    }
+
+
+class _StoppedAfterTheBaselineBuildError(Exception):
+    """Raised by a stubbed simulation build once the baseline's inputs are known."""
+
+
+def _baseline_id_a_breakdown_run_gets(monkeypatch, params):
+    """Return the baseline ID the runtime's breakdown path gives ``params``.
+
+    The run is set up as ``_run_local_area_breakdown_core`` sets it up, up to
+    the baseline's build, and the ID is the one ``_build_simulation`` would
+    give the dataset and region it was asked to build on.
+    """
+    built = []
+
+    def build_simulation(build_params, *, dataset_selection, policy, region, **_kwargs):
+        built.append((build_params, dataset_selection, policy, region))
+        raise _StoppedAfterTheBaselineBuildError
+
+    monkeypatch.setattr(runtime, "_load_dataset", lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(runtime, "_build_simulation", build_simulation)
+    monkeypatch.setattr(
+        uk_local_authority_metadata,
+        "detect_uk_area_dataset_metadata",
+        lambda _dataset, *, dataset_name: None,
+    )
+    country_module = runtime._country_module("uk")
+    region = runtime.resolve_region(
+        country_module=country_module, country="uk", params=params
+    )
+    with pytest.raises(_StoppedAfterTheBaselineBuildError):
+        runtime._uk_area_simulations(
+            params,
+            runtime=TrackingRuntime(),
+            country_module=country_module,
+            region=region,
+            policies=(None, None),
+        )
+    ((build_params, selection, policy, built_region),) = built
+    return deterministic_baseline_id(
+        BaselineIdentityRequest(
+            build_params,
+            country="uk",
+            dataset=selection,
+            policy=policy,
+            region_code=built_region.code,
+            scoping_strategy=built_region.scoping_strategy,
+            year=runtime.parse_year(build_params),
+        )
+    )
+
+
+def test_a_uk_wide_breakdowns_planned_baseline_id_is_the_id_its_run_gets(
+    inputs, monkeypatch
+):
+    _route_uk_area_regions_to_a_local_area_dataset(inputs, monkeypatch)
+    target = BaselineTarget(
+        country="uk",
+        level=DatasetLevel.LOCAL_AREA,
+        year=2027,
+        request=_uk_wide_breakdown_request(2027),
+        year_file=YearFileTarget(
+            country="uk",
+            level=DatasetLevel.LOCAL_AREA,
+            dataset=UK_LOCAL_AREA_DATASET,
+            year=2027,
+            subset=None,
+            folder=UK_LOCAL_AREA_FOLDER,
+        ),
+        label="UK-wide local-area breakdown",
+    )
+
+    identity = precompute_planning.baseline_target_identity(target)
+
+    assert (identity.year_file.dataset, identity.year_file.folder) == (
+        UK_LOCAL_AREA_DATASET,
+        UK_LOCAL_AREA_FOLDER,
+    )
+    assert identity.simulation_id == _baseline_id_a_breakdown_run_gets(
+        monkeypatch, _uk_wide_breakdown_request(2027)
+    )
+
+
+def test_the_uk_plan_has_one_uk_wide_breakdown_baseline_per_year(inputs, monkeypatch):
+    _route_uk_area_regions_to_a_local_area_dataset(inputs, monkeypatch)
+
+    plan = precompute.plan_artifacts_impl(BUCKET, "uk")
+
+    local_area_year_files = {
+        entry.year: entry
+        for entry in plan.year_files
+        if entry.level == DatasetLevel.LOCAL_AREA
+    }
+    breakdown_baselines = [
+        entry for entry in plan.baselines if entry.level == DatasetLevel.LOCAL_AREA
+    ]
+    assert [entry.year for entry in breakdown_baselines] == list(
+        prebuilt_for("uk").years
+    )
+    for entry in breakdown_baselines:
+        year_file = local_area_year_files[entry.year]
+        assert entry.request == _uk_wide_breakdown_request(entry.year)
+        assert entry.label == "UK-wide local-area breakdown"
+        assert entry.region == "national"
+        assert (entry.year_file_path, entry.year_file_filename, entry.folder) == (
+            year_file.path,
+            year_file.filename,
+            UK_LOCAL_AREA_FOLDER,
+        )
 
 
 SMALL_MANIFEST_JSON = """\

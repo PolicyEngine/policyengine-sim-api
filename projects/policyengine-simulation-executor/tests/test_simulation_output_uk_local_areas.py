@@ -407,6 +407,36 @@ def test_a_local_area_breakdown_runs_on_the_local_area_dataset_alone(monkeypatch
     assert run.dataset_load_attributes() == [{"dataset_role": "uk_area"}]
 
 
+@pytest.mark.parametrize("outcome", ["hit", "incomplete", "miss", None])
+def test_a_local_area_breakdown_records_its_baseline_artifact_outcome(
+    monkeypatch, outcome
+):
+    from policyengine_simulation_executor import simulation_runtime
+
+    run = _install_routed_uk_fakes(
+        monkeypatch, local_area_dataset=_routed_area_dataset()
+    )
+    build_fake = simulation_runtime._build_simulation
+
+    def build_with_outcome(params, **kwargs):
+        simulation = build_fake(params, **kwargs)
+        # The baseline is built first; a random-ID baseline has no outcome.
+        if len(run.builds) == 1 and outcome is not None:
+            simulation.artifact_outcome = outcome
+        return simulation
+
+    monkeypatch.setattr(simulation_runtime, "_build_simulation", build_with_outcome)
+
+    _run_simulation_impl_core(
+        {**_WALES_BREAKDOWN_PARAMS, "region": "uk"}, runtime=run.runtime
+    )
+
+    assert run.serialized == ["local_area_breakdown"]
+    assert [
+        value for name, value in run.runtime.context if name == "baseline_artifact"
+    ] == ([] if outcome is None else [outcome])
+
+
 def test_a_scotland_breakdown_resolves_against_the_installed_bundle(monkeypatch):
     # Only the dataset load, the simulations and the builder are faked: the
     # country module, region resolution, dataset selection, routing and the
@@ -501,6 +531,96 @@ def test_a_uk_wide_local_area_breakdown_simulates_the_whole_dataset(monkeypatch)
     assert run.loads == [_LOCAL_AREA_SELECTION]
     assert [build["scoping_strategy"] for build in run.builds] == [None, None]
     assert run.serialized == ["local_area_breakdown"]
+
+
+_DENSE_PREBUILT_FOLDER = (
+    "/opt/policyengine/data/prebuilt/uk/microcosm_uk_2024_25_dense/all"
+)
+
+
+def _run_routed_uk_with_image_lookup(monkeypatch, *, params, prebuilt):
+    """Run a routed UK request whose image lookup answers ``prebuilt``.
+
+    Returns the run, each lookup's run scope and the folder each dataset load
+    was given.
+    """
+    from policyengine_simulation_executor import simulation_runtime
+    from policyengine_simulation_executor.stage12_cache import levels
+
+    run = _install_routed_uk_fakes(
+        monkeypatch, local_area_dataset=_routed_area_dataset()
+    )
+    lookups = []
+    load_folders = []
+
+    def look_up_prebuilt_folder(scope, _data_folder):
+        lookups.append(scope)
+        return prebuilt
+
+    fake_load_dataset = simulation_runtime._load_dataset
+
+    def load_dataset_recording_its_folder(params, *, data_folder=None, **arguments):
+        load_folders.append(data_folder)
+        return fake_load_dataset(params, data_folder=data_folder, **arguments)
+
+    monkeypatch.setattr(levels, "prebuilt_dataset_folder", look_up_prebuilt_folder)
+    monkeypatch.setattr(
+        simulation_runtime, "_load_dataset", load_dataset_recording_its_folder
+    )
+    run.output = _run_simulation_impl_core(dict(params), runtime=run.runtime)
+    return SimpleNamespace(run=run, lookups=lookups, load_folders=load_folders)
+
+
+def _dataset_sources(run) -> list[str]:
+    return [value for key, value in run.runtime.context if key == "dataset_source"]
+
+
+_LOCAL_AREA_RUNS = [
+    pytest.param(_WALES_BREAKDOWN_PARAMS, id="wales-breakdown"),
+    pytest.param({**_WALES_BREAKDOWN_PARAMS, "region": "uk"}, id="uk-wide-breakdown"),
+    pytest.param(
+        {
+            **_WALES_NATIONAL_PARAMS,
+            "region": "constituency/E14001063",
+            "time_period": "2026",
+        },
+        id="one-constituency",
+    ),
+]
+
+
+@pytest.mark.parametrize("params", _LOCAL_AREA_RUNS)
+def test_a_local_area_run_reads_the_prebuilt_dense_file_and_reports_it(
+    monkeypatch, params
+):
+    from policyengine_simulation_executor.stage12_cache.levels import PrebuiltFolder
+
+    loaded = _run_routed_uk_with_image_lookup(
+        monkeypatch,
+        params=params,
+        prebuilt=PrebuiltFolder(
+            folder=_DENSE_PREBUILT_FOLDER, dataset_source="baked_local_area"
+        ),
+    )
+
+    (lookup,) = loaded.lookups
+    assert (lookup.country, lookup.year, lookup.dataset) == (
+        "uk",
+        2026,
+        _LOCAL_AREA_SELECTION,
+    )
+    assert loaded.load_folders == [_DENSE_PREBUILT_FOLDER]
+    assert _dataset_sources(loaded.run) == ["baked_local_area"]
+
+
+@pytest.mark.parametrize("params", _LOCAL_AREA_RUNS)
+def test_a_local_area_run_without_a_prebuilt_file_reports_on_demand(
+    monkeypatch, params
+):
+    loaded = _run_routed_uk_with_image_lookup(monkeypatch, params=params, prebuilt=None)
+
+    assert loaded.load_folders == [None]
+    assert _dataset_sources(loaded.run) == ["on_demand"]
 
 
 @pytest.mark.parametrize(

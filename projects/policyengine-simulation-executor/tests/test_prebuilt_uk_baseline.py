@@ -124,10 +124,13 @@ def _runtime_baseline_id(params: dict) -> str | None:
 
 
 class TestUkBaselineSettings:
-    def test_the_uk_precomputes_national_baselines(self):
+    def test_the_uk_precomputes_national_and_local_area_baselines(self):
         prebuilt = levels.prebuilt_for(UK)
 
-        assert prebuilt.baseline_levels == (DatasetLevel.NATIONAL,)
+        assert prebuilt.baseline_levels == (
+            DatasetLevel.NATIONAL,
+            DatasetLevel.LOCAL_AREA,
+        )
 
     @pytest.mark.usefixtures("inputs")
     @pytest.mark.parametrize("year", [2026, 2027, 2028])
@@ -148,9 +151,10 @@ class TestUkBaselineSettings:
         assert target.year_file == _national_year_file(year)
 
     @pytest.mark.usefixtures("inputs")
-    def test_nations_and_local_areas_precompute_no_baseline(self):
-        for level in (DatasetLevel.NATION, DatasetLevel.LOCAL_AREA):
-            assert levels.handler_for(UK, level).baseline_targets(2026) == []
+    def test_nations_precompute_no_baseline(self):
+        # The local-area level's UK-wide breakdown baseline is pinned in
+        # test_prebuilt_levels.
+        assert levels.handler_for(UK, DatasetLevel.NATION).baseline_targets(2026) == []
 
 
 @pytest.mark.usefixtures("inputs")
@@ -206,7 +210,7 @@ def test_a_precomputed_baseline_carries_the_columns_a_uk_wide_request_asks_for()
     assert precomputed.extra_variables["household"][0] == "gov_tax"
 
 
-@pytest.mark.usefixtures("inputs")
+@pytest.mark.usefixtures("inputs", "no_area_routing")
 class TestTheUkPlan:
     """The precompute plan, over the UK years and their national year files."""
 
