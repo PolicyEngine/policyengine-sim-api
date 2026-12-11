@@ -104,8 +104,9 @@ release's household functions serve calculations once
 
 The household routes call each household function's name as a method of
 its country's Modal class (`HouseholdWorkerUS`, `HouseholdWorkerUK`), whose
-containers start from a memory snapshot with the household model loaded, or
-as the plain function in an app deployed before the classes. In production,
+containers start from a memory snapshot with the household model loaded.
+An app deployed before the classes, which has only plain functions of those
+names, can't serve household calculations. In production,
 each household class keeps one container running, and stops extra
 containers after ten idle minutes; staging keeps none, with Modal's 60
 seconds. Each caller of the reusable deploy sets these with the
@@ -114,12 +115,7 @@ seconds. Each caller of the reusable deploy sets these with the
 moves, `lower_replaced_household_containers` sets the default's household
 classes to that minimum and every other deployed v2 app's classes and
 functions to 0, so only the default's containers keep running. The executor's README describes the
-job and the cases it leaves to the next deployment. A call that falls back
-to the plain function logs, at INFO, the app that has no household class.
-A revision from before the classes calls only the plain functions, which in
-an app deployed with the classes keep no container running, so its household
-calculations there after a quiet minute wait for the model to load; the executor's README lists when that
-revision serves traffic.
+job and the cases it leaves to the next deployment.
 
 ### The staging household check
 

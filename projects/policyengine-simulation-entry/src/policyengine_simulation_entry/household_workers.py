@@ -7,9 +7,9 @@ that bundle, and the household function refuses any other. The manifest is a
 Modal Dict, read through the contract's ``V2ManifestLoader``. Each call starts
 with ``spawn``, so the route waits only for Modal to accept it, on the method
 of the function's name on its country's Modal class, whose containers start
-from a memory snapshot with the household model loaded. An app deployed
-before those classes, which the manifest's default can name after a move or
-a rollback, has only the plain function, which is called instead.
+from a memory snapshot with the household model loaded. The method is
+reached only through its class: an app deployed before the classes, which
+has only a plain function of that name, can't serve household calculations.
 
 This is the household path's own Modal access, apart from the Stage 12
 comparison path's.
@@ -17,7 +17,6 @@ comparison path's.
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -35,8 +34,6 @@ if TYPE_CHECKING:
         V2ManifestStore,
         V2VersionManifest,
     )
-
-logger = logging.getLogger(__name__)
 
 
 class HouseholdFunctionUnavailableError(LookupError):
@@ -178,7 +175,7 @@ class ModalHouseholdFunctionCaller:
     """Start household calls on Modal, by application and function name.
 
     A call starts on the method of that name of the country's household
-    class, or, in an app deployed before the classes, on the plain function.
+    class.
     """
 
     def __init__(self, environment: str) -> None:
@@ -249,7 +246,7 @@ class ModalHouseholdFunctionCaller:
     async def _spawn(
         self, worker: HouseholdWorker, payload: dict[str, Any], **keywords: object
     ) -> str:
-        household_calculation = await self._household_calculation(worker)
+        household_calculation = self._household_calculation(worker)
         call = await household_calculation.spawn.aio(payload, **keywords)
         call_id = getattr(call, "object_id", None)
         if not isinstance(call_id, str) or not call_id:
@@ -257,33 +254,22 @@ class ModalHouseholdFunctionCaller:
             raise RuntimeError(msg)
         return call_id
 
-    async def _household_calculation(self, worker: HouseholdWorker) -> modal.Function:
-        """Return the class method of the function's name, or the plain function.
+    def _household_calculation(self, worker: HouseholdWorker) -> modal.Function:
+        """Return the method of the function's name on its household class.
 
-        Only a class the app doesn't define falls back to the function; any
-        other failure is raised, and a call is never started on both.
+        Modal looks the class up when the method spawns, so an app without
+        it, such as one deployed before the household calculations were
+        classes, fails the spawn with Modal's ``NotFoundError``. A name the
+        contract maps to no class is started as a function of the app.
         """
         class_name = household_worker_class_name(worker.function_name)
-        if class_name is not None:
-            household_class = modal.Cls.from_name(
+        if class_name is None:
+            return modal.Function.from_name(
                 worker.application_name,
-                class_name,
+                worker.function_name,
                 environment_name=self._environment,
             )
-            try:
-                await household_class.hydrate.aio()
-            except modal.exception.NotFoundError:
-                # Such a call has no snapshot and may wait for a container.
-                logger.info(
-                    "%s has no household class %s; calling its function %s",
-                    worker.application_name,
-                    class_name,
-                    worker.function_name,
-                )
-            else:
-                return getattr(household_class(), worker.function_name)
-        return modal.Function.from_name(
-            worker.application_name,
-            worker.function_name,
-            environment_name=self._environment,
+        household_class = modal.Cls.from_name(
+            worker.application_name, class_name, environment_name=self._environment
         )
+        return getattr(household_class(), worker.function_name)

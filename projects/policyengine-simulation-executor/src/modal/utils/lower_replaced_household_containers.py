@@ -1,13 +1,14 @@
 """Keep household containers running only in the v2 default's app.
 
 The simulation service sends household calculations only to the v2 version
-manifest's default worker: to its household classes' methods
-(``HouseholdWorkerUS``, ``HouseholdWorkerUK``), or, in an app deployed before
-the classes, to its household functions of the same names. A deploy of
+manifest's default worker, and only to its household classes' methods
+(``HouseholdWorkerUS``, ``HouseholdWorkerUK``). A deploy of
 ``src/modal/v2_app.py`` gives each household class its environment's minimum
-container count (``src/modal/v2_household_scaling.py``; one in production),
-and its plain household functions none; apps deployed before the classes
-gave the functions that minimum. Every .py version's v2 app stays deployed.
+container count (``src/modal/v2_household_scaling.py``; one in production).
+Apps deployed before the classes have only plain household functions of the
+methods' names, and gave them that minimum. Every .py version's v2 app stays
+deployed, those apps included. This script only changes minimums and never
+runs a calculation, so it still reaches those apps' functions by name.
 So once a deploy has moved the default, the deploy workflow runs this, which,
 through Modal's ``Obj.update_autoscaler`` for a class and
 ``Function.autoscaler.update`` for a function:

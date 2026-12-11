@@ -11,9 +11,10 @@ the Stage 12 report coordinator and simulation workers, it defines a
 household calculation for each country, ``calculate_household_us`` and
 ``calculate_household_uk``, in an image without datasets: a method of a
 Modal class (``HouseholdWorkerUS``, ``HouseholdWorkerUK``) whose containers
-restore from a memory snapshot with the country's household model loaded,
-and a plain function of the same name for callers deployed before the
-classes. A call calculates one household under one policy, and records it on
+restore from a memory snapshot with the country's household model loaded.
+The app defines no plain function of these names; callers find each class in
+``policyengine_simulation_contract.household_execution``. A call calculates
+one household under one policy, and records it on
 the household job it names; or it calculates a household report run's
 baseline and, if it has one, its reform, and records them on the report run
 and its simulation runs. Both record with the Modal worker role's database
@@ -581,7 +582,7 @@ def coordinate_report(
         runtime.shutdown()
 
 
-# The household classes' and functions' options; their sizing is in
+# The household classes' options; their sizing is in
 # src/modal/v2_worker_resources.py.
 _HOUSEHOLD_OPTIONS: dict[str, Any] = {
     "image": household_image,
@@ -721,47 +722,3 @@ class HouseholdWorkerUK(_V2HouseholdModelLoadedBeforeSnapshot):
             household_report_run_id=household_report_run_id,
             household_run_calculation_id=household_run_calculation_id,
         )
-
-
-# The plain functions serve callers deployed before the classes, such as the
-# simulation service's revision kept for rollback. They load the model at a
-# container's first call and keep no container running; a later D2 task
-# removes them.
-@app.function(**_HOUSEHOLD_OPTIONS, min_containers=0)
-def calculate_household_us(
-    payload: dict,
-    *,
-    observability_context: dict | None = None,
-    household_job_id: str | None = None,
-    household_report_run_id: str | None = None,
-    household_run_calculation_id: str | None = None,
-) -> dict:
-    """Calculate one US household call, as ``HouseholdWorkerUS`` does."""
-    return _run_household_calculation(
-        "us",
-        payload,
-        observability_context=observability_context,
-        household_job_id=household_job_id,
-        household_report_run_id=household_report_run_id,
-        household_run_calculation_id=household_run_calculation_id,
-    )
-
-
-@app.function(**_HOUSEHOLD_OPTIONS, min_containers=0)
-def calculate_household_uk(
-    payload: dict,
-    *,
-    observability_context: dict | None = None,
-    household_job_id: str | None = None,
-    household_report_run_id: str | None = None,
-    household_run_calculation_id: str | None = None,
-) -> dict:
-    """Calculate one UK household call, as ``HouseholdWorkerUK`` does."""
-    return _run_household_calculation(
-        "uk",
-        payload,
-        observability_context=observability_context,
-        household_job_id=household_job_id,
-        household_report_run_id=household_report_run_id,
-        household_run_calculation_id=household_run_calculation_id,
-    )

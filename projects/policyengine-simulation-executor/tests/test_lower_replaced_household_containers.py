@@ -1033,7 +1033,7 @@ def _both_classes(*versions: str) -> frozenset[tuple[str, str]]:
 
 def test_the_defaults_household_classes_keep_its_containers(capsys):
     # The simulation service calls the classes, so the default's minimum
-    # goes to them; its plain functions keep none, as deployed.
+    # goes to them, and nothing is set on its functions.
     fake = FakeModal(
         store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
         app_list=_app_list(
@@ -1075,8 +1075,8 @@ def test_a_replaced_app_has_its_household_classes_and_functions_lowered(capsys):
     assert fake.classes_set_on(v2_application_name(OLDER)) == [
         (class_name, {"min_containers": 0}) for class_name in HOUSEHOLD_CLASSES
     ]
-    # Callers deployed before the classes still reach the plain functions,
-    # which an older deploy may have kept containers for.
+    # A replaced app's plain functions are lowered too: an app deployed
+    # before the classes kept its containers there.
     assert fake.lowered() == _both_functions(OLDER)
     output = capsys.readouterr().out
     for class_name in HOUSEHOLD_CLASSES:
@@ -1086,8 +1086,9 @@ def test_a_replaced_app_has_its_household_classes_and_functions_lowered(capsys):
 def test_a_default_without_household_classes_keeps_containers_in_its_functions(
     capsys,
 ):
-    # A rollback or a move can make an app deployed before the classes the
-    # default; the simulation service then calls its plain functions.
+    # A move by hand can make an app deployed before the classes the default.
+    # The simulation service can't call its plain functions, but the script,
+    # which only changes minimums, still reaches them by name.
     fake = FakeModal(
         store=_manifest_store(versions=(OLDER, NEWEST), default=OLDER),
         app_list=_app_list(

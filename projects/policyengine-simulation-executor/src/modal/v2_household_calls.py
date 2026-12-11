@@ -2,7 +2,7 @@
 
 ``calculate_household_us`` and ``calculate_household_uk`` in
 ``src/modal/v2_app.py``, as ``HouseholdWorkerUS`` and ``HouseholdWorkerUK``
-methods and as plain functions, pass each call here with their container's
+methods, pass each call here with their container's
 observability runtime and call counter, their application's name and the
 call's Modal call ID.
 A call names at most one row: a household job, a household report run or an

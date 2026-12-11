@@ -479,9 +479,13 @@ def household_callable_name(country: str) -> str:
 # The v2 application defines each household calculation as a method of a Modal
 # class, whose containers start from a memory snapshot taken with the
 # country's household model loaded. Each method keeps the household function's
-# name, which the v2 version manifest stores. Apps deployed before the classes
-# define the calculations only as plain functions of these names, and the v2
-# application keeps those functions for callers deployed before the classes.
+# name, which the v2 version manifest stores, so callers keep the stored name
+# and look its class up here. The simulation service and the deploy's release
+# validation start household calculations only through these classes. Apps
+# deployed before the classes define the calculations only as plain functions
+# of these names, so those calls fail there; only the deploy step that sets
+# household container minimums still reaches those functions, by name, to
+# change their minimum.
 _HOUSEHOLD_WORKER_CLASS_BY_CALLABLE = MappingProxyType(
     {
         "calculate_household_us": "HouseholdWorkerUS",

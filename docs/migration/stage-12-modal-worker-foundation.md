@@ -975,9 +975,10 @@ deployment validation's household under current law, with no telemetry and
 no Secret (`src/modal/v2_household_snapshot.py`). The method keeps the
 function's name, which the v2 version manifest's `household_callable`
 stores, and the contract's `household_worker_class_name` names its class.
-The Simulation Entrypoint and deployment validation call the method; the
-Simulation Entrypoint calls the plain function of the same name, which the
-application also keeps, only in an application deployed before the classes.
+The Simulation Entrypoint and deployment validation call only the method:
+the application defines no plain function of that name, and an application
+deployed before the classes, which has only the plain function, can't serve
+household calculations.
 Each call records how its container started and its number in that
 container (`container_start` and `container_call_number`).
 
@@ -1102,10 +1103,9 @@ counting from a row's first claim or, while it is pending, its creation.
   image at deployment.
 - Limits: 2 CPUs, 4,096 MiB of reserved and 16,384 MiB of maximum memory, a
   900-second timeout, no retries, and a Modal `max_containers` value of 20,
-  for each class and plain function.
+  for each class.
 - A class's container starts with its country's model loaded, from the
-  memory snapshot. A plain function's container loads the model at its first
-  call and keeps it for later calls.
+  memory snapshot.
 
 Deployment validation calls each household class's method with a one-adult,
 current-law household and requires a successful calculation with the deployed

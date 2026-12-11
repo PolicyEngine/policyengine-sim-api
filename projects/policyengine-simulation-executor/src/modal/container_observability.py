@@ -1,8 +1,8 @@
 """One observability runtime for the whole Modal container a function runs in.
 
 The v2 app's household calculations (``calculate_household_us`` and
-``calculate_household_uk``, methods of the household classes and plain
-functions) answer in a few seconds. Building a runtime at the
+``calculate_household_uk``, methods of the household classes) answer in a
+few seconds. Building a runtime at the
 start of each call and shutting it down before answering, as the v2 app's
 other functions do, added about 2.8 s to a warm US household call on
 production (measured on 2026-12-02): the shutdown waits up to 2 s for the

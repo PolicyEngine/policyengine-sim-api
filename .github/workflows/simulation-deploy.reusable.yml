@@ -666,8 +666,7 @@ jobs:
           POLICYENGINE_OTEL_GOOGLE_AUDIENCE: ${{ vars.OBSERVABILITY_OTLP_GOOGLE_AUDIENCE }}
           # The containers each household class keeps running, and how long
           # extra ones stay idle, read when the app is deployed
-          # (src/modal/v2_household_scaling.py). The app's plain household
-          # functions, kept for callers deployed before the classes, keep none.
+          # (src/modal/v2_household_scaling.py).
           HOUSEHOLD_FUNCTION_MIN_CONTAINERS: ${{ inputs.household_function_min_containers }}
           HOUSEHOLD_FUNCTION_SCALEDOWN_WINDOW_SECONDS: ${{ inputs.household_function_scaledown_window_seconds }}
         run: uv run --frozen modal deploy --env="${{ inputs.modal_environment }}" src/modal/v2_app.py
