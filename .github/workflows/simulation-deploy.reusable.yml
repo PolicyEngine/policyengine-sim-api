@@ -1265,9 +1265,10 @@ jobs:
     # Each .py version's v2 app stays deployed, and a deploy gives its
     # household classes (household functions, in apps deployed before the
     # classes) the environment's minimum container count, one in production.
-    # The simulation service calls only the v2 default's, so once the default
-    # has moved, this sets the default's household classes, or functions, to
-    # that minimum (an earlier run may have set them to 0, and a rerun of
+    # The simulation service calls only the v2 default's household classes, so
+    # once the default has moved, this sets the default's household classes
+    # (or, in an app deployed before them, its household functions, which this
+    # job still reaches by name) to that minimum (an earlier run may have set them to 0, and a rerun of
     # failed jobs can make them the default without deploying them) and every
     # other deployed v2 app's household classes and functions to 0. Its own job, after the default job
     # succeeded, so a failed run puts back no Stage 12 default. A failure

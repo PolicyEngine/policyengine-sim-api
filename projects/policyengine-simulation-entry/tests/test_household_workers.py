@@ -305,10 +305,9 @@ async def test_an_app_without_the_household_class_fails_the_call_and_starts_no_f
     modal_functions, modal_household_classes
 ):
     # An app deployed before the household calculations were classes defines
-    # them only as plain functions. The default is such an app only after
-    # someone moves the default back to one, or redeploys the default's own
-    # .py version from a commit before the classes. Callers start household
-    # calculations only through the classes.
+    # them only as plain functions; the default names one after a move back
+    # by hand, or after a deploy from a commit before the classes. Callers
+    # start household calculations only through the classes.
     looked_up_functions, function = modal_functions
     _looked_up_classes, household_class = modal_household_classes
     household_class.deployed = False

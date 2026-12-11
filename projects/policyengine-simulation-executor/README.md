@@ -322,8 +322,9 @@ functions.
 
 An app deployed before the classes has only plain household functions, so
 it can't serve household calculations, and neither can a simulation service
-revision deployed before the classes, which calls only those functions. The
-default is such an app only after one of these:
+revision deployed before the classes, which calls only those functions. Any
+step that leaves the manifest's default on an app deployed from a commit
+before the classes stops household calculations, for example:
 
 - someone moves the manifest's default back to such an app by hand;
 - "Re-run failed jobs" on a deployment from before the classes moves the
@@ -331,7 +332,10 @@ default is such an app only after one of these:
 - the default's own policyengine.py version is deployed again from a commit
   before the classes (a rerun of that deployment's `deploy_stage12_v2` job,
   or a deploy started from that commit), which replaces the default's app in
-  place with one that has no classes.
+  place with one that has no classes;
+- a deploy started from a commit before the classes, such as an older branch
+  dispatched to staging, whose policyengine.py version is newer than the
+  default's, moves the default to its own app.
 
 Every policyengine.py version's v2 app stays deployed, and the simulation
 service calls only the default worker's household classes. So after
