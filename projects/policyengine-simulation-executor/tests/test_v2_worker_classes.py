@@ -93,8 +93,16 @@ def test_the_v2_simulation_workers_are_classes_restored_from_memory_snapshots(
     monkeypatch,
 ) -> None:
     v2_app = _load_v2_app(monkeypatch)
+    simulation_classes = {
+        worker_class_name(method_name) for method_name in WORKER_METHOD_NAMES
+    }
 
-    assert dict(v2_app.app.cls_calls) == {
+    # The household classes are tested in tests/test_v2_household_worker_classes.py.
+    assert {
+        class_name: options
+        for class_name, options in v2_app.app.cls_calls
+        if class_name in simulation_classes
+    } == {
         worker_class_name(method_name): {**options, "enable_memory_snapshot": True}
         for method_name, options in _expected_worker_options(v2_app).items()
     }
@@ -136,11 +144,16 @@ def test_each_v2_worker_class_has_one_snapshot_hook_and_one_restore_hook(
     enter_hooks = v2_app.modal.lifecycle_hooks.enter_hooks
     snapshot_hooks = [method for method, snap in enter_hooks if snap]
     restore_hooks = [method for method, snap in enter_hooks if not snap]
-    assert len(snapshot_hooks) == 1
+    # The household classes have a snapshot hook of their own
+    # (tests/test_v2_household_worker_classes.py); every class shares the
+    # restore hook.
     assert len(restore_hooks) == 1
     for method_name in WORKER_METHOD_NAMES:
         worker_class = _worker_class(v2_app, method_name)
-        assert worker_class.load_country_models is snapshot_hooks[0]
+        assert worker_class.load_country_models in snapshot_hooks
+        assert [
+            hook for hook in snapshot_hooks if hasattr(worker_class, hook.__name__)
+        ] == [worker_class.load_country_models]
         assert worker_class.reseed_random_after_restore is restore_hooks[0]
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from policyengine_simulation_contract.household_execution import (
     HouseholdExecutionRequest,
@@ -166,3 +168,68 @@ def test_a_household_function_that_does_not_calculate_stops_publication(
         )
 
     assert [name for name, _ in household_functions.calls] == ["calculate_household_us"]
+
+
+class _FinishedCall:
+    """A spawned Modal call whose result is ready."""
+
+    object_id = "fc-household-validation"
+
+    def __init__(self, calls: list[tuple]) -> None:
+        self.calls = calls
+
+    def get(self, *, timeout: int) -> dict:
+        self.calls.append(("get", timeout))
+        return {"status": "succeeded"}
+
+
+def test_a_household_validation_runs_the_method_on_its_countrys_class(
+    monkeypatch,
+) -> None:
+    # The release validates what the simulation service calls: the class
+    # restored from a memory snapshot. The app it validates was just
+    # deployed from this code, so a missing class fails the release.
+    calls: list[tuple] = []
+
+    def spawn(*arguments):
+        calls.append(("spawn", arguments))
+        return _FinishedCall(calls)
+
+    def class_from_name(application_name, class_name, *, environment_name):
+        calls.append(("class", application_name, class_name, environment_name))
+        return lambda: SimpleNamespace(
+            calculate_household_uk=SimpleNamespace(spawn=spawn)
+        )
+
+    def function_from_name(*_arguments, **_keywords):
+        msg = "the release validates the class, not the plain function"
+        raise AssertionError(msg)
+
+    monkeypatch.setattr(
+        validation,
+        "modal",
+        SimpleNamespace(
+            Cls=SimpleNamespace(from_name=class_from_name),
+            Function=SimpleNamespace(from_name=function_from_name),
+        ),
+    )
+
+    outcome, invocation_id = validation._call_household_function(
+        application_name="policyengine-simulation-v2-py-test",
+        function_name="calculate_household_uk",
+        environment="staging",
+        payload={"country": "uk"},
+    )
+
+    assert outcome == {"status": "succeeded"}
+    assert invocation_id == "fc-household-validation"
+    assert calls == [
+        (
+            "class",
+            "policyengine-simulation-v2-py-test",
+            "HouseholdWorkerUK",
+            "staging",
+        ),
+        ("spawn", ({"country": "uk"},)),
+        ("get", 1_000),
+    ]
