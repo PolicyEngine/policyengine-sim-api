@@ -8,7 +8,7 @@ the cache's own ``stage12-*`` identity and records whether the bucket holds it.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import NAMESPACE_URL, uuid5
 
 from policyengine_simulation_contract.stage12_bundle import SUPPORTED_COUNTRIES
@@ -27,12 +27,14 @@ from policyengine_simulation_contract.stage12_execution import (
 
 from policyengine_simulation_executor.simulation_runtime import (
     _country_module,
-    _resolve_dataset_selection,
     resolve_region,
 )
 from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
 from policyengine_simulation_executor.stage12_runtime.cached_simulation import (
     qualifying_cache_identity,
+)
+from policyengine_simulation_executor.stage12_runtime.local_area_datasets import (
+    run_dataset_selection,
 )
 from policyengine_simulation_executor.stage12_runtime.output_planning import (
     plan_simulation_input,
@@ -43,9 +45,14 @@ from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
     simulation_runtime_params,
 )
 
-from .cache_levels import cache_baseline_levels, cache_year_file_levels
+from .cache_levels import (
+    WHOLE_DATASET_LEVELS,
+    cache_baseline_levels,
+    cache_year_file_levels,
+)
 from .keys import (
     Stage12BaselineCacheIdentity,
+    Stage12DatasetCacheIdentity,
     Stage12StateDatasetCacheIdentity,
     canonical_digest,
     collect_dataset_identity,
@@ -114,6 +121,72 @@ def country_prebuilt(country: str) -> CountryPrebuilt:
     return prebuilt
 
 
+# The plan entry level each whole-dataset level's baselines are listed under.
+WHOLE_DATASET_ENTRY_LEVELS: dict[DatasetLevel, Literal["national", "local_area"]] = {
+    DatasetLevel.NATIONAL: "national",
+    DatasetLevel.LOCAL_AREA: "local_area",
+}
+
+
+def whole_year_file_targets(country: str, year: int) -> list[YearFileTarget]:
+    """Return the whole-dataset year files the cache builds for ``year``, by level.
+
+    Every cache year-file level but the state level, whose files are subsets
+    and need the country model to list. Each target's folder names its
+    dataset, so no two share a folder.
+    """
+    prebuilt = country_prebuilt(country)
+    return [
+        target
+        for level in cache_year_file_levels(country)
+        if level is not DatasetLevel.STATE
+        for target in prebuilt.handlers[level].year_file_targets(year)
+        if target.subset is None
+    ]
+
+
+def whole_year_file_target(country: str, year: int, folder: str) -> YearFileTarget:
+    """Return the whole-dataset year file the cache builds in ``folder`` for ``year``.
+
+    Raises ``RuntimeError`` when the handlers plan none there.
+    """
+    targets = [
+        target
+        for target in whole_year_file_targets(country, year)
+        if target.folder == folder
+    ]
+    if len(targets) != 1:
+        msg = f"The {country} handlers plan no {year} year file in {folder}"
+        raise RuntimeError(msg)
+    return targets[0]
+
+
+def whole_year_file_identity(target: YearFileTarget) -> Stage12DatasetCacheIdentity:
+    """Return the cache identity of a whole-dataset year file target."""
+    return collect_dataset_identity(
+        load_stage12_bundle(),
+        country=bundle_country(target.country),
+        year=target.year,
+        dataset=target.dataset,
+    )
+
+
+def level_year_file(country: str, level: DatasetLevel, year: int) -> YearFileTarget:
+    """Return the one whole-dataset year file ``level``'s handler plans for ``year``."""
+    targets = [
+        target
+        for target in country_prebuilt(country).handlers[level].year_file_targets(year)
+        if target.subset is None
+    ]
+    if len(targets) != 1:
+        msg = (
+            f"The {country} {level} handler plans {len(targets)} whole year files "
+            f"for {year}, not one"
+        )
+        raise RuntimeError(msg)
+    return targets[0]
+
+
 def _bundle_identity(country: CountryId) -> CacheBundleIdentity:
     resolved = load_stage12_bundle()
     country_bundle = next(
@@ -131,14 +204,20 @@ def _bundle_identity(country: CountryId) -> CacheBundleIdentity:
 
 
 def _planned_pair(
-    year: int, country: CountryId = "us", region: str | None = None
+    year: int,
+    country: CountryId = "us",
+    region: str | None = None,
+    *,
+    dataset_name: str | None = None,
 ) -> tuple[PlannedSimulationExecutionInput, PlannedSimulationExecutionInput]:
     """Return the planned baseline and reform of a cache request.
 
     ``region`` None plans the whole country on its default dataset, which a
     region group then scopes. A region plans that region as the entry
     service sends it: on the dataset the bundle names for the region's type,
-    or the default dataset when it names none.
+    or the default dataset when it names none. ``dataset_name`` names the
+    bundle dataset instead, as the entry service names the UK's dense dataset for a
+    local-area report; its provenance and population then name that dataset.
     """
     resolved = load_stage12_bundle()
     country_bundle = next(
@@ -149,6 +228,8 @@ def _planned_pair(
         dataset_identity = (
             country_bundle.dataset_for_region(region) or country_bundle.default_dataset
         )
+    if dataset_name is not None:
+        dataset_identity = dataset_name
     dataset = next(
         (item for item in country_bundle.datasets if item.identity == dataset_identity),
         None,
@@ -176,10 +257,12 @@ def _planned_pair(
             content_sha256=dataset.sha256,
         )
     )
-    evaluation_id = uuid5(
-        NAMESPACE_URL,
-        f"stage12-cache:{year}" if region is None else f"stage12-cache:{year}:{region}",
+    evaluation_name = (
+        f"stage12-cache:{year}" if region is None else f"stage12-cache:{year}:{region}"
     )
+    if dataset_name is not None:
+        evaluation_name = f"{evaluation_name}:{dataset_name}"
+    evaluation_id = uuid5(NAMESPACE_URL, evaluation_name)
 
     def simulation(role: SimulationRole) -> SimulationExecutionInput:
         return SimulationExecutionInput(
@@ -236,6 +319,23 @@ def state_planned_simulation(
     return reform_input if reform else baseline
 
 
+def planned_region_simulation(
+    year: int,
+    region: str,
+    *,
+    reform: bool = False,
+    country: CountryId = "us",
+) -> PlannedSimulationExecutionInput:
+    """Return the year's planned baseline, or reform, of one region of ``country``.
+
+    It is the request a report of that region sends: its region code, no
+    region group, and the dataset the bundle names for the region's type,
+    or the default dataset, as for a UK nation.
+    """
+    baseline, reform_input = _planned_pair(year, country, region)
+    return reform_input if reform else baseline
+
+
 def planned_simulation(
     year: int,
     level: DatasetLevel | str,
@@ -244,12 +344,16 @@ def planned_simulation(
     reform: bool = False,
     country: CountryId = "us",
 ) -> PlannedSimulationExecutionInput:
-    """Return the planned baseline, or reform, of a group or a state baseline.
+    """Return the planned baseline, or reform, of a group, state or whole dataset.
 
     A ``state_group`` level scopes the country to ``region_codes``; a
-    ``state`` level plans its one region. Raises ``RuntimeError`` for a
-    level the v2 cache has no key for, and ``ValueError`` for a state level
-    given other than one region.
+    ``state`` level plans its one region. A ``national`` or ``local_area``
+    level plans the whole country, as a UK-wide report sends it, on the
+    dataset of the level's year file: the default dataset, or the dense
+    dataset a local-area report names. Raises ``RuntimeError`` for a level
+    the v2 cache has no key for, and ``ValueError`` for a state level given
+    other than one region, or a whole-dataset level given other than the
+    country.
     """
     if DatasetLevel(level) is DatasetLevel.STATE_GROUP:
         return scoped_planned_simulation(
@@ -262,6 +366,13 @@ def planned_simulation(
         return state_planned_simulation(
             year, region_codes[0], reform=reform, country=country
         )
+    if DatasetLevel(level) in WHOLE_DATASET_LEVELS:
+        if region_codes != (country,):
+            msg = f"A {level} baseline names {country!r}, not {list(region_codes)}"
+            raise ValueError(msg)
+        dataset = level_year_file(country, DatasetLevel(level), year).dataset
+        baseline, reform_input = _planned_pair(year, country, dataset_name=dataset)
+        return reform_input if reform else baseline
     msg = f"The {country} cache has no v2 cache key for {level} baselines"
     raise RuntimeError(msg)
 
@@ -275,11 +386,13 @@ def baseline_identity(
 ) -> tuple[PlannedSimulationExecutionInput, Stage12BaselineCacheIdentity]:
     """Return a planned baseline and the identity its worker reads it under.
 
-    ``region_codes`` are a region group's codes, or a state's one region code
-    with ``level`` ``state``. The identity comes from ``qualifying_cache_identity``,
-    the rule the worker applies to the same request, so the precompute
-    writes each baseline under the name the worker looks it up by. Raises
-    ``RuntimeError`` when that rule gives the planned baseline no identity.
+    ``region_codes`` are a region group's codes, a state's one region code
+    with ``level`` ``state``, or the country's code with a whole-dataset
+    level. The region and dataset are resolved, and the identity given, by
+    the rules the worker applies to the same request (``run_dataset_selection``
+    and ``qualifying_cache_identity``), so the precompute writes each
+    baseline under the name the worker looks it up by. Raises
+    ``RuntimeError`` when those rules give the planned baseline no identity.
     """
     from policyengine_simulation_executor.spm import normalize_runtime_spm
 
@@ -289,7 +402,7 @@ def baseline_identity(
     region = resolve_region(
         country_module=country_module, country=country, params=params
     )
-    selection = _resolve_dataset_selection(params, region_resolution=region)
+    selection = run_dataset_selection(params, region=region, simulation=simulation)
     identity = qualifying_cache_identity(
         simulation,
         resolved=load_stage12_bundle(),
@@ -348,6 +461,15 @@ def _key_free_target_problem(
         return None
     if target.level is DatasetLevel.STATE and target.subset is not None:
         return None
+    if target.level is DatasetLevel.LOCAL_AREA and target.subset is None:
+        country_bundle = next(
+            item for item in resolved.bundle.countries if item.country == target.country
+        )
+        # The dense dataset the release routes UK area regions to; the
+        # default dataset's whole year file is the national level's.
+        if target.dataset == country_bundle.default_dataset:
+            return f"a local-area year file of the default dataset {target.dataset}"
+        return None
     return f"a {target.level} year file of {target.dataset}"
 
 
@@ -363,7 +485,9 @@ def _year_file_entry(
         raise RuntimeError(msg)
     country = bundle_country(target.country)
     if target.subset is None:
-        identity = collect_dataset_identity(resolved, country=country, year=target.year)
+        identity = collect_dataset_identity(
+            resolved, country=country, year=target.year, dataset=target.dataset
+        )
     else:
         identity = collect_state_dataset_identity(
             resolved,
@@ -410,9 +534,12 @@ def _baseline_entries(
 ) -> list[BaselinePlanEntry]:
     """Plan each baseline the cache precomputes for ``year``, in level order.
 
-    Each level's baselines follow in its handler's order: the region groups,
-    then the states. A state's baseline is keyed on, and sits beside, its
-    state year file, so the cache must build state year files to plan one.
+    Each level's baselines follow in its handler's order: for the US the
+    region groups, then the states; for the UK the UK-wide run on the
+    national year file, then on the local-area one. A state's baseline is
+    keyed on, and sits beside, its state year file, so the cache must build
+    state year files to plan one; a whole-dataset baseline likewise sits
+    beside its dataset's year file.
     """
     entries = []
     country = bundle_country(prebuilt.country)
@@ -421,6 +548,10 @@ def _baseline_entries(
             entries.extend(_group_baseline_entries(prebuilt, year, store, country))
         elif level is DatasetLevel.STATE:
             entries.extend(_state_baseline_entries(prebuilt, year, store, country))
+        elif level in WHOLE_DATASET_LEVELS:
+            entries.extend(
+                _whole_dataset_baseline_entries(prebuilt, level, year, store, country)
+            )
         else:
             msg = (
                 f"The {prebuilt.country} cache has no v2 cache key for {level} "
@@ -449,6 +580,54 @@ def _group_baseline_entries(
                 level=DatasetLevel.STATE_GROUP.value,
                 segment_index=index,
                 region_codes=group,
+                digest=identity.digest,
+                path=identity.store_path,
+                filename=identity.filename,
+                folder=target.year_file.folder,
+                simulation_id=identity.simulation_id,
+                output_plan_sha256=stage12_output_plan_sha256(simulation.output_plan),
+                exists=store.exists(identity.store_path),
+            )
+        )
+    return entries
+
+
+def _whole_dataset_baseline_entries(
+    prebuilt: CountryPrebuilt,
+    level: DatasetLevel,
+    year: int,
+    store: Stage12CacheStore,
+    country: CountryId,
+) -> list[BaselinePlanEntry]:
+    """Plan the UK-wide baseline on each of ``level``'s year files for ``year``.
+
+    Raises ``RuntimeError`` when the cache builds no year file of the level,
+    or a baseline's identity names another year file than its target's.
+    """
+    if level not in cache_year_file_levels(prebuilt.country):
+        msg = (
+            f"The {prebuilt.country} cache's {level} baselines need its {level} "
+            "year files, which it does not build"
+        )
+        raise RuntimeError(msg)
+    entries = []
+    for target in prebuilt.handlers[level].baseline_targets(year):
+        region = str(target.request["region"])
+        simulation, identity = baseline_identity(
+            year, (region,), country=country, level=level
+        )
+        if identity.dataset != whole_year_file_identity(target.year_file):
+            msg = (
+                f"The planned {prebuilt.country} {year} {level} baseline is not "
+                f"keyed on its year file in {target.year_file.folder}"
+            )
+            raise RuntimeError(msg)
+        entries.append(
+            BaselinePlanEntry(
+                country=prebuilt.country,
+                year=year,
+                level=WHOLE_DATASET_ENTRY_LEVELS[level],
+                region_codes=(region,),
                 digest=identity.digest,
                 path=identity.store_path,
                 filename=identity.filename,
@@ -524,7 +703,8 @@ def plan_artifacts_impl(bucket: str, country: str = "us") -> PrecomputePlan:
     The years come from the country's handler settings, the files from the
     handlers of the levels the cache covers (``cache_levels``). The plan also
     records whether a passing determinism check exists for these baselines.
-    The v2 cache covers only the US until task 2.2 · 6, hence the default.
+    The partition digest is the US region groups' for a cache with group
+    baselines, and an empty list's otherwise.
     """
     prebuilt = country_prebuilt(country)
     required_baseline_levels(country)
@@ -549,7 +729,11 @@ def plan_artifacts_impl(bucket: str, country: str = "us") -> PrecomputePlan:
         state_datasets=tuple(state_datasets),
         bundle=_bundle_identity(bundle_country(country)),
         partition_sha256=canonical_digest(
-            {"groups": [list(group) for group in US_REGION_GROUPS]}
+            {
+                "groups": [list(group) for group in US_REGION_GROUPS]
+                if DatasetLevel.STATE_GROUP in cache_baseline_levels(country)
+                else []
+            }
         ),
         determinism_verified=store.exists(determinism_record_path(baselines, country)),
     )
@@ -562,23 +746,22 @@ def expected_cache_contents(country: str) -> dict[str, Any]:
     these. They come from the handler settings and the cache's levels, and
     never load the country model: the deploying machine computes them.
     Year files here are whole-dataset ones (the manifest's ``dataset``
-    entries) and baselines the region groups' (its ``baseline`` entries).
-    Listing the states needs the country model, so state files and state
-    baselines are counted per state by the worker check; ``state_baselines``
-    says whether the download step must find one state baseline beside each
-    state year file, or none.
+    entries), and baselines the region groups' and whole datasets' (its
+    ``baseline`` entries). Listing the states needs the country model, so
+    state files and state baselines are counted per state by the worker
+    check; ``state_baselines`` says whether the download step must find one
+    state baseline beside each state year file, or none.
     """
     prebuilt = country_prebuilt(country)
     baseline_levels = required_baseline_levels(country)
     years = list(prebuilt.years)
-    year_file_count = 0
-    if DatasetLevel.NATIONAL in cache_year_file_levels(country):
-        national = prebuilt.handlers[DatasetLevel.NATIONAL]
-        year_file_count = sum(len(national.year_file_targets(year)) for year in years)
-    baseline_count = 0
-    if DatasetLevel.STATE_GROUP in baseline_levels:
-        groups = prebuilt.handlers[DatasetLevel.STATE_GROUP]
-        baseline_count = sum(len(groups.baseline_targets(year)) for year in years)
+    year_file_count = sum(len(whole_year_file_targets(country, year)) for year in years)
+    baseline_count = sum(
+        len(prebuilt.handlers[level].baseline_targets(year))
+        for level in baseline_levels
+        if level is not DatasetLevel.STATE
+        for year in years
+    )
     return {
         "years": years,
         "artifact_counts": {"dataset": year_file_count, "baseline": baseline_count},

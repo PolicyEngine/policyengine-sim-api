@@ -1,4 +1,4 @@
-"""Build and publish the independent Stage 12 US cache.
+"""Build and publish one country's independent Stage 12 cache (US or UK).
 
 The steps live in precompute_planning, precompute_datasets and
 precompute_baselines. This module runs them, builds and publishes the
@@ -8,7 +8,7 @@ manifest, and re-exports their public names.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from .models import (
     STATE_BASELINE_LEVEL,
@@ -71,10 +71,13 @@ def manifest_digest_line(digest: str) -> str:
 def build_manifest(plan: PrecomputePlan, store: Stage12CacheStore) -> CacheManifest:
     """List every planned file with the digest and size the bucket reports.
 
-    Datasets, then the region groups' baselines, then state datasets, then
-    state baselines, each in plan order. Each entry records the prebuilt
-    folder the worker image places it in.
+    Datasets, then the region groups' and whole datasets' baselines, then
+    state datasets, then state baselines, each in plan order. Each entry
+    records the prebuilt folder the worker image places it in. The manifest
+    names the plan's country. Raises ``ValueError`` for a plan whose entries
+    name no country or more than one.
     """
+    country = _plan_country(plan)
     group_baselines = [
         entry for entry in plan.baselines if entry.level != STATE_BASELINE_LEVEL
     ]
@@ -142,11 +145,24 @@ def build_manifest(plan: PrecomputePlan, store: Stage12CacheStore) -> CacheManif
             )
         )
     return CacheManifest(
+        country=country,
         years=plan.years,
         partition_sha256=plan.partition_sha256,
         bundle=plan.bundle,
         artifacts=tuple(artifacts),
     )
+
+
+def _plan_country(plan: PrecomputePlan) -> Literal["us", "uk"]:
+    """Return the one cache country a plan's entries name; ``ValueError`` otherwise."""
+    countries = {
+        entry.country
+        for entry in (*plan.datasets, *plan.baselines, *plan.state_datasets)
+    }
+    if len(countries) != 1 or not countries <= {"us", "uk"}:
+        msg = f"A cache plan covers the US or the UK alone, not {sorted(countries)}"
+        raise ValueError(msg)
+    return cast("Literal['us', 'uk']", countries.pop())
 
 
 def publish_manifest_impl(bucket: str, plan: PrecomputePlan) -> str:
@@ -180,9 +196,10 @@ def run_precompute(
     bucket: str,
     *,
     functions: CachePrecomputeFunctions,
+    country: str = "us",
     echo: Callable[[str], None] = print,
 ) -> str:
-    """Build the missing cache files, check determinism, publish the manifest.
+    """Build ``country``'s missing cache files, check determinism, publish the manifest.
 
     Missing datasets are built first, then missing baselines, in parallel
     Modal calls. Missing state datasets are built alongside, one call per
@@ -193,7 +210,9 @@ def run_precompute(
     manifest is published. Prints the manifest digest through ``echo`` and
     returns it. Exits with ``SystemExit`` when the determinism check fails.
     """
-    plan = PrecomputePlan.model_validate(functions.plan_artifacts.remote(bucket))
+    plan = PrecomputePlan.model_validate(
+        functions.plan_artifacts.remote(bucket, country)
+    )
     work = select_work(plan)
     dataset_calls = [
         functions.build_dataset.spawn(bucket, entry.model_dump())

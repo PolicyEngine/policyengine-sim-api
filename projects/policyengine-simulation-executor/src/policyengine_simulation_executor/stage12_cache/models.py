@@ -6,10 +6,12 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-# The plan's two baseline levels: the 20 groups of states a segmented
-# nationwide US run splits into, and single states on their state year files.
+# The plan's baseline levels: the 20 groups of states a segmented nationwide
+# US run splits into, single states on their state year files, and the UK-wide
+# run on the default (national) and on the dense local-area dataset's year file.
 GROUP_BASELINE_LEVEL = "state_group"
 STATE_BASELINE_LEVEL = "state"
+WHOLE_DATASET_BASELINE_LEVELS = frozenset({"national", "local_area"})
 
 
 class StrictCacheModel(BaseModel):
@@ -19,7 +21,7 @@ class StrictCacheModel(BaseModel):
 
 
 class CacheBundleIdentity(StrictCacheModel):
-    """The installed bundle's US package, data and dataset versions."""
+    """The installed bundle's versions and default dataset, for the cache's country."""
 
     bundle_manifest_sha256: str
     policyengine_version: str
@@ -68,21 +70,26 @@ class StateDatasetPlanEntry(StrictCacheModel):
 
 
 class BaselinePlanEntry(StrictCacheModel):
-    """One planned baseline for a year and a region group or single state.
+    """One planned baseline for a year and a region group, state or whole dataset.
 
     ``level`` is ``state_group`` for a group of states, with its
-    ``segment_index`` in the national partition and no ``state_code``, or
+    ``segment_index`` in the national partition and no ``state_code``;
     ``state`` for a single state, whose only region code is that state's,
-    with its ``state_code`` and no ``segment_index``. ``filename`` is the
-    name .py saves and loads, beside the year file it is computed on, so
-    ``folder`` is that year file's prebuilt folder: the national one for a
-    group, the state's own for a state. ``exists`` records whether the
-    bucket already holds the file.
+    with its ``state_code`` and no ``segment_index``; or ``national`` or
+    ``local_area`` for a run of a whole dataset's year file (the UK-wide
+    run), whose only region code is the country's, with neither.
+    ``filename`` is the name .py saves and loads, beside the year file it is
+    computed on, so ``folder`` is that year file's prebuilt folder: the
+    national one for a group, the state's own for a state, and for a whole
+    dataset its own, which also names the dataset. ``exists`` records whether
+    the bucket already holds the file.
     """
 
     country: str
     year: int
-    level: Literal["state_group", "state"] = GROUP_BASELINE_LEVEL
+    level: Literal["state_group", "state", "national", "local_area"] = (
+        GROUP_BASELINE_LEVEL
+    )
     segment_index: Annotated[int, Field(ge=0, lt=20)] | None = None
     region_codes: Annotated[tuple[str, ...], Field(min_length=1)]
     state_code: str | None = None
@@ -99,6 +106,17 @@ class BaselinePlanEntry(StrictCacheModel):
         if self.level == GROUP_BASELINE_LEVEL:
             if self.segment_index is None or self.state_code is not None:
                 msg = "a group baseline has a segment index and no state code"
+                raise ValueError(msg)
+        elif self.level in WHOLE_DATASET_BASELINE_LEVELS:
+            if (
+                self.segment_index is not None
+                or self.state_code is not None
+                or len(self.region_codes) != 1
+            ):
+                msg = (
+                    "a whole-dataset baseline has one region code, no segment "
+                    "index and no state code"
+                )
                 raise ValueError(msg)
         elif (
             self.segment_index is not None
@@ -170,7 +188,7 @@ class StateDatasetBuildResult(CacheObject):
 class BaselineBuildResult(CacheObject):
     """A computed baseline file and whether this run uploaded it.
 
-    ``segment_index`` is a group baseline's, and None for a state's.
+    ``segment_index`` is a group baseline's, and None for any other.
     """
 
     year: int
@@ -250,14 +268,20 @@ CacheManifestEntry = Annotated[
 
 
 class CacheManifest(StrictCacheModel):
-    """The published list of cache files for one bundle and region partition."""
+    """The published list of one country's cache files for one bundle.
+
+    Each country's manifest is published, and its digest carried to the
+    images, on its own (``store.cache_manifest_digest_env_name``).
+    ``partition_sha256`` digests the US region groups; a country without
+    region groups has the digest of an empty list.
+    """
 
     manifest_schema: Literal["stage12-mf1"] = Field(
         default="stage12-mf1",
         alias="schema",
         serialization_alias="schema",
     )
-    country: Literal["us"] = "us"
+    country: Literal["us", "uk"] = "us"
     years: tuple[int, ...]
     partition_sha256: str
     bundle: CacheBundleIdentity

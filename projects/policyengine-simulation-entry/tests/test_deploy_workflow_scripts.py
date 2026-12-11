@@ -298,6 +298,7 @@ def test_candidate_fails_when_the_tag_is_not_deployed(fakes, tmp_path):
 V2_APPLICATION_NAME = "stage12-v2-application-name.sh"
 VALIDATE_V2_WORKERS = "stage12-validate-v2-workers.sh"
 CACHE_MANIFEST_SHA256 = "a" * 64
+UK_CACHE_MANIFEST_SHA256 = "b" * 64
 STAGE12_READY = "stage12-deployment-ready.sh"
 V2_APPLICATION_CODE = (
     "from policyengine_simulation_contract.stage12_manifest import "
@@ -327,7 +328,8 @@ def test_deploy_workflow_runs_the_stage12_worker_scripts():
     assert (
         f"run: ../../.github/scripts/{VALIDATE_V2_WORKERS} "
         '"${{ inputs.modal_environment }}" '
-        '"${{ steps.stage12_cache.outputs.manifest_digest }}"\n' in validation
+        '"${{ steps.stage12_cache.outputs.manifest_digest }}" '
+        '"${{ steps.stage12_cache_uk.outputs.manifest_digest }}"\n' in validation
     )
 
     assert "application_name: ${{ steps.application.outputs.name }}" in workflow
@@ -376,7 +378,7 @@ def test_validate_v2_workers_records_the_validation_file(fakes, tmp_path):
     fakes.add("uv")
 
     result, output, validation_file = _validate_v2_workers(
-        fakes, tmp_path, "main", CACHE_MANIFEST_SHA256
+        fakes, tmp_path, "main", CACHE_MANIFEST_SHA256, UK_CACHE_MANIFEST_SHA256
     )
 
     assert result.returncode == 0, result.stderr
@@ -393,6 +395,8 @@ def test_validate_v2_workers_records_the_validation_file(fakes, tmp_path):
             "main",
             "--cache-manifest-sha256",
             CACHE_MANIFEST_SHA256,
+            "--uk-cache-manifest-sha256",
+            UK_CACHE_MANIFEST_SHA256,
             "--output",
             str(validation_file),
         ]
@@ -405,7 +409,7 @@ def test_validate_v2_workers_fails_without_writing_when_validation_fails(
     fakes.add("uv", "exit 1\n")
 
     result, output, _ = _validate_v2_workers(
-        fakes, tmp_path, "main", CACHE_MANIFEST_SHA256
+        fakes, tmp_path, "main", CACHE_MANIFEST_SHA256, UK_CACHE_MANIFEST_SHA256
     )
 
     assert result.returncode == 1
@@ -430,6 +434,19 @@ def test_validate_v2_workers_requires_the_cache_manifest_digest(fakes, tmp_path)
 
     assert result.returncode != 0
     assert "Stage 12 cache manifest digest required" in result.stderr
+    assert output == ""
+    assert fakes.calls() == []
+
+
+def test_validate_v2_workers_requires_the_uk_cache_manifest_digest(fakes, tmp_path):
+    fakes.add("uv")
+
+    result, output, _ = _validate_v2_workers(
+        fakes, tmp_path, "main", CACHE_MANIFEST_SHA256
+    )
+
+    assert result.returncode != 0
+    assert "Stage 12 UK cache manifest digest required" in result.stderr
     assert output == ""
     assert fakes.calls() == []
 

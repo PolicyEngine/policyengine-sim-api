@@ -1,0 +1,1 @@
+Added the UK year files and UK-wide current-law baselines to API v2's report runtime cache, so UK-wide current-law reports, local-area ones included, load the precomputed baseline instead of computing it; the UK worker also runs a warm-up calculation before its memory snapshot.

@@ -8,6 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fixtures.v2_cache_uk_inputs import outcome_of
+from policyengine_simulation_executor.stage12_cache import store
+from src.modal import stage12_cache_image
 from src.modal.stage12_cache_image import fetch_stage12_cache
 
 # What the deploying machine passes for a US cache without state baselines
@@ -598,3 +601,89 @@ def test_rejects_two_entries_for_one_state_file_before_downloading(
         )
 
     assert list(tmp_path.iterdir()) == []
+
+
+# The UK cache: the national and dense year files for each year, and the
+# UK-wide baseline on each, in the two datasets' prebuilt folders.
+UK_FOLDERS = (
+    "prebuilt/uk/populace_uk_2024/all",
+    "prebuilt/uk/populace_uk_2024_dense/all",
+)
+UK_EXPECTED_CONTENTS = {
+    "years": [2026, 2027, 2028],
+    "artifact_counts": {"dataset": 6, "baseline": 6},
+    "state_baselines": False,
+}
+
+
+def _uk_manifest() -> tuple[dict, dict[str, bytes]]:
+    manifest, _us_payloads = _manifest()
+    artifacts = []
+    payloads = {}
+    for kind in ("dataset", "baseline"):
+        for year in (2026, 2027, 2028):
+            for folder in UK_FOLDERS:
+                filename = f"{kind}-{year}-{folder.split('/')[2]}.h5"
+                path = f"{kind}s/uk/{year}/{filename}"
+                payload = path.encode()
+                payloads[path] = payload
+                artifacts.append(
+                    {
+                        "type": kind,
+                        "path": path,
+                        "filename": filename,
+                        "folder": folder,
+                        "year": year,
+                        "identity_digest": f"identity-{path}",
+                        "content_sha256": sha256(payload).hexdigest(),
+                        "size_bytes": len(payload),
+                    }
+                )
+    return (
+        {
+            **manifest,
+            "country": "uk",
+            "years": [2026, 2027, 2028],
+            "bundle": {**manifest["bundle"], "default_dataset": "populace_uk_2024"},
+            "artifacts": artifacts,
+        },
+        payloads,
+    )
+
+
+def test_a_uk_manifest_is_checked_against_the_uk_digest(monkeypatch, tmp_path) -> None:
+    manifest, payloads = _uk_manifest()
+    monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
+    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", "b" * 64)
+    monkeypatch.delenv("STAGE12_CACHE_MANIFEST_DIGEST", raising=False)
+    monkeypatch.setenv("STAGE12_UK_CACHE_MANIFEST_DIGEST", _digest(manifest))
+
+    installed = outcome_of(
+        lambda: fetch_stage12_cache(
+            "cache-bucket", manifest, UK_EXPECTED_CONTENTS, client=_Client(payloads)
+        )
+    )
+
+    assert installed is None
+    for folder in UK_FOLDERS:
+        assert len(list((tmp_path / folder).glob("*.h5"))) == 6
+    assert (tmp_path / ".stage12-cache-manifest.json").read_bytes() == json.dumps(
+        manifest, sort_keys=True, separators=(",", ":")
+    ).encode()
+
+    # The US digest's variable never admits a UK manifest.
+    monkeypatch.delenv("STAGE12_UK_CACHE_MANIFEST_DIGEST")
+    monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", _digest(manifest))
+    with pytest.raises(RuntimeError, match="digest differs from deployment"):
+        fetch_stage12_cache(
+            "cache-bucket", manifest, UK_EXPECTED_CONTENTS, client=_Client(payloads)
+        )
+
+
+def test_the_digest_variable_names_match_the_packages():
+    # The download step keeps its own copy, since it imports nothing from
+    # the package.
+    assert (
+        stage12_cache_image._CACHE_MANIFEST_DIGEST_ENV_NAMES
+        == store.CACHE_MANIFEST_DIGEST_ENV_NAMES
+    )

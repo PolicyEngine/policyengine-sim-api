@@ -132,14 +132,19 @@ def validate_household_functions(
 
 
 def validate_release(
-    *, environment: str, expected_cache_manifest_sha256: str
+    *,
+    environment: str,
+    expected_cache_manifest_sha256: str,
+    expected_uk_cache_manifest_sha256: str,
 ) -> V2WorkerValidation:
     """Invoke each deployed validation and household function; return the record.
 
     Raises RuntimeError when a validation function does not report success,
     returns no invocation id, reports bundle values that differ from the local
-    bundle, or reports a US cache other than ``expected_cache_manifest_sha256``,
-    or when a household function does not calculate its validation household.
+    bundle, or reports a US cache other than ``expected_cache_manifest_sha256``
+    or a UK cache other than ``expected_uk_cache_manifest_sha256``, or when a
+    household function does not calculate its validation household. The
+    record keeps the US cache only, as the v2 version manifest describes it.
     """
     resolved = load_stage12_bundle()
     application_name = v2_application_name(resolved.bundle.policyengine_version)
@@ -179,6 +184,15 @@ def validate_release(
             if cache_release.manifest_sha256 != expected_cache_manifest_sha256:
                 msg = f"{function_name} reported another cache manifest"
                 raise RuntimeError(msg)
+        elif country_bundle.country == "uk":
+            reported_cache = result.get("cache")
+            if (
+                not isinstance(reported_cache, dict)
+                or reported_cache.get("manifest_sha256")
+                != expected_uk_cache_manifest_sha256
+            ):
+                msg = f"{function_name} reported another cache manifest"
+                raise RuntimeError(msg)
         elif result.get("cache") is not None:
             msg = f"{function_name} unexpectedly reported a cache"
             raise RuntimeError(msg)
@@ -208,10 +222,12 @@ def main() -> None:
     parser.add_argument("--environment", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--cache-manifest-sha256", required=True)
+    parser.add_argument("--uk-cache-manifest-sha256", required=True)
     args = parser.parse_args()
     validation = validate_release(
         environment=args.environment,
         expected_cache_manifest_sha256=args.cache_manifest_sha256,
+        expected_uk_cache_manifest_sha256=args.uk_cache_manifest_sha256,
     )
     args.output.write_text(
         json.dumps(

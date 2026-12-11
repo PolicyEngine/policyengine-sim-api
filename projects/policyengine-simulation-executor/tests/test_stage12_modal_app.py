@@ -251,15 +251,21 @@ def test_v2_image_retains_required_runtime_dependencies() -> None:
     assert {"sqlalchemy", "psycopg"} <= installed_packages
 
 
-def test_v2_static_runtime_file_smoke_uses_exact_uk_worker_image(monkeypatch) -> None:
+def test_v2_static_runtime_file_smoke_uses_the_uk_worker_image_without_its_cache(
+    monkeypatch,
+) -> None:
     module = _load(monkeypatch)
     sys.modules.pop("src.modal.v2_static_runtime_files_smoke", None)
     smoke = importlib.import_module("src.modal.v2_static_runtime_files_smoke")
     functions = dict(smoke.app.function_calls)
 
-    assert functions["smoke_stage12_static_runtime_files"]["image"] is (
-        module.uk_worker_image
-    )
+    # The UK worker image's layers but its last, the UK cache, which only a
+    # deployment can fetch.
+    image = functions["smoke_stage12_static_runtime_files"]["image"]
+    assert not any(call[0] == "run_function" for call in image.calls)
+    assert [call[0] for call in image.calls] == [
+        call[0] for call in module.uk_worker_image.calls if call[0] != "run_function"
+    ]
     # A routed area dataset is private: checking it needs the Hugging Face token.
     assert functions["smoke_stage12_static_runtime_files"]["secrets"] == [
         module.hf_secret
@@ -350,25 +356,6 @@ def test_v2_static_runtime_file_smoke_requires_every_area_output_column(
 
     with pytest.raises(ValueError, match=f"has no {missing} column"):
         smoke.validate_installed_uk_local_authority_dataset()
-
-
-def test_only_us_worker_image_fetches_stage12_cache(monkeypatch) -> None:
-    module = _load(monkeypatch)
-
-    assert any(call[0] == "run_function" for call in module.us_worker_image.calls)
-    assert not any(call[0] == "run_function" for call in module.uk_worker_image.calls)
-    assert not any(call[0] == "run_function" for call in module.coordinator_image.calls)
-
-
-def test_stage12_cache_fetch_has_room_for_the_state_datasets(monkeypatch) -> None:
-    module = _load(monkeypatch)
-
-    (fetch,) = [
-        call for call in module.us_worker_image.calls if call[0] == "run_function"
-    ]
-    # The 63 national files plus a file per state for each precomputed year,
-    # downloaded and hashed one after another; the main path allows the same.
-    assert fetch[2]["timeout"] == 3600
 
 
 def test_v2_app_declares_validation_workers_and_non_http_coordinator(

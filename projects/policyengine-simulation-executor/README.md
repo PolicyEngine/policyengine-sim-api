@@ -582,7 +582,9 @@ workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
 `stage12-evaluation-gcp-credentials`; the US data it reads comes from the
-public `policyengine/populace-us` dataset repository. The plan comes from
+public `policyengine/populace-us` dataset repository, and its image's install
+step, which has that secret, also installs the UK data, since one image
+builds either country's cache. The plan comes from
 the level handlers in `stage12_cache/levels*.py` and the cache's own levels in
 `stage12_cache/cache_levels.py`. The US worker image downloads and verifies
 the manifest's files during image construction, each into the prebuilt folder
@@ -600,13 +602,35 @@ validation also calculates a US household under a nonempty CTC reform using
 the frontend interval format `2026-01-01.2100-12-31`. The cache manifest
 digest is then stored in the separate v2 version manifest.
 
+The same app builds the UK cache when given `--country uk`
+(`.github/scripts/stage12-cache-precompute.sh <environment> uk`), which the
+deploy job runs after the US build. For each UK precompute year it publishes
+two year files, the default dataset's and the dense dataset's that the
+release routes constituency and local-authority regions to, and the UK-wide
+current-law baseline computed on each: six year files and six baselines for
+2026 to 2028. They are listed in a manifest of their own, which names `uk`,
+and the deploy job passes its digest as `STAGE12_UK_CACHE_MANIFEST_DIGEST`.
+The UK worker image downloads and verifies them into
+`prebuilt/uk/<dataset>/all/`, checking the manifest against that variable.
+The UK worker's deploy check loads both 2026 UK-wide baselines, the
+national one and then the dense one, as cache hits, and the release
+validation requires the UK worker to report that digest
+(`--uk-cache-manifest-sha256`). The v2 version manifest still records only
+the US cache. At run time a UK-wide current-law baseline, on either dataset,
+gets the ID its precomputed file is stored under; a group of nations gets a
+fixed ID with no precomputed file; the four nations, one-nation local-area
+runs and reforms keep random IDs. The UK worker's snapshot hook runs one
+warm-up calculation: Northern Ireland's 2026 reform with income tax's basic
+rate at 21%, on the default dataset's year file the image holds.
+
 The cache is an optimization, not required state for a calculation: an absent
 file causes a normal calculation, and a file missing planned output columns is
 recalculated. Only empty-policy baseline calculations at a level
 `cache_levels.py` lists are eligible to read it: a group of states against
-the bundle's default dataset, or a single state on its state year file (the
-state-level dataset), whose cache identity names that file's identity. Reform calculations never
-read a baseline file.
+the bundle's default dataset, a single state on its state year file (the
+state-level dataset), or a UK-wide run on the UK default or dense dataset,
+whose cache identity names that year file's identity. Reform calculations
+never read a baseline file.
 
 ## Observability
 

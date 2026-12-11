@@ -29,6 +29,7 @@ from policyengine_simulation_executor.stage12_cache.precompute import (
 from policyengine_simulation_executor.stage12_cache.store import resolve_cache_bucket
 from src.modal.bundle_data import bundle_data_install_command
 from src.modal.ca_certificates import GRPC_CA_BUNDLE_ENV, OPERATING_SYSTEM_CA_PACKAGE
+from src.modal.static_runtime_files import add_static_runtime_files
 
 import modal
 
@@ -39,7 +40,9 @@ RESOLVED_BUNDLE = load_stage12_bundle()
 app = modal.App("policyengine-stage12-cache-precompute")
 gcp_secret = modal.Secret.from_name("stage12-evaluation-gcp-credentials")
 # The read-only Hugging Face credential the other simulation apps mount. The
-# US cache reads only the public policyengine/populace-us dataset repository.
+# US cache reads only the public policyengine/populace-us dataset repository;
+# the UK cache reads the UK data with this credential, as the UK worker
+# image's install step does.
 hf_secret = modal.Secret.from_name(
     HF_MODAL_SECRET_NAME,
     required_keys=[HF_RUNTIME_ENV_NAME],
@@ -47,7 +50,7 @@ hf_secret = modal.Secret.from_name(
 worker_secrets = [gcp_secret, hf_secret]
 
 
-precompute_image = (
+precompute_image_without_static_files = (
     modal.Image.debian_slim(python_version="3.13")
     # Upgrade Debian's CA store before anything is downloaded, and make grpcio
     # verify servers against it (src/modal/ca_certificates.py).
@@ -61,11 +64,12 @@ precompute_image = (
         uv_version="0.13.6",
     )
     # The locked environment already holds .py and the country packages, so
-    # the bundle installs only the US data, as the v2 worker images do.
+    # the bundle installs only the data, as the v2 worker images do: each
+    # country's, since one image builds either country's cache.
     .run_commands(
         bundle_data_install_command(
             RESOLVED_BUNDLE.bundle.policyengine_version,
-            countries=("us",),
+            countries=("us", "uk"),
             data_dir=STAGE12_DATA_DIR,
         ),
         secrets=[hf_secret],
@@ -81,6 +85,11 @@ precompute_image = (
         copy=True,
     )
 )
+# A baseline on the UK's dense dataset reads the local-authority names, so
+# the image holds the executor's static files, as every v2 image does.
+precompute_image = add_static_runtime_files(
+    precompute_image_without_static_files, uv_project_dir=_UV_PROJECT_DIR
+)
 
 
 @app.function(
@@ -90,9 +99,9 @@ precompute_image = (
     timeout=1800,
     secrets=worker_secrets,
 )
-def plan_artifacts(bucket: str) -> dict:
-    """Plan the cache's datasets and baselines, marking those ``bucket`` holds."""
-    return plan_artifacts_impl(bucket).model_dump()
+def plan_artifacts(bucket: str, country: str = "us") -> dict:
+    """Plan ``country``'s cache files, marking those ``bucket`` holds."""
+    return plan_artifacts_impl(bucket, country).model_dump()
 
 
 @app.function(
@@ -175,10 +184,15 @@ def publish_manifest(bucket: str, plan: dict) -> str:
 
 
 @app.local_entrypoint()
-def main() -> None:
-    """Build any missing cache files, check determinism and publish the manifest."""
+def main(country: str = "us") -> None:
+    """Build ``country``'s missing cache files, check determinism, publish the manifest.
+
+    ``country`` is ``us`` or ``uk`` (``--country uk``); each country's
+    manifest is published, and its digest printed, on its own.
+    """
     run_precompute(
         resolve_cache_bucket(),
+        country=country,
         functions=CachePrecomputeFunctions(
             plan_artifacts=plan_artifacts,
             build_dataset=build_dataset,

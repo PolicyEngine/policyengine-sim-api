@@ -35,6 +35,9 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from policyengine_simulation_contract.stage12_manifest import v2_application_name
 from policyengine_simulation_executor import stage12_runtime
+from policyengine_simulation_executor.stage12_cache.store import (
+    cache_manifest_digest_env_name,
+)
 from policyengine_simulation_executor.stage12_runtime import report_run_access
 from policyengine_simulation_executor.stage12_runtime.report_run_access import (
     MODAL_WORKER_DATABASE_SECRET_NAME,
@@ -79,7 +82,7 @@ from src.modal.v2_images import (
     uk_worker_image,
     us_worker_image,
 )
-from src.modal.v2_snapshot_warm_up import warm_up_first_us_calculation
+from src.modal.v2_snapshot_warm_up import warm_up_first_calculation
 from src.modal.v2_worker_resources import (
     HOUSEHOLD_WORKER_RESOURCES,
     SEGMENT_WORKER_RESOURCES,
@@ -155,8 +158,9 @@ def _validate(country: CountryId) -> dict:
     return validate_country_worker(
         country=country,
         expected_bundle_manifest_sha256=os.environ["STAGE12_BUNDLE_MANIFEST_SHA256"],
-        expected_cache_manifest_sha256=(
-            os.environ.get("STAGE12_CACHE_MANIFEST_DIGEST") if country == "us" else None
+        # Each worker image names its own country's cache manifest digest.
+        expected_cache_manifest_sha256=os.environ.get(
+            cache_manifest_digest_env_name(country)
         ),
     )
 
@@ -177,7 +181,8 @@ def validate_worker_us() -> dict:
 @app.function(
     image=uk_worker_image,
     cpu=2.0,
-    memory=4096,
+    # The cache check loads the national and the dense 2026 UK-wide baselines.
+    memory=16384,
     timeout=900,
     retries=0,
     secrets=worker_secrets,
@@ -399,8 +404,8 @@ class _V2CountryModelsLoadedBeforeSnapshot(_V2RandomReseededAfterRestore):
     """Base of the v2 simulation workers: loads the models before the snapshot.
 
     Every container restored from the snapshot starts with the loaded models
-    in memory. The US workers' hook also runs one warm-up calculation in a
-    container Modal snapshots (``v2_snapshot_warm_up``).
+    in memory. The hook also runs one warm-up calculation of the worker's
+    country in a container Modal snapshots (``v2_snapshot_warm_up``).
     """
 
     # The image's own country: a failed import of one country's models can't
@@ -410,10 +415,10 @@ class _V2CountryModelsLoadedBeforeSnapshot(_V2RandomReseededAfterRestore):
 
     @modal.enter(snap=True)
     def load_country_models(self) -> None:
-        """Load the country models, and for the US the SPM capability and a warm-up."""
+        """Load the country models, the US SPM capability, and run a warm-up."""
         _CONTAINER_CALLS.try_record_snapshot_hook()
         preload_country_models(self.snapshot_countries)
-        warm_up_first_us_calculation(self.snapshot_countries)
+        warm_up_first_calculation(self.snapshot_countries)
 
 
 @app.cls(**_SEGMENT_WORKER_OPTIONS, enable_memory_snapshot=True)

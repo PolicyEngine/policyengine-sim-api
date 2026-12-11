@@ -1,11 +1,12 @@
 # pyright: reportAttributeAccessIssue=false, reportFunctionMemberAccess=false
 """Pre-merge image smoke: build every v2 Modal image and import its entry points.
 
-The coordinator, UK worker and household images are the ones the v2
-application deploys. The US worker image is built without its last layer, the
-Stage 12 cache: only a deployment can add that layer, because the deployment's
-precompute writes the cache and the image build reads it with the deployment's
-Cloud Storage credential. The layer adds data files, not Python packages.
+The coordinator and household images are the ones the v2 application
+deploys. The US and UK worker images are built without their last layer,
+their country's Stage 12 cache: only a deployment can add that layer, because
+the deployment's precompute writes the cache and the image build reads it
+with the deployment's Cloud Storage credential. The layer adds data files,
+not Python packages.
 
 In each image the smoke imports the v2 application module, as Modal does
 before it runs any of the application's functions, and the modules those
@@ -21,7 +22,6 @@ from src.modal.v2_app import (
     build_v2_image,
     coordinator_image,
     household_image,
-    uk_worker_image,
 )
 
 import modal
@@ -30,6 +30,7 @@ SMOKE_APP_NAME = "policyengine-simulation-v2-image-smoke"
 app = modal.App(SMOKE_APP_NAME)
 
 us_worker_image_without_cache = build_v2_image(("us",))
+uk_worker_image_without_cache = build_v2_image(("uk",))
 
 # Modules the report coordinator, simulation workers and validation functions
 # import when they start or while they handle a request.
@@ -79,7 +80,7 @@ def smoke_v2_coordinator_image() -> dict[str, object]:
     return _report_image_smoke()
 
 
-@app.function(image=uk_worker_image, timeout=600, memory=8192)
+@app.function(image=uk_worker_image_without_cache, timeout=600, memory=8192)
 def smoke_v2_uk_worker_image() -> dict[str, object]:
     """Import the v2 entry points inside the UK simulation worker's image."""
     return _report_image_smoke()
