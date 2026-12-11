@@ -259,6 +259,13 @@ class FakeModelVersion:
     def resolve_entity_variables(self, simulation):
         return {"person": ["age", "income"]}
 
+    def _validate_cached_output(self):
+        """Accept every cached output, as .py's base model version does."""
+
+    def _matches_cached_output(self, _simulation, _cached):
+        """Treat every cached output as the request's, as .py's base does."""
+        return True
+
     def load(self, simulation):
         self.calls.append("load")
         if self.load_result == "absent":
@@ -796,6 +803,67 @@ class TestArtifactDiskRoundTrip:
             year=2026,
         )
         assert "employment_income" in reloaded.data.person.columns
+
+
+class RefusingDiskModelVersion(DiskModelVersion):
+    """Refuses every stored output, as .py refuses one saved for another request.
+
+    From .py 6.21.0, a US model version reuses a cached or saved output only
+    for a run with the same inputs, reforms, scope, output columns and package
+    versions: ``_matches_cached_output`` rejects a cached entry, and ``load``
+    raises ``StaleOutputError`` for a saved file, so ``Simulation.ensure()``
+    runs the model itself.
+    """
+
+    def _validate_cached_output(self):
+        """Accept the data, as the US model does once it is certified."""
+
+    def _matches_cached_output(self, _simulation, _cached):
+        return False
+
+    def load(self, simulation):
+        from policyengine.core.tax_benefit_model_version import StaleOutputError
+        from policyengine.tax_benefit_models.common.model_version import (
+            output_dataset_filepath,
+        )
+
+        if output_dataset_filepath(simulation).is_file():
+            msg = "it was saved for a request with other output columns"
+            raise StaleOutputError(msg)
+        super().load(simulation)
+
+
+class TestStoredOutputsDotpyRefuses:
+    """An artifact .py refuses is reported as incomplete, not as missing."""
+
+    @pytest.mark.usefixtures("fresh_cache")
+    def test_a_saved_artifact_dotpy_refuses_is_incomplete(self, tmp_path):
+        model = RefusingDiskModelVersion()
+        model._dataset_class(
+            name="artifact",
+            description="artifact",
+            filepath=str(tmp_path / "bl1-refused-file.h5"),
+            year=2026,
+            data=_year_data(),
+        ).save()
+
+        sim = _make_disk_sim(model, tmp_path, "bl1-refused-file")
+        sim.ensure()
+
+        assert sim.artifact_outcome == ba.OUTCOME_INCOMPLETE
+        assert model.run_calls == 1
+
+    def test_a_cached_output_dotpy_refuses_is_incomplete(self, tmp_path, fresh_cache):
+        model = RefusingDiskModelVersion()
+        earlier = _make_disk_sim(model, tmp_path, "bl1-refused-cache")
+        earlier.output_dataset = _output(_complete_frames())
+        fresh_cache.add(earlier.storage_id, earlier)
+
+        sim = _make_disk_sim(model, tmp_path, "bl1-refused-cache")
+        sim.ensure()
+
+        assert sim.artifact_outcome == ba.OUTCOME_INCOMPLETE
+        assert model.run_calls == 1
 
 
 SPM_SELECTION = {

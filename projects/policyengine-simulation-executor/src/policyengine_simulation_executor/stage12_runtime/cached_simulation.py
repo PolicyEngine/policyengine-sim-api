@@ -28,6 +28,7 @@ from policyengine_simulation_executor.stage12_cache.levels import (
     DatasetLevel,
     prebuilt_for,
 )
+from policyengine_simulation_executor.stored_output import has_stored_output
 
 from .output_planning import validate_output_frames
 
@@ -328,13 +329,24 @@ class Stage12CachedSimulation(Simulation):
         A file that fails the output plan is recalculated and saved again, and
         .py's in-memory cache is cleared, because it still holds the incomplete
         output and offers no way to replace one entry. The next ``ensure`` then
-        loads the saved file. Raises ``RuntimeError`` when a file was loaded but
-        no output plan was configured.
+        loads the saved file. When .py's ``ensure`` calculates although a file
+        or cache entry was stored, .py refused it (from 6.21.0 it reuses a US
+        output only for a run with the same inputs, reforms, scope, output
+        columns and package versions), and the outcome is incomplete. Raises
+        ``RuntimeError`` when a file was loaded but no output plan was
+        configured.
         """
         self._computed_this_process = False
+        stored = self._stage12_cache_outcome is None and has_stored_output(self)
         super().ensure()
         if self._computed_this_process:
-            self._record_outcome(CACHE_MISS)
+            if stored:
+                logger.warning(
+                    "Stage 12 cache %s was stored, but .py would not reuse it; "
+                    "calculated it again",
+                    self.id,
+                )
+            self._record_outcome(CACHE_INCOMPLETE if stored else CACHE_MISS)
             return
         plan = self._stage12_output_plan
         if plan is None:

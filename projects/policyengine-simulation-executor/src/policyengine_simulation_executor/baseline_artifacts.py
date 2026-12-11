@@ -10,11 +10,13 @@ instead of running the model.
 
 Safety inversion: a load is trusted only after validation. Requests can
 demand output columns beyond what an artifact was built with (cliff
-variables, labor-supply-response columns), and ``ensure()`` alone would
-serve the stale column set. ``ArtifactBaselineSimulation`` therefore diffs
-``resolve_entity_variables`` against the loaded frames and falls back to
-``run()`` on any gap — so a missing or incomplete artifact can only ever
-cost compute, never correctness. With no artifact present this class
+variables, labor-supply-response columns). From .py 6.21.0, ``ensure()``
+itself refuses a US output saved or cached for a run with other output
+columns, inputs, reforms, scope or package versions, and runs the model.
+``ArtifactBaselineSimulation`` still diffs ``resolve_entity_variables``
+against whatever ``ensure()`` loaded, and checks its SPM receipt, and falls
+back to ``run()`` on any gap — so a missing or incomplete artifact can only
+ever cost compute, never correctness. With no artifact present this class
 behaves exactly like ``Simulation`` (FileNotFoundError -> run + save),
 which is what makes it safe to ship before any artifacts exist.
 """
@@ -35,6 +37,7 @@ from policyengine_simulation_executor.stage12_cache import levels
 from policyengine_simulation_executor.stage_reporting_simulation import (
     StageReportingSimulation,
 )
+from policyengine_simulation_executor.stored_output import has_stored_output
 
 if TYPE_CHECKING:
     from policyengine.core import Simulation
@@ -46,9 +49,10 @@ logger = logging.getLogger(__name__)
 
 # Artifact outcomes reported via the `baseline_artifact` observability
 # attribute. "hit": loaded (disk or in-process cache) and complete;
-# "incomplete": loaded but missing requested columns or a valid SPM receipt
-# -> recomputed;
-# "miss": no artifact -> computed (today's behavior).
+# "incomplete": an artifact or in-process cache entry was stored but not
+# used -> recomputed: .py refused it (recorded for another request), or it
+# lacked requested columns or a valid SPM receipt;
+# "miss": nothing stored -> computed (today's behavior).
 OUTCOME_HIT: Final = "hit"
 OUTCOME_INCOMPLETE: Final = "incomplete"
 OUTCOME_MISS: Final = "miss"
@@ -184,9 +188,11 @@ class ArtifactBaselineSimulation(StageReportingSimulation):
 
         Every request ensures its baseline more than once (the economic
         impact analysis and the decile impacts each call ``ensure()``), and
-        after a miss the later calls self-hit the in-process cache with a
-        now-complete column set — without the latch they would overwrite a
-        genuine ``miss`` with ``hit`` and blind the rollout metric. The
+        after the first call computes the output (``miss`` or ``incomplete``)
+        the later calls reuse it — from the in-process cache, or from the
+        file it saved when .py kept an older cache entry it refuses — without
+        the latch they would overwrite the first outcome with ``hit`` and
+        blind the rollout metric. The
         runtime builds a fresh instance per request, so latching per
         instance is latching per request.
         """
@@ -199,16 +205,26 @@ class ArtifactBaselineSimulation(StageReportingSimulation):
         A load counts only if it has every requested output column and, under
         an SPM selection, a valid receipt for the dataset year; otherwise the
         model runs, the result is saved and the in-process cache entry is
-        replaced. Records the hit/miss/incomplete outcome on first call.
+        replaced. When .py's ``ensure()`` runs the model although an artifact
+        or cache entry was stored, .py refused it, and the outcome is
+        incomplete; .py then saves the new output and keeps any old cache
+        entry. Records the hit/miss/incomplete outcome on first call.
         """
         # The wrapper restores selection metadata on load/cache hits. Keep the
         # request's selection so an invalid cached entry cannot replace it.
         selection = getattr(self, "spm_config", None)
         requested_spm = getattr(self, "spm", None)
         self._computed_this_process = False
+        stored = self._artifact_outcome is None and has_stored_output(self)
         super().ensure()
         if self._computed_this_process:
-            self._record_outcome(OUTCOME_MISS)
+            if stored:
+                logger.warning(
+                    "Baseline artifact %s was stored, but .py would not reuse "
+                    "it; computed it again",
+                    self.id,
+                )
+            self._record_outcome(OUTCOME_INCOMPLETE if stored else OUTCOME_MISS)
             return
 
         from policyengine_simulation_executor.spm import (

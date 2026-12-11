@@ -403,6 +403,61 @@ def test_incomplete_cache_leaves_no_incomplete_output_in_memory(monkeypatch) -> 
         _cache.clear()
 
 
+def _ensure_by_running(simulation: Simulation) -> None:
+    """Stand in for .py's ``ensure()`` refusing what is stored and running."""
+    simulation.run()
+
+
+def _cached_model_reading_from(folder) -> Stage12CachedSimulation:
+    model = _cached_model()
+    model.dataset = SimpleNamespace(
+        year=2026, filepath=str(folder / "populace_us_2024_year_2026.h5")
+    )
+    return model
+
+
+def test_a_saved_file_dotpy_refuses_is_incomplete(monkeypatch, tmp_path) -> None:
+    model = _cached_model_reading_from(tmp_path)
+    (tmp_path / f"{model.storage_id}.h5").write_bytes(b"saved for another request")
+    monkeypatch.setattr(Simulation, "ensure", _ensure_by_running)
+    monkeypatch.setattr(
+        Simulation, "run", lambda self: setattr(self, "output_dataset", _output())
+    )
+
+    model.ensure()
+
+    assert model.stage12_cache_outcome == CACHE_INCOMPLETE
+
+
+def test_a_cached_output_dotpy_refuses_is_incomplete(monkeypatch, tmp_path) -> None:
+    from policyengine.core.simulation import _cache
+
+    model = _cached_model_reading_from(tmp_path)
+    _cache.add(model.storage_id, model.model_copy())
+    monkeypatch.setattr(Simulation, "ensure", _ensure_by_running)
+    monkeypatch.setattr(
+        Simulation, "run", lambda self: setattr(self, "output_dataset", _output())
+    )
+    try:
+        model.ensure()
+
+        assert model.stage12_cache_outcome == CACHE_INCOMPLETE
+    finally:
+        _cache.clear()
+
+
+def test_nothing_stored_is_a_miss(monkeypatch, tmp_path) -> None:
+    model = _cached_model_reading_from(tmp_path)
+    monkeypatch.setattr(Simulation, "ensure", _ensure_by_running)
+    monkeypatch.setattr(
+        Simulation, "run", lambda self: setattr(self, "output_dataset", _output())
+    )
+
+    model.ensure()
+
+    assert model.stage12_cache_outcome == CACHE_MISS
+
+
 class _RecalculationFailedError(Exception):
     """Stands in for an error raised while Stage 12 recalculates a cache file."""
 
