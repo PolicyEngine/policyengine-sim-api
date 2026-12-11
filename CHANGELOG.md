@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.43.0] - 2026-12-11
+
+### Removed
+
+- Removed the plain `calculate_household_us` and `calculate_household_uk` functions from the API v2 app. Household calculations exist only as methods of `HouseholdWorkerUS` and `HouseholdWorkerUK`, and the simulation service starts them only through those classes, with no fallback to a plain function. An API v2 app deployed before the classes can no longer serve household calculations, so household calculations stop whenever the default names such an app: for example an older .py version's app the default is moved back to by hand, or the default's own app redeployed in place from a commit before the classes. The deploy step that sets household container minimums still changes such an app's plain functions by name.
+
+
 ## [0.42.0] - 2026-12-11
 
 ### Added
