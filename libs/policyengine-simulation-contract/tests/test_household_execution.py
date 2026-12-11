@@ -20,6 +20,7 @@ from policyengine_simulation_contract.household_execution import (
     HouseholdPolicy,
     HouseholdWorkerIdentity,
     household_callable_name,
+    household_worker_class_name,
     parse_household_execution_outcome,
 )
 from policyengine_simulation_contract.spm import (
@@ -610,6 +611,27 @@ def test_bundle_provenance_is_read_from_a_normalized_bundle() -> None:
 def test_household_functions_are_named_by_country() -> None:
     assert household_callable_name("us") == "calculate_household_us"
     assert household_callable_name("uk") == "calculate_household_uk"
+
+
+def test_each_household_function_name_is_a_method_of_its_countrys_class() -> None:
+    # The name is stored data (the v2 version manifest's household_callable),
+    # so callers keep it and look up the Modal class it is a method of.
+    assert household_worker_class_name("calculate_household_us") == "HouseholdWorkerUS"
+    assert household_worker_class_name("calculate_household_uk") == "HouseholdWorkerUK"
+
+
+@pytest.mark.parametrize(
+    "callable_name",
+    [
+        "calculate_household_ca",
+        "calculate_household_",
+        "run_single_simulation_us",
+        "HouseholdWorkerUS",
+        "",
+    ],
+)
+def test_a_name_that_is_no_household_method_has_no_class(callable_name) -> None:
+    assert household_worker_class_name(callable_name) is None
 
 
 def test_policy_values_may_be_lists_for_list_parameters() -> None:

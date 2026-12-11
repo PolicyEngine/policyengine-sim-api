@@ -2,9 +2,10 @@
 
 Every v2 image starts from the same packages and the refreshed CA store
 (``_v2_package_image``). The worker and coordinator images add the bundle's
-certified data for their countries; the US worker image also holds the
-published US cache, read from the cache manifest the deploy names
-(``_deploy_time_cache_inputs``). The household image holds packages and
+certified data for their countries; each worker image also holds its
+country's published cache, read from the cache manifest whose digest the
+deploy names in that country's variable (``_deploy_time_cache_inputs``,
+``cache_manifest_digest_env_name``). The household image holds packages and
 source only. The bundle values the deploy expects (``STAGE12_EXPECT_*``) are
 checked here too, before any image is declared. ``src/modal/v2_app.py``
 attaches the images to its functions and re-exports every name here.
@@ -27,7 +28,10 @@ from policyengine_simulation_executor.stage12_bundle import (
     load_stage12_bundle,
 )
 from policyengine_simulation_executor.stage12_cache.models import CacheManifest
-from policyengine_simulation_executor.stage12_cache.store import Stage12CacheStore
+from policyengine_simulation_executor.stage12_cache.store import (
+    Stage12CacheStore,
+    cache_manifest_digest_env_name,
+)
 from policyengine_simulation_observability.observability import (
     modal_image_environment,
 )
@@ -59,12 +63,17 @@ RESOLVED_BUNDLE = load_stage12_bundle()
 BUNDLE_VALUES = assertion_values(RESOLVED_BUNDLE.bundle)
 
 
-def _deploy_time_cache_inputs() -> tuple[str, dict | None, dict | None]:
-    """Resolve the cache manifest, and the contents it must hold, when deploying.
+def _deploy_time_cache_inputs(
+    country: CountryId = "us",
+) -> tuple[str, dict | None, dict | None]:
+    """Resolve ``country``'s cache manifest, and the contents it must hold, at deploy.
 
-    The contents (years and counts) come from the level handlers' settings,
-    without loading the US model; the image download step checks the
-    manifest against them.
+    The manifest is the one whose digest the deploy names in the country's
+    variable (``STAGE12_CACHE_MANIFEST_DIGEST`` for the US,
+    ``STAGE12_UK_CACHE_MANIFEST_DIGEST`` for the UK), and must name that
+    country and the installed bundle. The contents (years and counts) come
+    from the level handlers' settings, without loading the country model;
+    the image download step checks the manifest against them.
     """
     if not modal.is_local():
         return "", None, None
@@ -72,25 +81,33 @@ def _deploy_time_cache_inputs() -> tuple[str, dict | None, dict | None]:
         expected_cache_contents,
     )
 
-    contents = expected_cache_contents("us")
+    contents = expected_cache_contents(country)
     bucket = os.environ.get("STAGE12_CACHE_BUCKET", "")
-    digest = os.environ.get("STAGE12_CACHE_MANIFEST_DIGEST")
+    digest = os.environ.get(cache_manifest_digest_env_name(country))
     if not digest:
         return bucket, None, contents
     payload = Stage12CacheStore(bucket).read_manifest(digest)
     if payload is None:
-        msg = "Stage 12 cache manifest is unavailable"
+        msg = f"Stage 12 {country} cache manifest is unavailable"
         raise RuntimeError(msg)
     manifest = CacheManifest.model_validate(payload)
+    if manifest.country != country:
+        msg = f"Stage 12 {country} cache manifest names {manifest.country}"
+        raise RuntimeError(msg)
     if manifest.bundle.bundle_manifest_sha256 != RESOLVED_BUNDLE.bundle_manifest_sha256:
         msg = "Stage 12 cache manifest names another bundle"
         raise RuntimeError(msg)
     return bucket, manifest.canonical_payload(), contents
 
 
-STAGE12_CACHE_BUCKET, STAGE12_CACHE_MANIFEST, STAGE12_CACHE_CONTENTS = (
-    _deploy_time_cache_inputs()
-)
+# Each worker image's cache inputs, per country.
+CACHE_INPUTS = {
+    "us": _deploy_time_cache_inputs("us"),
+    "uk": _deploy_time_cache_inputs("uk"),
+}
+STAGE12_CACHE_BUCKET, STAGE12_CACHE_MANIFEST, STAGE12_CACHE_CONTENTS = CACHE_INPUTS[
+    "us"
+]
 
 
 def _external_assertions(environment: dict[str, str]) -> dict[str, str]:
@@ -160,14 +177,21 @@ def _add_v2_sources(image: modal.Image) -> modal.Image:
 
 
 def build_v2_image(
-    countries: tuple[CountryId, ...], *, include_us_cache: bool = False
+    countries: tuple[CountryId, ...], *, cache_country: CountryId | None = None
 ) -> modal.Image:
     """Build a Stage 12 image with the bundle's certified data for ``countries``.
 
     The bundle manifest digest and per-country bundle values are baked into
     the image environment, which worker validation checks at run time. With
-    ``include_us_cache``, the image also holds the published US cache.
+    ``cache_country``, the image also holds that country's published cache,
+    and its environment names that cache manifest's digest in the country's
+    variable, which the download step and the worker check compare with; it
+    names no other country's digest, so a new manifest of the other
+    country's cache doesn't rebuild this image's cache layer. An image
+    without a cache names the US digest, as before the UK cache.
     """
+    digest_name = cache_manifest_digest_env_name(cache_country or "us")
+    cache_digests = {digest_name: os.environ.get(digest_name, "")}
     country_values = {
         country: _country_bundle(country).model_dump(mode="json")
         for country in countries
@@ -194,22 +218,21 @@ def build_v2_image(
                     sort_keys=True,
                     separators=(",", ":"),
                 ),
-                "STAGE12_CACHE_MANIFEST_DIGEST": os.environ.get(
-                    "STAGE12_CACHE_MANIFEST_DIGEST", ""
-                ),
+                **cache_digests,
             }
         )
     )
-    if include_us_cache:
+    if cache_country is not None:
         image = image.run_function(
             fetch_stage12_cache,
-            args=(STAGE12_CACHE_BUCKET, STAGE12_CACHE_MANIFEST, STAGE12_CACHE_CONTENTS),
+            args=CACHE_INPUTS[cache_country],
             secrets=[gcp_secret],
             cpu=2.0,
             memory=4096,
-            # The national files, the state datasets and the state baselines
-            # (a file of each per state for each precomputed year), downloaded
-            # and hashed in turn.
+            # For the US the national files, the state datasets and the state
+            # baselines (a file of each per state for each precomputed year);
+            # for the UK the national and dense year files and their UK-wide
+            # baselines; downloaded and hashed in turn.
             timeout=3600,
         )
     return _add_v2_sources(image)
@@ -227,7 +250,7 @@ def build_household_image() -> modal.Image:
     return _add_v2_sources(_v2_package_image().env(modal_image_environment()))
 
 
-us_worker_image = build_v2_image(("us",), include_us_cache=True)
-uk_worker_image = build_v2_image(("uk",))
+us_worker_image = build_v2_image(("us",), cache_country="us")
+uk_worker_image = build_v2_image(("uk",), cache_country="uk")
 coordinator_image = build_v2_image(("us", "uk"))
 household_image = build_household_image()

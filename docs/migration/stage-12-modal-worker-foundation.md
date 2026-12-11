@@ -966,6 +966,21 @@ another country, and returns a `bundle_mismatch` failure for a request that
 names another bundle. The Simulation Entrypoint calls them for
 `/household-calculations` and for household reports on `/reports`.
 
+Each household function is a method of a Modal class of its own country,
+`HouseholdWorkerUS.calculate_household_us` and
+`HouseholdWorkerUK.calculate_household_uk`, whose containers start from a
+memory snapshot. Before the snapshot, the class's hook loads the country's
+household model and, in the container Modal snapshots, calculates the
+deployment validation's household under current law, with no telemetry and
+no Secret (`src/modal/v2_household_snapshot.py`). The method keeps the
+function's name, which the v2 version manifest's `household_callable`
+stores, and the contract's `household_worker_class_name` names its class.
+The Simulation Entrypoint and deployment validation call the method; the
+Simulation Entrypoint calls the plain function of the same name, which the
+application also keeps, only in an application deployed before the classes.
+Each call records how its container started and its number in that
+container (`container_start` and `container_call_number`).
+
 A call can name a household job, a `household_jobs` row the Simulation
 Entrypoint inserts pending, with the `household_job_id` keyword argument. As
 the Modal worker role, the function then claims the job under its own Modal
@@ -1086,14 +1101,16 @@ counting from a row's first claim or, while it is pending, its creation.
   (`MODAL_IDENTITY_TOKEN`) and the workload identity settings baked into the
   image at deployment.
 - Limits: 2 CPUs, 4,096 MiB of reserved and 16,384 MiB of maximum memory, a
-  900-second timeout, no retries, and a Modal `max_containers` value of 20.
-- Each container loads a country model the first time it calculates that
-  country and keeps it for later calls.
+  900-second timeout, no retries, and a Modal `max_containers` value of 20,
+  for each class and plain function.
+- A class's container starts with its country's model loaded, from the
+  memory snapshot. A plain function's container loads the model at its first
+  call and keeps it for later calls.
 
-Deployment validation calls each household function with a one-adult,
+Deployment validation calls each household class's method with a one-adult,
 current-law household and requires a successful calculation with the deployed
-bundle, reported by that function, with a number for the household's net
-income. The validation record keeps each invocation ID, and the manifest
+bundle, reported under the household function's name, with a number for the
+household's net income. The validation record keeps each invocation ID, and the manifest
 publisher records a country's `household_callable` only when the record shows
 its function was validated. A failed household validation fails v2 worker
 validation like any other validation failure: the manifest is not published,

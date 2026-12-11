@@ -4,9 +4,11 @@ It runs as an image-build step before the package source is added to the
 image, so it imports only the standard library at module level and nothing
 from the package. The deploying machine passes it the manifest and the
 contents the cache must hold (``expected_cache_contents``: the years, the
-year-file and region-group baseline counts, and whether each state year file
-has a state baseline beside it), and each manifest entry names the prebuilt
-folder its file lands in.
+whole-dataset year-file and baseline counts, which are the US region groups'
+and the UK-wide baselines, and whether each state year file has a state
+baseline beside it), and each manifest entry names the prebuilt folder its
+file lands in. The manifest's digest must equal the one the image's
+environment names for the manifest's country.
 """
 
 from __future__ import annotations
@@ -22,6 +24,13 @@ if TYPE_CHECKING:
 
 
 _PREBUILT_DIRECTORY = "prebuilt"
+# The variable naming each country's published manifest digest: a copy of
+# ``stage12_cache.store.CACHE_MANIFEST_DIGEST_ENV_NAMES``, since this module
+# imports nothing from the package.
+_CACHE_MANIFEST_DIGEST_ENV_NAMES = {
+    "us": "STAGE12_CACHE_MANIFEST_DIGEST",
+    "uk": "STAGE12_UK_CACHE_MANIFEST_DIGEST",
+}
 # A prebuilt folder names at least the directory, the country and the dataset.
 _MINIMUM_FOLDER_PARTS = 3
 
@@ -59,10 +68,15 @@ def _validated_manifest(
     """Return the manifest's artifacts, canonical bytes and country once verified.
 
     The manifest must name the installed bundle, the expected years and
-    artifact counts, and match the deployment's digest.
+    artifact counts, and match the deployment's digest for its country.
     """
     if not bucket or not manifest:
         msg = "Stage 12 cache deployment has no bucket or manifest"
+        raise RuntimeError(msg)
+    country = str(manifest.get("country"))
+    digest_variable = _CACHE_MANIFEST_DIGEST_ENV_NAMES.get(country)
+    if digest_variable is None:
+        msg = f"Stage 12 cache manifest names an unknown country {country!r}"
         raise RuntimeError(msg)
     years, counts, state_baselines = _expected_years_and_counts(expected_contents)
     _require_installed_identity(manifest, years)
@@ -75,10 +89,10 @@ def _validated_manifest(
         allow_nan=False,
     ).encode("utf-8")
     manifest_digest = sha256(canonical).hexdigest()
-    if manifest_digest != os.getenv("STAGE12_CACHE_MANIFEST_DIGEST"):
+    if manifest_digest != os.getenv(digest_variable):
         msg = "Stage 12 cache manifest digest differs from deployment"
         raise RuntimeError(msg)
-    return artifacts, canonical, str(manifest.get("country"))
+    return artifacts, canonical, country
 
 
 def _expected_years_and_counts(

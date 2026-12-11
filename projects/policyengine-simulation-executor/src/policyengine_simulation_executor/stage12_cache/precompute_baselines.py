@@ -17,6 +17,7 @@ from .keys import collect_dataset_identity, collect_state_dataset_identity
 from .levels import DatasetLevel, handler_for
 from .models import (
     STATE_BASELINE_LEVEL,
+    WHOLE_DATASET_BASELINE_LEVELS,
     BaselineBuildResult,
     BaselinePlanEntry,
     DeterminismVerdict,
@@ -27,8 +28,11 @@ from .precompute_planning import (
     bundle_country,
     determinism_record,
     determinism_record_path,
+    planned_simulation,
     scoped_planned_simulation,
     state_planned_simulation,
+    whole_year_file_identity,
+    whole_year_file_target,
 )
 from .store import Stage12CacheStore
 
@@ -51,8 +55,20 @@ def _baseline_folder(expected: BaselinePlanEntry) -> Path:
 def _planned_side(
     expected: BaselinePlanEntry, *, reform: bool = False
 ) -> PlannedSimulationExecutionInput:
-    """Return the planned baseline, or reform, of a group's or a state's baseline."""
+    """Return the planned baseline, or reform, of a planned baseline at its level.
+
+    A group's or a state's is planned as before the UK cache; a whole
+    dataset's (the UK's) by its level handler's year file.
+    """
     country = bundle_country(expected.country)
+    if expected.level in WHOLE_DATASET_BASELINE_LEVELS:
+        return planned_simulation(
+            expected.year,
+            expected.level,
+            tuple(expected.region_codes),
+            reform=reform,
+            country=country,
+        )
     if expected.level == STATE_BASELINE_LEVEL:
         (region,) = expected.region_codes
         return state_planned_simulation(
@@ -68,12 +84,17 @@ def _year_file_identity(
 ) -> Stage12DatasetCacheIdentity | Stage12StateDatasetCacheIdentity:
     """Return the identity of the year file a planned baseline is computed on.
 
-    The default dataset's year file for a group; for a state, the state year
-    file its handler targets. Raises ``RuntimeError`` when the handler
-    targets no year file for the state.
+    The default dataset's year file for a group; for a whole-dataset level,
+    the year file the handlers plan in the baseline's folder; for a state,
+    the state year file its handler targets. Raises ``RuntimeError`` when
+    the handlers target no such year file.
     """
     resolved = load_stage12_bundle()
     country = bundle_country(expected.country)
+    if expected.level in WHOLE_DATASET_BASELINE_LEVELS:
+        return whole_year_file_identity(
+            whole_year_file_target(expected.country, expected.year, expected.folder)
+        )
     if expected.level != STATE_BASELINE_LEVEL:
         return collect_dataset_identity(resolved, country=country, year=expected.year)
     target = next(
@@ -106,9 +127,10 @@ def _year_file_identity(
 def _ensure_year_file(bucket: str, expected: BaselinePlanEntry) -> None:
     """Download the baseline's year file into its prebuilt folder unless it is there.
 
-    The default dataset's year file for a group, the state's year file for a
-    state. The worker's prebuilt-folder lookup then loads it from that
-    folder, and .py saves the computed baseline beside it.
+    The default dataset's year file for a group, the dataset's own for a
+    whole-dataset level, the state's year file for a state. The worker's
+    prebuilt-folder lookup then loads it from that folder, and .py saves the
+    computed baseline beside it.
     """
     identity = _year_file_identity(expected)
     local_path = _baseline_folder(expected) / identity.filename
@@ -211,8 +233,15 @@ def verify_determinism_impl(
 
 
 def _probe_label(probe: BaselinePlanEntry) -> str:
-    """Name a probe in a difference: its year and region group or state."""
-    return f"{probe.year} {'+'.join(probe.region_codes)}"
+    """Name a probe in a difference: its year and region group or state.
+
+    A whole-dataset probe adds its level, since the UK-wide run's national
+    and local-area baselines share the region code.
+    """
+    label = f"{probe.year} {'+'.join(probe.region_codes)}"
+    if probe.level in WHOLE_DATASET_BASELINE_LEVELS:
+        return f"{label} ({probe.level})"
+    return label
 
 
 def _probe_differences(bucket: str, expected: BaselinePlanEntry) -> list[str]:

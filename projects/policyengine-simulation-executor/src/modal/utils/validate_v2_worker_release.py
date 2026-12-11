@@ -1,7 +1,7 @@
-"""Invoke and verify every deployed v2 validation and household function.
+"""Invoke and verify every deployed v2 validation function and household class.
 
 Each country's validation function checks its simulation worker image, and
-each country's household function calculates a one-adult, current-law
+each country's household class's method calculates a one-adult, current-law
 household. The release record names every invocation, so the manifest names
 only functions that succeeded in the deployed application.
 """
@@ -19,6 +19,7 @@ import modal
 from policyengine_simulation_contract.household_execution import (
     HouseholdWorkerIdentity,
     household_callable_name,
+    household_worker_class_name,
 )
 from policyengine_simulation_contract.stage12_manifest import (
     ManifestText,
@@ -49,7 +50,11 @@ def _invoke_deployed_function(
         function_name,
         environment_name=environment,
     )
-    call = function.spawn(*arguments)
+    return _wait_for_call(function.spawn(*arguments), function_name)
+
+
+def _wait_for_call(call: modal.FunctionCall, function_name: str) -> tuple[Any, str]:
+    """Wait for a spawned call's result, and return it with the call ID."""
     result = call.get(timeout=1_000)
     invocation_id = getattr(call, "object_id", None)
     if not isinstance(invocation_id, str) or not invocation_id:
@@ -78,21 +83,31 @@ def _call_household_function(
     environment: str,
     payload: dict[str, Any],
 ) -> tuple[Any, str]:
-    return _invoke_deployed_function(
-        application_name=application_name,
-        function_name=function_name,
-        environment=environment,
-        arguments=(payload,),
+    """Calculate ``payload`` with the household class's method ``function_name``.
+
+    The release validates what the simulation service calls: the method on
+    the class whose containers restore from a memory snapshot. The app was
+    just deployed from this code, so a missing class fails the release.
+    """
+    class_name = household_worker_class_name(function_name)
+    if class_name is None:
+        msg = f"{function_name} is no household calculation's name"
+        raise RuntimeError(msg)
+    household_class = modal.Cls.from_name(
+        application_name, class_name, environment_name=environment
     )
+    household_method = getattr(household_class(), function_name)
+    return _wait_for_call(household_method.spawn(payload), function_name)
 
 
 def validate_household_functions(
     *, application_name: str, environment: str, year: int
 ) -> dict[CountryId, ManifestText]:
-    """Calculate a validation household with each country's household function.
+    """Calculate a validation household with each country's household class.
 
-    Returns each country's invocation ID. Raises RuntimeError when a function
-    does not calculate the household as ``check_household_validation`` requires.
+    Returns each country's invocation ID. Raises RuntimeError when a class's
+    method does not calculate the household as ``check_household_validation``
+    requires.
     """
     invocation_ids: dict[CountryId, ManifestText] = {}
     for country_bundle in load_stage12_bundle().bundle.countries:
@@ -117,14 +132,19 @@ def validate_household_functions(
 
 
 def validate_release(
-    *, environment: str, expected_cache_manifest_sha256: str
+    *,
+    environment: str,
+    expected_cache_manifest_sha256: str,
+    expected_uk_cache_manifest_sha256: str,
 ) -> V2WorkerValidation:
     """Invoke each deployed validation and household function; return the record.
 
     Raises RuntimeError when a validation function does not report success,
     returns no invocation id, reports bundle values that differ from the local
-    bundle, or reports a US cache other than ``expected_cache_manifest_sha256``,
-    or when a household function does not calculate its validation household.
+    bundle, or reports a US cache other than ``expected_cache_manifest_sha256``
+    or a UK cache other than ``expected_uk_cache_manifest_sha256``, or when a
+    household function does not calculate its validation household. The
+    record keeps the US cache only, as the v2 version manifest describes it.
     """
     resolved = load_stage12_bundle()
     application_name = v2_application_name(resolved.bundle.policyengine_version)
@@ -164,6 +184,15 @@ def validate_release(
             if cache_release.manifest_sha256 != expected_cache_manifest_sha256:
                 msg = f"{function_name} reported another cache manifest"
                 raise RuntimeError(msg)
+        elif country_bundle.country == "uk":
+            reported_cache = result.get("cache")
+            if (
+                not isinstance(reported_cache, dict)
+                or reported_cache.get("manifest_sha256")
+                != expected_uk_cache_manifest_sha256
+            ):
+                msg = f"{function_name} reported another cache manifest"
+                raise RuntimeError(msg)
         elif result.get("cache") is not None:
             msg = f"{function_name} unexpectedly reported a cache"
             raise RuntimeError(msg)
@@ -193,10 +222,12 @@ def main() -> None:
     parser.add_argument("--environment", required=True)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--cache-manifest-sha256", required=True)
+    parser.add_argument("--uk-cache-manifest-sha256", required=True)
     args = parser.parse_args()
     validation = validate_release(
         environment=args.environment,
         expected_cache_manifest_sha256=args.cache_manifest_sha256,
+        expected_uk_cache_manifest_sha256=args.uk_cache_manifest_sha256,
     )
     args.output.write_text(
         json.dumps(

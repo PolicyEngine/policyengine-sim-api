@@ -295,48 +295,73 @@ an operator repairs them by hand.
 
 ### Household containers
 
-The v2 app's household functions (`calculate_household_us` and
-`calculate_household_uk`) take their minimum container count and idle window
-from the deploy, which passes the reusable deploy workflow's
+The v2 app calculates households in the methods `calculate_household_us` and
+`calculate_household_uk` of the Modal classes `HouseholdWorkerUS` and
+`HouseholdWorkerUK`. Their containers start from a memory snapshot taken
+after the classes' snapshot hook loaded the country's household model and,
+in the container Modal snapshots, calculated the release validation's
+household under current law (`src/modal/v2_household_snapshot.py`), so a new
+container no longer loads the model in its first call. The app also keeps
+plain functions of the same names, without snapshots, for callers deployed
+before the classes; they keep no container running, and a later D2 task
+removes them.
+
+The classes take their minimum container count and idle window from the
+deploy, which passes the reusable deploy workflow's
 `household_function_min_containers` and
 `household_function_scaledown_window_seconds` inputs to `modal deploy` as
 `HOUSEHOLD_FUNCTION_MIN_CONTAINERS` and
 `HOUSEHOLD_FUNCTION_SCALEDOWN_WINDOW_SECONDS`
 (`src/modal/v2_household_scaling.py`). Production keeps one container per
-function running, so a household calculation after a quiet period doesn't wait
+class running, so a household calculation after a quiet period doesn't wait
 for a container to start, and stops extra containers after 600 idle seconds;
 staging keeps none, with Modal's 60 seconds. Without the variables, the
-functions keep none and use Modal's idle window; an invalid value stops the
+classes keep none and use Modal's idle window; an invalid value stops the
 deploy. At list price, a 2-core, 4 GiB container running all month costs about
-$92.
+$92. Apps deployed before the classes gave these settings to their household
+functions.
+
+A simulation service revision deployed before the classes calls only the
+plain functions, which keep no container running and stop idle ones after
+60 seconds. While such a revision serves traffic, a production household
+calculation after a quiet minute waits for a new container that loads the
+model in its first call, as before memory snapshots; it still succeeds. That
+happens in a deployment that deploys the default's app again (the same
+policyengine.py version), from `deploy_stage12_v2` until `promote_entrypoint`
+moves the traffic, and until a later deployment succeeds if a job between
+them fails; and after a rollback of the simulation service to such a
+revision.
 
 Every policyengine.py version's v2 app stays deployed, and the simulation
-service calls only the default worker's household functions. So after
+service calls only the default worker's household classes, or, in an app
+deployed before them, its household functions. So after
 `publish_stage12_v2_default` succeeds, the job
 `lower_replaced_household_containers` runs
 `src/modal/utils/lower_replaced_household_containers.py`, which changes only
-minimums, through Modal's `Function.autoscaler.update`:
+minimums, through Modal's `Obj.update_autoscaler` for a class and
+`Function.autoscaler.update` for a function:
 
 1. It reads the default from the manifest and lists the Modal environment's
    apps with `modal app list --json`. If the list doesn't show the default's
    app as deployed, it can't be trusted, and nothing changes.
-2. It sets the default's household functions to the environment's minimum,
+2. It sets the default's household classes to the environment's minimum,
    the same input the v2 deploy step uses. An earlier run may have set them
    to 0 while the app wasn't the default, and "Re-run failed jobs" on an
    older deployment can make that app the default again without deploying
-   it.
-3. It sets the minimum to 0 on the household functions of every other
-   deployed v2 worker app, including one whose deploy failed before the
+   it. For a class the default doesn't define, as in an app deployed before
+   the classes, it sets the household function of the method's name instead.
+3. It sets the minimum to 0 on the household classes and functions of every
+   other deployed v2 worker app, including one whose deploy failed before the
    manifest named it.
 
 It leaves the idle window, the container limit and every other app as they
-are. A failed update, a default without household functions, or a minimum
-Modal reports other than the one requested fails the job, after every other
-function has been tried, and so the deployment; the default stays where it
-moved. A later `modal deploy` of an app gives its functions the deploy's
-minimum again.
+are. A failed update, a default with neither a household class nor its
+function, or a minimum Modal reports other than the one requested fails the
+job, after every other class and function has been tried, and so the
+deployment; the default stays where it moved. A later `modal deploy` of an app
+gives its classes and functions the deploy's minimums again.
 
-Three cases leave the minimums wrong until the next deployment whose default
+Four cases leave the minimums wrong until the next deployment whose default
 job succeeds, or until someone runs the script by hand (below):
 
 - **A deployment that fails after deploying its v2 app**, before or during
@@ -344,10 +369,20 @@ job succeeds, or until someone runs the script by hand (below):
   runs only after a successful move.
 - **A run cancelled after the default moved, or a failed run of this job**,
   leaves the previous default's household containers running, and possibly
-  the new default's functions at 0.
+  the new default's classes at 0.
 - **A default an operator moves by hand**, with `--restore-plan` or a
   publication, keeps the minimums the last run gave: 0 on the new default's
-  functions, and the deploy's minimum on the app it replaced.
+  household classes (or, in an app from before the classes, its functions),
+  and the deploy's minimum on the app it replaced.
+- **"Re-run failed jobs" on a deployment from before the household
+  classes** runs that commit's script, which changes only household
+  functions. An app with the classes that it doesn't make the default keeps
+  the deploy's minimum on its classes: one container each in production. If
+  the default has the classes, that script leaves them as an earlier run
+  left them, possibly at 0, so calls wait for a restored container; it also
+  sets the default's plain functions to the minimum, and this script never
+  lowers a default's functions, so they keep their containers until the app
+  is deployed again or replaced.
 
 To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run
@@ -367,10 +402,19 @@ year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
 and year, and each such state's current-law baseline on its own year file.
-For the UK it builds the default dataset's year file for 2026, 2027 and 2028,
-the same way as the US national year file; UK-wide, group-of-nations and
-nation runs read it. The deploy copies the files into the image, and the
-runtime loads them instead of computing them. Library logic
+For the UK it builds two whole-dataset year files for 2026, 2027 and 2028,
+the same way as the US national year file, and each year's UK-wide
+current-law baseline on the default dataset's year file, and each year's
+UK-wide local-area breakdown baseline on the dense dataset's year file.
+UK-wide, group-of-nations and nation runs read the default dataset's year
+file, and UK-wide runs load the baseline under the fixed ID they already get.
+Local-area breakdowns and single constituency and local-authority runs read
+the dense dataset's year file (the dataset the bundle routes constituency and
+local-authority regions to), and UK-wide local-area breakdowns load their
+baseline under a fixed ID keyed to that year file. The image holds no copy of
+the dense source file; the precompute downloads it before writing each dense
+year file. The deploy copies the files into the image, and the runtime loads
+them instead of computing them. Library logic
 lives in `src/policyengine_simulation_executor/precompute.py` (keys:
 `artifact_keys.py`, store client: `artifact_store.py`); the Modal app
 (`src/modal/precompute_app.py`) is plumbing only.
@@ -398,7 +442,9 @@ first. Each layer downloads its country's full file set under
 the US, about 430 MB of national year files and group-of-states baselines in
 `prebuilt/us/<default dataset>/all/`, plus several GB of state year files and
 state baselines in `prebuilt/us/<state-level dataset>/<state>/`; for the UK,
-the national year files in `prebuilt/uk/<default dataset>/all/`. The layers
+the national year files and UK-wide baselines in
+`prebuilt/uk/<default dataset>/all/` and the dense year files and UK-wide
+breakdown baselines in `prebuilt/uk/<dense dataset>/all/`. The layers
 sit between the version env and the source mount — do not reorder. Because
 the manifest is
 content-addressed and rides in the layer args, Modal's layer cache rebuilds
@@ -449,15 +495,17 @@ Operational notes:
   explicit `data` dataset or pinning a `data_version` bypasses it (see
   `_load_dataset` in `simulation_runtime.py`).
 - Every run whose region has a dataset level (US national, group of states,
-  state or congressional district; UK-wide, group of nations or nation)
+  state or congressional district; UK-wide, group of nations, nation or
+  UK local area)
   reads its year file from its prebuilt folder when the image has one for the requested year and .py's year-file
   reuse checks accept it (see `prebuilt_dataset_folder` in
   `stage12_cache/levels.py`). A district reads its state's file. Otherwise
   the run uses the folder it used before the prebuilt files: the data
   folder's root for the default dataset, or a temporary folder where it
-  prepares the full state-level dataset. A run on a non-default dataset
-  records which in its `dataset_source` attribute: `baked_state` or
-  `on_demand`.
+  prepares the full non-default dataset. A run on a non-default dataset,
+  local-area breakdowns included, records which in its `dataset_source`
+  attribute: `baked_state` (a US state's file), `baked_local_area` (the UK
+  dense dataset's whole file, which local-area runs read) or `on_demand`.
 - Known residual, inherited rather than introduced: a data re-release
   under the same revision labels leaves the cached bundle-install layer —
   and therefore the receipt every artifact key derives from — unchanged.
@@ -534,7 +582,9 @@ workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
 `stage12-evaluation-gcp-credentials`; the US data it reads comes from the
-public `policyengine/populace-us` dataset repository. The plan comes from
+public `policyengine/populace-us` dataset repository, and its image's install
+step, which has that secret, also installs the UK data, since one image
+builds either country's cache. The plan comes from
 the level handlers in `stage12_cache/levels*.py` and the cache's own levels in
 `stage12_cache/cache_levels.py`. The US worker image downloads and verifies
 the manifest's files during image construction, each into the prebuilt folder
@@ -552,13 +602,35 @@ validation also calculates a US household under a nonempty CTC reform using
 the frontend interval format `2026-01-01.2100-12-31`. The cache manifest
 digest is then stored in the separate v2 version manifest.
 
+The same app builds the UK cache when given `--country uk`
+(`.github/scripts/stage12-cache-precompute.sh <environment> uk`), which the
+deploy job runs after the US build. For each UK precompute year it publishes
+two year files, the default dataset's and the dense dataset's that the
+release routes constituency and local-authority regions to, and the UK-wide
+current-law baseline computed on each: six year files and six baselines for
+2026 to 2028. They are listed in a manifest of their own, which names `uk`,
+and the deploy job passes its digest as `STAGE12_UK_CACHE_MANIFEST_DIGEST`.
+The UK worker image downloads and verifies them into
+`prebuilt/uk/<dataset>/all/`, checking the manifest against that variable.
+The UK worker's deploy check loads both 2026 UK-wide baselines, the
+national one and then the dense one, as cache hits, and the release
+validation requires the UK worker to report that digest
+(`--uk-cache-manifest-sha256`). The v2 version manifest still records only
+the US cache. At run time a UK-wide current-law baseline, on either dataset,
+gets the ID its precomputed file is stored under; a group of nations gets a
+fixed ID with no precomputed file; the four nations, one-nation local-area
+runs and reforms keep random IDs. The UK worker's snapshot hook runs one
+warm-up calculation: Northern Ireland's 2026 reform with income tax's basic
+rate at 21%, on the default dataset's year file the image holds.
+
 The cache is an optimization, not required state for a calculation: an absent
 file causes a normal calculation, and a file missing planned output columns is
 recalculated. Only empty-policy baseline calculations at a level
 `cache_levels.py` lists are eligible to read it: a group of states against
-the bundle's default dataset, or a single state on its state year file (the
-state-level dataset), whose cache identity names that file's identity. Reform calculations never
-read a baseline file.
+the bundle's default dataset, a single state on its state year file (the
+state-level dataset), or a UK-wide run on the UK default or dense dataset,
+whose cache identity names that year file's identity. Reform calculations
+never read a baseline file.
 
 ## Observability
 

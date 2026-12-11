@@ -15,6 +15,7 @@ from policyengine_simulation_contract.stage12_execution import (
 from pydantic import PrivateAttr
 
 from policyengine_simulation_executor.stage12_cache.cache_levels import (
+    WHOLE_DATASET_LEVELS,
     cache_baseline_levels,
 )
 from policyengine_simulation_executor.stage12_cache.keys import (
@@ -59,11 +60,20 @@ def qualifying_cache_identity(
 
     A simulation qualifies when it is a current-law baseline, its level (from
     the level handlers) is one the cache precomputes baselines for
-    (``cache_levels``), and the level's handler gives it a baseline scope
-    with a key, which enters the identity. Then:
+    (``cache_levels``), and the level's handler gives it a baseline scope,
+    which enters the identity. Then:
 
-    * a run with a region group needs a group that lists only states, at the
-      group level; it is keyed on the default dataset's year file;
+    * for a country whose cache covers whole-dataset levels (the UK's
+      ``national`` and ``local_area``), a run at one of them is keyed on the
+      year file of the dataset it reads, its region code or its group's
+      codes, and its scope's key: none for the UK-wide run, on the default
+      or the dense local-area dataset, whose baselines the cache
+      precomputes; a group of nations' strategy key, which gets a fixed ID
+      but no precomputed file. Nations, one-nation local-area runs and other
+      runs get no scope from their handler, so no identity;
+    * otherwise a run with a region group needs a group that lists only
+      states, at the group level, and a scope key; it is keyed on the
+      default dataset's year file;
     * a run without one needs the single-state level, and is keyed on the
       state year file its handler says it reads. A state on the default
       dataset gets no scope from its handler, so no identity.
@@ -73,21 +83,12 @@ def qualifying_cache_identity(
     """
     if not _is_current_law_baseline(simulation):
         return None
+    if any(
+        level in WHOLE_DATASET_LEVELS for level in cache_baseline_levels(run.country)
+    ):
+        return _whole_dataset_identity(simulation, resolved=resolved, run=run, spm=spm)
     if "region_group" in simulation.options:
-        region_codes = _state_region_group(simulation)
-        if region_codes is None:
-            return None
-        cached = _cached_level_scope(run, DatasetLevel.STATE_GROUP)
-        if cached is None:
-            return None
-        _handler, scope_key = cached
-        return collect_baseline_identity(
-            simulation,
-            resolved=resolved,
-            region_codes=region_codes,
-            scope_key=scope_key,
-            spm=spm,
-        )
+        return _state_group_identity(simulation, resolved=resolved, run=run, spm=spm)
     cached = _cached_level_scope(run, DatasetLevel.STATE)
     if cached is None:
         return None
@@ -100,6 +101,98 @@ def qualifying_cache_identity(
         scope_key=scope_key,
         spm=spm,
     )
+
+
+def _state_group_identity(
+    simulation: PlannedSimulationExecutionInput,
+    *,
+    resolved: ResolvedStage12Bundle,
+    run: RunScope,
+    spm: Mapping[str, Any] | None,
+) -> Stage12BaselineCacheIdentity | None:
+    """Return the identity of a group of states' run, or None.
+
+    The group must list only states, and its level must give it a scope key.
+    """
+    region_codes = _state_region_group(simulation)
+    if region_codes is None:
+        return None
+    cached = _cached_level_scope(run, DatasetLevel.STATE_GROUP)
+    if cached is None:
+        return None
+    _handler, scope_key = cached
+    return collect_baseline_identity(
+        simulation,
+        resolved=resolved,
+        region_codes=region_codes,
+        scope_key=scope_key,
+        spm=spm,
+    )
+
+
+def _whole_dataset_identity(
+    simulation: PlannedSimulationExecutionInput,
+    *,
+    resolved: ResolvedStage12Bundle,
+    run: RunScope,
+    spm: Mapping[str, Any] | None,
+) -> Stage12BaselineCacheIdentity | None:
+    """Return the identity of a run at a whole-dataset level, or None.
+
+    The run's level must be ``national`` or ``local_area`` and one the cache
+    precomputes baselines for, and its handler must give it a scope. The
+    identity is keyed on the year file of the dataset the run reads
+    (``run.dataset``), so the default and the dense dataset's UK-wide
+    baselines get different IDs. A lookup that fails, the year file's
+    identity included, gives None and is logged.
+    """
+    region_codes = _whole_dataset_region_codes(simulation, run)
+    if region_codes is None:
+        return None
+    try:
+        prebuilt = prebuilt_for(run.country)
+        if prebuilt is None:
+            return None
+        level = prebuilt.level_of(run)
+        if (
+            level is None
+            or level not in WHOLE_DATASET_LEVELS
+            or level not in cache_baseline_levels(run.country)
+        ):
+            return None
+        scope = prebuilt.handlers[level].baseline_scope(run)
+        if scope is None:
+            return None
+        return collect_baseline_identity(
+            simulation,
+            resolved=resolved,
+            region_codes=region_codes,
+            scope_key=scope.scope_key,
+            spm=spm,
+            dataset=run.dataset.name,
+        )
+    except Exception:  # noqa: BLE001  # a lookup failure costs a computed baseline, never the request; it is logged
+        logger.warning(
+            "Could not look up the baseline identity of %s region %s; computing "
+            "its baseline under a random ID",
+            run.country,
+            run.region.code,
+            exc_info=True,
+        )
+        return None
+
+
+def _whole_dataset_region_codes(
+    simulation: PlannedSimulationExecutionInput, run: RunScope
+) -> tuple[str, ...] | None:
+    """Return a run's region codes: its group's, else its region's; None if invalid."""
+    if "region_group" not in simulation.options:
+        return (run.region.code,)
+    raw_group = simulation.options.get("region_group")
+    if not isinstance(raw_group, list) or not raw_group:
+        return None
+    codes = tuple(code for code in raw_group if isinstance(code, str))
+    return codes if len(codes) == len(raw_group) else None
 
 
 def _is_current_law_baseline(simulation: PlannedSimulationExecutionInput) -> bool:

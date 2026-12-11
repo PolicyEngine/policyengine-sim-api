@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from importlib import import_module
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from policyengine_simulation_executor.release_bundle import (
     resolve_local_bundle_dataset_path,
@@ -25,8 +25,10 @@ from policyengine_simulation_executor.stage12_cache.cache_levels import (
 from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
 from policyengine_simulation_executor.stage12_cache.models import CacheManifest
 from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+    WHOLE_DATASET_LEVELS,
     country_prebuilt,
     expected_cache_contents,
+    planned_simulation,
     scoped_planned_simulation,
     state_planned_simulation,
 )
@@ -156,34 +158,36 @@ def _check_uk_local_authority_dataset(dataset_path: str) -> None:
     detect_uk_local_authority_metadata_from_hdf(dataset_path)
 
 
-# Only the US worker image holds the v2 cache.
+# The country whose cache a call checks when it names none: each worker image
+# holds its own country's v2 cache, and the US checks predate the UK's.
 CACHE_COUNTRY = "us"
 
 
-def expected_state_dataset_count() -> int:
+def expected_state_dataset_count(country: str = CACHE_COUNTRY) -> int:
     """Return how many state dataset files the installed bundle's cache holds.
 
     One per precomputed year for each US state the state handler builds a
     file for (each state region on a non-default dataset); none when every
-    state uses the default dataset or the cache bakes no state files.
+    state uses the default dataset or the cache bakes no state files, as for
+    the UK.
     """
-    if DatasetLevel.STATE not in cache_year_file_levels(CACHE_COUNTRY):
+    if DatasetLevel.STATE not in cache_year_file_levels(country):
         return 0
-    prebuilt = country_prebuilt(CACHE_COUNTRY)
+    prebuilt = country_prebuilt(country)
     handler = prebuilt.handlers[DatasetLevel.STATE]
     return sum(len(handler.year_file_targets(year)) for year in prebuilt.years)
 
 
-def expected_state_baseline_count() -> int:
+def expected_state_baseline_count(country: str = CACHE_COUNTRY) -> int:
     """Return how many state baseline files the installed bundle's cache holds.
 
     One per precomputed year for each state the state handler precomputes a
     baseline for (one per state file); none when the cache precomputes no
-    state baselines.
+    state baselines, as for the UK.
     """
-    if DatasetLevel.STATE not in cache_baseline_levels(CACHE_COUNTRY):
+    if DatasetLevel.STATE not in cache_baseline_levels(country):
         return 0
-    prebuilt = country_prebuilt(CACHE_COUNTRY)
+    prebuilt = country_prebuilt(country)
     handler = prebuilt.handlers[DatasetLevel.STATE]
     return sum(len(handler.baseline_targets(year)) for year in prebuilt.years)
 
@@ -194,9 +198,10 @@ def _require_installed_artifacts(
     *,
     state_dataset_count: int,
     state_baseline_count: int,
+    country: str = CACHE_COUNTRY,
 ) -> None:
     """Require the expected number of listed files and every state file on disk."""
-    counts = expected_cache_contents(CACHE_COUNTRY)["artifact_counts"]
+    counts = expected_cache_contents(country)["artifact_counts"]
     if (
         len(manifest.artifacts)
         != sum(counts.values()) + state_dataset_count + state_baseline_count
@@ -213,8 +218,15 @@ def _require_installed_artifacts(
             raise RuntimeError(msg)
 
 
-def _check_installed_cache(expected_manifest_sha256: str) -> dict[str, Any]:
-    """Validate the baked manifest and require one real baseline cache hit."""
+def _check_installed_cache(
+    expected_manifest_sha256: str, country: str = CACHE_COUNTRY
+) -> dict[str, Any]:
+    """Validate the baked manifest of ``country``'s cache and require real cache hits.
+
+    A US cache's first-year group baseline, and first state baseline when it
+    holds state baselines, must load as hits; a UK cache's first-year
+    UK-wide baselines, the national one and then the local-area one.
+    """
     data_folder = Path(resolve_data_folder())
     manifest_path = data_folder / ".stage12-cache-manifest.json"
     payload = manifest_path.read_bytes()
@@ -222,16 +234,24 @@ def _check_installed_cache(expected_manifest_sha256: str) -> dict[str, Any]:
         msg = "installed Stage 12 cache manifest digest differs"
         raise RuntimeError(msg)
     manifest = CacheManifest.model_validate_json(payload)
-    years = tuple(expected_cache_contents(CACHE_COUNTRY)["years"])
+    if manifest.country != country:
+        msg = f"installed Stage 12 cache is {manifest.country}'s, not {country}'s"
+        raise RuntimeError(msg)
+    years = tuple(expected_cache_contents(country)["years"])
     if manifest.years != years:
         msg = "installed Stage 12 cache years differ"
         raise RuntimeError(msg)
     _require_installed_artifacts(
         manifest,
         data_folder,
-        state_dataset_count=expected_state_dataset_count(),
-        state_baseline_count=expected_state_baseline_count(),
+        state_dataset_count=expected_state_dataset_count(country),
+        state_baseline_count=expected_state_baseline_count(country),
+        country=country,
     )
+    if country != CACHE_COUNTRY:
+        return _check_whole_dataset_probes(
+            manifest, data_folder, expected_manifest_sha256, country=country
+        )
     # The deploy check probes the first year's first group baseline, and its
     # first state baseline when the cache holds state baselines.
     probe_year = years[0]
@@ -260,6 +280,59 @@ def _check_installed_cache(expected_manifest_sha256: str) -> dict[str, Any]:
             state_planned_simulation(probe_year, state_probe.region),
         )
     return _cache_release_summary(manifest, expected_manifest_sha256)
+
+
+def _check_whole_dataset_probes(
+    manifest: CacheManifest,
+    data_folder: Path,
+    manifest_sha256: str,
+    *,
+    country: str,
+) -> dict[str, Any]:
+    """Require each whole-dataset level's first-year baseline to load as a hit.
+
+    For the UK: the UK-wide run on the national year file, then on the dense
+    local-area one, each found in the manifest by its year file's folder.
+    Returns the cache's digest, years and file counts.
+    """
+    probe_year = manifest.years[0]
+    prebuilt = country_prebuilt(country)
+    for level in cache_baseline_levels(country):
+        if level not in WHOLE_DATASET_LEVELS:
+            continue
+        for target in prebuilt.handlers[level].baseline_targets(probe_year):
+            probe = next(
+                (
+                    item
+                    for item in manifest.artifacts
+                    if item.type == "baseline"
+                    and item.year == probe_year
+                    and item.folder == target.year_file.folder
+                ),
+                None,
+            )
+            if probe is None:
+                msg = (
+                    f"installed Stage 12 cache lists no {probe_year} baseline in "
+                    f"{target.year_file.folder}"
+                )
+                raise RuntimeError(msg)
+            _require_probe_hit(
+                data_folder / probe.folder / probe.filename,
+                probe.content_sha256,
+                planned_simulation(
+                    probe_year,
+                    level,
+                    (str(target.request["region"]),),
+                    country=cast("CountryId", country),
+                ),
+            )
+    return {
+        "manifest_sha256": manifest_sha256,
+        "years": list(manifest.years),
+        "dataset_count": sum(item.type == "dataset" for item in manifest.artifacts),
+        "baseline_count": sum(item.type == "baseline" for item in manifest.artifacts),
+    }
 
 
 def _require_probe_hit(
@@ -311,7 +384,7 @@ class WorkerValidationSeams:
     local_authority_resource_check: Callable[[str], None] = (
         _check_uk_local_authority_dataset
     )
-    cache_check: Callable[[str], dict[str, Any]] = _check_installed_cache
+    cache_check: Callable[[str, CountryId], dict[str, Any]] = _check_installed_cache
 
 
 def validate_country_worker(
@@ -356,8 +429,8 @@ def validate_country_worker(
         seams.local_authority_resource_check(installed_dataset_path)
     seams.calculation_check(country)
     cache = None
-    if country == "us" and expected_cache_manifest_sha256:
-        cache = seams.cache_check(expected_cache_manifest_sha256)
+    if expected_cache_manifest_sha256:
+        cache = seams.cache_check(expected_cache_manifest_sha256, country)
     return {
         "validated": True,
         "country": country,

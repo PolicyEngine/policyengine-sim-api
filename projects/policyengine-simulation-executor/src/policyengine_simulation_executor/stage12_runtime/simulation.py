@@ -60,9 +60,9 @@ from .failures import (
     validate_policy_periods,
 )
 from .local_area_datasets import (
-    dataset_region,
     local_area_dataset_name,
     named_local_area_dataset,
+    run_dataset_selection,
 )
 from .output_planning import (
     apply_output_plan,
@@ -278,7 +278,6 @@ def calculate_simulation_frames(
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
         _country_module,
         _load_dataset,
-        _resolve_dataset_selection,
         normalise_policy,
         resolve_data_folder,
         resolve_region,
@@ -298,9 +297,8 @@ def calculate_simulation_frames(
                 params=params,
             )
         with stage_span(Stage.DATASET_RESOLUTION):
-            dataset_selection = _resolve_dataset_selection(
-                params,
-                region_resolution=dataset_region(region, local_area_dataset),
+            dataset_selection = run_dataset_selection(
+                params, region=region, simulation=simulation
             )
         _require_loaded_dataset_matches_provenance(simulation, dataset_selection)
         with stage_span(Stage.DATASET_LOAD):

@@ -139,16 +139,62 @@ class TestDeterministicBaselineId:
     def test_nondefault_dataset_disqualifies(self, collected):
         assert self._id(collected, dataset=_STATE_LEVEL_DATASET) is None
 
-    def test_a_uk_local_area_baseline_gets_no_deterministic_id(self, collected):
+    @pytest.fixture
+    def routed_local_area_dataset(self, monkeypatch):
+        from policyengine_simulation_executor import uk_local_authority_metadata
+
+        monkeypatch.setattr(
+            uk_local_authority_metadata,
+            "routed_uk_area_dataset_name",
+            lambda: "microcosm_dense",
+        )
+        return SimpleNamespace(name="microcosm_dense", is_default=False)
+
+    def test_a_uk_wide_local_area_baseline_is_keyed_to_the_local_area_year_file(
+        self, monkeypatch, collected, routed_local_area_dataset
+    ):
         # A UK-wide local-area breakdown simulates the whole local-area
-        # dataset with no scoping, as a national run does. Its baseline must
-        # never load the national file's precomputed artifact.
+        # dataset with no scoping, as a national run does, but on its own
+        # year file: it must never load the national file's artifact.
+        year_files = []
+        record_scope = ak.baseline_identity
+
+        def baseline_identity(year_file, scope, spm=None):
+            year_files.append(year_file.target)
+            return record_scope(year_file, scope, spm)
+
+        monkeypatch.setattr(ak, "baseline_identity", baseline_identity)
+
         assert (
             self._id(
                 collected,
                 country="uk",
                 region_code="uk",
-                dataset=SimpleNamespace(name="microcosm_dense", is_default=False),
+                dataset=routed_local_area_dataset,
+            )
+            == "bl3-deadbeefdeadbeef"
+        )
+        assert collected == [
+            {"country": "uk", "year": 2026, "region": "national", "scope_key": None}
+        ]
+        assert [(target.dataset, target.folder) for target in year_files] == [
+            ("microcosm_dense", "prebuilt/uk/microcosm_dense/all")
+        ]
+
+    def test_a_one_nation_local_area_baseline_gets_no_deterministic_id(
+        self, collected, routed_local_area_dataset
+    ):
+        from policyengine.core.scoping_strategy import RowFilterStrategy
+
+        wales = RowFilterStrategy(variable_name="country", variable_value="WALES")
+
+        assert (
+            self._id(
+                collected,
+                country="uk",
+                region_code="country/wales",
+                scoping_strategy=wales,
+                dataset=routed_local_area_dataset,
             )
             is None
         )

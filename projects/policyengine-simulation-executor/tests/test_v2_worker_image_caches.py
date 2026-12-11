@@ -1,0 +1,63 @@
+"""Each API v2 worker image's last layer: its own country's Stage 12 cache.
+
+The images are built as ``v2_app`` declares them, with the installed release
+bundle, so the contents each download step checks are the release's own.
+"""
+
+from __future__ import annotations
+
+import sys
+
+import pytest
+from policyengine_simulation_executor.stage12_cache import precompute_planning
+from test_stage12_modal_app import _load
+
+WORKER_IMAGE_CACHES = (
+    ("us_worker_image", "us", "STAGE12_CACHE_MANIFEST_DIGEST"),
+    ("uk_worker_image", "uk", "STAGE12_UK_CACHE_MANIFEST_DIGEST"),
+)
+
+
+@pytest.mark.parametrize(
+    ("image_name", "country", "digest_variable"),
+    WORKER_IMAGE_CACHES,
+    ids=[country for _image, country, _digest in WORKER_IMAGE_CACHES],
+)
+def test_each_worker_image_fetches_its_own_stage12_cache(
+    monkeypatch, image_name: str, country: str, digest_variable: str
+) -> None:
+    module = _load(monkeypatch)
+    images = sys.modules["src.modal.v2_images"]
+    image = getattr(module, image_name)
+
+    (fetch,) = [call for call in image.calls if call[0] == "run_function"]
+    assert fetch[2]["args"] == images.CACHE_INPUTS[country]
+    _bucket, _manifest, expected_contents = fetch[2]["args"]
+    assert expected_contents == precompute_planning.expected_cache_contents(country)
+    # The image's environment names only its own cache's digest, so a new
+    # manifest of the other country's cache doesn't rebuild it.
+    digest_names = {
+        name
+        for call in image.calls
+        if call[0] == "env"
+        for name in call[1]
+        if name.endswith("CACHE_MANIFEST_DIGEST")
+    }
+    assert digest_names == {digest_variable}
+
+
+def test_the_coordinator_image_fetches_no_cache(monkeypatch) -> None:
+    module = _load(monkeypatch)
+
+    assert not any(call[0] == "run_function" for call in module.coordinator_image.calls)
+
+
+def test_stage12_cache_fetch_has_room_for_the_state_datasets(monkeypatch) -> None:
+    module = _load(monkeypatch)
+
+    (fetch,) = [
+        call for call in module.us_worker_image.calls if call[0] == "run_function"
+    ]
+    # The 63 national files plus a file per state for each precomputed year,
+    # downloaded and hashed one after another; the main path allows the same.
+    assert fetch[2]["timeout"] == 3600

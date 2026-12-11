@@ -158,7 +158,7 @@ class Stage12StateDatasetCacheIdentity:
 
 @dataclass(frozen=True)
 class Stage12BaselineCacheIdentity:
-    """Identity of one cached current-law baseline for a group of regions or a state.
+    """Identity of one cached current-law baseline for a region, group or state.
 
     It combines the identity of the year file the baseline is computed on,
     the region codes and scope key, the output plan digest and the resolved
@@ -166,12 +166,13 @@ class Stage12BaselineCacheIdentity:
     a single state on the state-level dataset runs on its own state year file
     (a ``Stage12StateDatasetCacheIdentity``), whose digest covers that
     dataset's hash and the state's filter, with the state's region code as
-    the only region.
+    the only region. A UK-wide run simulates a whole dataset's year file, the
+    default or the dense local-area one, so it has no scope key (None).
     """
 
     dataset: Stage12DatasetCacheIdentity | Stage12StateDatasetCacheIdentity
     region_codes: tuple[str, ...]
-    scope_key: str
+    scope_key: str | None
     output_plan_sha256: str
     spm: Mapping[str, Any] | None = None
 
@@ -226,8 +227,15 @@ def collect_dataset_identity(
     *,
     country: CountryId,
     year: int,
+    dataset: str | None = None,
 ) -> Stage12DatasetCacheIdentity:
-    """Collect dataset identity only from the installed Stage 12 bundle."""
+    """Collect one whole dataset's year-file identity from the installed bundle.
+
+    ``dataset`` names a bundle dataset, such as the UK's dense local-area
+    dataset; None, or the default dataset's name, gives the default dataset's
+    identity, the same either way. Its own hash, revision and logical name
+    key the file. Raises ``ValueError`` for a dataset the bundle doesn't list.
+    """
     from policyengine.provenance.manifest import (
         dataset_logical_name,
         resolve_dataset_reference,
@@ -236,21 +244,21 @@ def collect_dataset_identity(
     country_bundle = next(
         item for item in resolved.bundle.countries if item.country == country
     )
-    dataset = next(
-        item
-        for item in country_bundle.datasets
-        if item.identity == country_bundle.default_dataset
+    name = country_bundle.default_dataset if dataset is None else dataset
+    entry = next(
+        (item for item in country_bundle.datasets if item.identity == name), None
     )
-    stem = dataset_logical_name(
-        resolve_dataset_reference(country, country_bundle.default_dataset)
-    )
+    if entry is None:
+        msg = f"Dataset {name!r} is not in the installed {country} Stage 12 bundle"
+        raise ValueError(msg)
+    stem = dataset_logical_name(resolve_dataset_reference(country, name))
     return Stage12DatasetCacheIdentity(
         country=country,
-        dataset=dataset.identity,
+        dataset=entry.identity,
         stem=stem,
         year=year,
-        source_sha256=dataset.sha256,
-        data_artifact_revision=dataset.artifact_revision,
+        source_sha256=entry.sha256,
+        data_artifact_revision=entry.artifact_revision,
         data_package_version=country_bundle.data_package_version,
         country_package_version=country_bundle.country_package_version,
         core_package_version=resolved.bundle.core_package_version,
@@ -307,24 +315,28 @@ def collect_state_dataset_identity(  # noqa: PLR0913  # one keyword per input of
     )
 
 
-def collect_baseline_identity(
+def collect_baseline_identity(  # noqa: PLR0913  # the simulation, then one keyword per input of the key
     simulation: PlannedSimulationExecutionInput,
     *,
     resolved: ResolvedStage12Bundle,
     region_codes: tuple[str, ...],
-    scope_key: str,
+    scope_key: str | None,
     spm: Mapping[str, Any] | None,
+    dataset: str | None = None,
 ) -> Stage12BaselineCacheIdentity:
-    """Build the identity of a region group's baseline, shared by writer and reader.
+    """Build the identity of a whole-dataset baseline, shared by writer and reader.
 
-    ``spm`` is the resolved selection the simulation is built with, so the
-    identity's file name matches the one .py saves and loads.
+    That is a region group's baseline, or a UK-wide run's. ``dataset`` names
+    the bundle dataset whose year file the run simulates; None is the default
+    dataset. ``spm`` is the resolved selection the simulation is built with,
+    so the identity's file name matches the one .py saves and loads.
     """
     return Stage12BaselineCacheIdentity(
         dataset=collect_dataset_identity(
             resolved,
             country=simulation.geography.country,
             year=simulation.year,
+            dataset=dataset,
         ),
         region_codes=region_codes,
         scope_key=scope_key,

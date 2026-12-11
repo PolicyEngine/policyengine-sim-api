@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 from fixtures.fake_modal import install_fake_modal
@@ -71,14 +72,18 @@ def test_the_determinism_check_passes_every_probe_to_the_comparison(
     assert received == [("bucket-x", plan, (plan.baselines[0], state_probe))]
 
 
-def test_precompute_image_installs_only_the_us_bundle(monkeypatch) -> None:
+def test_the_precompute_image_installs_the_us_and_uk_bundle_data(monkeypatch) -> None:
     module = _load(monkeypatch)
-    command = next(
+    install = next(
         call for call in module.precompute_image.calls if call[0] == "run_commands"
-    )[1][0]
+    )
+    command = install[1][0]
 
+    # The UK cache's year files are built from the UK datasets, which are
+    # private, so the install step mounts the Hugging Face secret.
     assert "--country us" in command
-    assert "--country uk" not in command
+    assert "--country uk" in command
+    assert install[2]["secrets"] == [module.hf_secret]
     # Packages come from the locked environment; the uv environment has no pip.
     assert "--no-packages" in command
     assert "--venv" not in command
@@ -172,3 +177,21 @@ def test_state_dataset_wrapper_validates_entries_in_and_dumps_results_out(
     assert seen["call"] == ("cache-bucket", 2026, (entry,))
     with pytest.raises(ValidationError):
         module.build_state_datasets("cache-bucket", 2026, [{"year": 2026}])
+
+
+def test_the_precompute_image_holds_the_static_runtime_files(monkeypatch) -> None:
+    # A baseline on the UK's dense dataset reads the local-authority names,
+    # as the UK worker does, so the image copies the executor's static files
+    # to the path the package reads them from, as every v2 image does.
+    module = _load(monkeypatch)
+    from src.modal.static_runtime_files import STATIC_RUNTIME_FILES_CONTAINER_DIR
+
+    added_directories = [
+        call for call in module.precompute_image.calls if call[0] == "add_local_dir"
+    ]
+    assert len(added_directories) == 1
+    _name, local_directory, container_directory, options = added_directories[0]
+
+    assert container_directory == STATIC_RUNTIME_FILES_CONTAINER_DIR
+    assert options == {"copy": True}
+    assert (Path(local_directory) / "uk_local_authorities" / "names.csv").is_file()
