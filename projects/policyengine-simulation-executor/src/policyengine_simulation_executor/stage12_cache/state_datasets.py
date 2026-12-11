@@ -9,6 +9,7 @@ file or rebuild it. The UK level handlers (``levels_uk``) ask
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 
@@ -50,15 +51,44 @@ def year_file_reuse_problem(path: str | Path, dataset: str) -> str | None:
 def uk_year_file_reuse_problem(path: str | Path, dataset: str) -> str | None:  # noqa: ARG001  # the shared lookup passes every country's check the dataset; .py's UK check needs only the file
     """Return why .py's UK ``ensure_datasets`` would rebuild this year file, or None.
 
-    .py 6.20 reuses a UK year file only when it records the data year its
-    tables were projected from (``_year_file_records_data_year``); without
-    it, ``ensure_datasets`` rebuilds the file and ``load_datasets`` refuses
-    it. A missing or unreadable file raises, as in .py.
+    .py reuses a UK year file only when it records the data year its tables
+    were projected from (``_year_file_records_data_year``, from .py 6.20) and
+    policyengine-uk's ISA income record for each set of tables it holds
+    (``_year_file_missing_isa_income_contracts``, from the release 2.3 · 3
+    pins): whether their savings interest includes ISA interest. Without
+    either, ``ensure_datasets`` rebuilds the file and ``load_datasets``
+    refuses it. The data year is checked first, as .py does, since the ISA
+    income check reads it. A missing or unreadable file raises, as in .py.
     """
     from policyengine.tax_benefit_models.uk.datasets import (
+        _year_file_missing_isa_income_contracts,
         _year_file_records_data_year,
     )
 
-    if _year_file_records_data_year(Path(path)):
+    year_file = Path(path)
+    if not _year_file_records_data_year(year_file):
+        return "it records no data year, so .py would rebuild it rather than reuse it"
+    missing = _year_file_missing_isa_income_contracts(
+        year_file, _uk_year_file_year(year_file)
+    )
+    if not missing:
         return None
-    return "it records no data year, so .py would rebuild it rather than reuse it"
+    tables = " or ".join(
+        f"its {tables_year} tables ({file_key})"
+        for file_key, tables_year in missing.items()
+    )
+    return (
+        f"it has no ISA income record for {tables}, so .py would rebuild it "
+        "rather than reuse it"
+    )
+
+
+def _uk_year_file_year(year_file: Path) -> int:
+    """Return the year in a UK year file's name, ``<dataset>_year_<year>.h5``.
+
+    .py names the year only in the message about a missing ISA income record
+    for the file's own tables; whether a record is missing depends on the
+    file's keys alone. A name without a year gives 0.
+    """
+    match = re.search(r"_year_(\d+)\.h5$", year_file.name)
+    return int(match.group(1)) if match else 0
