@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.42.0] - 2026-12-11
+
+### Added
+
+- Added the UK year files and UK-wide current-law baselines to API v2's report runtime cache, so UK-wide current-law reports, local-area ones included, load the precomputed baseline instead of computing it; the UK worker also runs a warm-up calculation before its memory snapshot.
+
+
 ## [0.41.0] - 2026-12-11
 
 ### Added
