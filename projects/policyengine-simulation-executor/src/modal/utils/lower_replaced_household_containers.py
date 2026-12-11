@@ -164,8 +164,8 @@ class MinimumChange:
     name: str
     kind: Literal["class", "function"]
     min_containers: int
-    # The simulation service calls the default's classes, or, in an app
-    # deployed before them, its functions.
+    # The default's classes are the ones the simulation service calls; an app
+    # deployed before the classes has only functions, which it can't call.
     of_default: bool
 
 

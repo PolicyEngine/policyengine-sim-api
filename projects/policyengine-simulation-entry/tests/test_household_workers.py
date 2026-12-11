@@ -160,7 +160,7 @@ class FakeHouseholdClass:
     ``deployed`` False the app has no such class, as an app deployed before
     the household calculations were classes has none: hydrating the class and
     spawning its method both raise Modal's not-found error. ``hydrations``
-    counts the requests to Modal that resolve the class before a call.
+    counts the caller's own ``hydrate`` calls.
     """
 
     def __init__(self, method: FakeModalFunction) -> None:
@@ -283,8 +283,8 @@ async def test_a_call_modal_gives_no_id_is_refused(modal_household_classes):
 async def test_a_household_call_is_started_without_resolving_the_class_first(
     modal_functions, modal_household_classes
 ):
-    # Modal resolves the class when its method is spawned, so starting a call
-    # takes one request to Modal, not a lookup of the class and then the spawn.
+    # Modal resolves the class when its method is spawned. The caller resolved
+    # it itself only to fall back to a plain function, which it no longer does.
     looked_up_functions, _function = modal_functions
     _looked_up_classes, household_class = modal_household_classes
     worker = ManifestHouseholdWorkers(
@@ -304,9 +304,10 @@ async def test_a_household_call_is_started_without_resolving_the_class_first(
 async def test_an_app_without_the_household_class_fails_the_call_and_starts_no_function(
     modal_functions, modal_household_classes
 ):
-    # An app deployed before the household calculations were classes, which
-    # the manifest's default names only if someone moves it back by hand,
-    # defines them only as plain functions. Callers start household
+    # An app deployed before the household calculations were classes defines
+    # them only as plain functions. The default is such an app only after
+    # someone moves the default back to one, or redeploys the default's own
+    # .py version from a commit before the classes. Callers start household
     # calculations only through the classes.
     looked_up_functions, function = modal_functions
     _looked_up_classes, household_class = modal_household_classes

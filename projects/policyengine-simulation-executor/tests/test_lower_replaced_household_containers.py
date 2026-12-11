@@ -630,7 +630,7 @@ def test_a_failed_update_fails_the_run_after_every_other_function_is_tried(capsy
 
 @pytest.mark.parametrize("where", ["lookup", "update"])
 def test_a_default_without_household_functions_fails_the_run(where, capsys):
-    """The simulation service calls the default's household functions."""
+    """A default with neither household classes nor functions keeps no containers."""
     default_functions = frozenset(_both_functions(NEWEST))
     fake = FakeModal(
         store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
@@ -1081,6 +1081,38 @@ def test_a_replaced_app_has_its_household_classes_and_functions_lowered(capsys):
     output = capsys.readouterr().out
     for class_name in HOUSEHOLD_CLASSES:
         assert f"lowered: {v2_application_name(OLDER)}.{class_name}" in output
+
+
+def test_apps_with_household_classes_and_no_plain_functions_change_only_classes(
+    capsys,
+):
+    # Every app deployed from this code has the classes and no plain household
+    # functions: the default's classes are set, a replaced app's classes are
+    # lowered, and its missing functions are reported without failing the run.
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        app_list=_app_list(
+            _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
+        ),
+        classes=_both_classes(OLDER, NEWEST),
+        missing=frozenset(_both_functions(OLDER, NEWEST)),
+    )
+
+    assert _run(fake) == 0
+
+    assert fake.classes_set_on(v2_application_name(NEWEST)) == [
+        (class_name, {"min_containers": 1}) for class_name in HOUSEHOLD_CLASSES
+    ]
+    assert fake.classes_set_on(v2_application_name(OLDER)) == [
+        (class_name, {"min_containers": 0}) for class_name in HOUSEHOLD_CLASSES
+    ]
+    assert fake.set_on(v2_application_name(NEWEST)) == []
+    assert fake.applied == []
+    output = capsys.readouterr().out
+    for function_name in HOUSEHOLD_FUNCTIONS:
+        assert (
+            f"no such function: {v2_application_name(OLDER)}.{function_name}" in output
+        )
 
 
 def test_a_default_without_household_classes_keeps_containers_in_its_functions(

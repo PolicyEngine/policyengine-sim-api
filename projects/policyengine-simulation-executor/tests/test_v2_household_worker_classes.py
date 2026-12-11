@@ -134,8 +134,7 @@ def test_each_household_class_defines_the_method_the_manifest_names(v2_app) -> N
 def test_the_v2_app_declares_no_plain_household_function(v2_app) -> None:
     function_names = {name for name, _options in v2_app.app.function_calls}
 
-    # Every caller, the simulation service's revision kept for rollback
-    # included, starts household calculations through the classes, so no
+    # Every caller starts household calculations through the classes, so no
     # plain function of a method's name is deployed.
     for method_name in HOUSEHOLD_METHOD_NAMES:
         assert method_name not in function_names
