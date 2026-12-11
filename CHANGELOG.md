@@ -10,6 +10,17 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.41.0] - 2026-12-11
+
+### Added
+
+- Each call of API v2's household calculations, `HouseholdWorkerUS.calculate_household_us` and `HouseholdWorkerUK.calculate_household_uk`, and of the plain functions kept for callers on older code, now carries `container_start` (`restored_from_snapshot`, `took_snapshot` or `no_snapshot`) and `container_call_number` on its operation log record and span, as the v2 app's simulation workers' calls do.
+
+### Changed
+
+- API v2's household calculations now run as methods of one Modal class per country, whose containers start from a memory snapshot taken with the country's household model loaded and one current-law calculation run, so a new household container no longer loads the model in its first call. The simulation service, the deploy's release validation and its household container step use the classes. The plain household functions stay, keeping no container running, for callers deployed before the classes.
+
+
 ## [0.40.1] - 2026-12-11
 
 ### Changed
