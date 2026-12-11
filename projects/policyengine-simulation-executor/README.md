@@ -301,10 +301,9 @@ The v2 app calculates households in the methods `calculate_household_us` and
 after the classes' snapshot hook loaded the country's household model and,
 in the container Modal snapshots, calculated the release validation's
 household under current law (`src/modal/v2_household_snapshot.py`), so a new
-container no longer loads the model in its first call. The app also keeps
-plain functions of the same names, without snapshots, for callers deployed
-before the classes; they keep no container running, and a later D2 task
-removes them.
+container no longer loads the model in its first call. The app defines no
+plain functions of those names: the simulation service and the release
+validation reach the calculations only through the classes.
 
 The classes take their minimum container count and idle window from the
 deploy, which passes the reusable deploy workflow's
@@ -321,20 +320,25 @@ deploy. At list price, a 2-core, 4 GiB container running all month costs about
 $92. Apps deployed before the classes gave these settings to their household
 functions.
 
-A simulation service revision deployed before the classes calls only the
-plain functions, which keep no container running and stop idle ones after
-60 seconds. While such a revision serves traffic, a production household
-calculation after a quiet minute waits for a new container that loads the
-model in its first call, as before memory snapshots; it still succeeds. That
-happens in a deployment that deploys the default's app again (the same
-policyengine.py version), from `deploy_stage12_v2` until `promote_entrypoint`
-moves the traffic, and until a later deployment succeeds if a job between
-them fails; and after a rollback of the simulation service to such a
-revision.
+An app deployed before the classes has only plain household functions, so
+it can't serve household calculations, and neither can a simulation service
+revision deployed before the classes, which calls only those functions. Any
+step that leaves the manifest's default on an app deployed from a commit
+before the classes stops household calculations, for example:
+
+- someone moves the manifest's default back to such an app by hand;
+- "Re-run failed jobs" on a deployment from before the classes moves the
+  default to that deployment's app again;
+- the default's own policyengine.py version is deployed again from a commit
+  before the classes (a rerun of that deployment's `deploy_stage12_v2` job,
+  or a deploy started from that commit), which replaces the default's app in
+  place with one that has no classes;
+- a deploy started from a commit before the classes, such as an older branch
+  dispatched to staging, whose policyengine.py version is newer than the
+  default's, moves the default to its own app.
 
 Every policyengine.py version's v2 app stays deployed, and the simulation
-service calls only the default worker's household classes, or, in an app
-deployed before them, its household functions. So after
+service calls only the default worker's household classes. So after
 `publish_stage12_v2_default` succeeds, the job
 `lower_replaced_household_containers` runs
 `src/modal/utils/lower_replaced_household_containers.py`, which changes only
@@ -349,7 +353,9 @@ minimums, through Modal's `Obj.update_autoscaler` for a class and
    to 0 while the app wasn't the default, and "Re-run failed jobs" on an
    older deployment can make that app the default again without deploying
    it. For a class the default doesn't define, as in an app deployed before
-   the classes, it sets the household function of the method's name instead.
+   the classes, it sets the household function of the method's name instead:
+   the job only changes container minimums and never runs a calculation, so
+   it still reaches such an app's plain functions by name.
 3. It sets the minimum to 0 on the household classes and functions of every
    other deployed v2 worker app, including one whose deploy failed before the
    manifest named it.
@@ -379,10 +385,10 @@ job succeeds, or until someone runs the script by hand (below):
   functions. An app with the classes that it doesn't make the default keeps
   the deploy's minimum on its classes: one container each in production. If
   the default has the classes, that script leaves them as an earlier run
-  left them, possibly at 0, so calls wait for a restored container; it also
-  sets the default's plain functions to the minimum, and this script never
-  lowers a default's functions, so they keep their containers until the app
-  is deployed again or replaced.
+  left them, possibly at 0, so calls wait for a restored container. It also
+  sets the default's plain household functions to the minimum: a default
+  deployed after the plain functions were removed has none, so that update
+  fails, and the job with it.
 
 To run it by hand, with Modal credentials for the workspace, from
 `projects/policyengine-simulation-executor`, run

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import logging
+import dataclasses
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -136,29 +136,50 @@ HOUSEHOLD_METHOD_BY_CLASS = {
 }
 
 
+CLASS_NOT_FOUND = "the app defines no such class"
+
+
+class MissingClassMethod:
+    """A method of a class the app doesn't define, looked up by name.
+
+    Modal resolves the class when the method is first spawned, so the spawn
+    raises Modal's not-found error.
+    """
+
+    def __init__(self) -> None:
+        self.spawn = SimpleNamespace(aio=self._spawn)
+
+    async def _spawn(self, *_arguments, **_keywords):
+        raise modal.exception.NotFoundError(CLASS_NOT_FOUND)
+
+
 class FakeHouseholdClass:
     """A Modal class looked up by name, whose household method spawns ``method``.
 
     The instance has only the looked-up class's method, under its name. With
-    ``deployed`` False, hydrating it fails as it does for an app deployed
-    before the household calculations were classes.
+    ``deployed`` False the app has no such class, as an app deployed before
+    the household calculations were classes has none: hydrating the class and
+    spawning its method both raise Modal's not-found error. ``hydrations``
+    counts the caller's own ``hydrate`` calls.
     """
 
     def __init__(self, method: FakeModalFunction) -> None:
         self.method = method
         self.method_name: str | None = None
         self.deployed = True
+        self.hydrations = 0
         self.hydrate = SimpleNamespace(aio=self._hydrate)
 
     async def _hydrate(self) -> FakeHouseholdClass:
+        self.hydrations += 1
         if not self.deployed:
-            msg = "the app defines no such class"
-            raise modal.exception.NotFoundError(msg)
+            raise modal.exception.NotFoundError(CLASS_NOT_FOUND)
         return self
 
     def __call__(self) -> SimpleNamespace:
         assert self.method_name is not None
-        return SimpleNamespace(**{self.method_name: self.method})
+        method = self.method if self.deployed else MissingClassMethod()
+        return SimpleNamespace(**{self.method_name: method})
 
 
 @pytest.fixture(autouse=True)
@@ -259,12 +280,34 @@ async def test_a_call_modal_gives_no_id_is_refused(modal_household_classes):
 
 
 @pytest.mark.asyncio
-async def test_an_app_without_the_household_class_gets_the_household_function(
+async def test_a_household_call_is_started_without_resolving_the_class_first(
     modal_functions, modal_household_classes
 ):
-    # An app deployed for an older .py version, which the manifest's default
-    # can name after a move or a rollback, defines the household calculation
-    # only as a plain function of the same name.
+    # Modal resolves the class when its method is spawned. The caller resolved
+    # it itself only to fall back to a plain function, which it no longer does.
+    looked_up_functions, _function = modal_functions
+    _looked_up_classes, household_class = modal_household_classes
+    worker = ManifestHouseholdWorkers(
+        manifest_store(household_worker_version())
+    ).default_worker("uk")
+
+    call_id = await ModalHouseholdFunctionCaller("staging").spawn(
+        worker, {}, household_job_id=JOB_ID, observability_context=None
+    )
+
+    assert call_id == "fc-household-1"
+    assert household_class.hydrations == 0
+    assert looked_up_functions == []
+
+
+@pytest.mark.asyncio
+async def test_an_app_without_the_household_class_fails_the_call_and_starts_no_function(
+    modal_functions, modal_household_classes
+):
+    # An app deployed before the household calculations were classes defines
+    # them only as plain functions; the default names one after a move back
+    # by hand, or after a deploy from a commit before the classes. Callers
+    # start household calculations only through the classes.
     looked_up_functions, function = modal_functions
     _looked_up_classes, household_class = modal_household_classes
     household_class.deployed = False
@@ -272,57 +315,57 @@ async def test_an_app_without_the_household_class_gets_the_household_function(
         manifest_store(household_worker_version())
     ).default_worker("uk")
 
+    with pytest.raises(modal.exception.NotFoundError, match=CLASS_NOT_FOUND):
+        await ModalHouseholdFunctionCaller("staging").spawn(
+            worker,
+            {"calculation_id": str(JOB_ID)},
+            household_job_id=JOB_ID,
+            observability_context=None,
+        )
+
+    assert looked_up_functions == []
+    assert function.spawned == []
+
+
+@pytest.mark.asyncio
+async def test_a_household_callable_without_a_class_starts_as_a_function(
+    modal_functions, modal_household_classes
+):
+    # Only the household calculations the contract maps to a class are class
+    # methods; a callable it maps to no class is started as a plain function
+    # of the app.
+    looked_up_functions, function = modal_functions
+    looked_up_classes, _household_class = modal_household_classes
+    worker = dataclasses.replace(
+        ManifestHouseholdWorkers(
+            manifest_store(household_worker_version())
+        ).default_worker("us"),
+        function_name="a_function_of_another_kind",
+    )
+
     call_id = await ModalHouseholdFunctionCaller("staging").spawn(
-        worker,
-        {"calculation_id": str(JOB_ID)},
-        household_job_id=JOB_ID,
-        observability_context=None,
+        worker, {}, household_job_id=JOB_ID, observability_context=None
     )
 
     assert call_id == "fc-household-function"
+    assert looked_up_classes == []
     assert looked_up_functions == [
-        (v2_application_name(POLICYENGINE_VERSION), "calculate_household_uk", "staging")
-    ]
-    assert household_class.method.spawned == []
-    assert function.spawned == [
         (
-            ({"calculation_id": str(JOB_ID)},),
-            {"household_job_id": str(JOB_ID), "observability_context": None},
+            v2_application_name(POLICYENGINE_VERSION),
+            "a_function_of_another_kind",
+            "staging",
         )
+    ]
+    assert function.spawned == [
+        (({},), {"household_job_id": str(JOB_ID), "observability_context": None})
     ]
 
 
 @pytest.mark.asyncio
-async def test_a_call_on_the_household_function_says_the_class_is_missing(
-    modal_functions, modal_household_classes, caplog
-):
-    # Such a call has no snapshot and may wait for a container that keeps
-    # none running, so the service's log says which app lacks the class.
-    _looked_up_classes, household_class = modal_household_classes
-    household_class.deployed = False
-    worker = ManifestHouseholdWorkers(
-        manifest_store(household_worker_version())
-    ).default_worker("us")
-
-    with caplog.at_level(logging.INFO, logger=household_workers.__name__):
-        await ModalHouseholdFunctionCaller("staging").spawn(
-            worker, {}, household_job_id=JOB_ID, observability_context=None
-        )
-
-    (record,) = caplog.records
-    assert record.levelno == logging.INFO
-    assert record.getMessage() == (
-        f"{v2_application_name(POLICYENGINE_VERSION)} has no household class "
-        "HouseholdWorkerUS; calling its function calculate_household_us"
-    )
-
-
-@pytest.mark.asyncio
-async def test_a_failed_spawn_on_the_class_is_not_retried_on_the_function(
+async def test_a_failed_spawn_on_the_class_is_not_retried_on_a_function(
     modal_functions, modal_household_classes
 ):
-    # Only the class lookup falls back: once the class resolves, the call
-    # runs there or fails, and is never started twice.
+    # A call runs on the class's method or fails, and is never started twice.
     looked_up_functions, _function = modal_functions
     _looked_up_classes, household_class = modal_household_classes
 
@@ -340,33 +383,6 @@ async def test_a_failed_spawn_on_the_class_is_not_retried_on_the_function(
             worker, {}, household_job_id=JOB_ID, observability_context=None
         )
     assert looked_up_functions == []
-
-
-@pytest.mark.asyncio
-async def test_a_failed_class_lookup_is_raised_without_trying_the_function(
-    modal_functions, modal_household_classes
-):
-    # Only a class the app doesn't define falls back to the function; a
-    # lookup that fails otherwise may have reached the class, so nothing is
-    # started.
-    looked_up_functions, function = modal_functions
-    _looked_up_classes, household_class = modal_household_classes
-
-    async def unreachable():
-        msg = "Modal could not be reached"
-        raise ConnectionError(msg)
-
-    household_class.hydrate = SimpleNamespace(aio=unreachable)
-    worker = ManifestHouseholdWorkers(
-        manifest_store(household_worker_version())
-    ).default_worker("us")
-
-    with pytest.raises(ConnectionError, match="could not be reached"):
-        await ModalHouseholdFunctionCaller("staging").spawn(
-            worker, {}, household_job_id=JOB_ID, observability_context=None
-        )
-    assert looked_up_functions == []
-    assert function.spawned == []
 
 
 REPORT_RUN_ID = UUID("00000000-0000-4000-8000-0000000000ab")

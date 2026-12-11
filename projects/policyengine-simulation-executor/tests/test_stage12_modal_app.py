@@ -13,6 +13,9 @@ from uuid import UUID
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
+from policyengine_simulation_contract.household_execution import (
+    household_worker_class_name,
+)
 from policyengine_simulation_contract.stage12_simulation_workers import (
     worker_class_name,
 )
@@ -60,22 +63,29 @@ SIMULATION_WORKER_METHODS = (
     "run_single_simulation_uk",
     "run_single_simulation_segment_us",
 )
+# The v2 app's household calculations, each a method of its country's class.
+HOUSEHOLD_METHODS = ("calculate_household_us", "calculate_household_uk")
+
+
+def _method_class_name(name: str) -> str | None:
+    """Return the Modal class whose method ``name`` is, or None for a function."""
+    return worker_class_name(name) or household_worker_class_name(name)
 
 
 def _modal_callable(module, name: str):
-    """Return what serves calls of ``name``: a worker class's method, or a function."""
-    class_name = worker_class_name(name)
+    """Return what serves calls of ``name``: a class's method, or a function."""
+    class_name = _method_class_name(name)
     if class_name is None:
         return getattr(module, name)
     return getattr(getattr(module, class_name)(), name)
 
 
 def declared_modal_options(module) -> dict[str, dict]:
-    """Return each Modal function's options, and each worker class's by its method."""
+    """Return each Modal function's options, and each class's by its method."""
     options = dict(module.app.function_calls)
     class_options = dict(module.app.cls_calls)
-    for method_name in SIMULATION_WORKER_METHODS:
-        options[method_name] = class_options[worker_class_name(method_name)]
+    for method_name in (*SIMULATION_WORKER_METHODS, *HOUSEHOLD_METHODS):
+        options[method_name] = class_options[_method_class_name(method_name)]
     return options
 
 
@@ -363,14 +373,12 @@ def test_v2_app_declares_validation_workers_and_non_http_coordinator(
 ) -> None:
     module = _load(monkeypatch)
 
-    # The simulation workers are methods of Modal classes, with no plain
-    # function of the same name.
+    # The simulation workers and the household calculations are methods of
+    # Modal classes, with no plain function of the same name.
     assert {name for name, _options in module.app.function_calls} == {
         "validate_worker_us",
         "validate_worker_uk",
         "coordinate_report",
-        "calculate_household_us",
-        "calculate_household_uk",
     }
     functions = declared_modal_options(module)
     assert functions["run_single_simulation_us"]["image"] is module.us_worker_image
@@ -591,7 +599,7 @@ def test_household_functions_run_without_datasets_with_only_the_database_secret(
     monkeypatch,
 ) -> None:
     module = _load(monkeypatch)
-    functions = dict(module.app.function_calls)
+    functions = declared_modal_options(module)
     image_calls = module.household_image.calls
 
     for country in ("us", "uk"):
@@ -700,7 +708,7 @@ def test_household_functions_calculate_their_own_country_with_telemetry(
 
     monkeypatch.setattr(household_calculation, "calculate_household", calculate)
 
-    result = getattr(module, f"calculate_household_{country}")(
+    result = _modal_callable(module, f"calculate_household_{country}")(
         _household_payload(country),
         observability_context=_observability_context(),
     )
@@ -743,7 +751,7 @@ def test_household_functions_build_one_runtime_per_container_and_keep_it_open(
         "calculate_household",
         lambda *_, **__: _SucceededOutcome(),
     )
-    calculate_household = getattr(module, f"calculate_household_{country}")
+    calculate_household = _modal_callable(module, f"calculate_household_{country}")
 
     # Loading the app, as Modal's deploy and each container do, builds none.
     assert built == []
@@ -787,7 +795,9 @@ def test_each_household_function_builds_its_own_countrys_runtime(
     )
 
     for country in ("us", "uk", "us", "uk"):
-        getattr(module, f"calculate_household_{country}")(_household_payload(country))
+        _modal_callable(module, f"calculate_household_{country}")(
+            _household_payload(country)
+        )
 
     # A Modal container serves one function, so each function's runtime is
     # its container's, named after that function's country.
@@ -827,11 +837,11 @@ def test_a_household_runtime_that_fails_to_build_is_built_again_next_call(
     )
 
     with pytest.raises(RuntimeError, match="observability configuration failure"):
-        module.calculate_household_us(_household_payload("us"))
+        _modal_callable(module, "calculate_household_us")(_household_payload("us"))
     for _ in range(2):
-        assert module.calculate_household_us(_household_payload("us")) == {
-            "status": "succeeded"
-        }
+        assert _modal_callable(module, "calculate_household_us")(
+            _household_payload("us")
+        ) == {"status": "succeeded"}
 
     # The failed build is not kept: the next call builds again, and that
     # runtime serves the calls after it.
@@ -887,7 +897,7 @@ def test_household_functions_record_the_job_their_call_names(
     monkeypatch.setattr(household_calculation, "calculate_household", calculate)
     monkeypatch.setattr(stage12_runtime, "run_household_job", run_household_job)
 
-    result = getattr(module, f"calculate_household_{country}")(
+    result = _modal_callable(module, f"calculate_household_{country}")(
         _household_payload(country),
         observability_context=_observability_context(),
         household_job_id="00000000-0000-4000-8000-00000000a001",
@@ -962,7 +972,7 @@ def test_household_functions_record_the_report_run_their_call_names(
     monkeypatch.setattr(household_calculation, "calculate_household", calculate)
     monkeypatch.setattr(stage12_runtime, "run_household_report", run_household_report)
 
-    result = getattr(module, f"calculate_household_{country}")(
+    result = _modal_callable(module, f"calculate_household_{country}")(
         _household_report_payload(country),
         observability_context=_observability_context(),
         household_report_run_id="00000000-0000-4000-8000-00000000a002",
@@ -1016,7 +1026,7 @@ def test_a_household_function_refuses_a_job_and_a_report_run_together(
     monkeypatch.setattr(stage12_runtime, "run_household_report", refuse)
 
     with pytest.raises(ValueError, match="at most one of"):
-        module.calculate_household_us(
+        _modal_callable(module, "calculate_household_us")(
             _household_report_payload("us"),
             household_job_id="00000000-0000-4000-8000-00000000a001",
             household_report_run_id="00000000-0000-4000-8000-00000000a002",
@@ -1043,9 +1053,9 @@ def test_household_functions_given_no_job_record_none(monkeypatch) -> None:
         household_calculation, "calculate_household", lambda *_, **__: Outcome()
     )
 
-    assert module.calculate_household_us(_household_payload("us")) == {
-        "status": "succeeded"
-    }
+    assert _modal_callable(module, "calculate_household_us")(
+        _household_payload("us")
+    ) == {"status": "succeeded"}
 
 
 def test_household_functions_keep_the_runtime_open_after_an_error(
@@ -1069,10 +1079,10 @@ def test_household_functions_keep_the_runtime_open_after_an_error(
     )
 
     with pytest.raises(ValueError, match="validation error"):
-        module.calculate_household_us({"country": "us"})
-    assert module.calculate_household_us(_household_payload("us")) == {
-        "status": "succeeded"
-    }
+        _modal_callable(module, "calculate_household_us")({"country": "us"})
+    assert _modal_callable(module, "calculate_household_us")(
+        _household_payload("us")
+    ) == {"status": "succeeded"}
 
     # The failed call's runtime serves the next call, and stays open.
     assert len(built) == 1
@@ -1219,16 +1229,16 @@ def _invoke_with_record(
         lambda *_, **__: HouseholdOutcome(),
     )
     if not names_record:
-        return getattr(module, function_name)(
+        return _modal_callable(module, function_name)(
             _household_payload(country), observability_context=None
         )
     if record_kind == "job":
-        return getattr(module, function_name)(
+        return _modal_callable(module, function_name)(
             _household_payload(country),
             observability_context=None,
             household_job_id=HOUSEHOLD_JOB_ID,
         )
-    return getattr(module, function_name)(
+    return _modal_callable(module, function_name)(
         _household_report_payload(country),
         observability_context=None,
         household_report_run_id=HOUSEHOLD_REPORT_RUN_ID,

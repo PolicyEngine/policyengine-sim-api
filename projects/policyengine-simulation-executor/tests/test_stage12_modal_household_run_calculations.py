@@ -17,6 +17,7 @@ from test_stage12_modal_app import (
     RecordingRuntime,
     _household_payload,
     _load,
+    _modal_callable,
     _observability_context,
     _record_exit_handlers,
     _refuse_household_jobs,
@@ -69,7 +70,7 @@ def test_household_functions_record_the_extra_calculation_their_call_names(
         stage12_runtime, "run_household_run_calculation", run_household_run_calculation
     )
 
-    result = getattr(module, f"calculate_household_{country}")(
+    result = _modal_callable(module, f"calculate_household_{country}")(
         _household_payload(country),
         observability_context=_observability_context(),
         household_run_calculation_id=HOUSEHOLD_RUN_CALCULATION_ID,
@@ -121,7 +122,7 @@ def test_a_household_function_refuses_an_extra_calculation_beside_another_row(
     exit_handlers = _record_exit_handlers(monkeypatch)
 
     with pytest.raises(ValueError, match="at most one of"):
-        module.calculate_household_us(
+        _modal_callable(module, "calculate_household_us")(
             _household_payload("us"),
             household_run_calculation_id=HOUSEHOLD_RUN_CALCULATION_ID,
             **records,

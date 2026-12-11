@@ -8,8 +8,7 @@ container per country running, so a calculation after idle doesn't wait for
 one to start, and stops extra containers after ten idle minutes; staging
 keeps none, with Modal's 60 seconds. The app gives both household classes
 (``HouseholdWorkerUS``, ``HouseholdWorkerUK``) these settings when it is
-deployed; its plain household functions, kept for callers deployed before
-the classes, keep no container.
+deployed.
 
 Without the variables, as inside a Modal container or in a deploy that sets
 neither, the classes keep no container and use Modal's idle window. An

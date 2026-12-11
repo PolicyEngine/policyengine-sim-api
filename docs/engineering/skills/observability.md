@@ -340,9 +340,8 @@ Two attributes are set on the operation of each call of:
   `policyengine-stage12-us-segment-worker`;
 - the v2 app's household calculations (the
   `HouseholdWorkerUS.calculate_household_us` and
-  `HouseholdWorkerUK.calculate_household_uk` methods, and the plain
-  functions of the same names kept for callers deployed before the classes),
-  in `src/modal/v2_app.py` through `src/modal/v2_household_calls.py`. Their
+  `HouseholdWorkerUK.calculate_household_uk` methods), in
+  `src/modal/v2_app.py` through `src/modal/v2_household_calls.py`. Their
   records come from the services `policyengine-v2-household-us-worker` and
   `policyengine-v2-household-uk-worker`. The v2 coordinator sets neither
   attribute.
@@ -356,7 +355,7 @@ opens, so a call that fails or is preempted carries them too.
 
 | Attribute | Values |
 |---|---|
-| `container_start` | `restored_from_snapshot`: the container was restored from a memory snapshot, so it started with the country models, or a household class's household model, loaded. `took_snapshot`: Modal took the snapshot from this container, after the snapshot hook loaded the models in it. `no_snapshot`: the container neither took a snapshot nor was restored from one. That is every container of a plain function, which has no snapshot hook (`run_budget_window_batch`, and the v2 app's plain household functions), and a worker class container that Modal started without snapshots, whose hook loaded the models before its first call. |
+| `container_start` | `restored_from_snapshot`: the container was restored from a memory snapshot, so it started with the country models, or a household class's household model, loaded. `took_snapshot`: Modal took the snapshot from this container, after the snapshot hook loaded the models in it. `no_snapshot`: the container neither took a snapshot nor was restored from one. That is every container of a plain function, which has no snapshot hook (`run_budget_window_batch`), and a worker class container that Modal started without snapshots, whose hook loaded the models before its first call. |
 | `container_call_number` | The call's place among the container's calls that opened their operation: 1 for the first, 2 for the second, and so on. A call counts even when reading or setting these attributes fails. |
 
 How a call tells them apart, in Modal 1.6.4:
@@ -431,8 +430,8 @@ The v2 coordinator, simulation workers and segment workers build an
 observability runtime at the start of each call and shut it down before
 returning; the worker validation functions build none. The household
 calculations (`calculate_household_us` and `calculate_household_uk`, as
-methods of `HouseholdWorkerUS` and `HouseholdWorkerUK` and as plain
-functions) don't build one per call. Shutting down waits up to 2 s for the call's
+methods of `HouseholdWorkerUS` and `HouseholdWorkerUK`) don't build one per
+call. Shutting down waits up to 2 s for the call's
 logs to be written and up to 3 s for its spans and metrics to be exported, and
 each new runtime builds its Cloud Logging client and OpenTelemetry exporters
 again. A household call answers in a few seconds, so that added about 2.8 s to

@@ -1,8 +1,7 @@
 """CPU, memory, time and container limits of the v2 app's workers.
 
 ``src/modal/v2_app.py`` gives each simulation worker class and each
-household class and function these settings together with its image and
-secrets.
+household class these settings together with its image and secrets.
 """
 
 from __future__ import annotations
