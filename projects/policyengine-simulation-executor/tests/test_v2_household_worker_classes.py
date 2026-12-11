@@ -2,9 +2,8 @@
 
 ``HouseholdWorkerUS.calculate_household_us`` and
 ``HouseholdWorkerUK.calculate_household_uk`` start from a memory snapshot
-taken with the country's household model loaded. The plain functions of the
-same names stay, without snapshots and keeping no container running, for
-callers deployed before the classes.
+taken with the country's household model loaded. The app defines them only
+as class methods: every caller reaches them through the classes.
 """
 
 from __future__ import annotations
@@ -93,7 +92,7 @@ def _household_class(v2_app, method_name: str) -> type:
 
 
 def _expected_household_options(v2_app) -> dict[str, object]:
-    """Return the options each household class and plain function share."""
+    """Return the options each household class is declared with."""
     return {
         "image": v2_app.household_image,
         "cpu": 2.0,
@@ -132,20 +131,15 @@ def test_each_household_class_defines_the_method_the_manifest_names(v2_app) -> N
         assert household_method in recorded_methods
 
 
-def test_the_plain_household_functions_stay_without_running_containers(
-    v2_app,
-) -> None:
-    # Callers deployed before the classes, such as the simulation service's
-    # revision kept for rollback, still call the plain functions, so they
-    # stay; the classes keep the environment's running containers.
-    declared_functions = dict(v2_app.app.function_calls)
+def test_the_v2_app_declares_no_plain_household_function(v2_app) -> None:
+    function_names = {name for name, _options in v2_app.app.function_calls}
 
+    # Every caller, the simulation service's revision kept for rollback
+    # included, starts household calculations through the classes, so no
+    # plain function of a method's name is deployed.
     for method_name in HOUSEHOLD_METHOD_NAMES:
-        assert declared_functions.get(method_name) == {
-            **_expected_household_options(v2_app),
-            "min_containers": 0,
-        }
-        assert callable(getattr(v2_app, method_name))
+        assert method_name not in function_names
+        assert not hasattr(v2_app, method_name)
 
 
 def test_each_household_class_has_its_own_snapshot_hook_and_the_shared_restore_hook(
@@ -229,7 +223,7 @@ def test_each_restored_household_container_draws_its_own_random_numbers(
 
 
 @pytest.mark.parametrize("method_name", HOUSEHOLD_METHOD_NAMES)
-def test_a_household_method_runs_the_same_call_as_the_plain_function(
+def test_a_household_method_runs_its_countrys_household_call_once(
     v2_app, monkeypatch, method_name
 ) -> None:
     calls: list[tuple[tuple, dict]] = []
@@ -256,13 +250,9 @@ def test_a_household_method_runs_the_same_call_as_the_plain_function(
 
     method = getattr(_household_class(v2_app, method_name)(), method_name)
     method_result = method(_household_payload(country), **names)
-    function_result = getattr(v2_app, method_name)(_household_payload(country), **names)
 
     assert method_result == {"status": "succeeded", "call": 1}
-    assert function_result == {"status": "succeeded", "call": 2}
-    method_call, function_call = calls
-    assert method_call == function_call
-    arguments, keywords = method_call
+    ((arguments, keywords),) = calls
     assert arguments == (country, _household_payload(country))
     assert keywords["application_name"] == v2_app.APP_NAME
     assert keywords["household_report_run_id"] == names["household_report_run_id"]
@@ -316,21 +306,6 @@ def test_household_calls_report_how_their_container_started_and_their_number(
     assert _container_attributes(runtime) == [
         {"container_start": "took_snapshot", "container_call_number": 1},
         {"container_start": "restored_from_snapshot", "container_call_number": 2},
-    ]
-
-
-def test_a_plain_household_function_call_reports_no_snapshot(
-    v2_app, monkeypatch
-) -> None:
-    runtime = _record_household_calls(v2_app, monkeypatch)
-    monkeypatch.setenv("MODAL_ENABLE_SNAP_RESTORE", "1")
-    monkeypatch.setenv("MODAL_TASK_ID", SNAPSHOT_TASK_ID)
-
-    # A plain function has no snapshot hook.
-    v2_app.calculate_household_uk(_household_payload("uk"))
-
-    assert _container_attributes(runtime) == [
-        {"container_start": "no_snapshot", "container_call_number": 1}
     ]
 
 

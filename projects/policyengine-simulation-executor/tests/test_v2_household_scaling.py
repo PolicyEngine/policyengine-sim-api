@@ -1,11 +1,11 @@
-"""Tests for the containers each v2 household function keeps running.
+"""Tests for the containers each v2 household class keeps running.
 
 The deploy passes each environment's minimum container count and idle
 window to ``modal deploy`` of ``src/modal/v2_app.py`` as environment
 variables: production keeps one container per country running, with
 extra containers stopped after ten idle minutes; staging keeps none, with
 Modal's 60 seconds. Without them, as inside a Modal container, the
-household functions keep none and use Modal's idle window.
+household classes keep none and use Modal's idle window.
 """
 
 from __future__ import annotations
@@ -19,9 +19,7 @@ from src.modal import v2_household_scaling as scaling
 
 MIN_CONTAINERS = "HOUSEHOLD_FUNCTION_MIN_CONTAINERS"
 SCALEDOWN_WINDOW = "HOUSEHOLD_FUNCTION_SCALEDOWN_WINDOW_SECONDS"
-HOUSEHOLD_FUNCTIONS = ("calculate_household_us", "calculate_household_uk")
-# The classes the simulation service calls; the plain functions of the same
-# method names stay for callers deployed before them.
+# The classes whose methods are the household calculations.
 HOUSEHOLD_CLASSES = ("HouseholdWorkerUS", "HouseholdWorkerUK")
 OTHER_FUNCTIONS = ("validate_worker_us", "validate_worker_uk", "coordinate_report")
 
@@ -122,19 +120,12 @@ def test_a_production_deploy_keeps_a_household_container_for_each_country(
 
     module = _load_v2_app(monkeypatch)
     classes = dict(module.app.cls_calls)
-    functions = dict(module.app.function_calls)
 
     for class_name in HOUSEHOLD_CLASSES:
         assert classes.get(class_name, {}).get("min_containers") == 1
         assert classes.get(class_name, {}).get("scaledown_window") == 600
         # Unchanged: extra containers still stop at 20.
         assert classes.get(class_name, {}).get("max_containers") == 20
-    # The plain functions keep no container running, so production doesn't
-    # run two for each country.
-    for function_name in HOUSEHOLD_FUNCTIONS:
-        assert functions[function_name].get("min_containers") == 0
-        assert "scaledown_window" not in functions[function_name]
-        assert functions[function_name]["max_containers"] == 20
     assert getattr(module, "HOUSEHOLD_FUNCTION_SCALING", None) == {
         "min_containers": 1,
         "scaledown_window": 600,
@@ -166,14 +157,10 @@ def test_without_the_settings_the_household_functions_keep_no_container(
     """As in a Modal container, or a deploy that sets neither."""
     module = _load_v2_app(monkeypatch)
     classes = dict(module.app.cls_calls)
-    functions = dict(module.app.function_calls)
 
     for class_name in HOUSEHOLD_CLASSES:
         assert classes.get(class_name, {}).get("min_containers") == 0
         assert "scaledown_window" not in classes.get(class_name, {})
-    for function_name in HOUSEHOLD_FUNCTIONS:
-        assert functions[function_name].get("min_containers") == 0
-        assert "scaledown_window" not in functions[function_name]
 
 
 @pytest.mark.parametrize(
