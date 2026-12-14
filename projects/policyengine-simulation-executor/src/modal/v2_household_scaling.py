@@ -16,8 +16,9 @@ invalid value raises ValueError, so the deploy stops.
 
 Every .py version's v2 app stays deployed, so once the v2 default has moved,
 ``src/modal/utils/lower_replaced_household_containers.py`` sets the default's
-household classes to the environment's minimum again and every other app's
-household classes and functions to 0.
+household classes to the environment's minimum again, leaves the app of the
+version before the default as it is, and sets every other app's household
+classes and functions to 0.
 """
 
 from __future__ import annotations

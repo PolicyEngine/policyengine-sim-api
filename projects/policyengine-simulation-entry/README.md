@@ -87,8 +87,9 @@ object; omit it to use the household's saved selection, since null is
 refused). The service
 reads the rows itself, applies the dynamic's values with the policy's, as an
 economy simulation does, stores the dynamic in `household_jobs.dynamic_id`,
-calculates the household's `default_year` on the v2 version manifest's
-default worker, creates a `household_jobs` row and starts the household
+calculates the household's `default_year` on the v2 worker of the .py version
+the request names, or on the default one (see "The .py version a request runs
+on"), creates a `household_jobs` row and starts the household
 function's call with `spawn`, answering 202 with the job's `job_id` and
 `status`. Each submission creates a new job.
 `GET /household-calculations/{household_job_id}` returns the job's status,
@@ -111,8 +112,9 @@ parameter values as sent in `household_situation` and
 written to `households` or `policies`. The household function receives the
 situation as sent, with axes given beside it added. Each deployment from
 `main` deletes the jobs of households given in the request that finished
-more than ten minutes earlier and whose versions are not those of the
-household function the v2 default now runs.
+more than ten minutes earlier and whose versions are not those of a
+household function in the v2 default's app or in the app of the version
+before it, which API v1 is on until it is upgraded.
 
 Both kinds of body may list the variables to calculate in `variables`,
 instead of asking for every variable with `add_missing_variables`. A body
@@ -130,10 +132,10 @@ request then leaves the field out, so a household function deployed before
 it still takes the request.
 
 A submission is refused before anything is written: with 400 and a `code`
-when the household, policy, dynamic or catalog version for the default
-worker's .py version is missing (a dynamic of another country is
+when no worker has the versions it names, when the household, policy, dynamic
+or catalog version for the worker's .py version is missing (a dynamic of another country is
 `unknown_dynamic`), the dynamic has no parameter values this release reads
-(`dynamic_without_values`), or the default worker has no household function
+(`dynamic_without_values`), or the worker has no household function
 for the country; with 422, one reason per field, when the stored household
 has no default year, the policy or dynamic sets parameters that catalog version
 lacks (located at `policy_id` or `dynamic_id`), the dynamic sets a parameter
@@ -163,16 +165,30 @@ staging check.
 `POST /reports` creates an economy report: a baseline and a reform
 simulation of one region's data for one year. It names the `country`,
 `report_type` (`economy`), `label`, `description`, `year`, `region_code`
-(a region of the country's catalog version for the default worker's .py
+(a region of the country's catalog version for the worker's .py
 version), each side's stored `policy_id` and `dynamic_id` (null for current
 law), `include_cliffs`, `spm` (SPM settings; omit it, since null is
 refused) and, for a UK-wide or nation report, `data_source` (see "Local
 areas"). No request names a dataset: a report or simulation runs on the
 dataset the catalog version gives its region, and `dataset_name` is refused
 with 422. `POST /simulations` creates a standalone economy simulation from
-the same fields for one policy and dynamic. Neither names a .py version or a
-record ID: the service runs the v2 version manifest's default worker and
-chooses every ID.
+the same fields for one policy and dynamic. Neither names a record ID: the
+service chooses every ID.
+
+### The .py version a request runs on
+
+A request to `POST /reports`, `POST /reports/without-run`,
+`POST /simulations`, `POST /household-calculations`, either re-run route or a
+report run's household calculations may name `policyengine_version` and
+`country_package_version`. The service runs it on the v2 worker of that .py
+version, called "the worker" below, reading the catalog version for it, and
+finds or joins only runs on its versions. It never runs another version
+instead: a .py version with no worker in the v2 version manifest is refused
+with 400 `unknown_policyengine_version`, and a country package version other
+than the one that release installs with 400
+`country_package_version_mismatch`. Without `policyengine_version`, the
+worker is the manifest's default. The versions belong to the run, so the same
+report on two .py versions is one report with two runs.
 
 Identical requests, together or a minute apart, end on the same
 simulation, report and run rows. The service reads the rows itself and, in
@@ -182,7 +198,7 @@ policy, dynamic, dataset name, region code, year and SPM selection; a
 report's is its two sides' policies and dynamics, the dataset, region, year
 and SPM selection they share, and its budget window size, with no other
 option; a report also stores a `dataset_independent_key`, the same without
-the dataset. It then joins the report's run on the default worker's
+the dataset. It then joins the report's run on the worker's
 versions that hasn't failed and wasn't forced, pending, running or
 succeeded, or else finds or creates each simulation's run on those
 versions, catalog version and year (any that hasn't failed and wasn't
@@ -231,7 +247,7 @@ caller's own choice, and `unknown_dataset` its region's dataset;
 are the service's state, such as a catalog version missing while a release
 deploys, or a stored dynamic with no parameter values this release reads,
 which is never applied as current law), or, for a report
-on the local-area dataset, when the default worker or the catalog can't
+on the local-area dataset, when the worker or the catalog can't
 serve it (`local_areas_unsupported` and `local_area_dataset_mismatch`, also
 the service's state; see "Local areas"); and with 422 and a `code` when a
 policy or dynamic sets parameters the catalog version lacks
@@ -261,7 +277,7 @@ is stored with the report's simulations. Only a UK report whose region is
 `uk` or one of the four `country/*` nations may ask; any other country or
 region is refused with 422 at `data_source`.
 
-The default worker's UK entry in the v2 version manifest decides the rest
+The worker's UK entry in the v2 version manifest decides the rest
 (`local_area_reports`): the input version its coordinator accepts for a
 local-area report run, and the dataset the .py release routes constituency
 and local-authority regions to, which the publisher computes by the rule
@@ -290,7 +306,7 @@ same rows (C1 · 24's answer 8): in one transaction the service finds each
 year's simulations by that year's key, which a single-year report of that
 year shares, and the report by its key (an economy report whose
 `budget_window_size` is set, in its key too); it joins the report's
-`budget_window_runs` row on the default worker's catalog and .py versions
+`budget_window_runs` row on the worker's catalog and .py versions
 that hasn't failed and isn't a recalculation, or else creates one
 (recording its .py version) and, for each year, a report run naming it and
 the year, on each side's simulation run of that year, found or inserted.
@@ -340,14 +356,14 @@ its own list, or every variable with none. The household function
 calculates each side with the list its run records. A household's saved
 SPM selection is applied to both sides.
 
-The service reads the catalog version for the default worker's .py version,
+The service reads the catalog version for the worker's .py version,
 the household and each side's policy and dynamic, whose values it combines
 as an economy simulation does, checks each side's household contract
 request, then finds or creates, in one transaction, as an economy report's
 create does (C1 · 24's answer 8): each side's household simulation by a key
 of its country, policy, dynamic, household and year; the report (type
 `household`) by a key of its sides, household and year; and its run on the
-current versions that hasn't failed and wasn't forced, or else a pending report
+worker's versions that hasn't failed and wasn't forced, or else a pending report
 run naming each side's simulation run on those versions, found or
 inserted. A policy compared with itself names one simulation and one run on
 both sides. For a report run it created, it starts one call of the
@@ -365,7 +381,7 @@ request ended on. When Modal refuses the call, only the report run is
 failed: its simulation runs may be another report run's.
 
 Refusals and outages answer as an economy report's do, with three more
-codes: 400 `unknown_household` and `no_household_function` (the default
+codes: 400 `unknown_household` and `no_household_function` (the
 worker has no household function for the country), and 422
 `household_not_calculable` when the household has no default year or
 cannot be read, located at `household_id`, or when the household contract
@@ -405,7 +421,7 @@ It is refused before anything is written: 404 `unknown_report` or
 `unknown_report_run` (a run the report doesn't have); 422
 `household_calculations_not_available` for a report that is not a
 household report; 409 `report_run_failed` for a run that failed, and
-`report_run_not_current` for a run on other versions than the default
+`report_run_not_current` for a run on other versions than the
 worker's, since its extra calculations would not match it (re-run the
 report first); and a household report re-run's 400, 422 and 503 answers,
 located at the stored report. A pending, running or succeeded run gets
@@ -420,8 +436,8 @@ simulations by the keys `POST /reports` uses, with no run and no Modal call.
 API v1's one-time migration of saved reports uses it; app v3 starts a
 migrated report's first run when someone opens it, through
 `POST /reports/{report_id}/runs`, and a later `POST /reports` of the same
-body finds the same report and simulations. It reads the default worker
-from the v2 version manifest and the catalog version for its .py version,
+body finds the same report and simulations. It finds the worker of the .py
+version the request names, or the default one, and the catalog version for it,
 and checks what `POST /reports` checks before writing, so it refuses with
 the same 400 and 422 codes before anything is written; `include_cliffs:
 true` is refused with 422 `cliffs_not_available`, and a household report's
@@ -439,14 +455,14 @@ temporary: it is removed once the migration has finished.
 ## Re-running a report or simulation
 
 `POST /reports/{report_id}/runs` calculates a stored economy report again,
-as a new run on the default worker's versions, and keeps every earlier run.
-Its body is required: `{}` or `{"force": false}` re-runs the report, and
+as a new run on the worker's versions (see "The .py version a request runs
+on"), and keeps every earlier run. Its body is required: `{}` or `{"force": false}` re-runs the report, and
 `{"force": true}` forces a recalculation. The report keeps its simulations.
 Without `force`, a re-run of a report created by key while the report has
-a run on the default worker's versions that hasn't failed and wasn't
+a run on the worker's versions that hasn't failed and wasn't
 forced, pending, running or succeeded, joins that run instead and answers
 it as it is, with both sides reused and no Modal call; a run still under
-way on older versions is no run to join. Otherwise each side joins its
+way on other versions is no run to join. Otherwise each side joins its
 simulation's run on those versions, catalog version and year that hasn't
 failed and wasn't forced, in any state, or gets a new one, under a new
 report run. `force` calculates both sides again, as an extra run: the new
@@ -467,11 +483,11 @@ budget-window or household report's re-run asking for cliffs is refused
 with 422 `cliffs_not_available`, located at `include_cliffs`: neither
 calculates them. The service reads the
 report's region code and dataset name, finds the rows with that code and
-name in the catalog version of the default worker's .py version, and reads
+name in the catalog version of the worker's .py version, and reads
 each simulation's stored policy and dynamic on it.
 A budget-window report's re-run joins or creates a budget-window run with
 a report run per year, as a single-year report's does: a window created by
-key, without `force`, joins its window run on the default worker's versions
+key, without `force`, joins its window run on the worker's versions
 that hasn't failed and isn't a recalculation, with no new call, or else
 gets a new window run whose years' sides join their simulations' runs or
 get new ones. `force`, and every re-run of a window created before keys,
@@ -491,7 +507,7 @@ A household report's re-run calculates its stored household again in the
 report's own year (not the household's current `default_year`), under each
 side's stored policy and dynamic read on the current catalog version, and
 joins or creates its run as an economy report's re-run does: a keyed report's
-unforced re-run joins its run on the current versions, or each side joins
+unforced re-run joins its run on the worker's versions, or each side joins
 its own household simulation's run on them or gets a new one; `force`, and
 every re-run of a household report created before keys, makes an extra run
 on a new run of each side, all marked `forced`. A report run it created
@@ -501,12 +517,12 @@ create's fields. A household report's re-run may list `variables`, as its
 create may: each simulation run the re-run inserts records them. An economy
 or budget-window report's re-run listing `variables` is refused with 422
 `variables_not_available`, located at `variables`.
-`POST /simulations/{simulation_id}/runs`, with no body, joins a stored
-economy simulation's run on the default worker's versions, catalog version
-and year that hasn't failed and wasn't forced, pending, running or
-succeeded, and answers it as it is, with no Modal call; only when there is
-none does it create and start a new run. Each answers 201 with the same
-fields as the create, naming the run.
+`POST /simulations/{simulation_id}/runs`, whose optional body names only the
+versions, joins a stored economy simulation's run on the worker's versions,
+catalog version and year that hasn't failed and wasn't forced, pending,
+running or succeeded, and answers it as it is, with no Modal call; only when
+there is none does it create and start a new run. Each answers 201 with the
+same fields as the create, naming the run.
 
 A re-run is refused before anything is written: 404 (`unknown_report`,
 `unknown_simulation`) for a record that doesn't exist; 409

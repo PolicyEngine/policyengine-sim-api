@@ -338,7 +338,9 @@ before the classes stops household calculations, for example:
   default's, moves the default to its own app.
 
 Every policyengine.py version's v2 app stays deployed, and the simulation
-service calls only the default worker's household classes. So after
+service calls the household classes of the version a request names: the one
+API v1 is deployed with. After a newer version deploys, that is the version
+before the default until API v1 is upgraded, and then the default. So after
 `publish_stage12_v2_default` succeeds, the job
 `lower_replaced_household_containers` runs
 `src/modal/utils/lower_replaced_household_containers.py`, which changes only
@@ -356,9 +358,18 @@ minimums, through Modal's `Obj.update_autoscaler` for a class and
    the classes, it sets the household function of the method's name instead:
    the job only changes container minimums and never runs a calculation, so
    it still reaches such an app's plain functions by name.
-3. It sets the minimum to 0 on the household classes and functions of every
+3. It leaves the app of the version before the default as it is, so a
+   deployment changes nothing for the version API v1 is on. That version is
+   the newest one in the manifest that is older than the default.
+4. It sets the minimum to 0 on the household classes and functions of every
    other deployed v2 worker app, including one whose deploy failed before the
    manifest named it.
+
+So in production two versions' apps keep containers running, four in all. If
+API v1 is more than one version behind the default, its version's containers
+start on demand: its calculations still run, after a wait for a container.
+A version that was published but never became the default also counts as the
+version before the default, if it is the newest older one.
 
 It leaves the idle window, the container limit and every other app as they
 are. A failed update, a default with neither a household class nor its
@@ -374,12 +385,13 @@ job succeeds, or until someone runs the script by hand (below):
   the default move, keeps that app's household containers, because the job
   runs only after a successful move.
 - **A run cancelled after the default moved, or a failed run of this job**,
-  leaves the previous default's household containers running, and possibly
-  the new default's classes at 0.
+  leaves replaced apps' household containers running, and possibly the new
+  default's classes at 0.
 - **A default an operator moves by hand**, with `--restore-plan` or a
   publication, keeps the minimums the last run gave: 0 on the new default's
-  household classes (or, in an app from before the classes, its functions),
-  and the deploy's minimum on the app it replaced.
+  household classes (or, in an app from before the classes, its functions)
+  unless it was the version before the default, and the deploy's minimum on
+  the app it replaced.
 - **"Re-run failed jobs" on a deployment from before the household
   classes** runs that commit's script, which changes only household
   functions. An app with the classes that it doesn't make the default keeps

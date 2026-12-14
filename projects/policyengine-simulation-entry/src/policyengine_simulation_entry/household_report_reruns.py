@@ -2,7 +2,7 @@
 
 A household report's re-run calculates its stored household again, in the
 report's own year, under each side's stored policy and dynamic, on the
-current versions, and keeps every earlier run. The re-run service
+worker's versions, and keeps every earlier run. The re-run service
 (``economy_reruns``) reads the stored report and hands a household report
 to ``HouseholdReportRerunService``, which:
 
@@ -14,7 +14,7 @@ to ``HouseholdReportRerunService``, which:
    policy and dynamic values, and checks each side's household contract
    request;
 3. for a keyed report's unforced re-run, joins, in one transaction, the
-   report's run on the current versions that hasn't failed and wasn't
+   report's run on the worker's versions that hasn't failed and wasn't
    forced, or else creates the report's new run
    naming each side's household simulation run on those versions, found or
    inserted, as an economy report's re-run does (C1 · 24's answer 8), each
@@ -170,7 +170,7 @@ class HouseholdReportRerunService(
         observability_context: dict[str, Any] | None,
         variables: Sequence[str] | None = None,
     ) -> HouseholdReportCreated:
-        """Join or create the stored report's run on the current versions.
+        """Join or create the stored report's run on the worker's versions.
 
         ``force``, or a report without keys, makes it an extra forced run.
         Each simulation run it creates calculates ``variables``, sorted, or

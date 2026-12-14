@@ -16,7 +16,7 @@ answer 8). The service:
    the variables the request lists, sorted, or of every variable;
 3. finds or creates, in one transaction, each side's household simulation
    by its key, the report by its key, which has no options, and its run on
-   the current versions that hasn't failed and wasn't forced, or else the
+   the worker's versions that hasn't failed and wasn't forced, or else the
    report run naming each side's simulation run on those versions, found
    or inserted, all pending with no Modal call ID, each simulation run it
    inserted recording the listed variables

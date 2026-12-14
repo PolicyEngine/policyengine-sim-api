@@ -4,7 +4,7 @@ A budget-window report is an economy report with one report run per year of
 its window. Identical window requests, together or apart, end on the same
 report, simulations, window run and year runs (C1 · 24's answer 8): in one
 transaction the store finds each year's simulations and the report by
-their keys, and the report's window run on the current versions that
+their keys, and the report's window run on the worker's versions that
 hasn't failed and isn't a recalculation, or else creates the window run and
 each year's report run on its sides' runs, found or inserted
 (``find_or_create_budget_window``), all pending with no Modal call. Only

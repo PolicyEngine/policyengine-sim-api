@@ -28,7 +28,7 @@ Every earlier run is kept. A re-run answers 404 for a record that does not
 exist, and 409 for a record this service does not re-run
 (``rerun_not_supported``); then nothing is written. No re-run is refused
 while a run is under way. Without ``force``, a keyed economy or household
-report's re-run joins the report's run on the current versions that
+report's re-run joins the report's run on the worker's versions that
 hasn't failed and wasn't forced, pending, running or succeeded, and
 answers it with no new call. With ``include_cliffs``, an economy report's
 re-run starts the cliff calculation of each simulation run its run names
@@ -51,6 +51,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
+from pydantic.json_schema import SkipJsonSchema
 
 from policyengine_simulation_entry.budget_window_api_models import (
     BudgetWindowReportCreated,
@@ -378,7 +379,9 @@ def add_economy_rerun_routes(
     async def rerun_simulation(
         simulation_id: UUID,
         request: Request,
-        body: SimulationRerunRequest | None = None,
+        # Omitted, not null, by a caller naming no versions: a generated client
+        # whose body may be null fails when it is given none.
+        body: SimulationRerunRequest | SkipJsonSchema[None] = None,
     ) -> JSONResponse:
         return await answer(
             request,

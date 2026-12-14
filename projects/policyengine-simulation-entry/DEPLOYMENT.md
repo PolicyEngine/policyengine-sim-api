@@ -98,9 +98,9 @@ setting, gives the entrypoint:
   settings the Stage 12 block sets.
 
 Without the database URL or the Modal environment the routes answer 503
-(`not_configured`). They use only the manifest's default worker, so a
-release's household functions serve calculations once
-`publish_stage12_v2_default` has moved the default to its worker.
+(`not_configured`). They use the worker of the .py version a request names,
+or the manifest's default worker when it names none (see "The .py version a
+request runs on").
 
 The household routes call each household function's name as a method of
 its country's Modal class (`HouseholdWorkerUS`, `HouseholdWorkerUK`), whose
@@ -113,9 +113,33 @@ seconds. Each caller of the reusable deploy sets these with the
 `household_function_min_containers` and
 `household_function_scaledown_window_seconds` inputs. After the default
 moves, `lower_replaced_household_containers` sets the default's household
-classes to that minimum and every other deployed v2 app's classes and
-functions to 0, so only the default's containers keep running. The executor's README describes the
-job and the cases it leaves to the next deployment.
+classes to that minimum, leaves the app of the version before the default as
+it is, since API v1 is on that version until it is upgraded, and sets every
+other deployed v2 app's classes and functions to 0. The executor's README
+describes the job and the cases it leaves to the next deployment.
+
+### The .py version a request runs on
+
+API v1 and API v2 requests both run on the .py version API v1 is deployed
+with. Each request to the report, simulation, re-run and household
+calculation routes may name `policyengine_version` and
+`country_package_version`, and runs on the v2 worker of that .py version
+(rule `sim.entry.requests-run-on-the-named-version`), as a gateway job does.
+A version the v2 version manifest has no worker for is refused with 400
+`unknown_policyengine_version`, and a country package version that release
+doesn't install with 400 `country_package_version_mismatch`. A request that
+names no version runs on the manifest's default.
+
+So deploying a newer .py version here changes nothing for a caller that names
+its version: every version's v2 app stays deployed and in the manifest. Its
+requests move when API v1 is upgraded. Two things follow:
+
+- **What the service sends must suit API v1's version too.** That version's
+  app stays as the commit that last deployed it left it, and refuses a field
+  it doesn't know. A change to what the service sends a worker has to work on
+  the app API v1 is on as well as on the new one.
+- **Once API v1 names its versions, this service can't go back** to a release
+  from before the two fields, which refuses them with 422.
 
 ### The staging household check
 

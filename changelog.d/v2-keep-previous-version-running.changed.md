@@ -1,0 +1,1 @@
+- After a deployment of a newer .py version, the app of the version before it keeps its household containers and its finished inline household jobs, since API v1 stays on that version until it is upgraded. Production therefore keeps four household containers running instead of two.

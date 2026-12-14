@@ -234,7 +234,10 @@ def test_a_simulation_rerun_answers_201_with_its_new_run(client_for, body) -> No
     reruns = FakeEconomyReruns()
 
     with client_for(reruns) as client:
-        result = client.post(SIMULATION_RUNS, json=body)
+        # The generated client gives the content type even when it sends no body.
+        result = client.post(
+            SIMULATION_RUNS, json=body, headers={"Content-Type": "application/json"}
+        )
 
     assert result.status_code == 201
     assert result.json() == {

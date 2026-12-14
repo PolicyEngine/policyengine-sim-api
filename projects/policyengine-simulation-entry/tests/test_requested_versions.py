@@ -16,7 +16,9 @@ service's own worker lookups.
 
 from __future__ import annotations
 
+import importlib.util
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -43,6 +45,7 @@ from household_fixtures import (
 )
 from household_report_fakes import HOUSEHOLD_REPORT_BODY, FakeHouseholdReportCaller
 from policyengine_simulation_entry import app as app_module
+from policyengine_simulation_entry import economy_workers, household_workers
 from policyengine_simulation_entry.app import create_app
 from policyengine_simulation_entry.economy_reruns import EconomyRerunService
 from policyengine_simulation_entry.economy_submissions import ServiceSettings
@@ -79,6 +82,8 @@ from test_reports_without_run import (
 )
 
 if TYPE_CHECKING:
+    from types import ModuleType
+
     from httpx import Response
     from policyengine_simulation_persistence import ReportDefinition
 
@@ -92,6 +97,12 @@ API_V1_VERSIONS = {
     "country_package_version": COUNTRY_PACKAGE_VERSIONS["us"],
 }
 EXTRA_CALCULATIONS = {"variables": ["household_net_income"]}
+PROOF_FIXTURES = (
+    Path(__file__).resolve().parents[3]
+    / "rules"
+    / "fixtures"
+    / "sim.entry.requests-run-on-the-named-version"
+)
 
 
 @dataclass
@@ -295,11 +306,9 @@ def _send(
     return deployed, answer
 
 
-@every_request
-def test_a_newer_deployed_version_changes_nothing_for_a_request_naming_its_own(
-    monkeypatch, request_sent
+def _assert_runs_on_the_version_named(
+    monkeypatch: pytest.MonkeyPatch, request_sent: CalculationRequest
 ) -> None:
-    """The newer version is the default, and API v1's requests still run on API v1's."""
     deployed, answer = _send(monkeypatch, request_sent, API_V1_VERSIONS)
 
     assert answer.status_code in {201, 202}, answer.text
@@ -309,9 +318,8 @@ def test_a_newer_deployed_version_changes_nothing_for_a_request_naming_its_own(
     )
 
 
-@every_request
-def test_a_version_with_no_worker_is_refused_and_never_replaced(
-    monkeypatch, request_sent
+def _assert_a_version_with_no_worker_is_refused(
+    monkeypatch: pytest.MonkeyPatch, request_sent: CalculationRequest
 ) -> None:
     deployed, answer = _send(
         monkeypatch, request_sent, {"policyengine_version": "6.16.0"}
@@ -322,6 +330,58 @@ def test_a_version_with_no_worker_is_refused_and_never_replaced(
     assert "6.16.0" in answer.json()["detail"]
     assert deployed.catalog_versions_read() == set()
     assert deployed.worker_versions_called() == set()
+
+
+@every_request
+def test_a_newer_deployed_version_changes_nothing_for_a_request_naming_its_own(
+    monkeypatch, request_sent
+) -> None:
+    """The newer version is the default, and API v1's requests still run on API v1's."""
+    _assert_runs_on_the_version_named(monkeypatch, request_sent)
+
+
+@every_request
+def test_a_version_with_no_worker_is_refused_and_never_replaced(
+    monkeypatch, request_sent
+) -> None:
+    _assert_a_version_with_no_worker_is_refused(monkeypatch, request_sent)
+
+
+def _worker_choices(fixture_name: str) -> ModuleType:
+    """Return a proof fixture's module, whose functions each choose a worker."""
+    path = PROOF_FIXTURES / fixture_name
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("request_name", ["economy report", "household report"])
+def test_rule_proof_requests_run_on_the_named_version(
+    monkeypatch, request_name
+) -> None:
+    """Proof for rule sim.entry.requests-run-on-the-named-version."""
+    request_sent = REQUESTS[request_name]
+    bad = _worker_choices("bad_worker_choice.py")
+    good = _worker_choices("good_worker_choice.py")
+
+    def use(choose_worker: object) -> None:
+        for module in (economy_workers, household_workers):
+            monkeypatch.setattr(module, "requested_worker", choose_worker)
+
+    use(bad.always_the_default)
+    with pytest.raises(AssertionError):
+        _assert_runs_on_the_version_named(monkeypatch, request_sent)
+
+    use(bad.the_default_when_unknown)
+    with pytest.raises(AssertionError):
+        _assert_a_version_with_no_worker_is_refused(monkeypatch, request_sent)
+
+    use(good.the_named_version)
+    _assert_runs_on_the_version_named(monkeypatch, request_sent)
+    _assert_a_version_with_no_worker_is_refused(monkeypatch, request_sent)
 
 
 def test_a_country_package_version_alone_is_checked_against_the_default(

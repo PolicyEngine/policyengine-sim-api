@@ -31,7 +31,7 @@ The same application holds ``delete_replaced_inline_household_jobs``,
 which has no schedule: the same job runs it once with ``modal run``, after
 deploying the sweep, to delete each job of a household given in the
 request that finished more than ten minutes ago and whose versions are not
-the household function the v2 default now runs
+those of a household function in the v2 default or in the version before it
 (``stage12_runtime.inline_household_jobs``). It reads the v2
 version manifest of its own Modal environment, and connects with the same
 Modal secret; if it fails, that job puts the previous default back too.

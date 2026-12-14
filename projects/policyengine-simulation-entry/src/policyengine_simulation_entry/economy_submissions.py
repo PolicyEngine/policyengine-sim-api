@@ -15,7 +15,7 @@ end on the same simulation, report and run rows (C1 · 24). The service:
 3. finds or creates, in one transaction, each side's simulation and the
    report by their keys (the catalog's dataset name and region code, the
    year, the policies, dynamics and SPM selection), then the report's run
-   on the current versions that hasn't failed and wasn't forced, which it
+   on the worker's versions that hasn't failed and wasn't forced, which it
    joins, or else each simulation's run on those versions and a new report
    run naming them (``keyed_economy_records``). The report stores only the
    SPM selection of the request's options (answer 4);

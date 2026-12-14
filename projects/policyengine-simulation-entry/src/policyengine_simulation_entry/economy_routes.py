@@ -2,25 +2,25 @@
 
 - ``POST /reports`` (permission ``simulation:submit``) finds or creates an
   economy report and its simulations by key, and joins its run on the
-  current versions or creates one, starting the coordinator only for a run
+  worker's versions or creates one, starting the coordinator only for a run
   it created, answering 201 with the report's ID, its run's ID and status,
   and each side's simulation and simulation run. With ``include_cliffs``
   it also finds or creates each side's simulation run's cliff calculation,
   starting only those it created, and answers each side's. With ``report_type``
   ``budget_window`` it finds or creates a budget-window report by key, each
   year's simulations by their year's keys, and joins its window run on the
-  current versions or creates one with a report run per year, starting up
+  worker's versions or creates one with a report run per year, starting up
   to the first four years only of a window run it created, answering 201
   with the report, the first year's run, the window run, its status and
   every year's runs. With
   ``household`` it finds or creates a household report and a household
   simulation for its baseline and any reform by key, and joins its run on
-  the current versions or creates one, starting one household function
+  the worker's versions or creates one, starting one household function
   call only for a run it created, answering 201 with the report, its run,
   its status, its year and each side's simulation and simulation run.
 - ``POST /simulations`` (``simulation:submit``) finds or creates a
   standalone economy simulation by key and joins or creates its run on the
-  current versions, starting the run's simulation function only for a run
+  worker's versions, starting the run's simulation function only for a run
   it created, answering 201 with the simulation's ID, its run's ID and
   status.
 - ``GET /reports/{report_id}`` and ``GET /simulations/{simulation_id}``
@@ -569,13 +569,13 @@ def _submission_routes(
             "A budget-window report (report_type budget_window) compares them "
             "in each year of a window of 1 to 75 years, with a report run per "
             "year, at most four running at once, found or created by key as "
-            "an economy report is: its window run on the current versions is "
+            "an economy report is: its window run on the worker's versions is "
             "joined, and each year's sides join their simulations' runs, which "
             "a single-year report of that year shares. "
             "A household report (report_type household) calculates one stored "
             "household for its default year under a baseline and, optionally, "
             "a reform, found or created by a key of its definition as an "
-            "economy report is, its run on the current versions joined or "
+            "economy report is, its run on the worker's versions joined or "
             "created; a run it created is started by one household function "
             "call."
         ),

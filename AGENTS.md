@@ -145,7 +145,7 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 
 ### API contracts and integration
 
-- Checked: `sim.contracts.clients-publish-deployed-commit`, `sim.contracts.full-integration-beta-only`, `sim.contracts.gateway-openapi-golden`, `sim.contracts.local-integration`
+- Checked: `sim.contracts.clients-publish-deployed-commit`, `sim.contracts.full-integration-beta-only`, `sim.contracts.gateway-openapi-golden`, `sim.contracts.local-integration`, `sim.entry.requests-run-on-the-named-version`
 - `sim.contracts.regenerate-clients`: When public API schemas change, regenerate the clients and run the generated-client integration tests. (doc-only, not checked: follow it yourself)
 
 ### Observability
