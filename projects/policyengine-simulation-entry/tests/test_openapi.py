@@ -99,6 +99,8 @@ ECONOMY_PATHS = (
     "/simulations/{simulation_id}",
     "/simulations/{simulation_id}/runs",
 )
+# What a request may name to run on another version than the default.
+VERSION_FIELDS = {"policyengine_version", "country_package_version"}
 ECONOMY_SCHEMAS = (
     "BudgetWindowReportCreated",
     "BudgetWindowReportRequest",
@@ -126,6 +128,7 @@ ECONOMY_SCHEMAS = (
     "ReportRunStatus",
     "ReportWithoutRunCreated",
     "ReportWithoutRunYear",
+    "SimulationRerunRequest",
     "SimulationRunRead",
     "SimulationStatus",
 )
@@ -374,6 +377,7 @@ def test_a_household_calculation_request_names_its_fields_only():
     request = schemas["HouseholdCalculationRequest"]
 
     assert set(request["properties"]) == {
+        *VERSION_FIELDS,
         "country",
         "household_id",
         "policy_id",
@@ -413,6 +417,7 @@ def test_a_household_calculation_takes_a_stored_or_an_inline_household():
         {"$ref": "#/components/schemas/InlineHouseholdCalculationRequest"},
     ]
     assert set(inline["properties"]) == {
+        *VERSION_FIELDS,
         "country",
         "household",
         "policy",
@@ -563,10 +568,18 @@ def test_rerun_routes_declare_every_answer():
     # Only a household report's re-run lists the variables its runs calculate.
     assert "variables_not_available" in report_answers["422"]["description"]
     report_rerun = spec["components"]["schemas"]["ReportRerunRequest"]
-    assert set(report_rerun["properties"]) == {"force", "include_cliffs", "variables"}
-    assert (
-        "requestBody" not in spec["paths"]["/simulations/{simulation_id}/runs"]["post"]
-    )
+    assert set(report_rerun["properties"]) == {
+        *VERSION_FIELDS,
+        "force",
+        "include_cliffs",
+        "variables",
+    }
+    # A simulation's re-run may name its versions, and may have no body.
+    simulation_rerun = spec["paths"]["/simulations/{simulation_id}/runs"]["post"]
+    assert "required" not in simulation_rerun["requestBody"]
+    rerun_request = spec["components"]["schemas"]["SimulationRerunRequest"]
+    assert set(rerun_request["properties"]) == VERSION_FIELDS
+    assert "required" not in rerun_request
     names = operation_ids(cast("OpenAPIDocument", spec))
     assert names[("POST", "/reports/{report_id}/runs")] == "rerun_report"
     assert names[("POST", "/simulations/{simulation_id}/runs")] == "rerun_simulation"
@@ -649,9 +662,10 @@ def test_a_report_request_is_an_economy_report_a_budget_window_or_a_household():
             "household": "#/components/schemas/HouseholdReportRequest",
         },
     }
-    # A window sends its length and no cliff option, and names no version
-    # or record ID either.
+    # A window sends its length and no cliff option, and names no record ID
+    # either.
     assert set(schemas["BudgetWindowReportRequest"]["properties"]) == {
+        *VERSION_FIELDS,
         "country",
         "report_type",
         "label",
@@ -670,10 +684,11 @@ def test_a_report_request_is_an_economy_report_a_budget_window_or_a_household():
 def test_a_household_report_names_its_household_and_each_sides_policy():
     schemas = create_app().openapi()["components"]["schemas"]
 
-    # No year, region, dataset, version or record ID, and no option but the
-    # variables to calculate: without them, every variable.
+    # No year, region, dataset or record ID, and no option but the variables to
+    # calculate: without them, every variable.
     household_report = schemas["HouseholdReportRequest"]
     assert set(household_report["properties"]) == {
+        *VERSION_FIELDS,
         "country",
         "report_type",
         "label",
@@ -872,7 +887,7 @@ def test_an_extra_calculation_names_its_variables_and_any_axes():
     schemas = create_app().openapi()["components"]["schemas"]
 
     request = schemas["HouseholdRunCalculationRequest"]
-    assert set(request["properties"]) == {"variables", "axes"}
+    assert set(request["properties"]) == {*VERSION_FIELDS, "variables", "axes"}
     assert request["required"] == ["variables"]
     assert request["additionalProperties"] is False
     created = schemas["HouseholdRunCalculationsCreated"]
