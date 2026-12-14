@@ -10,6 +10,17 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.44.0] - 2026-12-14
+
+### Added
+
+- - The simulation service's API v2 routes (`POST /reports`, `/reports/without-run`, `/simulations`, `/household-calculations`, both re-run routes and a report run's household calculations) take `policyengine_version` and `country_package_version`. A request naming them runs on that .py version's worker, and one no worker has is refused with 400 `unknown_policyengine_version` or `country_package_version_mismatch`. Without them, a request runs on the v2 version manifest's default as before. `POST /simulations/{simulation_id}/runs` now takes an optional body for them.
+
+### Changed
+
+- - After a deployment of a newer .py version, the app of the version before it keeps its household containers and its finished inline household jobs, since API v1 is normally on that version until it is upgraded. Production therefore keeps four household containers running instead of two.
+
+
 ## [0.43.1] - 2026-12-14
 
 ### Changed
