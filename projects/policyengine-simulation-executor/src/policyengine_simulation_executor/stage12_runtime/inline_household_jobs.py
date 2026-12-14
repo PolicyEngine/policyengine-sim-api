@@ -2,8 +2,8 @@
 
 A household job of a household given in the request names no stored
 household. API v1's household calculations run on the .py version API v1 is
-deployed with, which, after a newer version deploys, is the one before the v2
-version manifest's default until API v1 is upgraded. So once a deploy has
+deployed with, which, after a newer version deploys, is normally the one before
+the v2 version manifest's default until API v1 is upgraded. So once a deploy has
 moved that default, a finished inline job calculated with versions older than
 those two is no longer needed. Each deploy calls
 ``delete_inline_household_jobs_of_replaced_versions`` once the default is

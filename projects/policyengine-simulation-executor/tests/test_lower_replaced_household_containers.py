@@ -5,7 +5,7 @@ of the v2 app it deploys, and every .py version's app stays deployed. Once
 the deploy has moved the v2 manifest's default, the script sets the default's
 household functions to the environment's minimum, in case an earlier run set
 them to 0, leaves the app of the version before the default as it is, since
-API v1 is on that version until it is upgraded, and sets the minimum to 0 on
+API v1 is normally on it until it is upgraded, and sets the minimum to 0 on
 the household functions of every other deployed v2 app in the environment.
 Each test runs it against a manifest store held in memory, the JSON
 ``modal app list --json`` prints, and fake Modal functions that record each

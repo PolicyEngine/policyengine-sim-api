@@ -114,7 +114,7 @@ situation as sent, with axes given beside it added. Each deployment from
 `main` deletes the jobs of households given in the request that finished
 more than ten minutes earlier and whose versions are not those of a
 household function in the v2 default's app or in the app of the version
-before it, which API v1 is on until it is upgraded.
+before it, which API v1 is normally on until it is upgraded.
 
 Both kinds of body may list the variables to calculate in `variables`,
 instead of asking for every variable with `add_missing_variables`. A body
@@ -505,7 +505,7 @@ answers 201 with the budget-window create's fields, naming the window run
 and every year.
 A household report's re-run calculates its stored household again in the
 report's own year (not the household's current `default_year`), under each
-side's stored policy and dynamic read on the current catalog version, and
+side's stored policy and dynamic read on the worker's catalog version, and
 joins or creates its run as an economy report's re-run does: a keyed report's
 unforced re-run joins its run on the worker's versions, or each side joins
 its own household simulation's run on them or gets a new one; `force`, and
@@ -534,7 +534,7 @@ whose newest window run lacks a year, or that has no window run and no simulatio
 under its key, or a record that names no region, dataset, year, simulation,
 household or country the service calculates (a household report names no
 region or dataset); and the create's 400 and 422 codes when the stored rows
-can't be calculated on the current catalog version, worded for the stored
+can't be calculated on the worker's catalog version, worded for the stored
 record (a 422 reason's `loc` starts with `report` or `simulation`), with a
 household report's own codes: 400 `unknown_household` and
 `no_household_function`, and 422 `household_not_calculable`, located at the

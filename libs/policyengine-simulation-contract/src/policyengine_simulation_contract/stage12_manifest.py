@@ -150,8 +150,12 @@ def _is_newer(candidate: str, current: str | None) -> bool:
 def version_before_default(manifest: V2VersionManifest) -> str | None:
     """Return the newest version older than the default, by PEP 440; None for none.
 
-    After a newer .py version deploys, this is the version API v1 is still
-    deployed with, whose worker its requests name until API v1 is upgraded.
+    After a newer .py version deploys, this is normally the version API v1 is
+    still deployed with, whose worker its requests name until API v1 is
+    upgraded. It isn't when API v1 is further behind, or when a version in
+    between was published but never became the default, as when its
+    deployment failed its checks: the manifest doesn't say which versions
+    have been the default, so that one counts.
     """
     newest: str | None = None
     for version in manifest.versions:

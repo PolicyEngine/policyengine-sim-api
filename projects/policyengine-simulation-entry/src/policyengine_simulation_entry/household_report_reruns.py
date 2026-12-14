@@ -1,4 +1,4 @@
-"""Re-run a stored household report on the current .py version.
+"""Re-run a stored household report on the requested .py version.
 
 A household report's re-run calculates its stored household again, in the
 report's own year, under each side's stored policy and dynamic, on the

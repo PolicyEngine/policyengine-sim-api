@@ -252,9 +252,11 @@ variable. The workers write both buckets with the same
 
 ### Deployments that change where output files go
 
-A report run reaches the v2 application that the manifest's default version
-names, or the one `STAGE12_V2_WORKER_VERSION` pins. An application's name comes
-from its .py version alone, and a deployment runs `modal deploy` before its
+A report run reaches the v2 application of the .py version its request names.
+API v1 names none yet when this is written, and such a request reaches the
+application that the manifest's default version names; a Stage 12 comparison
+reaches that one, or the one `STAGE12_V2_WORKER_VERSION` pins. An application's
+name comes from its .py version alone, and a deployment runs `modal deploy` before its
 checks, so it replaces an application of the same .py version in place before
 any check. That gives these cases:
 

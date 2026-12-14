@@ -13,7 +13,9 @@ move to it when API v1 is upgraded. This is how the gateway resolves the same
 two versions on API v1's own jobs.
 
 A request naming no .py version runs on the manifest's default, as a gateway
-request naming none runs on the latest.
+request naming none runs on the latest. They differ for a country package
+version named alone: the gateway runs the application that has it, and this
+service refuses it unless the default installs it. API v1 names both.
 """
 
 from __future__ import annotations

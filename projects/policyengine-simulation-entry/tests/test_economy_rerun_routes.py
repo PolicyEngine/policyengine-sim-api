@@ -276,6 +276,18 @@ def test_a_malformed_rerun_is_refused_with_its_reasons(client_for, path, body):
     assert (reruns.report_reruns, reruns.simulation_reruns) == ([], [])
 
 
+@pytest.mark.parametrize("path", [REPORT_RUNS, SIMULATION_RUNS])
+def test_a_refused_rerun_field_gives_one_reason_at_the_field(client_for, path):
+    """The simulation's body may be left out, and is refused as the report's is."""
+    with client_for(FakeEconomyReruns()) as client:
+        result = client.post(path, json={"policyengine_version": ""})
+
+    assert result.status_code == 422
+    assert [reason["loc"] for reason in result.json()["detail"]] == [
+        ["body", "policyengine_version"]
+    ]
+
+
 @pytest.mark.parametrize(
     ("path", "body", "record"),
     [(REPORT_RUNS, {}, "report"), (SIMULATION_RUNS, None, "simulation")],

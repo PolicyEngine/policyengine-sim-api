@@ -163,7 +163,7 @@ class EconomyRunStore:
     ) -> EconomyReportInputs:
         """Read a report's catalog rows and both sides' values together.
 
-        With ``local_area_dataset_name``, the dataset the default worker
+        With ``local_area_dataset_name``, the dataset the request's worker
         calculates local-area reports on, the report is read on the catalog
         version's local-area dataset (``read_local_area_dataset``) in place
         of the region's default. Raise ValueError when ``request`` also names

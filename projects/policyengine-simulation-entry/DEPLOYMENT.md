@@ -114,8 +114,8 @@ seconds. Each caller of the reusable deploy sets these with the
 `household_function_scaledown_window_seconds` inputs. After the default
 moves, `lower_replaced_household_containers` sets the default's household
 classes to that minimum, leaves the app of the version before the default as
-it is, since API v1 is on that version until it is upgraded, and sets every
-other deployed v2 app's classes and functions to 0. The executor's README
+it is, since API v1 is normally on that version until it is upgraded, and sets
+every other deployed v2 app's classes and functions to 0. The executor's README
 describes the job and the cases it leaves to the next deployment.
 
 ### The .py version a request runs on
@@ -131,8 +131,9 @@ doesn't install with 400 `country_package_version_mismatch`. A request that
 names no version runs on the manifest's default.
 
 So deploying a newer .py version here changes nothing for a caller that names
-its version: every version's v2 app stays deployed and in the manifest. Its
-requests move when API v1 is upgraded. Two things follow:
+its version: every version's v2 app stays deployed, and a deployment removes no
+version from the manifest. Its requests move when API v1 is upgraded. Three
+things follow:
 
 - **What the service sends must suit API v1's version too.** That version's
   app stays as the commit that last deployed it left it, and refuses a field
@@ -140,6 +141,9 @@ requests move when API v1 is upgraded. Two things follow:
   the app API v1 is on as well as on the new one.
 - **Once API v1 names its versions, this service can't go back** to a release
   from before the two fields, which refuses them with 422.
+- **A manifest started again must hold API v1's version.** An operator who
+  restarts a missing manifest publishes that version's worker too (the
+  executor's README gives the steps), or every API v2 request is refused.
 
 ### The staging household check
 

@@ -1245,8 +1245,8 @@ jobs:
 
       # Deletes each finished job of a household given in the request whose
       # country and versions are not those of a household function in the v2
-      # default or in the version before it, which API v1 is on until it is
-      # upgraded, read from the environment's v2 version manifest, once it
+      # default or in the version before it, which API v1 is normally on until
+      # it is upgraded, read from the environment's v2 version manifest, once it
       # finished more than ten minutes ago. Pending and running jobs, and
       # those finished in the last ten minutes, stay; a later deploy deletes
       # them. Once per deploy, from main, after the default moved and a reader
@@ -1281,7 +1281,8 @@ jobs:
     # classes) the environment's minimum container count, one in production.
     # The simulation service calls the household classes of the .py version a
     # request names, the one API v1 is deployed with: after a newer version
-    # deploys, the version before the default until API v1 is upgraded. So
+    # deploys, normally the version before the default until API v1 is
+    # upgraded (the executor's README gives the exceptions). So
     # once the default has moved, this sets the default's household classes
     # (or, in an app deployed before them, its household functions, which this
     # job still reaches by name) to that minimum (an earlier run may have set

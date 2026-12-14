@@ -809,7 +809,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.household-containers-follow-the-default"
 category = "deployment"
-statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is on that version until it is upgraded, so a failure there never puts the previous default back."
+statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is normally on that version until it is upgraded, so a failure there never puts the previous default back."
 rationale = "projects/policyengine-simulation-executor/README.md#household-containers"
 scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/workflows/simulation-deploy.yml", ".github/workflows/stage12-deploy.yml", "projects/policyengine-simulation-executor/src/modal/v2_app.py", "projects/policyengine-simulation-executor/src/modal/v2_household_scaling.py", "projects/policyengine-simulation-executor/src/modal/utils/lower_replaced_household_containers.py"]
 tier = "mechanical"
@@ -1095,7 +1095,7 @@ nodes = [
   "tests/test_requested_versions.py::test_a_country_package_version_of_another_release_is_refused",
   "tests/test_requested_versions.py::test_a_request_naming_no_version_runs_on_the_default",
   "tests/test_requested_versions.py::test_every_calculating_route_takes_both_versions_and_requires_neither",
-  "tests/test_requested_versions.py::test_a_report_on_two_versions_is_one_report_with_a_run_on_each",
+  "tests/test_requested_versions.py::test_a_reports_definition_and_stored_options_hold_no_version",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"

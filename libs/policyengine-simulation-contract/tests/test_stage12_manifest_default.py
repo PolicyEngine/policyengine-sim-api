@@ -132,6 +132,21 @@ def test_the_version_before_the_default_is_compared_by_number():
     assert version_before_default(manifest) == "5.9.0"
 
 
+def test_a_version_that_never_was_the_default_counts_as_the_one_before_it():
+    """The manifest doesn't say which versions have been the default.
+
+    Here 5.2.0 was the default, 5.3.0's deployment failed its checks, and
+    5.4.0 then became the default. API v1, still on 5.2.0, is served by it,
+    but its household containers start on demand.
+    """
+    manifest = _manifest_with_default(OLD, NEW, "5.4.0")
+
+    moved = move_v2_default(current=manifest, version="5.4.0")
+
+    assert version_before_default(moved) == NEW
+    assert OLD in moved.versions
+
+
 def test_a_redeployed_default_keeps_the_version_before_it():
     """It is read from the versions, so adding the default again changes nothing."""
     manifest = _manifest_with_default(NEW, OLD)

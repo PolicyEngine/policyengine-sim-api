@@ -39,7 +39,7 @@ A household report's re-run may list the variables each simulation run it
 creates calculates; an economy or budget-window report's re-run listing
 them answers 422 ``variables_not_available``.
 The other answers are the creates': 400 or 422 when the stored record cannot be
-calculated on the current catalog version, 503 with ``Retry-After`` before
+calculated on the worker's catalog version, 503 with ``Retry-After`` before
 any write or when Modal refused the new run's call (then the run was failed,
 and the answer names the record and the run), and the JSON 500.
 """
@@ -51,7 +51,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
-from pydantic.json_schema import SkipJsonSchema
 
 from policyengine_simulation_entry.budget_window_api_models import (
     BudgetWindowReportCreated,
@@ -102,6 +101,10 @@ if TYPE_CHECKING:
 
 REPORT_RUNS_PATH = "/reports/{report_id}/runs"
 SIMULATION_RUNS_PATH = "/simulations/{simulation_id}/runs"
+# The body of a simulation's re-run sent without one. A default rather than
+# null: a generated client whose body may be null fails when it is given none,
+# and a refused field would give a second reason, for not being null.
+RERUN_NAMING_NO_VERSIONS = SimulationRerunRequest()
 
 
 class EconomyReruns(Protocol):
@@ -219,7 +222,7 @@ def _responses(record: RecordName) -> dict[int | str, dict[str, Any]]:
         422: {
             "description": (
                 "The ID or the body is malformed, or the stored policies and "
-                "dynamics cannot be calculated on the current catalog version "
+                "dynamics cannot be calculated on the worker's catalog version "
                 "(missing_parameters or overlapping_parameters, located under "
                 f"{record}){_HOUSEHOLD_ANSWERS[record].get(422, '')}"
                 f"{_CLIFFS_REFUSED[record]}{_VARIABLES_REFUSED[record]}; nothing "
@@ -379,15 +382,13 @@ def add_economy_rerun_routes(
     async def rerun_simulation(
         simulation_id: UUID,
         request: Request,
-        # Omitted, not null, by a caller naming no versions: a generated client
-        # whose body may be null fails when it is given none.
-        body: SimulationRerunRequest | SkipJsonSchema[None] = None,
+        body: SimulationRerunRequest = RERUN_NAMING_NO_VERSIONS,
     ) -> JSONResponse:
         return await answer(
             request,
             lambda service, request_id, context: service.rerun_simulation(
                 simulation_id,
-                body or SimulationRerunRequest(),
+                body,
                 request_id=request_id,
                 observability_context=context,
             ),

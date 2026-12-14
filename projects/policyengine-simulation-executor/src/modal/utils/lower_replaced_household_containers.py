@@ -2,8 +2,8 @@
 
 The simulation service sends a household calculation to the v2 worker of the
 .py version the request names, the one API v1 is deployed with. After a newer
-version deploys, that is the version before the v2 version manifest's default
-until API v1 is upgraded, and then the default. It calls only the household
+version deploys, that is normally the version before the v2 version manifest's
+default until API v1 is upgraded, and then the default. It calls only the household
 classes' methods (``HouseholdWorkerUS``, ``HouseholdWorkerUK``). A deploy of
 ``src/modal/v2_app.py`` gives each household class its environment's minimum
 container count (``src/modal/v2_household_scaling.py``; one in production).
@@ -22,7 +22,7 @@ through Modal's ``Obj.update_autoscaler`` for a class and
    default doesn't define, it sets the household function of the method's
    name instead; the default's functions are otherwise left as deployed;
 2. leaves the app of the version before the default as it is, so a deploy
-   changes nothing for the version API v1 is on;
+   changes nothing for API v1 when it is on that version;
 3. sets the minimum to 0 on the household classes and functions of every
    other deployed v2 app in the environment.
 

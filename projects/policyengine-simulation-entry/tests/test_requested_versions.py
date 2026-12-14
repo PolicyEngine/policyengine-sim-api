@@ -481,10 +481,12 @@ def test_every_calculating_route_takes_both_versions_and_requires_neither() -> N
             assert versions.isdisjoint(schemas[name].get("required", [])), (path, name)
 
 
-def test_a_report_on_two_versions_is_one_report_with_a_run_on_each(
-    monkeypatch,
-) -> None:
-    """The version is the run's: it is in no key and no stored option."""
+def test_a_reports_definition_and_stored_options_hold_no_version(monkeypatch) -> None:
+    """The version is the run's, so one report can have a run on each.
+
+    The report is found by its definition. The persistence library's tests
+    run the lookup and the runs on a database.
+    """
     deployed = DeployedService()
     with deployed.client(monkeypatch) as client:
         for versions in (
