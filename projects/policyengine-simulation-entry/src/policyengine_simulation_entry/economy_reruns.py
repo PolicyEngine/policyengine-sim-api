@@ -3,7 +3,7 @@
 A re-run calculates a stored record again on the v2 worker of the .py
 version the request names, or on the v2 version manifest's default worker
 (``requested_versions``), as a new run, and keeps every earlier run. Below,
-the current versions are that worker's. The service:
+the request's versions are that worker's. The service:
 
 1. reads what the record calculates: its country, year, region code,
    dataset name, stored options and each simulation's policy and dynamic.
@@ -17,7 +17,7 @@ the current versions are that worker's. The service:
    version, its region and dataset with the record's code and name, and each
    simulation's policy and dynamic values on that catalog version;
 3. for a simulation or a keyed economy report, joins, in one transaction,
-   the record's run on the current versions that hasn't failed and wasn't
+   the record's run on the request's versions that hasn't failed and wasn't
    forced, pending, running or succeeded (C1 · 24's answers 2 and 3), or
    else creates the new run; a keyed
    report's sides join their simulations' runs on those versions the same
@@ -260,7 +260,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         request_id: str,
         observability_context: dict[str, Any] | None,
     ) -> EconomyReportCreated | BudgetWindowReportCreated | HouseholdReportCreated:
-        """Join or create the stored report's run on the current versions.
+        """Join or create the stored report's run on the request's versions.
 
         A budget window's run is a budget-window run with a report run per
         year, a new one's first years started (``_rerun_window``); a
@@ -423,7 +423,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         request_id: str,
         observability_context: dict[str, Any] | None,
     ) -> EconomySimulationCreated:
-        """Join or create the stored simulation's run on the current versions.
+        """Join or create the stored simulation's run on the request's versions.
 
         A run the store created is started; one it joined, pending, running
         or succeeded, is answered as it is, with no call. Raise the errors
@@ -521,7 +521,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         request_id: str,
         observability_context: dict[str, Any] | None,
     ) -> BudgetWindowReportCreated:
-        """Join or create the window's run on the current versions.
+        """Join or create the window's run on the request's versions.
 
         Each year's sides are runs of that year's own simulations, as its
         report run in the report's newest window run names them, or, for a

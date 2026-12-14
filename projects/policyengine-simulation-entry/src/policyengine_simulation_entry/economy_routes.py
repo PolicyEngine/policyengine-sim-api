@@ -144,7 +144,7 @@ _REFUSED = {
         "a catalog version missing while a release deploys, "
         "dynamic_without_values (a stored dynamic with no parameter values this "
         "release reads, which is never calculated as current law), or, for a report "
-        "on the local-area dataset, local_areas_unsupported (the default "
+        "on the local-area dataset, local_areas_unsupported (the request's "
         "worker declares no local-area report runs of this service's input "
         "version) and local_area_dataset_mismatch (the catalog version doesn't "
         "give its constituency and local-authority regions that one dataset)"

@@ -1,4 +1,4 @@
-"""Deleting finished inline household jobs of versions no longer called.
+"""Deleting finished inline household jobs of versions a deploy doesn't keep.
 
 The store runs as the Modal worker role. A household calculation of a
 household given in the request stores no household or policy: its

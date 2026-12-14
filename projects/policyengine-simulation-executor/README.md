@@ -255,15 +255,19 @@ while no deployment is running:
    new Modal environment there is no earlier worker, and the failed
    deployment's own worker starts the manifest. `--first-publication` refuses
    a manifest that exists.
-3. Reruns the failed jobs.
+3. Publishes the worker of the version API v1 is deployed with, unless step 2
+   did: the same command, from the commit and artifact of the deployment that
+   published that worker, with `--keep-default` in place of
+   `--first-publication`. Until then every request naming that version answers
+   400 `unknown_policyengine_version`. This comes before step 4 because a
+   deployment writes the same manifest, and its last jobs stop the household
+   containers, and delete the finished inline jobs, of a version the manifest
+   doesn't name.
+4. Reruns the failed jobs.
 
-Earlier workers' entries are not restored, so a request that names one of them,
-or pins it through `STAGE12_V2_WORKER_VERSION`, fails until it is published
-again. API v1 names the version it is deployed with on every API v2 request, so
-unless the manifest was started with that version's worker, publish that worker
-too, from its own deployment's commit and artifact, with `--keep-default` in
-place of `--first-publication`. Until then each of those requests answers 400
-`unknown_policyengine_version`.
+Other earlier workers' entries are not restored, so a request that names one of
+them, or pins it through `STAGE12_V2_WORKER_VERSION`, fails until it is
+published again.
 
 The plan is kept as the `stage12-v2-default-plan-<environment>-<attempt>`
 artifact whenever the move step ran, including a move that stopped part-way;
@@ -371,13 +375,22 @@ minimums, through Modal's `Obj.update_autoscaler` for a class and
    other deployed v2 worker app, including one whose deploy failed before the
    manifest named it.
 
-So in production two versions' apps keep containers running, four in all. API
-v1's version isn't one of them when API v1 is more than one version behind the
-default, or when a version between the two was published but never became the
-default, as when its deployment failed its checks: that one counts as the
-version before the default. API v1's calculations still run on its own
-version then, but wait for a container to start, and its finished jobs of
-households given in the request are deleted after ten minutes.
+So in production two versions' apps keep containers running, four in all. The
+job doesn't know which version API v1 is on. That version isn't one of the two
+when:
+
+- API v1 is more than one version behind the default;
+- a version between the two was published but never became the default, as
+  when its deployment failed its checks: that one counts as the version
+  before the default, and keeps its containers;
+- an operator moved the default below API v1's version; or
+- an operator started the manifest again without API v1's version.
+
+In the first three, API v1's calculations still run on its own version, but
+can wait for a container to start, and each deployment from `main` deletes its
+jobs of households given in the request that finished more than ten minutes
+earlier. This lasts until API v1 is upgraded to one of the two versions. In
+the last, its requests are refused until its version is published.
 
 It leaves the idle window, the container limit and every other app as they
 are. A failed update, a default with neither a household class nor its
@@ -391,7 +404,9 @@ job succeeds, or until someone runs the script by hand (below):
 
 - **A deployment that fails after deploying its v2 app**, before or during
   the default move, keeps that app's household containers, because the job
-  runs only after a successful move.
+  runs only after a successful move. If its worker was published, the next
+  newer version's deployment keeps them too, as the version before the
+  default (above); the one after that lowers them.
 - **A run cancelled after the default moved, or a failed run of this job**,
   leaves replaced apps' household containers running, and possibly the new
   default's classes at 0.

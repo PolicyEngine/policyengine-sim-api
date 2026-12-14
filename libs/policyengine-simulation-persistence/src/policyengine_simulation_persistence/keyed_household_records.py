@@ -9,7 +9,7 @@ transaction:
 1. each side's household simulation by its key (``definition_keys``), in
    key order; two sides with one key name one simulation;
 2. the report by its key;
-3. the report's run on the current versions that hasn't failed and wasn't
+3. the report's run on the request's versions that hasn't failed and wasn't
    forced, pending, running or succeeded: when there is one, the request
    joins it, with the simulation runs it names, and inserts nothing more;
 4. otherwise, inside a savepoint, each distinct simulation's run on those

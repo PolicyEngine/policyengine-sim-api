@@ -1,8 +1,8 @@
 """The versions a request names, and the deployed worker that runs it.
 
 API v1 and API v2 requests both run on the .py version API v1 is deployed
-with. API v1 names its installed .py version, and the version of the
-country package that release installs, on every request it sends here. The
+with. So a request can name a .py version, and the version of the country
+package that release installs, and API v1 names those it installs. The
 service runs that version's worker in the v2 version manifest, which keeps
 every deployed version. It refuses a version with no worker
 (``unknown_policyengine_version``) and a country package version the named

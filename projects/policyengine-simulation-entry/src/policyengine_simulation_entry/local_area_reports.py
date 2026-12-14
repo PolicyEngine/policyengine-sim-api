@@ -39,7 +39,7 @@ def local_area_dataset_name(
 
     None means the request names no ``data_source``: the report runs on its
     region's dataset. Raise EconomySubmissionRefusedError
-    (``local_areas_unsupported``, the service's state) when the default
+    (``local_areas_unsupported``, the service's state) when the request's
     worker declares no local-area report runs of the input version this
     service sends, and EconomySubmissionUnprocessableError
     (``no_local_area_dataset``) when its release routes constituencies and

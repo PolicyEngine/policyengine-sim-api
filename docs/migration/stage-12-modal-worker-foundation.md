@@ -354,15 +354,15 @@ outputs with its stored plan, as a report run's coordinator does (below).
 
 **A re-run.** The service re-runs a stored report or simulation with the same
 two calls, by run ID. A simulation's re-run, which takes no `force`, joins
-the simulation's run on the current versions, catalog version and year that
+the simulation's run on the request's versions, catalog version and year that
 hasn't failed and wasn't forced, which gets no call, or else creates one. A
 report's re-run, for a report created by key and unless forced, joins the
-report's run on the current versions the same way, or else creates the
+report's run on the request's versions the same way, or else creates the
 report's new run naming each side's simulation run on those versions, found
 or inserted (C1 · 24's answers 3 and 8); a forced re-run, and every re-run
 of a report created before keys, creates an extra run on a new run of each
 side, all marked forced. The new runs record the
-catalog version, dataset and region of the current .py version's catalog;
+catalog version, dataset and region of the request's .py version's catalog;
 the `simulations` and `reports` rows are unchanged. A budget-window report's
 re-run joins or creates a `budget_window_runs` row with a report run per
 year, each on its year's own simulations, a new one started as a new
@@ -1051,7 +1051,7 @@ before the error, and leaves its simulation runs to the stuck-run sweep.
 
 A household report's re-run (`POST /reports/{report_id}/runs`) joins or
 creates its report run as an economy report's does, each side's run of its
-own household simulation on the current catalog version, in the report's
+own household simulation on the request's catalog version, in the report's
 year. The service starts one call for a run it created, as for a new
 household report, and the function claims and calculates it as it would a
 new report's run.
