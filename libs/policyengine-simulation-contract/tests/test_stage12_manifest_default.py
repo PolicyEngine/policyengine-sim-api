@@ -24,6 +24,7 @@ from policyengine_simulation_contract.stage12_manifest import (
     schema_1_manifest_payload,
     schema_2_manifest_payload,
     v2_manifest_copies,
+    version_before_default,
     write_v2_manifest,
 )
 from test_stage12_manifest import FakeStore, _worker
@@ -114,3 +115,31 @@ def test_the_manifest_keys_are_the_keys_a_write_writes_in_order():
     manifest = add_v2_worker(current=None, worker=_worker(NEW))
 
     assert tuple(v2_manifest_copies(manifest)) == V2_MANIFEST_KEYS
+
+
+def _manifest_with_default(default: str, *versions: str):
+    manifest = None
+    for version in (default, *versions):
+        manifest = add_v2_worker(current=manifest, worker=_worker(version))
+    assert manifest is not None
+    return move_v2_default(current=manifest, version=default, force_default=True)
+
+
+def test_the_version_before_the_default_is_compared_by_number():
+    """5.10.0 follows 5.9.0, and a version above the default doesn't count."""
+    manifest = _manifest_with_default("5.10.0", "5.2.0", "5.9.0", "5.11.0")
+
+    assert version_before_default(manifest) == "5.9.0"
+
+
+def test_a_redeployed_default_keeps_the_version_before_it():
+    """It is read from the versions, so adding the default again changes nothing."""
+    manifest = _manifest_with_default(NEW, OLD)
+
+    redeployed = add_v2_worker(current=manifest, worker=_worker(NEW))
+
+    assert version_before_default(redeployed) == OLD
+
+
+def test_the_oldest_version_has_none_before_it():
+    assert version_before_default(_manifest_with_default(OLD, NEW)) is None

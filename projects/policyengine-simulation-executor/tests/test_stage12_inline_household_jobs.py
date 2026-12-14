@@ -29,6 +29,7 @@ from policyengine_stage12_persistence import DeployedHouseholdVersions
 CORE_PACKAGE_VERSION = "3.33.3"
 BUNDLE_MANIFEST_SHA256 = "b" * 64
 COUNTRY_PACKAGE_VERSIONS = {
+    "6.10.0": {"us": "2.0.0", "uk": "2.172.0"},
     "6.11.0": {"us": "2.1.0", "uk": "2.173.0"},
     "6.12.0": {"us": "2.2.1", "uk": "2.174.1"},
 }
@@ -137,7 +138,7 @@ class FakeInlineJobStore:
 
     def __init__(self, deleted: int = 0) -> None:
         self.deleted = deleted
-        self.kept_versions: list[dict[str, DeployedHouseholdVersions]] = []
+        self.kept_versions: list[dict[str, tuple[DeployedHouseholdVersions, ...]]] = []
         self.cutoffs: list[datetime] = []
 
     def delete_finished_inline_jobs_of_other_versions(
@@ -148,23 +149,34 @@ class FakeInlineJobStore:
         return self.deleted
 
 
-def test_the_deployed_versions_are_the_defaults_household_functions() -> None:
-    """Each country the default worker has a household function for, at its versions."""
+def _versions(policyengine_version: str, country: str) -> DeployedHouseholdVersions:
+    return DeployedHouseholdVersions(
+        country_package_version=COUNTRY_PACKAGE_VERSIONS[policyengine_version][country],
+        policyengine_version=policyengine_version,
+    )
+
+
+def test_the_kept_versions_are_the_household_functions_still_called() -> None:
+    """Each country's functions in the default worker and the version before it."""
     store = _manifest_store(
-        _worker("6.11.0"), _worker("6.12.0", household_countries=("us",))
+        _worker("6.10.0"),
+        _worker("6.11.0"),
+        _worker("6.12.0", household_countries=("us",)),
     )
     manifest = read_v2_manifest(store)
     assert manifest is not None
 
     assert deployed_household_versions(manifest) == {
-        "us": DeployedHouseholdVersions(
-            country_package_version="2.2.1", policyengine_version="6.12.0"
-        )
+        "us": (_versions("6.12.0", "us"), _versions("6.11.0", "us")),
+        "uk": (_versions("6.11.0", "uk"),),
     }
 
 
-def test_inline_jobs_of_other_versions_are_deleted_keeping_the_defaults() -> None:
-    manifest_store = _manifest_store(_worker("6.11.0"), _worker("6.12.0"))
+def test_a_deploy_keeps_the_inline_jobs_of_the_version_api_v1_is_on() -> None:
+    """API v1 stays on the version before the default until it is upgraded."""
+    manifest_store = _manifest_store(
+        _worker("6.10.0"), _worker("6.11.0"), _worker("6.12.0")
+    )
     job_store = FakeInlineJobStore(deleted=4)
 
     deleted = delete_inline_household_jobs_of_replaced_versions(
@@ -177,13 +189,21 @@ def test_inline_jobs_of_other_versions_are_deleted_keeping_the_defaults() -> Non
     assert job_store.cutoffs == [NOW - timedelta(minutes=10)]
     assert job_store.kept_versions == [
         {
-            "us": DeployedHouseholdVersions(
-                country_package_version="2.2.1", policyengine_version="6.12.0"
-            ),
-            "uk": DeployedHouseholdVersions(
-                country_package_version="2.174.1", policyengine_version="6.12.0"
-            ),
+            country: (_versions("6.12.0", country), _versions("6.11.0", country))
+            for country in ("us", "uk")
         }
+    ]
+
+
+def test_the_only_version_deployed_keeps_its_inline_jobs_alone() -> None:
+    job_store = FakeInlineJobStore()
+
+    delete_inline_household_jobs_of_replaced_versions(
+        job_store, _manifest_store(_worker("6.12.0")), now=NOW
+    )
+
+    assert job_store.kept_versions == [
+        {country: (_versions("6.12.0", country),) for country in ("us", "uk")}
     ]
 
 
@@ -213,11 +233,12 @@ def test_without_a_manifest_nothing_is_deleted() -> None:
 
 
 def test_a_default_without_household_functions_deletes_nothing() -> None:
-    """No country's jobs can be compared with a deployed household function."""
+    """An unexpected default deletes nothing, whatever the version before it has."""
     job_store = FakeInlineJobStore(deleted=9)
 
     deleted = delete_inline_household_jobs_of_replaced_versions(
-        job_store, _manifest_store(_worker("6.12.0", household_countries=()))
+        job_store,
+        _manifest_store(_worker("6.11.0"), _worker("6.12.0", household_countries=())),
     )
 
     assert deleted == 0

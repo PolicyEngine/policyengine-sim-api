@@ -7,6 +7,7 @@ comparison path's, so neither depends on the other's.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from policyengine_simulation_contract.stage12_bundle import (
     Stage12BundleManifest,
@@ -23,15 +24,17 @@ from policyengine_simulation_contract.stage12_manifest import (
     write_v2_manifest,
 )
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 POLICYENGINE_VERSION = "6.17.1"
 CORE_PACKAGE_VERSION = "3.33.3"
 COUNTRY_PACKAGE_VERSIONS = {"us": "2.2.1", "uk": "2.174.1"}
 BUNDLE_MANIFEST_SHA256 = "b" * 64
 
 
-def _country_bundle(country: str) -> Stage12CountryBundle:
+def _country_bundle(country: str, package_version: str) -> Stage12CountryBundle:
     package = f"policyengine-{country}"
-    package_version = COUNTRY_PACKAGE_VERSIONS[country]
     dataset = f"populace_{country}_2024"
     revision = f"{dataset}-revision"
     return Stage12CountryBundle(
@@ -61,6 +64,7 @@ def household_worker_version(
     policyengine_version: str = POLICYENGINE_VERSION,
     *,
     household_countries: tuple[str, ...] = ("us", "uk"),
+    country_package_versions: Mapping[str, str] = COUNTRY_PACKAGE_VERSIONS,
 ) -> V2WorkerVersion:
     """Return a validated v2 worker for the US and the UK.
 
@@ -90,7 +94,10 @@ def household_worker_version(
             policyengine_requirement=f"policyengine=={policyengine_version}",
             core_package_version=CORE_PACKAGE_VERSION,
             core_package_requirement=f"policyengine-core=={CORE_PACKAGE_VERSION}",
-            countries=(_country_bundle("us"), _country_bundle("uk")),
+            countries=tuple(
+                _country_bundle(country, country_package_versions[country])
+                for country in ("us", "uk")
+            ),
         ),
         bundle_manifest_sha256=BUNDLE_MANIFEST_SHA256,
         validation=V2WorkerValidation(

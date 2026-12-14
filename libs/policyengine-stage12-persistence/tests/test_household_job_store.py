@@ -377,7 +377,7 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
     does every job of a stored household.
     """
     store = InlineHouseholdJobStore(worker_database_url())
-    deployed = {"us": DeployedHouseholdVersions(**VERSIONS)}
+    deployed = {"us": (DeployedHouseholdVersions(**VERSIONS),)}
     # The seeded finished jobs completed at NOW, before the cutoff.
     finished_before = NOW + timedelta(minutes=1)
     stored_job_id = seeded_household_job.job_id
@@ -452,9 +452,46 @@ def test_inline_jobs_finished_on_replaced_versions_are_deleted(
     } <= remaining
 
 
-def test_no_deployed_versions_deletes_nothing() -> None:
+def test_inline_jobs_of_each_version_kept_stay(
+    seeder, seeded_household_job: SeededHouseholdJob
+) -> None:
+    """A country may keep two versions' jobs: the default's and the one before it."""
+    store = InlineHouseholdJobStore(worker_database_url())
+    before_the_default = {
+        "country_package_version": "0.9.0",
+        "policyengine_version": "6.11.0",
+    }
+    on_the_default = seeder.add_inline_household_job(
+        seeded_household_job, status="succeeded"
+    )
+    on_the_version_before = seeder.add_inline_household_job(
+        seeded_household_job, status="succeeded", **before_the_default
+    )
+    # One version's country package with the other's .py is neither version.
+    on_neither = seeder.add_inline_household_job(
+        seeded_household_job, status="succeeded", country_package_version="0.9.0"
+    )
+
+    deleted = store.delete_finished_inline_jobs_of_other_versions(
+        {
+            "us": (
+                DeployedHouseholdVersions(**VERSIONS),
+                DeployedHouseholdVersions(**before_the_default),
+            )
+        },
+        completed_before=NOW + timedelta(minutes=1),
+    )
+
+    remaining = {row["id"] for row in seeder.rows("household_jobs")}
+    assert deleted == 1
+    assert {on_the_default, on_the_version_before} <= remaining
+    assert on_neither not in remaining
+
+
+@pytest.mark.parametrize("kept", [{}, {"us": ()}], ids=["no country", "no version"])
+def test_no_deployed_versions_deletes_nothing(kept) -> None:
     """Without any deployed versions the store refuses, rather than delete every job."""
     store = InlineHouseholdJobStore(worker_database_url())
 
     with pytest.raises(ValueError, match="deployed"):
-        store.delete_finished_inline_jobs_of_other_versions({}, completed_before=NOW)
+        store.delete_finished_inline_jobs_of_other_versions(kept, completed_before=NOW)
