@@ -389,8 +389,9 @@ when:
 In the first three, API v1's calculations still run on its own version, but
 can wait for a container to start, and each deployment from `main` deletes its
 jobs of households given in the request that finished more than ten minutes
-earlier. This lasts until API v1 is upgraded to one of the two versions. In
-the last, its requests are refused until its version is published.
+earlier. This lasts until API v1's version is one of the two again, normally
+because API v1 is upgraded. In the last, its requests are refused until its
+version is published.
 
 It leaves the idle window, the container limit and every other app as they
 are. A failed update, a default with neither a household class nor its
