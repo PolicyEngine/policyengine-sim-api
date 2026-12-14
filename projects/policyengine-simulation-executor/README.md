@@ -256,9 +256,11 @@ while no deployment is running:
    deployment's own worker starts the manifest. `--first-publication` refuses
    a manifest that exists.
 3. Publishes the worker of the version API v1 is deployed with, unless step 2
-   did: the same command, from the commit and artifact of the deployment that
-   published that worker, with `--keep-default` in place of
-   `--first-publication`. Until then every request naming that version answers
+   did: the same command, from the commit and artifact of the last deployment
+   that published that worker, with `--keep-default` in place of
+   `--first-publication`. Several deployments can keep one policyengine.py
+   version, each replacing its app in place, and the entry has to describe the
+   app that runs now. Until then every request naming that version answers
    400 `unknown_policyengine_version`. This comes before step 4 because a
    deployment writes the same manifest, and its last jobs stop the household
    containers, and delete the finished inline jobs, of a version the manifest
@@ -375,8 +377,9 @@ minimums, through Modal's `Obj.update_autoscaler` for a class and
    other deployed v2 worker app, including one whose deploy failed before the
    manifest named it.
 
-So in production two versions' apps keep containers running, four in all. The
-job doesn't know which version API v1 is on. That version isn't one of the two
+So in production two versions' apps keep containers running, four in all. (The
+job never raises the minimum of the version before the default, so an app an
+earlier deployment set to 0 stays there.) The job doesn't know which version API v1 is on. That version isn't one of the two
 when:
 
 - API v1 is more than one version behind the default;

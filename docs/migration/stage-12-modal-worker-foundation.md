@@ -503,10 +503,10 @@ anything: their `coordinate_report` requires an evaluation record, and their
 context model refuses `simulation_run_id`. Modal accepts the call, which fails
 at once, and the run stays pending with its call recorded until the sweep fails
 it (`modal_call_ended`), at least ten minutes after its creation. A call
-reaches such an application only while the manifest's default, or
-`STAGE12_V2_WORKER_VERSION`, names one: during the deployment of this change,
+reaches such an application only while the request, the manifest's default or
+`STAGE12_V2_WORKER_VERSION` names one: during the deployment of this change,
 if it adds a newer .py version, until it moves the default to it, or while a
-pinned version names an older application. The release validation calls the worker images' validation
+request or the pinned version names an older application. The release validation calls the worker images' validation
 functions and the household functions, not the coordinator or the economy
 workers, so it does not catch such a mismatch; a staging economy report run on
 each staging deployment would.
