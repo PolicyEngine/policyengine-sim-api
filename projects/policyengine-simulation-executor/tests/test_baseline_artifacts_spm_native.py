@@ -66,12 +66,14 @@ def _baseline(dataset, *, geography="national", tax_only=False):
 @pytest.mark.parametrize(
     ("damage", "expected_outcome"),
     [
+        # Each damaged file is stored where the consumer looks, so a file .py
+        # refuses to load is an incomplete artifact, not a missing one.
         ("tax_only_columns", "incomplete"),
         ("empty_years", "incomplete"),
-        ("missing_receipt", "miss"),
-        ("malformed_receipt", "miss"),
-        ("different_selection", "miss"),
-        ("corrupt_hdf", "miss"),
+        ("missing_receipt", "incomplete"),
+        ("malformed_receipt", "incomplete"),
+        ("different_selection", "incomplete"),
+        ("corrupt_hdf", "incomplete"),
     ],
 )
 def test_incomplete_or_corrupt_spm_disk_artifact_recomputes(

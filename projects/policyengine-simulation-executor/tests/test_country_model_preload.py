@@ -4,6 +4,7 @@ import importlib
 import logging
 import random
 import sys
+from types import SimpleNamespace
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
@@ -60,6 +61,69 @@ def test_a_us_preload_imports_only_the_us_models_then_fills_the_spm_cache(
     country_model_preload.preload_country_models(("us",))
 
     assert imported_modules == ["policyengine_us", "policyengine.tax_benefit_models.us"]
+    assert spm_checks == ["checked"]
+
+
+def _install_us_models(monkeypatch, require_data_certification):
+    """Replace the module imports; .py's US module carries the given model."""
+    imported_modules: list[str] = []
+    us_model_module = SimpleNamespace(
+        model=SimpleNamespace(require_data_certification=require_data_certification)
+    )
+
+    def import_module(module_name):
+        imported_modules.append(module_name)
+        if module_name == "policyengine.tax_benefit_models.us":
+            return us_model_module
+        return None
+
+    monkeypatch.setattr(country_model_preload, "import_module", import_module)
+    return imported_modules
+
+
+def test_a_us_preload_certifies_the_us_data_for_the_snapshot(monkeypatch):
+    certifications: list[str] = []
+    spm_checks: list[str] = []
+    imported_modules = _install_us_models(
+        monkeypatch, lambda: certifications.append("certified")
+    )
+    monkeypatch.setattr(
+        spm, "runtime_spm_capability", lambda: spm_checks.append("checked")
+    )
+
+    country_model_preload.preload_country_models(("us",))
+
+    # From .py 6.21.0 the US model certifies its data at its first data
+    # lookup, not when imported. The certification hashes every file of the
+    # installed policyengine-us package, so it belongs in the snapshot.
+    assert certifications == ["certified"]
+    assert imported_modules == ["policyengine_us", "policyengine.tax_benefit_models.us"]
+    assert spm_checks == ["checked"]
+
+
+def test_a_failed_us_certification_is_left_to_the_first_data_lookup(
+    monkeypatch, caplog
+):
+    spm_checks: list[str] = []
+
+    def refuse_to_certify():
+        msg = (
+            "Cannot certify the bundled US data for policyengine-us 2.2.2 "
+            "without its data release manifest."
+        )
+        raise ValueError(msg)
+
+    _install_us_models(monkeypatch, refuse_to_certify)
+    monkeypatch.setattr(
+        spm, "runtime_spm_capability", lambda: spm_checks.append("checked")
+    )
+
+    with caplog.at_level(logging.WARNING, logger=country_model_preload.__name__):
+        country_model_preload.preload_country_models(("us",))
+
+    # The container still starts, and its first US data lookup certifies
+    # again and raises as it would have without the preload.
+    assert "without its data release manifest" in caplog.text
     assert spm_checks == ["checked"]
 
 

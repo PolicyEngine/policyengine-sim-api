@@ -35,14 +35,16 @@ Modal takes one:
   delay the container's first call by about as long as a calculation, to
   save that call about 15 s.
 - **No connection.** It runs only when the US models were preloaded, since
-  importing them again could fetch the data release manifest again, and
-  when the image's prebuilt folder holds the group's year file, in a form
+  importing them here would repeat the preload's work before the snapshot,
+  and when the image's prebuilt folder holds the group's year file, in a form
   .py reuses, and its baseline. Both are looked up as a run looks them up,
   so nothing is downloaded or built from source. It skips the Google Cloud
   credential setup of ``run_simulation_impl``, which reads a Modal Secret,
   and reads no Secret itself. (The preload before it already reads the
   Hugging Face token and fetches the data release manifest, as
-  ``country_model_preload`` says.)
+  ``country_model_preload`` says. If the preload couldn't certify the US
+  data, the prebuilt-folder lookup certifies it, with one more manifest
+  request that closes when it returns.)
 - **No telemetry.** It configures no observability and gives the
   calculation a runtime that records and sends nothing, so it writes no
   operation record or span and no call number (``ContainerCalls`` in

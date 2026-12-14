@@ -1,10 +1,12 @@
 """Small US year files for the per-state dataset tests.
 
 The files are written with policyengine.py's own ``PolicyEngineUSDataset.save()``
-and year-file stamp, and carry the SPM record the installed release expects
-for the regional dataset, so .py's reuse checks treat them as it would a year
-file ``create_datasets`` wrote. Three households: two in Utah (state FIPS 49)
-and one in Wyoming (56), with uneven weights on every entity.
+and year-file stamp, with the stamp's record of the source dataset and package
+versions that ``create_datasets`` writes, and carry the SPM record the
+installed release expects for the regional dataset, so .py's reuse checks
+treat them as it would a year file ``create_datasets`` wrote. Three
+households: two in Utah (state FIPS 49) and one in Wyoming (56), with uneven
+weights on every entity.
 """
 
 from __future__ import annotations
@@ -105,10 +107,15 @@ def write_year_file(
     entity_frames: dict[str, MicroDataFrame] | None = None,
     stamp: bool = True,
 ) -> Path:
-    """Write ``<folder>/<dataset>_year_<year>.h5`` as ``create_datasets`` would."""
+    """Write ``<folder>/<dataset>_year_<year>.h5`` as ``create_datasets`` would.
+
+    With ``stamp``, the year-file stamp records the source and package
+    versions .py expects for ``dataset`` read from ``folder``.
+    """
     from policyengine.tax_benefit_models.us.datasets import (
         PolicyEngineUSDataset,
         USYearData,
+        _year_file_request,
     )
     from policyengine.tax_benefit_models.us.legacy_inputs import (
         write_year_file_stamp,
@@ -125,7 +132,11 @@ def write_year_file(
         data=USYearData(**(entity_frames or source_entity_frames())),
     ).save()
     if stamp:
-        write_year_file_stamp(path, year_file_stamp())
+        stamp_record = year_file_stamp()
+        _stem, stamp_record["identity"] = _year_file_request(
+            dataset, str(folder), allow_local=False
+        )
+        write_year_file_stamp(path, stamp_record)
     return path
 
 

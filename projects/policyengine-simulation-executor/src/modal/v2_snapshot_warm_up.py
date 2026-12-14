@@ -37,14 +37,18 @@ and only where Modal takes one:
   worker set ``MODAL_ENABLE_SNAP_RESTORE`` to ``1``. Elsewhere the warm-up
   would delay the container's first call by about as long as a calculation.
 - **No connection and no Secret.** It runs only when the country's models
-  were preloaded, since importing them again could fetch the data release
-  manifest again, and when the image's prebuilt folder holds the
+  were preloaded, since importing them here would repeat the preload's work
+  before the snapshot, and when the image's prebuilt folder holds the
   simulation's year file in a form .py reuses, looked up as a run looks it
-  up, so nothing is downloaded or built from source. The calculation runs inside
-  ``skip_gcp_credential_setup``, so the v2 calculation's Google Cloud
-  credential setup reads no Modal Secret and writes no credentials file.
+  up, so nothing is downloaded or built from source. The calculation runs
+  inside ``skip_gcp_credential_setup``, so the v2 calculation's Google
+  Cloud credential setup reads no Modal Secret and writes no credentials
+  file.
   (The preload before it already reads the Hugging Face token and fetches
-  the data release manifest, as ``country_model_preload`` says.)
+  the data release manifest, as ``country_model_preload`` says. If the
+  preload couldn't certify the US data, the prebuilt-folder lookup
+  certifies it, with one more manifest request that closes when it
+  returns.)
 - **No telemetry.** It configures no observability and calculates with no
   runtime, so it writes no operation record or span, and the container's
   first call is still number 1 (``ContainerCalls`` in

@@ -12,6 +12,7 @@ only when it records the data year its tables were projected from.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -114,13 +115,43 @@ def _group_of_nations() -> RegionResolution:
     )
 
 
-def _write_uk_year_file(path: Path, *, records_data_year: bool) -> None:
-    """Write an HDF file like .py's UK year file, with or without its data year."""
+# policyengine-uk's record that a table's savings interest excludes ISA
+# interest, which .py writes as JSON beside each set of tables a UK year file
+# holds (``ISA_INCOME_CONTRACT_FILE_KEY`` and
+# ``DATA_YEAR_ISA_INCOME_CONTRACT_FILE_KEY`` in .py's UK ``datasets``).
+_ADDITIVE_ISA_INCOME_RECORD = {
+    "version": 1,
+    "representation": "additive",
+    "projection": "additive",
+}
+
+
+def _write_uk_year_file(
+    path: Path,
+    *,
+    records_data_year: bool,
+    records_isa_income: bool = True,
+    holds_data_year_tables: bool = False,
+    records_data_year_isa_income: bool = True,
+) -> None:
+    """Write an HDF file like .py's UK year file.
+
+    It records, or leaves out, its data year and the ISA income record of its
+    tables; with ``holds_data_year_tables`` it also holds the data year's
+    tables and, unless left out, their ISA income record.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
+    record = pd.Series([json.dumps(_ADDITIVE_ISA_INCOME_RECORD, sort_keys=True)])
     with pd.HDFStore(path, mode="w") as store:
         store.put("household", pd.DataFrame({"household_id": [1, 2]}))
         if records_data_year:
             store.put("data_year", pd.Series([2023]))
+        if records_isa_income:
+            store.put("policyengine_uk_isa_income_contract", record)
+        if holds_data_year_tables:
+            store.put("data_year_person", pd.DataFrame({"person_id": [1, 2]}))
+            if records_data_year_isa_income:
+                store.put("policyengine_uk_data_year_isa_income_contract", record)
 
 
 class TestUkSettings:
@@ -356,11 +387,50 @@ def test_an_unreadable_uk_year_file_is_not_read(tmp_path, uk_default):
 
 
 class TestUkReuseCheck:
-    def test_a_year_file_that_records_its_data_year_is_reused(self, tmp_path):
+    def test_a_year_file_that_records_its_data_year_and_isa_income_is_reused(
+        self, tmp_path
+    ):
         year_file = tmp_path / "enhanced_frs_year_2026.h5"
         _write_uk_year_file(year_file, records_data_year=True)
 
         assert _uk_reuse_check()(year_file, UK_DATASET) is None
+
+    def test_a_year_file_holding_both_years_records_is_reused(self, tmp_path):
+        year_file = tmp_path / "enhanced_frs_year_2026.h5"
+        _write_uk_year_file(
+            year_file, records_data_year=True, holds_data_year_tables=True
+        )
+
+        assert _uk_reuse_check()(year_file, UK_DATASET) is None
+
+    def test_a_year_file_without_its_tables_isa_income_record_is_not(self, tmp_path):
+        # From the .py release 2.3 · 3 pins, ensure_datasets rebuilds a UK
+        # year file without it, and load_datasets refuses one.
+        year_file = tmp_path / "enhanced_frs_year_2026.h5"
+        _write_uk_year_file(year_file, records_data_year=True, records_isa_income=False)
+
+        problem = _uk_reuse_check()(year_file, UK_DATASET)
+
+        assert problem is not None
+        assert "ISA income" in problem
+        assert "2026" in problem
+
+    def test_a_year_file_without_its_data_year_tables_isa_income_record_is_not(
+        self, tmp_path
+    ):
+        year_file = tmp_path / "enhanced_frs_year_2026.h5"
+        _write_uk_year_file(
+            year_file,
+            records_data_year=True,
+            holds_data_year_tables=True,
+            records_data_year_isa_income=False,
+        )
+
+        problem = _uk_reuse_check()(year_file, UK_DATASET)
+
+        assert problem is not None
+        assert "ISA income" in problem
+        assert "2023" in problem
 
     def test_a_year_file_without_its_data_year_is_not(self, tmp_path):
         year_file = tmp_path / "enhanced_frs_year_2026.h5"
