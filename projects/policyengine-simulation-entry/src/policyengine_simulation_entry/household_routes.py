@@ -55,6 +55,10 @@ from policyengine_simulation_entry.household_calculations import (
 from policyengine_simulation_entry.household_request_errors import (
     HouseholdCalculationRoute,
 )
+from policyengine_simulation_entry.requested_versions import (
+    REQUESTED_VERSIONS_REFUSED,
+    REQUESTED_WORKER,
+)
 from policyengine_simulation_entry.route_support import (
     log_unexpected_failure,
     observability_context,
@@ -312,8 +316,8 @@ def add_household_calculation_routes(
         description=(
             "Create a household job calculating a stored household under one "
             "stored policy, or current law, and optionally a stored dynamic, "
-            "for the household's default year, on the v2 version manifest's "
-            "default worker, and start it. Or give the household itself "
+            f"for the household's default year, on {REQUESTED_WORKER}, "
+            "and start it. Or give the household itself "
             "(household), as API v1's /calculate takes it, with its policy's "
             "parameter values and the year: no household or policy is "
             "stored, and the job names none. Poll the returned id until its "
@@ -334,8 +338,9 @@ def add_household_calculation_routes(
             400: {
                 "description": (
                     "A row the request names, or the household function it "
-                    "needs, is missing, or its dynamic has no parameter values "
-                    "this release reads (dynamic_without_values); code says which"
+                    "needs, is missing, its dynamic has no parameter values "
+                    "this release reads (dynamic_without_values), "
+                    f"{REQUESTED_VERSIONS_REFUSED}; code says which"
                 ),
                 **_ERROR,
             },

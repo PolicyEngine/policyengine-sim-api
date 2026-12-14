@@ -1,14 +1,15 @@
-"""Tests for the script that keeps household containers only in the v2 default.
+"""Tests for the script that keeps household containers in two versions' apps.
 
 A production deploy keeps one container running for each household function
 of the v2 app it deploys, and every .py version's app stays deployed. Once
 the deploy has moved the v2 manifest's default, the script sets the default's
 household functions to the environment's minimum, in case an earlier run set
-them to 0, and the minimum to 0 on the household functions of every other
-deployed v2 app in the environment. Each test runs it against a manifest
-store held in memory, the JSON ``modal app list --json`` prints, and fake
-Modal functions that record each ``autoscaler.update`` call, so no test
-reaches Modal.
+them to 0, leaves the app of the version before the default as it is, since
+API v1 is normally on it until it is upgraded, and sets the minimum to 0 on
+the household functions of every other deployed v2 app in the environment.
+Each test runs it against a manifest store held in memory, the JSON
+``modal app list --json`` prints, and fake Modal functions that record each
+``autoscaler.update`` call, so no test reaches Modal.
 """
 
 from __future__ import annotations
@@ -45,6 +46,8 @@ HOUSEHOLD_FUNCTIONS = ("calculate_household_us", "calculate_household_uk")
 HOUSEHOLD_CLASSES = ("HouseholdWorkerUS", "HouseholdWorkerUK")
 OLDEST = "6.19.0"
 OLDER = "6.20.4"
+# The version before the default, whose app the script leaves alone.
+PREVIOUS = "6.20.10"
 NEWEST = "6.21.0"
 # A version whose application name has letters, so a listing can differ from
 # it in letter case only.
@@ -328,7 +331,9 @@ def test_the_household_functions_are_both_countries():
 
 def test_every_replaced_v2_app_stops_keeping_household_containers(capsys):
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDEST, OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(
+            versions=(OLDEST, OLDER, PREVIOUS, NEWEST), default=NEWEST
+        ),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)),
             _app(v2_application_name(OLDER)),
@@ -356,6 +361,65 @@ def test_every_replaced_v2_app_stops_keeping_household_containers(capsys):
         assert f"lowered: {application_name}.{function_name}" in output
 
 
+@pytest.mark.parametrize(
+    "listed_name",
+    [
+        v2_application_name(PRERELEASE),
+        v2_application_name(PRERELEASE).replace("rc1", "RC1"),
+    ],
+    ids=["its name", "another letter case"],
+)
+def test_a_deploy_changes_nothing_for_the_version_api_v1_is_on(listed_name, capsys):
+    """API v1 stays on the version before the default until it is upgraded.
+
+    As in API v1, whose deployment steps touch no older version's app, its
+    household containers keep running.
+    """
+    deployed = "6.22.0"
+    fake = FakeModal(
+        store=_manifest_store(versions=(OLDER, PRERELEASE, deployed), default=deployed),
+        app_list=_app_list(
+            _app(v2_application_name(deployed)),
+            _app(listed_name),
+            _app(v2_application_name(OLDER)),
+        ),
+        classes=_both_classes(OLDER, PRERELEASE, deployed),
+    )
+
+    assert _run(fake) == 0
+
+    changed = {lookup[0] for lookup in (*fake.lookups, *fake.class_lookups)}
+    assert changed == {v2_application_name(deployed), v2_application_name(OLDER)}
+    assert fake.classes_set_on(v2_application_name(deployed)) == [
+        (class_name, {"min_containers": 1}) for class_name in HOUSEHOLD_CLASSES
+    ]
+    assert (
+        "the version before the default, left as it is: "
+        f"{v2_application_name(PRERELEASE)}"
+    ) in capsys.readouterr().out
+
+
+def test_the_version_before_the_default_is_lowered_once_another_takes_its_place():
+    fake = FakeModal(
+        store=_manifest_store(
+            versions=(PREVIOUS, NEWEST, PRERELEASE), default=PRERELEASE
+        ),
+        app_list=_app_list(
+            *(
+                _app(v2_application_name(version))
+                for version in (PREVIOUS, NEWEST, PRERELEASE)
+            )
+        ),
+        classes=_both_classes(PREVIOUS, NEWEST, PRERELEASE),
+    )
+    assert _run(fake) == 0
+
+    assert fake.classes_set_on(v2_application_name(NEWEST)) == []
+    assert fake.classes_set_on(v2_application_name(PREVIOUS)) == [
+        (class_name, {"min_containers": 0}) for class_name in HOUSEHOLD_CLASSES
+    ]
+
+
 def test_a_default_an_earlier_run_lowered_gets_its_containers_back():
     """Re-running a deployment's failed jobs can make a lowered app the default.
 
@@ -363,7 +427,7 @@ def test_a_default_an_earlier_run_lowered_gets_its_containers_back():
     doesn't deploy it again, so the script sets them back.
     """
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(OLDER)), _app(v2_application_name(NEWEST))
         ),
@@ -383,7 +447,7 @@ def test_a_default_an_earlier_run_lowered_gets_its_containers_back():
 
 def test_staging_sets_the_default_to_its_own_minimum():
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -412,7 +476,9 @@ DEFAULT_APPLICATION = v2_application_name(PRERELEASE)
 )
 def test_the_default_app_is_never_lowered(default_names):
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, PRERELEASE), default=PRERELEASE),
+        store=_manifest_store(
+            versions=(OLDER, PREVIOUS, PRERELEASE), default=PRERELEASE
+        ),
         app_list=_app_list(
             *(_app(name) for name in default_names), _app(v2_application_name(OLDER))
         ),
@@ -483,7 +549,7 @@ def test_a_v2_app_the_manifest_does_not_name_is_lowered():
 )
 def test_only_v2_worker_apps_are_touched(application_name):
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)),
             _app(application_name),
@@ -547,7 +613,7 @@ def test_an_app_listed_as_stopped_and_deployed_is_lowered_once():
 @pytest.mark.parametrize("environment", ["main", "staging"])
 def test_the_run_reads_and_changes_only_its_own_modal_environment(environment):
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -581,7 +647,9 @@ def test_an_app_without_household_functions_is_skipped(where, capsys):
     """Apps deployed before the household functions existed have none to lower."""
     oldest_functions = frozenset(_both_functions(OLDEST))
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDEST, OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(
+            versions=(OLDEST, OLDER, PREVIOUS, NEWEST), default=NEWEST
+        ),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)),
             _app(v2_application_name(OLDER)),
@@ -602,7 +670,9 @@ def test_an_app_without_household_functions_is_skipped(where, capsys):
 def test_a_failed_update_fails_the_run_after_every_other_function_is_tried(capsys):
     failed = (v2_application_name(OLDEST), "calculate_household_us")
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDEST, OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(
+            versions=(OLDEST, OLDER, PREVIOUS, NEWEST), default=NEWEST
+        ),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)),
             _app(v2_application_name(OLDER)),
@@ -633,7 +703,7 @@ def test_a_default_without_household_functions_fails_the_run(where, capsys):
     """A default with neither household classes nor functions keeps no containers."""
     default_functions = frozenset(_both_functions(NEWEST))
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -657,7 +727,7 @@ def test_a_default_without_household_functions_fails_the_run(where, capsys):
 def test_a_failed_update_of_the_default_fails_the_run(capsys):
     failed = (v2_application_name(NEWEST), "calculate_household_uk")
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -686,7 +756,7 @@ def test_an_update_modal_reports_as_not_applied_fails_the_run(
     function, returned, requested, capsys
 ):
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -710,7 +780,7 @@ def test_modal_reporting_no_minimum_after_lowering_counts_as_0():
     """Modal's settings give None for a minimum it holds as unset, which is 0."""
     function = (v2_application_name(OLDER), "calculate_household_uk")
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -769,7 +839,7 @@ def test_without_a_valid_manifest_nothing_is_listed_or_lowered(store):
 )
 def test_an_unreadable_app_list_lowers_nothing(app_list):
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=app_list,
     )
 
@@ -794,7 +864,7 @@ def test_an_unreadable_app_list_lowers_nothing(app_list):
 def test_without_the_default_listed_as_deployed_nothing_changes(default_entries):
     """The default's app is deployed, so a list without it can't be trusted."""
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(*default_entries, _app(v2_application_name(OLDER))),
     )
 
@@ -939,7 +1009,7 @@ def test_the_manifest_is_opened_without_creating_it(monkeypatch):
 
 def test_main_runs_with_the_arguments_the_workflow_passes():
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -1035,7 +1105,7 @@ def test_the_defaults_household_classes_keep_its_containers(capsys):
     # The simulation service calls the classes, so the default's minimum
     # goes to them, and nothing is set on its functions.
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -1063,7 +1133,7 @@ def test_the_defaults_household_classes_keep_its_containers(capsys):
 
 def test_a_replaced_app_has_its_household_classes_and_functions_lowered(capsys):
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -1090,7 +1160,7 @@ def test_apps_with_household_classes_and_no_plain_functions_change_only_classes(
     # functions: the default's classes are set, a replaced app's classes are
     # lowered, and its missing functions are reported without failing the run.
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -1149,7 +1219,7 @@ def test_a_default_without_household_classes_keeps_containers_in_its_functions(
 def test_a_failed_class_update_of_the_default_fails_the_run(capsys):
     failed = (v2_application_name(NEWEST), "HouseholdWorkerUK")
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),
@@ -1205,7 +1275,7 @@ def test_a_household_function_without_a_class_is_set_on_the_default(monkeypatch)
         {"calculate_household_us": "HouseholdWorkerUS"},
     )
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
         app_list=_app_list(
             _app(v2_application_name(NEWEST)), _app(v2_application_name(OLDER))
         ),

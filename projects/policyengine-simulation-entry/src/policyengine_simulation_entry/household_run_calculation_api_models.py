@@ -17,9 +17,10 @@ from policyengine_simulation_persistence import SimulationStatus
 from pydantic import BaseModel, ConfigDict
 
 from policyengine_simulation_entry.economy_api_models import ReportVariables
+from policyengine_simulation_entry.requested_versions import VersionedRequest
 
 
-class HouseholdRunCalculationRequest(BaseModel):
+class HouseholdRunCalculationRequest(VersionedRequest):
     """The variables to calculate on each side's run, and any axes to vary.
 
     ``variables`` names at least one variable, each once and none with a NUL
@@ -27,10 +28,8 @@ class HouseholdRunCalculationRequest(BaseModel):
     inputs across points as a household calculation's axes do; without it,
     the household is calculated as stored. Identical requests, whatever
     their order of variables, share one calculation per run that hasn't
-    failed.
+    failed. The versions it names must be the report run's own.
     """
-
-    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     variables: ReportVariables
     axes: Axes = None

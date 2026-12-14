@@ -29,7 +29,9 @@ from policyengine_api_simulation_client.models import (
     EconomySimulationState,
     ReportRerunRequest,
     ReportRunStatus,
+    SimulationRerunRequest,
 )
+from policyengine_api_simulation_client.types import UNSET
 
 REPORT_ID = "00000000-0000-4000-8000-0000000000e1"
 RUN_ID = "00000000-0000-4000-8000-0000000000e2"
@@ -224,17 +226,44 @@ def test_a_report_rerun_is_sent_with_force_and_read_with_its_new_run():
     assert response.parsed.to_dict() == CREATED_REPORT
 
 
-def test_a_simulation_rerun_is_read_with_its_new_run():
+@pytest.mark.parametrize(
+    ("body", "sent_body"),
+    [
+        (UNSET, b""),
+        (
+            SimulationRerunRequest(
+                policyengine_version="6.17.1", country_package_version="2.2.1"
+            ),
+            b'{"policyengine_version":"6.17.1","country_package_version":"2.2.1"}',
+        ),
+    ],
+    ids=["no body", "both versions"],
+)
+def test_a_simulation_rerun_is_read_with_its_new_run(body, sent_body):
+    """Its body is optional: a caller that names no version sends none."""
     created = {
         "simulation_id": REPORT_ID,
         "simulation_run_id": RUN_ID,
         "status": "pending",
     }
+    sent: list[httpx.Request] = []
 
-    response = rerun_simulation.sync_detailed(
-        UUID(REPORT_ID), client=_client_answering(201, created)
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        return httpx.Response(201, json=created)
+
+    client = AuthenticatedClient(base_url="https://simulation.example", token="test")
+    client.set_httpx_client(
+        httpx.Client(
+            base_url="https://simulation.example",
+            transport=httpx.MockTransport(answer),
+        )
     )
 
+    response = rerun_simulation.sync_detailed(UUID(REPORT_ID), client=client, body=body)
+
+    (request,) = sent
+    assert request.read() == sent_body
     assert isinstance(response.parsed, EconomySimulationCreated)
     assert response.parsed.to_dict() == created
 

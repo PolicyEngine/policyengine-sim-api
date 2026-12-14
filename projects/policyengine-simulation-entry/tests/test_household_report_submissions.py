@@ -352,8 +352,7 @@ def test_a_policy_compared_with_itself_is_calculated_on_one_run():
             UnknownCatalogVersionError("no catalog version"),
             EconomySubmissionRefusedError,
             "unknown_catalog_version",
-            "us has no catalog version for .py 6.17.1, the default v2 worker's "
-            "version.",
+            "us has no catalog version for .py 6.17.1, the v2 worker's version.",
         ),
         (
             UnknownHouseholdError("us has no household"),

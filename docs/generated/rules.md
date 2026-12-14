@@ -8,11 +8,11 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 67 | 0 | 0 | 14 | 81 |
+| mechanical | 68 | 0 | 0 | 14 | 82 |
 | metric | 1 | 0 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 68 of 82 rules.
+**Blocking:** 69 of 83 rules.
 
 ## Gaps
 
@@ -174,7 +174,7 @@ flowchart LR
 | `sim.deploy.container-context-minimal` | Container builds exclude local environments and unrelated projects but include every local library the entrypoint installs, and the entrypoint container builds for the requested target platform. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_cloud_run.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py` | `pr.yml:test` | yes |
 | `sim.deploy.docker-images-build` | The simulation entry and executor Docker images build. | mechanical | enforced | yes | CI job `docker-build` | `pr.yml:docker-build` | — |
 | `sim.deploy.gcloud-without-terraform` | Deployment uses the gcloud-based workflow, not Terraform. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets.py` | `pr.yml:test` | **unproven** |
-| `sim.deploy.household-containers-follow-the-default` | Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, so a failure there never puts the previous default back. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_scaling.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_worker_classes.py` | `pr.yml:test` | **unproven** |
+| `sim.deploy.household-containers-follow-the-default` | Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is normally on that version until it is upgraded, so a failure there never puts the previous default back. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_scaling.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_worker_classes.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.image-smoke-covers-every-image-lib` | The image smoke path filter includes every library mounted into a Modal image, so a change to any of them runs the smoke. | mechanical | doc-only | no | nothing | — | — |
 | `sim.deploy.latest-moves-after-checks` | A deployment publishes its release's routes before its checks without moving latest (unless no release is latest yet), and moves latest only after every check and the Cloud Run promotion pass, then checks that unpinned requests reach the release and puts latest back if a later step fails; no job that runs after the routes job is upstream of it, so rerunning jobs that failed after it never republishes the routes. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_latest.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.modal-image-smoke` | App entrypoints import inside the real Modal images before merge, whenever a library baked into an image changes. | mechanical | enforced | yes | CI job `image-smoke` | `pr-image-smoke.yml:image-smoke` | — |
@@ -293,6 +293,7 @@ flowchart LR
 | `sim.contracts.gateway-openapi-golden` | The gateway's OpenAPI spec matches the checked-in golden file; regenerate it deliberately when the API changes. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-gateway/tests/test_openapi_golden.py` | `pr.yml:test` | **unproven** |
 | `sim.contracts.local-integration` | Generated-client integration tests pass against the locally built services. | mechanical | enforced | yes | CI job `test-integration` | `pr.yml:test-integration` | — |
 | `sim.contracts.regenerate-clients` | When public API schemas change, regenerate the clients and run the generated-client integration tests. | mechanical | doc-only | no | nothing | — | — |
+| `sim.entry.requests-run-on-the-named-version` | Every Simulation Entrypoint route that calculates on an API v2 worker, or creates a report without a run, takes policyengine_version and country_package_version in its body and runs on that .py version's worker in the v2 version manifest; it refuses a version with no worker and another country package version with 400 and never runs another version instead, and only a request naming no version runs on the manifest's default, so deploying a newer .py version changes nothing for API v1's requests until API v1 is upgraded. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_requested_versions.py` | `pr.yml:test` | yes |
 
 ```mermaid
 flowchart LR
@@ -308,6 +309,8 @@ flowchart LR
   j_CI_pr_yml_test_integration["CI pr.yml:test-integration"]
   r_sim_contracts_regenerate_clients("sim.contracts.regenerate-clients (doc-only)")
   gap_unenforced>"not enforced"]
+  r_sim_entry_requests_run_on_the_named_version("sim.entry.requests-run-on-the-named-version (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_requested_versions_py["pytest projects/policyengine-simulation-entry/tests/test_requested_versions.py"]
   r_sim_contracts_clients_publish_deployed_commit --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py --> j_CI_pr_yml_test
   r_sim_contracts_full_integration_beta_only --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py
@@ -317,6 +320,8 @@ flowchart LR
   r_sim_contracts_local_integration --> e_CI_job_test_integration
   e_CI_job_test_integration --> j_CI_pr_yml_test_integration
   r_sim_contracts_regenerate_clients -.-> gap_unenforced
+  r_sim_entry_requests_run_on_the_named_version --> e_pytest_projects_policyengine_simulation_entry_tests_test_requested_versions_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_requested_versions_py --> j_CI_pr_yml_test
 ```
 
 ## Observability

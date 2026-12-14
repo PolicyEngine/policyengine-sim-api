@@ -1,7 +1,7 @@
 """Build a household report run's household function payload from its inputs.
 
 Each side's request calculates the stored household, in its country, for
-the report's year with the household's saved SPM selection, on the default
+the report's year with the household's saved SPM selection, on the request's
 worker's bundle, the listed variables or every variable; its calculation ID
 is the side's simulation run. An extra calculation of a run
 (``household_run_calculation_request``) calculates the same household and

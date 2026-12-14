@@ -3,7 +3,7 @@
 The submission services (``economy_submissions``, ``budget_window_submissions``)
 turn a request into the persistence library's ``EconomyRequest``, choose
 what a report stores of the request's options, the calculation's scope on
-the default worker's bundle, and the answer for the report and run a
+the worker's bundle, and the answer for the report and run a
 request ended on. A report or budget-window request read and checked
 before anything is written is a ``PreparedEconomyReport`` or
 ``PreparedBudgetWindow``, which ``POST /reports`` and the create without a
@@ -194,7 +194,7 @@ def economy_request_for(
     | BudgetWindowReportRequest,
     worker: EconomyWorker,
 ) -> EconomyRequest:
-    """Return what the request names apart from policies, for the default worker.
+    """Return what the request names apart from policies, for its worker.
 
     It names no dataset: the store reads the region's, or the local-area
     dataset a report on it asks for.
@@ -227,7 +227,7 @@ def calculation_scope(
         dataset = bundle_dataset(worker, catalog.dataset.name)
     except DatasetNotInBundleError:
         detail = (
-            f"The default v2 worker, .py {worker.version}, has no dataset "
+            f"The v2 worker for .py {worker.version} has no dataset "
             f"{catalog.dataset.name}."
         )
         raise EconomySubmissionRefusedError(

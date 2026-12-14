@@ -2,25 +2,25 @@
 
 - ``POST /reports`` (permission ``simulation:submit``) finds or creates an
   economy report and its simulations by key, and joins its run on the
-  current versions or creates one, starting the coordinator only for a run
+  worker's versions or creates one, starting the coordinator only for a run
   it created, answering 201 with the report's ID, its run's ID and status,
   and each side's simulation and simulation run. With ``include_cliffs``
   it also finds or creates each side's simulation run's cliff calculation,
   starting only those it created, and answers each side's. With ``report_type``
   ``budget_window`` it finds or creates a budget-window report by key, each
   year's simulations by their year's keys, and joins its window run on the
-  current versions or creates one with a report run per year, starting up
+  worker's versions or creates one with a report run per year, starting up
   to the first four years only of a window run it created, answering 201
   with the report, the first year's run, the window run, its status and
   every year's runs. With
   ``household`` it finds or creates a household report and a household
   simulation for its baseline and any reform by key, and joins its run on
-  the current versions or creates one, starting one household function
+  the worker's versions or creates one, starting one household function
   call only for a run it created, answering 201 with the report, its run,
   its status, its year and each side's simulation and simulation run.
 - ``POST /simulations`` (``simulation:submit``) finds or creates a
   standalone economy simulation by key and joins or creates its run on the
-  current versions, starting the run's simulation function only for a run
+  worker's versions, starting the run's simulation function only for a run
   it created, answering 201 with the simulation's ID, its run's ID and
   status.
 - ``GET /reports/{report_id}`` and ``GET /simulations/{simulation_id}``
@@ -84,6 +84,10 @@ from policyengine_simulation_entry.household_report_api_models import (
 )
 from policyengine_simulation_entry.report_api_models import ReportRequest
 from policyengine_simulation_entry.report_request_errors import ReportRequestRoute
+from policyengine_simulation_entry.requested_versions import (
+    REQUESTED_VERSIONS_REFUSED,
+    REQUESTED_WORKER,
+)
 from policyengine_simulation_entry.route_support import (
     log_unexpected_failure,
     observability_context,
@@ -129,17 +133,18 @@ FORBIDDEN_ANSWER = {
 }
 _REFUSED = {
     "description": (
-        "A row the request names, or a function it needs, is missing, or the "
-        "catalog disagrees with the default worker; nothing was written. "
+        "A row the request names, or a function it needs, is missing, the "
+        f"catalog disagrees with the worker, {REQUESTED_VERSIONS_REFUSED}; "
+        "nothing was written. "
         "unknown_region and unknown_dynamic name the caller's own region or "
         "dynamic, and unknown_dataset its region's dataset (a request names "
         "none); a household report's unknown_household and "
-        "no_household_function name its household and the default worker's "
+        "no_household_function name its household and the worker's "
         "household function; any other code is the service's state, such as "
         "a catalog version missing while a release deploys, "
         "dynamic_without_values (a stored dynamic with no parameter values this "
         "release reads, which is never calculated as current law), or, for a report "
-        "on the local-area dataset, local_areas_unsupported (the default "
+        "on the local-area dataset, local_areas_unsupported (the request's "
         "worker declares no local-area report runs of this service's input "
         "version) and local_area_dataset_mismatch (the catalog version doesn't "
         "give its constituency and local-authority regions that one dataset)"
@@ -552,7 +557,7 @@ def _submission_routes(
         description=(
             "Find or create an economy report comparing a baseline and a "
             "reform simulation of one region's data for one year, by a key of "
-            "its definition, on the v2 version manifest's default worker: an "
+            f"its definition, on {REQUESTED_WORKER}: an "
             "identical request ends on the same report and run. The report's "
             "run on those versions that hasn't failed and wasn't forced is "
             "joined, with no new call; otherwise each side joins its "
@@ -564,13 +569,13 @@ def _submission_routes(
             "A budget-window report (report_type budget_window) compares them "
             "in each year of a window of 1 to 75 years, with a report run per "
             "year, at most four running at once, found or created by key as "
-            "an economy report is: its window run on the current versions is "
+            "an economy report is: its window run on the worker's versions is "
             "joined, and each year's sides join their simulations' runs, which "
             "a single-year report of that year shares. "
             "A household report (report_type household) calculates one stored "
             "household for its default year under a baseline and, optionally, "
             "a reform, found or created by a key of its definition as an "
-            "economy report is, its run on the current versions joined or "
+            "economy report is, its run on the worker's versions joined or "
             "created; a run it created is started by one household function "
             "call."
         ),
@@ -585,7 +590,7 @@ def _submission_routes(
                     "The report the request ended on and its run: a report "
                     "(economy, budget window or household) found or created by "
                     "key, with its run (a window's: its window run) on the "
-                    "default worker's versions, joined (no new call) or created "
+                    "worker's versions, joined (no new call) or created "
                     "and started; with include_cliffs, each side's cliff "
                     "calculation and its status"
                 )
@@ -619,7 +624,7 @@ def _submission_routes(
         description=(
             "Find or create a standalone economy simulation of one region's "
             "data for one year under one stored policy and dynamic, by a key of "
-            "its definition, on the v2 version manifest's default worker, and "
+            f"its definition, on {REQUESTED_WORKER}, and "
             "join its run on those versions that hasn't failed and wasn't "
             "forced, or else create and start one."
         ),
@@ -630,7 +635,7 @@ def _submission_routes(
             201: {
                 "description": (
                     "The simulation the request ended on, found or created by "
-                    "key, and its run on the default worker's versions, joined "
+                    "key, and its run on the worker's versions, joined "
                     "(no new call) or created and started"
                 )
             },

@@ -5,8 +5,9 @@ stored policy and dynamic and, optionally, the reform's. Identical submissions,
 together or apart, end on the same simulations, report and run (C1 · 24's
 answer 8). The service:
 
-1. finds the v2 version manifest's default worker's household function for
-   the country, and its bundle;
+1. finds the household function for the country of the v2 worker the request
+   names by .py version, or of the manifest's default, and its bundle
+   (``requested_versions``);
 2. reads, in one transaction, the country's catalog version for that
    worker's .py version, its model, the stored household and each side's
    policy and dynamic values, combined as an economy simulation's are, and
@@ -15,7 +16,7 @@ answer 8). The service:
    the variables the request lists, sorted, or of every variable;
 3. finds or creates, in one transaction, each side's household simulation
    by its key, the report by its key, which has no options, and its run on
-   the current versions that hasn't failed and wasn't forced, or else the
+   the worker's versions that hasn't failed and wasn't forced, or else the
    report run naming each side's simulation run on those versions, found
    or inserted, all pending with no Modal call ID, each simulation run it
    inserted recording the listed variables
@@ -96,6 +97,9 @@ from policyengine_simulation_entry.household_workers import (
     HouseholdFunctionUnavailableError,
     VersionManifestUnavailableError,
 )
+from policyengine_simulation_entry.requested_versions import (
+    RequestedVersionsRefusedError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -123,6 +127,7 @@ if TYPE_CHECKING:
         HouseholdWorker,
         HouseholdWorkerSource,
     )
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
 
 logger = logging.getLogger(__name__)
 
@@ -261,7 +266,7 @@ def _read_refusal(
             code="unknown_catalog_version",
             detail=(
                 f"{country} has no catalog version for .py "
-                f"{policyengine_version}, the default v2 worker's version."
+                f"{policyengine_version}, the v2 worker's version."
             ),
         )
     if isinstance(error, UnknownHouseholdError):
@@ -298,21 +303,26 @@ def _report_year(household: StoredHousehold) -> int:
     return household.default_year
 
 
-async def default_report_worker(
-    workers: HouseholdWorkerSource, country: str
+async def requested_report_worker(
+    workers: HouseholdWorkerSource, country: str, requested: RequestedVersions
 ) -> HouseholdWorker:
-    """Return the default worker's household function for the country.
+    """Return the requested worker's household function for the country.
 
-    Raise EconomySubmissionRefusedError (``no_household_function``) when it
-    has none, and EconomySubmissionUnavailableError when the manifest cannot
-    be read.
+    Raise EconomySubmissionRefusedError when no worker has the requested
+    versions, or the one that does has no household function for the country
+    (``no_household_function``), and EconomySubmissionUnavailableError when
+    the manifest cannot be read.
     """
     try:
-        return await asyncio.to_thread(workers.default_worker, country)
+        return await asyncio.to_thread(workers.worker, country, requested)
+    except RequestedVersionsRefusedError as error:
+        raise EconomySubmissionRefusedError(
+            code=error.code, detail=str(error)
+        ) from None
     except HouseholdFunctionUnavailableError:
         raise EconomySubmissionRefusedError(
             code="no_household_function",
-            detail=f"The default v2 worker has no household function for {country}.",
+            detail=f"The request's v2 worker has no household function for {country}.",
         ) from None
     except VersionManifestUnavailableError as error:
         logger.warning(
@@ -456,7 +466,7 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
         IDs it proposes. Raise as ``submit_report`` does before writing
         anything.
         """
-        worker = await self._default_worker(request.country)
+        worker = await self._worker(request.country, request.requested_versions)
         inputs = await self._read_inputs(
             country=request.country,
             household_id=request.household_id,
@@ -476,8 +486,10 @@ class HouseholdReportSubmissionService[Store: HouseholdReports = HouseholdReport
         )
         return PreparedHouseholdReport(worker=worker, inputs=inputs, report=report)
 
-    async def _default_worker(self, country: str) -> HouseholdWorker:
-        return await default_report_worker(self._workers, country)
+    async def _worker(
+        self, country: str, requested: RequestedVersions
+    ) -> HouseholdWorker:
+        return await requested_report_worker(self._workers, country, requested)
 
     async def _read_inputs(
         self,
@@ -690,10 +702,10 @@ __all__ = [
     "HouseholdReportSubmissionService",
     "HouseholdReports",
     "database_unavailable",
-    "default_report_worker",
     "household_report_calculation",
     "household_report_created",
     "listed_variables",
     "read_report_inputs",
+    "requested_report_worker",
     "side_runs_calculation",
 ]

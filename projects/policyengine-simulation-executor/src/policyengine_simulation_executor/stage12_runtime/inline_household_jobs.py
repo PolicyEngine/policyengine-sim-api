@@ -1,16 +1,19 @@
 """Delete the finished inline household jobs of versions a deploy replaced.
 
 A household job of a household given in the request names no stored
-household. The simulation service runs every household calculation on the
-v2 version manifest's default worker, so once a deploy has moved that
-default, a finished inline job calculated with other versions is no longer
-needed. Each deploy calls ``delete_inline_household_jobs_of_replaced_versions``
-once the default is verified: it reads the manifest's default worker, takes
-the versions each of its household functions calculates with, and deletes
-every inline job on other versions that finished more than
-``INLINE_JOB_MINIMUM_AGE`` ago (``InlineHouseholdJobStore``): a country the
-default has no household function for keeps none of its inline jobs that
-finished that long ago. When the default has no household function at all,
+household. API v1's household calculations run on the .py version API v1 is
+deployed with, which, after a newer version deploys, is normally the one before
+the v2 version manifest's default until API v1 is upgraded. So once a deploy has
+moved that default, it keeps the finished inline jobs calculated with those two
+versions and deletes the rest, which includes API v1's when it is on neither
+(the executor's README says when). Each deploy calls
+``delete_inline_household_jobs_of_replaced_versions`` once the default is
+verified: it reads the manifest's default worker and the one before it
+(``version_before_default``), takes the versions each of their household
+functions calculates with, and deletes every inline job on other versions that
+finished more than ``INLINE_JOB_MINIMUM_AGE`` ago (``InlineHouseholdJobStore``):
+a country neither has a household function for keeps none of its inline jobs
+that finished that long ago. When the default has no household function at all,
 nothing is deleted, so an unexpected manifest never empties the table.
 """
 
@@ -19,7 +22,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
 
-from policyengine_simulation_contract.stage12_manifest import read_v2_manifest
+from policyengine_simulation_contract.stage12_manifest import (
+    read_v2_manifest,
+    version_before_default,
+)
 from policyengine_stage12_persistence import DeployedHouseholdVersions
 
 if TYPE_CHECKING:
@@ -28,6 +34,7 @@ if TYPE_CHECKING:
     from policyengine_simulation_contract.stage12_manifest import (
         V2ManifestStore,
         V2VersionManifest,
+        V2WorkerVersion,
     )
 
 
@@ -42,7 +49,7 @@ class InlineHouseholdJobRemover(Protocol):
 
     def delete_finished_inline_jobs_of_other_versions(
         self,
-        deployed_versions: Mapping[str, DeployedHouseholdVersions],
+        deployed_versions: Mapping[str, tuple[DeployedHouseholdVersions, ...]],
         *,
         completed_before: datetime,
     ) -> int:
@@ -52,14 +59,38 @@ class InlineHouseholdJobRemover(Protocol):
 
 def deployed_household_versions(
     manifest: V2VersionManifest,
-) -> dict[str, DeployedHouseholdVersions]:
-    """Return the versions of each household function the default worker deploys.
+) -> dict[str, tuple[DeployedHouseholdVersions, ...]]:
+    """Return the versions of each household function whose jobs a deploy keeps.
 
-    Each country the default worker has a household function for maps to its
-    country package's version and .py's, the versions the simulation service
-    records on a household job it runs there.
+    Each country the default worker, or the worker of the version before it,
+    has a household function for maps to the versions the simulation service
+    records on a household job each runs: the country package's and .py's, the
+    default's first. Return nothing when the default has no household
+    function.
     """
-    worker = manifest.versions[manifest.default_version]
+    of_default = _household_versions(manifest.versions[manifest.default_version])
+    if not of_default:
+        return {}
+    version_before = version_before_default(manifest)
+    of_version_before = (
+        {}
+        if version_before is None
+        else _household_versions(manifest.versions[version_before])
+    )
+    return {
+        country: tuple(
+            versions[country]
+            for versions in (of_default, of_version_before)
+            if country in versions
+        )
+        for country in {**of_default, **of_version_before}
+    }
+
+
+def _household_versions(
+    worker: V2WorkerVersion,
+) -> dict[str, DeployedHouseholdVersions]:
+    """Return the versions of each household function ``worker`` deploys."""
     bundle = worker.bundle
     return {
         country_bundle.country: DeployedHouseholdVersions(
@@ -77,10 +108,11 @@ def delete_inline_household_jobs_of_replaced_versions(
     *,
     now: datetime | None = None,
 ) -> int:
-    """Delete the inline jobs not on the default worker's versions, once old enough.
+    """Delete the inline jobs on replaced versions, once old enough.
 
-    Only jobs that finished more than ``INLINE_JOB_MINIMUM_AGE`` before
-    ``now`` (the current time when omitted) go. Return how many were deleted:
+    The default's versions and those of the version before it are kept. Only
+    jobs that finished more than ``INLINE_JOB_MINIMUM_AGE`` before ``now``
+    (the current time when omitted) go. Return how many were deleted:
     none when the default worker has no household function, since no job can
     then be compared with one. Raise LookupError when no manifest has been
     published, rather than guess which versions are deployed.

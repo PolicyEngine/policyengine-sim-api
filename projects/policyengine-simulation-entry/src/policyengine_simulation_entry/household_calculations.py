@@ -4,8 +4,9 @@ A submission names a stored household, and optionally a stored policy and
 a stored dynamic, or gives a household and its policy's parameter values
 itself. The service:
 
-1. finds the v2 version manifest's default worker's household function for
-   the country, and its bundle;
+1. finds the household function for the country of the v2 worker the request
+   names by .py version, or of the manifest's default, and its bundle
+   (``requested_versions``);
 2. for a stored household, reads, in one transaction, the country's catalog
    version for that worker's .py version, the stored household, and the
    policy's and the dynamic's values together, as an economy simulation
@@ -75,6 +76,9 @@ from policyengine_simulation_entry.household_workers import (
     HouseholdFunctionUnavailableError,
     VersionManifestUnavailableError,
 )
+from policyengine_simulation_entry.requested_versions import (
+    RequestedVersionsRefusedError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -96,6 +100,7 @@ if TYPE_CHECKING:
         HouseholdWorker,
         HouseholdWorkerSource,
     )
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
 
 # The moved preparation's names, which callers still import from here.
 __all__ = [
@@ -258,7 +263,7 @@ class HouseholdCalculationService:
         database cannot be read and no job was written, or Modal doesn't
         confirm the call and the job was failed.
         """
-        worker = await self._default_worker(request.country)
+        worker = await self._worker(request.country, request.requested_versions)
         prepared = (
             await self._prepare_inline(request, worker)
             if isinstance(request, InlineHouseholdCalculationRequest)
@@ -297,9 +302,15 @@ class HouseholdCalculationService:
             )
             raise _database_unavailable() from None
 
-    async def _default_worker(self, country: str) -> HouseholdWorker:
+    async def _worker(
+        self, country: str, requested: RequestedVersions
+    ) -> HouseholdWorker:
         try:
-            return await asyncio.to_thread(self._workers.default_worker, country)
+            return await asyncio.to_thread(self._workers.worker, country, requested)
+        except RequestedVersionsRefusedError as error:
+            raise HouseholdCalculationRefusedError(
+                code=error.code, detail=str(error)
+            ) from None
         except HouseholdFunctionUnavailableError as error:
             raise HouseholdCalculationRefusedError(
                 code="no_household_function", detail=str(error)
@@ -330,7 +341,7 @@ class HouseholdCalculationService:
         except UnknownCatalogVersionError as error:
             raise HouseholdCalculationRefusedError(
                 code="unknown_catalog_version",
-                detail=f"{error}, the default v2 worker's version",
+                detail=f"{error}, the v2 worker's version",
             ) from None
         except UnknownHouseholdError as error:
             raise HouseholdCalculationRefusedError(
@@ -400,7 +411,7 @@ class HouseholdCalculationService:
         except UnknownCatalogVersionError as error:
             raise HouseholdCalculationRefusedError(
                 code="unknown_catalog_version",
-                detail=f"{error}, the default v2 worker's version",
+                detail=f"{error}, the v2 worker's version",
             ) from None
         except SQLAlchemyError as error:
             logger.warning(

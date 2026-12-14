@@ -19,6 +19,7 @@ from policyengine_simulation_entry.economy_api_models import (
     EconomyReportCreated,
     EconomySimulationCreated,
     ReportRerunRequest,
+    SimulationRerunRequest,
 )
 from policyengine_simulation_entry.economy_submission_errors import (
     EconomyRecordNotFoundError,
@@ -72,7 +73,9 @@ class FakeEconomyReruns:
     report_reruns: list[tuple[UUID, ReportRerunRequest, str, Any]] = field(
         default_factory=list
     )
-    simulation_reruns: list[tuple[UUID, str, Any]] = field(default_factory=list)
+    simulation_reruns: list[tuple[UUID, SimulationRerunRequest, str, Any]] = field(
+        default_factory=list
+    )
 
     async def rerun_report(
         self,
@@ -92,12 +95,13 @@ class FakeEconomyReruns:
     async def rerun_simulation(
         self,
         simulation_id: UUID,
+        request: SimulationRerunRequest,
         *,
         request_id: str,
         observability_context: dict[str, Any] | None,
     ) -> EconomySimulationCreated:
         self.simulation_reruns.append(
-            (simulation_id, request_id, observability_context)
+            (simulation_id, request, request_id, observability_context)
         )
         if self.failure is not None:
             _raise(self.failure)
@@ -221,11 +225,19 @@ def test_a_report_rerun_may_ask_for_cliffs(client_for) -> None:
     )
 
 
-def test_a_simulation_rerun_answers_201_with_its_new_run(client_for) -> None:
+@pytest.mark.parametrize(
+    "body",
+    [None, {}, {"policyengine_version": "6.17.1", "country_package_version": "2.2.1"}],
+    ids=["no body", "no versions", "both versions"],
+)
+def test_a_simulation_rerun_answers_201_with_its_new_run(client_for, body) -> None:
     reruns = FakeEconomyReruns()
 
     with client_for(reruns) as client:
-        result = client.post(SIMULATION_RUNS)
+        # The generated client gives the content type even when it sends no body.
+        result = client.post(
+            SIMULATION_RUNS, json=body, headers={"Content-Type": "application/json"}
+        )
 
     assert result.status_code == 201
     assert result.json() == {
@@ -233,8 +245,9 @@ def test_a_simulation_rerun_answers_201_with_its_new_run(client_for) -> None:
         "simulation_run_id": str(RUN_ID),
         "status": "pending",
     }
-    ((simulation_id, _, context),) = reruns.simulation_reruns
+    ((simulation_id, request, _, context),) = reruns.simulation_reruns
     assert simulation_id == RECORD_ID
+    assert request == SimulationRerunRequest(**(body or {}))
     assert context is not None
 
 
@@ -245,7 +258,9 @@ def test_a_simulation_rerun_answers_201_with_its_new_run(client_for) -> None:
         (REPORT_RUNS, {"force": None}),
         (REPORT_RUNS, {"include_cliffs": "yes"}),
         (REPORT_RUNS, {"include_cliffs": None}),
-        (REPORT_RUNS, {"policyengine_version": "6.17.1"}),
+        (REPORT_RUNS, {"policyengine_version": ""}),
+        (SIMULATION_RUNS, {"policyengine_version": ""}),
+        (SIMULATION_RUNS, {"force": True}),
         ("/reports/not-a-uuid/runs", {}),
         ("/simulations/not-a-uuid/runs", None),
     ],
@@ -259,6 +274,18 @@ def test_a_malformed_rerun_is_refused_with_its_reasons(client_for, path, body):
     assert result.status_code == 422
     assert all({"loc", "msg"} <= set(reason) for reason in result.json()["detail"])
     assert (reruns.report_reruns, reruns.simulation_reruns) == ([], [])
+
+
+@pytest.mark.parametrize("path", [REPORT_RUNS, SIMULATION_RUNS])
+def test_a_refused_rerun_field_gives_one_reason_at_the_field(client_for, path):
+    """The simulation's body may be left out, and is refused as the report's is."""
+    with client_for(FakeEconomyReruns()) as client:
+        result = client.post(path, json={"policyengine_version": ""})
+
+    assert result.status_code == 422
+    assert [reason["loc"] for reason in result.json()["detail"]] == [
+        ["body", "policyengine_version"]
+    ]
 
 
 @pytest.mark.parametrize(

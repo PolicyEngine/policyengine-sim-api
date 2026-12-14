@@ -2,7 +2,7 @@
 
 Such a UK-wide or nation report runs on the dataset the .py release routes
 constituencies and local authorities to, and returns its full results and
-both area levels. The default worker's UK entry in the v2 version manifest
+both area levels. The worker's UK entry in the v2 version manifest
 declares both whether its coordinator runs such report runs
 (``local_area_reports``, with the input version it accepts) and that
 dataset, which the publisher computes in the worker's own environment by the
@@ -39,7 +39,7 @@ def local_area_dataset_name(
 
     None means the request names no ``data_source``: the report runs on its
     region's dataset. Raise EconomySubmissionRefusedError
-    (``local_areas_unsupported``, the service's state) when the default
+    (``local_areas_unsupported``, the service's state) when the request's
     worker declares no local-area report runs of the input version this
     service sends, and EconomySubmissionUnprocessableError
     (``no_local_area_dataset``) when its release routes constituencies and
@@ -53,7 +53,7 @@ def local_area_dataset_name(
         raise EconomySubmissionRefusedError(
             code="local_areas_unsupported",
             detail=(
-                f"The default v2 worker, .py {worker.version}, cannot calculate "
+                f"The v2 worker for .py {worker.version} cannot calculate "
                 f"a {request.country} report on the local-area dataset."
             ),
         )

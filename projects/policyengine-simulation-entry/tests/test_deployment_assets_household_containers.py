@@ -26,7 +26,7 @@ SCALEDOWN_WINDOW_INPUT = "household_function_scaledown_window_seconds"
 V2_DEPLOY_STEP = "Deploy the additional versioned v2 Modal application"
 DEFAULT_JOB = "publish_stage12_v2_default"
 LOWERING_JOB = "lower_replaced_household_containers"
-LOWERING_STEP = "Keep household containers running only in the v2 default's app"
+LOWERING_STEP = "Keep household containers running only in two versions' v2 apps"
 LOWERING_MODULE = "src.modal.utils.lower_replaced_household_containers"
 EXECUTOR_DIRECTORY = "projects/policyengine-simulation-executor"
 

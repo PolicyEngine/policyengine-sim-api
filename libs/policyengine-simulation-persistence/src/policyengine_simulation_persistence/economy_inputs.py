@@ -2,7 +2,7 @@
 
 A request names a region code, a dataset name (or the region's default, or
 the catalog version's local-area dataset for a report created with
-``data_source``) and a year, for the .py version of the default worker, and
+``data_source``) and a year, for the .py version of the request's worker, and
 each side's stored policy and dynamic. ``read_catalog_rows`` reads the
 catalog version's model, region and dataset; ``read_report_sides`` and
 ``read_window_sides`` read each side's values on that catalog version.
@@ -72,7 +72,7 @@ class UnknownDatasetError(LookupError):
 class LocalAreaDatasetMismatchError(LookupError):
     """The catalog doesn't give both area types the dataset the worker routes them to.
 
-    ``declared_dataset`` is the dataset the default worker declares it
+    ``declared_dataset`` is the dataset the request's worker declares it
     calculates a report's local areas on. The catalog version's
     constituency and local-authority regions use another, or one each.
     """

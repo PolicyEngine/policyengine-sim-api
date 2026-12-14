@@ -1,7 +1,7 @@
 """Economy reports on the local-area dataset, with the store and Modal faked.
 
 A UK-wide or nation report created with ``data_source: "local_area_dataset"``
-is calculated on the dataset the default worker's UK entry declares for
+is calculated on the dataset the worker's UK entry declares for
 local-area report runs (``local_area_reports``): the one the release routes
 constituencies and local authorities to. A release that routes them to no
 dataset of its own has none, and the request is refused.
@@ -34,6 +34,7 @@ from economy_service_fakes import (
     FakeWorkers,
     service,
 )
+from household_fixtures import NO_VERSIONS
 from policyengine_simulation_contract.stage12_execution import ReportExecutionInput
 from policyengine_simulation_contract.stage12_manifest import LocalAreaReports
 from policyengine_simulation_entry.economy_api_models import (
@@ -103,7 +104,7 @@ def _workers_declaring(local_area_reports: LocalAreaReports | None) -> FakeWorke
 
 def test_the_uk_worker_fixture_calculates_on_its_default_dataset() -> None:
     """The national dataset the tests' UK catalog names is the UK bundle's default."""
-    worker = _workers_declaring(None).default_worker("uk")
+    worker = _workers_declaring(None).worker("uk", NO_VERSIONS)
 
     assert worker.country.default_dataset == NATIONAL_DATASET_NAME
 

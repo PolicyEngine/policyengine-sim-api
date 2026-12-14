@@ -1244,9 +1244,10 @@ jobs:
         run: uv run --frozen modal deploy --env="${{ inputs.modal_environment }}" src/modal/run_sweep_app.py
 
       # Deletes each finished job of a household given in the request whose
-      # country and versions are not those of the household function the v2
-      # default now runs, read from the environment's v2 version manifest, once
-      # it finished more than ten minutes ago. Pending and running jobs, and
+      # country and versions are not those of a household function in the v2
+      # default or in the version before it, which API v1 is normally on until
+      # it is upgraded, read from the environment's v2 version manifest, once it
+      # finished more than ten minutes ago. Pending and running jobs, and
       # those finished in the last ten minutes, stay; a later deploy deletes
       # them. Once per deploy, from main, after the default moved and a reader
       # resolved it.
@@ -1274,17 +1275,22 @@ jobs:
         run: ../../.github/scripts/stage12-v2-default-restore.sh
 
   lower_replaced_household_containers:
-    name: Keep household containers running only in the v2 default's app
+    name: Keep household containers running only in two versions' v2 apps
     # Each .py version's v2 app stays deployed, and a deploy gives its
     # household classes (household functions, in apps deployed before the
     # classes) the environment's minimum container count, one in production.
-    # The simulation service calls only the v2 default's household classes, so
+    # The simulation service calls the household classes of the .py version a
+    # request names, the one API v1 is deployed with: after a newer version
+    # deploys, normally the version before the default until API v1 is
+    # upgraded (the executor's README gives the exceptions). So
     # once the default has moved, this sets the default's household classes
     # (or, in an app deployed before them, its household functions, which this
-    # job still reaches by name) to that minimum (an earlier run may have set them to 0, and a rerun of
-    # failed jobs can make them the default without deploying them) and every
-    # other deployed v2 app's household classes and functions to 0. Its own job, after the default job
-    # succeeded, so a failed run puts back no Stage 12 default. A failure
+    # job still reaches by name) to that minimum (an earlier run may have set
+    # them to 0, and a rerun of failed jobs can make them the default without
+    # deploying them), leaves the app of the version before the default as it
+    # is, and sets every other deployed v2 app's household classes and
+    # functions to 0. Its own job, after the default job succeeded, so a
+    # failed run puts back no Stage 12 default. A failure
     # fails this workflow call, so in the beta deployment it skips the
     # production deployment and the client publishing, as a failed runtime
     # estimates deploy does; in the production deployment it fails the run,
@@ -1320,7 +1326,7 @@ jobs:
       # environment's apps with modal app list; only Modal's tokens. The
       # default's classes (or, in an app deployed before them, its household
       # functions) get the minimum the v2 deploy step gave the app.
-      - name: Keep household containers running only in the v2 default's app
+      - name: Keep household containers running only in two versions' v2 apps
         working-directory: projects/policyengine-simulation-executor
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}

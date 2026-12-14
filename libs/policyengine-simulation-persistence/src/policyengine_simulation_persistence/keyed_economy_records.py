@@ -8,7 +8,7 @@ Modal call. A report's create runs, in one transaction:
    so two transactions never wait for each other in opposite orders; two
    sides with one key name one simulation;
 2. the report by its key;
-3. the report's run on the current versions that hasn't failed and wasn't
+3. the report's run on the request's versions that hasn't failed and wasn't
    forced, pending, running or succeeded: when there is one, the request
    joins it, with the simulation runs it names, and inserts nothing more;
 4. otherwise, inside a savepoint, each distinct simulation's run on those
@@ -133,7 +133,7 @@ class KeyedEconomyReport:
     """An economy report a request names, found by key or created with its run.
 
     ``population`` is what its simulations' runs calculate on now: the
-    current catalog version's rows with the definition's dataset name and
+    request's catalog version's rows with the definition's dataset name and
     region code. ``inputs`` is what ``reports.inputs`` stores: the SPM
     selection when the request gave one, and no other option (answer 4).
     ``cliffs``, set when the request asks for cliffs, proposes its sides'

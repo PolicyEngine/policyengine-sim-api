@@ -163,7 +163,7 @@ class EconomyRunStore:
     ) -> EconomyReportInputs:
         """Read a report's catalog rows and both sides' values together.
 
-        With ``local_area_dataset_name``, the dataset the default worker
+        With ``local_area_dataset_name``, the dataset the request's worker
         calculates local-area reports on, the report is read on the catalog
         version's local-area dataset (``read_local_area_dataset``) in place
         of the region's default. Raise ValueError when ``request`` also names
@@ -202,7 +202,7 @@ class EconomyRunStore:
         """Read a report re-run's catalog rows and both sides' values.
 
         ``request`` names the stored report's region code and dataset name,
-        found in the catalog version of the current .py version. Raise the
+        found in the catalog version of the request's .py version. Raise the
         errors ``read_report_inputs`` raises.
         """
         with self._transaction() as session:
@@ -226,7 +226,7 @@ class EconomyRunStore:
 
         ``request.year`` is the window's first year, and ``request`` names
         the stored report's region code and dataset name, found in the
-        catalog version of the current .py version. Raise the errors
+        catalog version of the request's .py version. Raise the errors
         ``read_report_inputs`` raises.
         """
         with self._transaction() as session:

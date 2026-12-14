@@ -252,9 +252,11 @@ variable. The workers write both buckets with the same
 
 ### Deployments that change where output files go
 
-A report run reaches the v2 application that the manifest's default version
-names, or the one `STAGE12_V2_WORKER_VERSION` pins. An application's name comes
-from its .py version alone, and a deployment runs `modal deploy` before its
+A report run reaches the v2 application of the .py version its request names.
+API v1 names none yet when this is written, and such a request reaches the
+application that the manifest's default version names; a Stage 12 comparison
+reaches that one, or the one `STAGE12_V2_WORKER_VERSION` pins. An application's
+name comes from its .py version alone, and a deployment runs `modal deploy` before its
 checks, so it replaces an application of the same .py version in place before
 any check. That gives these cases:
 
@@ -352,15 +354,15 @@ outputs with its stored plan, as a report run's coordinator does (below).
 
 **A re-run.** The service re-runs a stored report or simulation with the same
 two calls, by run ID. A simulation's re-run, which takes no `force`, joins
-the simulation's run on the current versions, catalog version and year that
+the simulation's run on the request's versions, catalog version and year that
 hasn't failed and wasn't forced, which gets no call, or else creates one. A
 report's re-run, for a report created by key and unless forced, joins the
-report's run on the current versions the same way, or else creates the
+report's run on the request's versions the same way, or else creates the
 report's new run naming each side's simulation run on those versions, found
 or inserted (C1 · 24's answers 3 and 8); a forced re-run, and every re-run
 of a report created before keys, creates an extra run on a new run of each
 side, all marked forced. The new runs record the
-catalog version, dataset and region of the current .py version's catalog;
+catalog version, dataset and region of the request's .py version's catalog;
 the `simulations` and `reports` rows are unchanged. A budget-window report's
 re-run joins or creates a `budget_window_runs` row with a report run per
 year, each on its year's own simulations, a new one started as a new
@@ -501,10 +503,10 @@ anything: their `coordinate_report` requires an evaluation record, and their
 context model refuses `simulation_run_id`. Modal accepts the call, which fails
 at once, and the run stays pending with its call recorded until the sweep fails
 it (`modal_call_ended`), at least ten minutes after its creation. A call
-reaches such an application only while the manifest's default, or
-`STAGE12_V2_WORKER_VERSION`, names one: during the deployment of this change,
+reaches such an application only while the request, the manifest's default or
+`STAGE12_V2_WORKER_VERSION` names one: during the deployment of this change,
 if it adds a newer .py version, until it moves the default to it, or while a
-pinned version names an older application. The release validation calls the worker images' validation
+request or the pinned version names an older application. The release validation calls the worker images' validation
 functions and the household functions, not the coordinator or the economy
 workers, so it does not catch such a mismatch; a staging economy report run on
 each staging deployment would.
@@ -1049,7 +1051,7 @@ before the error, and leaves its simulation runs to the stuck-run sweep.
 
 A household report's re-run (`POST /reports/{report_id}/runs`) joins or
 creates its report run as an economy report's does, each side's run of its
-own household simulation on the current catalog version, in the report's
+own household simulation on the request's catalog version, in the report's
 year. The service starts one call for a run it created, as for a new
 household report, and the function claims and calculates it as it would a
 new report's run.

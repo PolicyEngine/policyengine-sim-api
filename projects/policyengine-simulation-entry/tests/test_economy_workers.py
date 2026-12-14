@@ -1,4 +1,4 @@
-"""The default v2 worker's economy functions, and starting their calls on Modal."""
+"""A v2 worker's economy functions, and starting their calls on Modal."""
 
 from __future__ import annotations
 
@@ -6,12 +6,14 @@ import asyncio
 import dataclasses
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import ANY
 
 import modal
 import pytest
 from economy_fixtures import economy_manifest, economy_worker_version
 from household_fixtures import (
     BUNDLE_MANIFEST_SHA256,
+    NO_VERSIONS,
     POLICYENGINE_VERSION,
     household_worker_version,
     manifest_store,
@@ -26,18 +28,19 @@ from policyengine_simulation_entry.economy_workers import (
     EconomyWorkerUnavailableError,
     ManifestEconomyWorkers,
     ModalEconomyRunCaller,
-    default_economy_worker,
+    economy_worker,
 )
 from policyengine_simulation_entry.household_workers import (
     VersionManifestUnavailableError,
 )
+from policyengine_simulation_entry.requested_versions import RequestedVersions
 from policyengine_simulation_persistence import RunVersions
 
 
 def test_the_default_workers_economy_functions_and_bundle_are_found() -> None:
     manifest = economy_manifest()
 
-    worker = default_economy_worker(manifest, "us")
+    worker = economy_worker(manifest, "us", NO_VERSIONS)
 
     assert worker.version == POLICYENGINE_VERSION
     assert worker.version_manifest_sha256 == manifest_digest(manifest)
@@ -51,7 +54,7 @@ def test_the_default_workers_economy_functions_and_bundle_are_found() -> None:
     )
 
 
-def test_a_country_the_default_worker_cannot_calculate_is_refused() -> None:
+def test_a_country_the_worker_cannot_calculate_is_refused() -> None:
     base = economy_worker_version()
     household_only = base.model_copy(
         update={
@@ -74,18 +77,34 @@ def test_a_country_the_default_worker_cannot_calculate_is_refused() -> None:
     manifest = economy_manifest(household_only)
 
     with pytest.raises(EconomyWorkerUnavailableError, match="uk"):
-        default_economy_worker(manifest, "uk")
-    assert default_economy_worker(manifest, "us").country.country == "us"
+        economy_worker(manifest, "uk", NO_VERSIONS)
+    assert economy_worker(manifest, "us", NO_VERSIONS).country.country == "us"
 
 
 def test_the_manifest_store_is_read_for_the_default_worker() -> None:
     newer = household_worker_version("6.18.0")
     workers = ManifestEconomyWorkers(manifest_store(household_worker_version(), newer))
 
-    worker = workers.default_worker("uk")
+    worker = workers.worker("uk", NO_VERSIONS)
 
     assert worker.version == POLICYENGINE_VERSION
     assert worker.simulation_callable == "run_single_simulation_uk"
+
+
+def test_moving_the_default_does_not_change_a_named_versions_worker() -> None:
+    """API v1's requests stay on the version they name when a newer one deploys."""
+    api_v1s, newer = economy_worker_version(), economy_worker_version("6.18.0")
+    named = RequestedVersions(
+        policyengine_version=POLICYENGINE_VERSION, country_package_version="2.2.1"
+    )
+
+    before, after = (
+        ManifestEconomyWorkers(manifest_store(*deployed)).worker("us", named)
+        for deployed in ((api_v1s, newer), (newer, api_v1s))
+    )
+
+    assert after == dataclasses.replace(before, version_manifest_sha256=ANY)
+    assert after.application_name == v2_application_name(POLICYENGINE_VERSION)
 
 
 class UnreadableStore:
@@ -99,7 +118,7 @@ class UnreadableStore:
 
 def test_a_manifest_that_cannot_be_read_is_unavailable() -> None:
     with pytest.raises(VersionManifestUnavailableError) as raised:
-        ManifestEconomyWorkers(UnreadableStore()).default_worker("us")
+        ManifestEconomyWorkers(UnreadableStore()).worker("us", NO_VERSIONS)
 
     assert isinstance(raised.value.__cause__, ConnectionError)
 
@@ -196,7 +215,7 @@ def test_a_report_run_starts_the_coordinator_with_its_report_and_context(
     modal_functions,
 ) -> None:
     looked_up, function = modal_functions
-    worker = default_economy_worker(economy_manifest(), "us")
+    worker = economy_worker(economy_manifest(), "us", NO_VERSIONS)
 
     call_id = asyncio.run(
         ModalEconomyRunCaller("staging").start_report_run(
@@ -223,7 +242,7 @@ def test_a_standalone_run_starts_the_countrys_simulation_worker_class(
 ) -> None:
     looked_up_functions, _function = modal_functions
     looked_up_classes, worker_class = modal_worker_classes
-    worker = default_economy_worker(economy_manifest(), "uk")
+    worker = economy_worker(economy_manifest(), "uk", NO_VERSIONS)
 
     call_id = asyncio.run(
         ModalEconomyRunCaller("main").start_simulation_run(
@@ -255,7 +274,7 @@ def test_a_cliff_calculation_starts_the_countrys_simulation_worker_class(
     """C1 · 38's cliff mode: the context names the cliff result, not a run."""
     looked_up_functions, _function = modal_functions
     looked_up_classes, worker_class = modal_worker_classes
-    worker = default_economy_worker(economy_manifest(), "uk")
+    worker = economy_worker(economy_manifest(), "uk", NO_VERSIONS)
 
     call_id = asyncio.run(
         ModalEconomyRunCaller("main").start_cliff_calculation(
@@ -289,7 +308,7 @@ def test_an_app_without_the_worker_class_fails_the_call_and_starts_no_function(
     looked_up_functions, function = modal_functions
     _looked_up_classes, worker_class = modal_worker_classes
     worker_class.deployed = False
-    worker = default_economy_worker(economy_manifest(), "us")
+    worker = economy_worker(economy_manifest(), "us", NO_VERSIONS)
 
     with pytest.raises(modal.exception.NotFoundError, match=CLASS_NOT_FOUND):
         asyncio.run(
@@ -314,7 +333,7 @@ def test_a_simulation_callable_without_a_worker_class_starts_as_a_function(
     looked_up_functions, function = modal_functions
     looked_up_classes, _worker_class = modal_worker_classes
     worker = dataclasses.replace(
-        default_economy_worker(economy_manifest(), "us"),
+        economy_worker(economy_manifest(), "us", NO_VERSIONS),
         simulation_callable="a_function_of_another_kind",
     )
 
@@ -346,7 +365,7 @@ def test_a_class_call_modal_gives_no_id_is_an_error(
 ) -> None:
     _looked_up, worker_class = modal_worker_classes
     worker_class.method.object_id = object_id
-    worker = default_economy_worker(economy_manifest(), "us")
+    worker = economy_worker(economy_manifest(), "us", NO_VERSIONS)
 
     with pytest.raises(RuntimeError, match="no call ID"):
         asyncio.run(
@@ -360,7 +379,7 @@ def test_a_class_call_modal_gives_no_id_is_an_error(
 def test_a_call_modal_gives_no_id_is_an_error(modal_functions, object_id) -> None:
     _, function = modal_functions
     function.object_id = object_id
-    worker = default_economy_worker(economy_manifest(), "us")
+    worker = economy_worker(economy_manifest(), "us", NO_VERSIONS)
 
     with pytest.raises(RuntimeError, match="no call ID"):
         asyncio.run(

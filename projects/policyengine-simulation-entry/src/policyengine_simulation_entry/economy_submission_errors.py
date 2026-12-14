@@ -205,7 +205,7 @@ def read_refusal(
 
     A missing catalog version, region, dataset, policy or dynamic is refused
     (400), and so are a dynamic with no parameter values this release reads
-    and a catalog whose area regions don't use the dataset the default worker
+    and a catalog whose area regions don't use the dataset the worker
     calculates local areas on; a policy or dynamic setting
     parameters the catalog version lacks,
     or both setting one, cannot be calculated (422). A report side's refusal
@@ -240,7 +240,7 @@ def _missing_row_refusal(
         refusal = (
             "unknown_catalog_version",
             f"{request.country} has no catalog version for .py "
-            f"{request.policyengine_version}, the default v2 worker's version.",
+            f"{request.policyengine_version}, the v2 worker's version.",
         )
     elif isinstance(error, UnknownRegionError):
         refusal = (
@@ -255,11 +255,11 @@ def _missing_row_refusal(
         )
         refusal = ("unknown_dataset", f"{catalog} has no {dataset}{stored_by}.")
     elif isinstance(error, LocalAreaDatasetMismatchError):
-        # The dataset is the default worker's declaration, not the request's.
+        # The dataset is the worker's declaration, not the request's.
         refusal = (
             "local_area_dataset_mismatch",
             f"{catalog}'s constituency and local-authority regions do not all "
-            f"use {error.declared_dataset}, the dataset the default v2 worker "
+            f"use {error.declared_dataset}, the dataset the v2 worker "
             "calculates local areas on.",
         )
     if refusal is None:

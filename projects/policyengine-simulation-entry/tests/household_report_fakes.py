@@ -12,7 +12,7 @@ from itertools import count
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from household_fixtures import household_worker_version
+from household_fixtures import NO_VERSIONS, household_worker_version
 from policyengine_simulation_contract.stage12_manifest import V2VersionManifest
 from policyengine_simulation_entry.household_report_api_models import (
     HouseholdReportRequest,
@@ -25,7 +25,7 @@ from policyengine_simulation_entry.household_report_submissions import (
 )
 from policyengine_simulation_entry.household_workers import (
     HouseholdWorker,
-    default_household_worker,
+    household_worker,
 )
 from policyengine_simulation_persistence import (
     FoundHouseholdReport,
@@ -41,6 +41,7 @@ from policyengine_simulation_persistence import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
     from policyengine_simulation_persistence import (
         KeyedHouseholdReport,
         NewHouseholdReportRerun,
@@ -112,7 +113,9 @@ def household_report_request(**changes: Any) -> HouseholdReportRequest:
     return HouseholdReportRequest.model_validate({**HOUSEHOLD_REPORT_BODY, **changes})
 
 
-def manifest_household_worker(country: str) -> HouseholdWorker:
+def manifest_household_worker(
+    country: str, requested: RequestedVersions = NO_VERSIONS
+) -> HouseholdWorker:
     """Return the country's household function in a manifest of one worker."""
     version = household_worker_version()
     manifest = V2VersionManifest(
@@ -120,19 +123,19 @@ def manifest_household_worker(country: str) -> HouseholdWorker:
         default_version=version.bundle.policyengine_version,
         versions={version.bundle.policyengine_version: version},
     )
-    return default_household_worker(manifest, country)
+    return household_worker(manifest, country, requested)
 
 
 class FakeHouseholdWorkers:
-    """The default worker's household functions, or the lookup's failure."""
+    """The requested worker's household functions, or the lookup's failure."""
 
     def __init__(self, failure: Exception | None = None) -> None:
         self.failure = failure
 
-    def default_worker(self, country: str) -> HouseholdWorker:
+    def worker(self, country: str, requested: RequestedVersions) -> HouseholdWorker:
         if self.failure is not None:
             raise self.failure
-        return manifest_household_worker(country)
+        return manifest_household_worker(country, requested)
 
 
 @dataclass

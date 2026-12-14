@@ -1,7 +1,9 @@
-"""Re-run a stored economy report or simulation on the current .py version.
+"""Re-run a stored economy report or simulation on the requested .py version.
 
-A re-run calculates a stored record again on the v2 version manifest's
-default worker, as a new run, and keeps every earlier run. The service:
+A re-run calculates a stored record again on the v2 worker of the .py
+version the request names, or on the v2 version manifest's default worker
+(``requested_versions``), as a new run, and keeps every earlier run. Below,
+the request's versions are that worker's. The service:
 
 1. reads what the record calculates: its country, year, region code,
    dataset name, stored options and each simulation's policy and dynamic.
@@ -10,12 +12,12 @@ default worker, as a new run, and keeps every earlier run. The service:
    does not exist (404), and a budget window's or household report's
    re-run asking for cliffs, which neither calculates (422
    ``cliffs_not_available``);
-2. finds the default worker's economy functions for the country, and reads,
+2. finds that worker's economy functions for the country, and reads,
    in one transaction, the country's catalog version for that worker's .py
    version, its region and dataset with the record's code and name, and each
    simulation's policy and dynamic values on that catalog version;
 3. for a simulation or a keyed economy report, joins, in one transaction,
-   the record's run on the current versions that hasn't failed and wasn't
+   the record's run on the request's versions that hasn't failed and wasn't
    forced, pending, running or succeeded (C1 · 24's answers 2 and 3), or
    else creates the new run; a keyed
    report's sides join their simulations' runs on those versions the same
@@ -138,6 +140,7 @@ if TYPE_CHECKING:
     )
     from policyengine_simulation_entry.economy_api_models import (
         ReportRerunRequest,
+        SimulationRerunRequest,
     )
     from policyengine_simulation_entry.economy_submission_errors import (
         RecordName,
@@ -155,6 +158,7 @@ if TYPE_CHECKING:
     from policyengine_simulation_entry.household_report_reruns import (
         HouseholdReportReruns,
     )
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
 
 _REPORT: Final[RecordName] = "report"
 _SIMULATION: Final[RecordName] = "simulation"
@@ -256,7 +260,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         request_id: str,
         observability_context: dict[str, Any] | None,
     ) -> EconomyReportCreated | BudgetWindowReportCreated | HouseholdReportCreated:
-        """Join or create the stored report's run on the current versions.
+        """Join or create the stored report's run on the request's versions.
 
         A budget window's run is a budget-window run with a report run per
         year, a new one's first years started (``_rerun_window``); a
@@ -280,6 +284,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
             return await self._rerun_household_report(
                 definition,
                 force=request.force,
+                requested=request.requested_versions,
                 variables=request.variables,
                 observability_context=observability_context,
             )
@@ -289,7 +294,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
             if definition.kind == "budget_window"
             else ()
         )
-        worker = await self._default_worker(stored.country)
+        worker = await self._worker(stored.country, request.requested_versions)
         economy_request = EconomyRequest(
             country=stored.country,
             policyengine_version=worker.policyengine_version,
@@ -413,11 +418,12 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
     async def rerun_simulation(
         self,
         simulation_id: UUID,
+        request: SimulationRerunRequest,
         *,
         request_id: str,
         observability_context: dict[str, Any] | None,
     ) -> EconomySimulationCreated:
-        """Join or create the stored simulation's run on the current versions.
+        """Join or create the stored simulation's run on the request's versions.
 
         A run the store created is started; one it joined, pending, running
         or succeeded, is answered as it is, with no call. Raise the errors
@@ -429,7 +435,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         if definition is None:
             raise EconomyRecordNotFoundError(_SIMULATION)
         stored = rerunnable_simulation(definition)
-        worker = await self._default_worker(stored.country)
+        worker = await self._worker(stored.country, request.requested_versions)
         economy_request = EconomyRequest(
             country=stored.country,
             policyengine_version=worker.policyengine_version,
@@ -489,6 +495,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         definition: ReportDefinition,
         *,
         force: bool,
+        requested: RequestedVersions,
         variables: tuple[str, ...] | None,
         observability_context: dict[str, Any] | None,
     ) -> HouseholdReportCreated:
@@ -501,6 +508,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         return await self._household_reports.rerun_report(
             stored,
             force=force,
+            requested=requested,
             observability_context=observability_context,
             variables=variables,
         )
@@ -513,7 +521,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
         request_id: str,
         observability_context: dict[str, Any] | None,
     ) -> BudgetWindowReportCreated:
-        """Join or create the window's run on the current versions.
+        """Join or create the window's run on the request's versions.
 
         Each year's sides are runs of that year's own simulations, as its
         report run in the report's newest window run names them, or, for a

@@ -1,16 +1,16 @@
-"""Deleting finished inline household jobs of replaced versions.
+"""Deleting finished inline household jobs of versions a deploy doesn't keep.
 
 The store runs as the Modal worker role. A household calculation of a
 household given in the request stores no household or policy: its
 ``household_jobs`` row, which names no household, keeps the situation, the
 request's options and the result. Each deploy of the simulation service
 deletes such a row once it has finished, succeeded or failed, on versions
-other than those its country's household function now runs, so the
-situations callers send are kept only until the versions that calculated
-them are replaced. A pending or running job stays, and so does one that
-finished at or after the deploy's cutoff, so a caller still reading a job
-that just finished finds it; a later deploy deletes them. A job of a stored
-household is never deleted here.
+other than those the deploy keeps for its country (the default's and the
+version before it), so the situations callers send are kept only until the
+versions that calculated them are replaced. A pending or running job stays,
+and so does one that finished at or after the deploy's cutoff, so a caller
+still reading a job that just finished finds it; a later deploy deletes
+them. A job of a stored household is never deleted here.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from policyengine_stage12_persistence.engine import (
 from policyengine_stage12_persistence.report_run_store import RunStatus
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Mapping, Sequence
     from datetime import datetime
 
     from sqlalchemy.orm import Session, sessionmaker
@@ -40,7 +40,7 @@ FINISHED_STATUSES: Final = (RunStatus.SUCCEEDED.value, RunStatus.FAILED.value)
 
 @dataclass(frozen=True)
 class DeployedHouseholdVersions:
-    """The versions a country's deployed household function calculates with.
+    """The versions a deployed household function calculates a country with.
 
     A household job records the same two: its country package's version and
     .py's.
@@ -51,7 +51,7 @@ class DeployedHouseholdVersions:
 
 
 class InlineHouseholdJobStore:
-    """Deletes finished inline household jobs of replaced versions."""
+    """Deletes finished inline household jobs of versions no longer called."""
 
     def __init__(
         self,
@@ -73,22 +73,22 @@ class InlineHouseholdJobStore:
 
     def delete_finished_inline_jobs_of_other_versions(
         self,
-        deployed_versions: Mapping[str, DeployedHouseholdVersions],
+        deployed_versions: Mapping[str, Sequence[DeployedHouseholdVersions]],
         *,
         completed_before: datetime,
     ) -> int:
         """Delete each inline job finished before a time, not on its country's versions.
 
-        ``deployed_versions`` maps each country with a deployed household
-        function to its versions; a country it leaves out keeps none of its
-        inline jobs that finished before ``completed_before``. A job is
-        inline when it names no household.
+        ``deployed_versions`` maps each country to the versions of each
+        household function whose jobs are kept; a country it leaves out keeps
+        none of its inline jobs that finished before ``completed_before``. A
+        job is inline when it names no household.
         Pending and running jobs, jobs that finished at or after
         ``completed_before``, and every job of a stored household, stay.
-        Return how many were deleted. Raise ValueError for an empty mapping,
-        which would delete every finished inline job.
+        Return how many were deleted. Raise ValueError when no country has any
+        versions, which would delete every finished inline job.
         """
-        if not deployed_versions:
+        if not any(deployed_versions.values()):
             msg = "no deployed household versions were given to keep"
             raise ValueError(msg)
         on_deployed_versions = or_(
@@ -99,7 +99,8 @@ class InlineHouseholdJobStore:
                     == versions.country_package_version,
                     HouseholdJob.policyengine_version == versions.policyengine_version,
                 )
-                for country, versions in deployed_versions.items()
+                for country, kept_versions in deployed_versions.items()
+                for versions in kept_versions
             )
         )
         statement = (

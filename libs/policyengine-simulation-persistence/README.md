@@ -253,7 +253,7 @@ report and run rows (C1 · 24). These modules do it:
   it when Modal refused it, each only while it is pending with no call.
 - `keyed_economy_records.py` runs a report's find-or-create in one
   transaction: each side's simulation by key, in key order; the report by
-  key; the report's joinable run on the current versions, joined with the
+  key; the report's joinable run on the request's versions, joined with the
   simulation runs it names; or else, inside a savepoint, each distinct
   simulation's joinable run (whatever report first calculated it), found
   or inserted, and the report run naming them, a competing report run
@@ -269,7 +269,7 @@ report and run rows (C1 · 24). These modules do it:
   (`find_or_create_budget_window`): each year's simulations by that year's
   key, in key order across every year, so a window year and a single-year
   report of that year share them; the report by its key (window size and
-  first year in it); its window run on the current catalog and .py versions
+  first year in it); its window run on the request's catalog and .py versions
   that hasn't failed and isn't a recalculation, joined with its year runs;
   or else the window run first (`find_or_insert_window_run`, against the
   Public API's window run index, so a concurrent identical request waits
@@ -309,7 +309,7 @@ economy report run writes.
 ## Re-running a report or simulation
 
 `economy_rerun_records.py` holds a re-run's reads and writes. A re-run
-calculates a stored record again on the current versions, as a new run, and
+calculates a stored record again on the request's versions, as a new run, and
 changes no `reports` or `simulations` row, which the service's role may not
 update: a report keeps its simulations, and each new run records the catalog
 version, dataset and region it calculates on.

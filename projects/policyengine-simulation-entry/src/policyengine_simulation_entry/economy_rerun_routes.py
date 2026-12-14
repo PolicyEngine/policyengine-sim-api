@@ -1,8 +1,9 @@
 """The re-run routes: calculate a stored report or simulation again as a new run.
 
 - ``POST /reports/{report_id}/runs`` (permission ``simulation:submit``)
-  joins the stored report's run on the v2 version manifest's default
-  worker's versions, or creates its new run and starts its coordinator,
+  joins the stored report's run on the versions of the v2 worker the
+  request names by .py version, or of the manifest's default
+  (``requested_versions``), or creates its new run and starts its coordinator,
   answering 201 with the report's ID, the run's ID and status, and each
   side's simulation and simulation run. A report created by key has each
   side join its simulation's run on those versions, or get a new one.
@@ -17,7 +18,7 @@
   and a run it created is started by one household function call; it
   answers as the household report create does.
 - ``POST /simulations/{simulation_id}/runs`` (``simulation:submit``) joins
-  the stored simulation's run on the current versions that hasn't failed
+  the stored simulation's run on those versions that hasn't failed
   and wasn't forced, pending, running or succeeded, or else creates one and
   starts its
   simulation function, answering 201 with the simulation's ID, the run's ID
@@ -27,7 +28,7 @@ Every earlier run is kept. A re-run answers 404 for a record that does not
 exist, and 409 for a record this service does not re-run
 (``rerun_not_supported``); then nothing is written. No re-run is refused
 while a run is under way. Without ``force``, a keyed economy or household
-report's re-run joins the report's run on the current versions that
+report's re-run joins the report's run on the worker's versions that
 hasn't failed and wasn't forced, pending, running or succeeded, and
 answers it with no new call. With ``include_cliffs``, an economy report's
 re-run starts the cliff calculation of each simulation run its run names
@@ -38,7 +39,7 @@ A household report's re-run may list the variables each simulation run it
 creates calculates; an economy or budget-window report's re-run listing
 them answers 422 ``variables_not_available``.
 The other answers are the creates': 400 or 422 when the stored record cannot be
-calculated on the current catalog version, 503 with ``Retry-After`` before
+calculated on the worker's catalog version, 503 with ``Retry-After`` before
 any write or when Modal refused the new run's call (then the run was failed,
 and the answer names the record and the run), and the JSON 500.
 """
@@ -60,6 +61,7 @@ from policyengine_simulation_entry.economy_api_models import (
     EconomyRequestUnprocessable,
     EconomySimulationCreated,
     ReportRerunRequest,
+    SimulationRerunRequest,
 )
 from policyengine_simulation_entry.economy_routes import (
     ERROR_ANSWER,
@@ -81,6 +83,10 @@ from policyengine_simulation_entry.economy_submission_errors import (
 from policyengine_simulation_entry.household_report_api_models import (
     HouseholdReportCreated,
 )
+from policyengine_simulation_entry.requested_versions import (
+    REQUESTED_VERSIONS_REFUSED,
+    REQUESTED_WORKER,
+)
 from policyengine_simulation_entry.route_support import observability_context
 
 if TYPE_CHECKING:
@@ -95,6 +101,10 @@ if TYPE_CHECKING:
 
 REPORT_RUNS_PATH = "/reports/{report_id}/runs"
 SIMULATION_RUNS_PATH = "/simulations/{simulation_id}/runs"
+# The body of a simulation's re-run sent without one. A default rather than
+# null: a generated client whose body may be null fails when it is given none,
+# and a refused field would give a second reason, for not being null.
+RERUN_NAMING_NO_VERSIONS = SimulationRerunRequest()
 
 
 class EconomyReruns(Protocol):
@@ -114,6 +124,7 @@ class EconomyReruns(Protocol):
     async def rerun_simulation(
         self,
         simulation_id: UUID,
+        request: SimulationRerunRequest,
         *,
         request_id: str,
         observability_context: dict[str, Any] | None,
@@ -179,16 +190,17 @@ def _responses(record: RecordName) -> dict[int | str, dict[str, Any]]:
         201: {
             "description": (
                 f"The {record}'s run the re-run ended on: one it joined, pending, "
-                "running or succeeded on the default worker's versions, which "
+                "running or succeeded on the worker's versions, which "
                 "gets no new call, or one it created and started"
             )
         },
         400: {
             "description": (
                 f"The stored {record}'s region, dataset, policy or dynamic is "
-                "missing from the catalog version of the default worker's .py "
-                f"version, or a function the {record} needs is missing"
-                f"{_HOUSEHOLD_ANSWERS[record].get(400, '')}; nothing was written. "
+                "missing from the catalog version of the worker's .py "
+                f"version, a function the {record} needs is missing"
+                f"{_HOUSEHOLD_ANSWERS[record].get(400, '')}, "
+                f"{REQUESTED_VERSIONS_REFUSED}; nothing was written. "
                 f"{_STORED_ROW_CODES[record]} name the stored {record}'s own "
                 "rows; any other code is the service's state, such as "
                 "dynamic_without_values (a stored dynamic with no parameter values "
@@ -210,7 +222,7 @@ def _responses(record: RecordName) -> dict[int | str, dict[str, Any]]:
         422: {
             "description": (
                 "The ID or the body is malformed, or the stored policies and "
-                "dynamics cannot be calculated on the current catalog version "
+                "dynamics cannot be calculated on the worker's catalog version "
                 "(missing_parameters or overlapping_parameters, located under "
                 f"{record}){_HOUSEHOLD_ANSWERS[record].get(422, '')}"
                 f"{_CLIFFS_REFUSED[record]}{_VARIABLES_REFUSED[record]}; nothing "
@@ -306,8 +318,8 @@ def add_economy_rerun_routes(
         REPORT_RUNS_PATH,
         summary="Re-run an economy, budget-window or household report",
         description=(
-            "Create the stored report's new run on the v2 version manifest's "
-            "default worker, and start it; every earlier run is kept. Without "
+            f"Create the stored report's new run on {REQUESTED_WORKER}, "
+            "and start it; every earlier run is kept. Without "
             "force, a report created by key joins the "
             "report's run on those versions that hasn't failed and wasn't "
             "forced, pending, running or succeeded, and answers it with no new "
@@ -356,10 +368,10 @@ def add_economy_rerun_routes(
         SIMULATION_RUNS_PATH,
         summary="Re-run an economy simulation",
         description=(
-            "Join the stored simulation's run on the v2 version manifest's "
-            "default worker's versions that hasn't failed and wasn't forced, "
-            "pending, running or succeeded, or else create one and start it; "
-            "every earlier run is kept."
+            "Join the stored simulation's run that hasn't failed and wasn't "
+            "forced, pending, running or succeeded, on the versions of "
+            f"{REQUESTED_WORKER}, or else create one and start it; every "
+            "earlier run is kept."
         ),
         operation_id="rerun_simulation",
         status_code=status.HTTP_201_CREATED,
@@ -367,11 +379,18 @@ def add_economy_rerun_routes(
         responses=_responses("simulation"),
         dependencies=[Depends(submitter)],
     )
-    async def rerun_simulation(simulation_id: UUID, request: Request) -> JSONResponse:
+    async def rerun_simulation(
+        simulation_id: UUID,
+        request: Request,
+        body: SimulationRerunRequest = RERUN_NAMING_NO_VERSIONS,
+    ) -> JSONResponse:
         return await answer(
             request,
             lambda service, request_id, context: service.rerun_simulation(
-                simulation_id, request_id=request_id, observability_context=context
+                simulation_id,
+                body,
+                request_id=request_id,
+                observability_context=context,
             ),
             route=SIMULATION_RUNS_PATH,
             record="simulation",

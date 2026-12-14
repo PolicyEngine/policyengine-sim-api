@@ -2,7 +2,7 @@
 
 A re-run (``economy_rerun_records``) first reads the stored record's kind,
 country, year, region code, dataset name and each simulation's policy and
-dynamic, so the current catalog version's rows with the same code and name
+dynamic, so the request's catalog version's rows with the same code and name
 can be found, and, for a budget window, its newest calculation's years. A
 keyed budget window with no calculation yet, as a create without a run
 leaves it (D4 · 0), has its years' simulations found by their keys

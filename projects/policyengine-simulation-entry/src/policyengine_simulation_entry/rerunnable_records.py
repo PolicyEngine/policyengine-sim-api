@@ -5,7 +5,7 @@ simulation calculates, then checks it here: a record of a kind the service
 doesn't re-run, of a country it doesn't calculate, or missing a row it
 calculates on is refused (409 ``rerun_not_supported``) before anything is
 read from the catalog or written. ``rerun_scope`` then says what the re-run
-calculates on, with the default worker's bundle dataset.
+calculates on, with the worker's bundle dataset.
 """
 
 from __future__ import annotations
@@ -246,7 +246,7 @@ def rerun_scope(
     the SPM selection is calculated on: a report stored before C1 · 27 may
     hold its request's ``include_cliffs``, which never reaches the
     calculation. Raise EconomySubmissionRefusedError
-    (``dataset_not_in_bundle``) when the default worker's bundle lacks the
+    (``dataset_not_in_bundle``) when the worker's bundle lacks the
     stored dataset.
     """
     try:
@@ -255,7 +255,7 @@ def rerun_scope(
         raise EconomySubmissionRefusedError(
             code="dataset_not_in_bundle",
             detail=(
-                f"The default v2 worker, .py {worker.version}, has no dataset "
+                f"The v2 worker for .py {worker.version} has no dataset "
                 f"{catalog.dataset.name}, which the stored record names."
             ),
         ) from None

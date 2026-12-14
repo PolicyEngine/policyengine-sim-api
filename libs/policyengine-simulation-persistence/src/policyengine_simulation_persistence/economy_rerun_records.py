@@ -1,16 +1,16 @@
 """The simulation service's reads and writes for re-running a report or simulation.
 
-A re-run calculates a stored report or simulation again on the versions the
-service runs now, as a new run, and keeps every earlier run. The service:
+A re-run calculates a stored report or simulation again on the request's
+versions, as a new run, and keeps every earlier run. The service:
 
 - reads what the record calculates (``read_report_definition``,
   ``read_simulation_definition``): its country, year, region code, dataset
-  name and each simulation's policy and dynamic, so the current catalog
+  name and each simulation's policy and dynamic, so the request's catalog
   version's rows with the same code and name can be found;
 - creates, in one transaction, the new run and each report side's run of
   its own simulation, all ``pending`` with no Modal call ID; an unforced
   economy or household report re-run's side joins its simulation's run on
-  the current versions instead, when there is one. A budget
+  the request's versions instead, when there is one. A budget
   window's new run is a ``budget_window_runs``
   row with a report run per year, each year on the simulations its report
   run in the report's newest window run names. A household report's new
@@ -21,7 +21,7 @@ or ``simulations``, so a report keeps naming the simulations it was created
 with, and each new run records the catalog version, dataset and region it
 calculates on. A simulation's re-run, and an unforced economy or household
 report's, joins the record's run that hasn't failed and wasn't forced on
-the current versions, pending, running or succeeded, rather than create
+the request's versions, pending, running or succeeded, rather than create
 one (C1 · 24's answers 2, 3 and 8; ``shared_rows``): the simulation's run
 on those versions, catalog version and year, or the report's run on those
 versions. An unforced report re-run (economy, budget window or household)
@@ -137,7 +137,7 @@ class RerunSide:
 
 @dataclass(frozen=True)
 class NewReportRerun:
-    """A stored report's new run, on the current versions and catalog rows.
+    """A stored report's new run, on the request's versions and catalog rows.
 
     Unforced, each side joins its simulation's run on the re-run's versions
     that hasn't failed and wasn't forced, or inserts one; a side's
@@ -186,7 +186,7 @@ class WindowRerunYear:
 class NewWindowRerun:
     """A stored budget window's new calculation, a report run per year.
 
-    ``population`` is the first year's, on the current catalog version;
+    ``population`` is the first year's, on the request's catalog version;
     each year calculates on the same catalog version, region and dataset in
     its own year. ``recalculate`` records whether the re-run was forced: an
     extra window run on new runs of every year. Unforced, a keyed window's
@@ -221,7 +221,7 @@ class HouseholdRerunSide:
 
 @dataclass(frozen=True)
 class NewHouseholdReportRerun:
-    """A stored household report's new run, on the current catalog version.
+    """A stored household report's new run, on the request's catalog version.
 
     Unforced (a keyed report's re-run), each side joins its own household
     simulation's run in the report's ``year`` on the re-run's versions, or
@@ -267,7 +267,7 @@ class NewHouseholdReportRerun:
 
 @dataclass(frozen=True)
 class NewSimulationRerun:
-    """A stored simulation's new run, on the current versions and catalog rows."""
+    """A stored simulation's new run, on the request's versions and catalog rows."""
 
     simulation_id: UUID
     run_id: UUID

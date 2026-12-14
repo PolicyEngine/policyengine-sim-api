@@ -171,9 +171,9 @@ with its own mechanism, separate from the v1 routing jobs above:
    the sweep application's `delete_replaced_inline_household_jobs` once with
    `modal run`: it deletes each finished job of a household given in the
    request (a `household_jobs` row with no `household_id`) whose country and
-   versions are not those of the household function the default now runs,
-   read from the environment's v2 version manifest, once the job finished
-   more than ten minutes earlier. Pending and running jobs, and those that
+   versions are not those of a household function in the default's app or in
+   the app of the version before it, read from the environment's v2 version
+   manifest, once the job finished more than ten minutes earlier. Pending and running jobs, and those that
    finished in the last ten minutes, stay, so a caller still reading a job
    finds its result; a later deployment deletes them. A failed deletion also puts the
    previous default back. A deployment from another branch leaves the sweep,
@@ -255,10 +255,21 @@ while no deployment is running:
    new Modal environment there is no earlier worker, and the failed
    deployment's own worker starts the manifest. `--first-publication` refuses
    a manifest that exists.
-3. Reruns the failed jobs.
+3. Publishes the worker of the version API v1 is deployed with, unless step 2
+   did: the same command, from the commit and artifact of the last deployment
+   that published that worker, with `--keep-default` in place of
+   `--first-publication`. Several deployments can keep one policyengine.py
+   version, each replacing its app in place, and the entry has to describe the
+   app that runs now. Until then every request naming that version answers
+   400 `unknown_policyengine_version`. This comes before step 4 because a
+   deployment writes the same manifest, and its last jobs stop the household
+   containers, and delete the finished inline jobs, of a version the manifest
+   doesn't name.
+4. Reruns the failed jobs.
 
-Earlier workers' entries are not restored, so a request that pins one of them
-through `STAGE12_V2_WORKER_VERSION` fails until it is published again.
+Other earlier workers' entries are not restored, so a request that names one of
+them, or pins it through `STAGE12_V2_WORKER_VERSION`, fails until it is
+published again.
 
 The plan is kept as the `stage12-v2-default-plan-<environment>-<attempt>`
 artifact whenever the move step ran, including a move that stopped part-way;
@@ -338,7 +349,9 @@ before the classes stops household calculations, for example:
   default's, moves the default to its own app.
 
 Every policyengine.py version's v2 app stays deployed, and the simulation
-service calls only the default worker's household classes. So after
+service calls the household classes of the version a request names: the one
+API v1 is deployed with. After a newer version deploys, that is the version
+before the default until API v1 is upgraded, and then the default. So after
 `publish_stage12_v2_default` succeeds, the job
 `lower_replaced_household_containers` runs
 `src/modal/utils/lower_replaced_household_containers.py`, which changes only
@@ -356,9 +369,32 @@ minimums, through Modal's `Obj.update_autoscaler` for a class and
    the classes, it sets the household function of the method's name instead:
    the job only changes container minimums and never runs a calculation, so
    it still reaches such an app's plain functions by name.
-3. It sets the minimum to 0 on the household classes and functions of every
+3. It leaves the app of the version before the default as it is: the newest
+   version in the manifest that is older than the default. API v1 is
+   normally on that version until it is upgraded, so the deployment changes
+   nothing for it.
+4. It sets the minimum to 0 on the household classes and functions of every
    other deployed v2 worker app, including one whose deploy failed before the
    manifest named it.
+
+So in production two versions' apps keep containers running, four in all. (The
+job never raises the minimum of the version before the default, so an app an
+earlier deployment set to 0 stays there.) The job doesn't know which version API v1 is on. That version isn't one of the two
+when:
+
+- API v1 is more than one version behind the default;
+- a version between the two was published but never became the default, as
+  when its deployment failed its checks: that one counts as the version
+  before the default, and keeps its containers;
+- an operator moved the default below API v1's version; or
+- an operator started the manifest again without API v1's version.
+
+In the first three, API v1's calculations still run on its own version, but
+can wait for a container to start, and each deployment from `main` deletes its
+jobs of households given in the request that finished more than ten minutes
+earlier. This lasts until API v1's version is one of the two again, normally
+because API v1 is upgraded. In the last, its requests are refused until its
+version is published.
 
 It leaves the idle window, the container limit and every other app as they
 are. A failed update, a default with neither a household class nor its
@@ -372,14 +408,17 @@ job succeeds, or until someone runs the script by hand (below):
 
 - **A deployment that fails after deploying its v2 app**, before or during
   the default move, keeps that app's household containers, because the job
-  runs only after a successful move.
+  runs only after a successful move. If its worker was published, the next
+  newer version's deployment keeps them too, as the version before the
+  default (above); the one after that lowers them.
 - **A run cancelled after the default moved, or a failed run of this job**,
-  leaves the previous default's household containers running, and possibly
-  the new default's classes at 0.
+  leaves replaced apps' household containers running, and possibly the new
+  default's classes at 0.
 - **A default an operator moves by hand**, with `--restore-plan` or a
   publication, keeps the minimums the last run gave: 0 on the new default's
-  household classes (or, in an app from before the classes, its functions),
-  and the deploy's minimum on the app it replaced.
+  household classes (or, in an app from before the classes, its functions)
+  unless it was the version before the default, and the deploy's minimum on
+  the app it replaced.
 - **"Re-run failed jobs" on a deployment from before the household
   classes** runs that commit's script, which changes only household
   functions. An app with the classes that it doesn't make the default keeps

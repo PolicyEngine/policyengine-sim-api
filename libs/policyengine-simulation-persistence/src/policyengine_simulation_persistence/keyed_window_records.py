@@ -12,7 +12,7 @@ one transaction:
    one simulation;
 2. the report by its key, which holds the window's first year and size,
    naming the first year's simulations;
-3. the report's window run on the current catalog version and .py version
+3. the report's window run on the request's catalog version and .py version
    that hasn't failed and isn't a recalculation: when there is one, the
    request joins it, with its year runs, and inserts nothing more;
 4. otherwise the window run, recording its .py version, against API v1's
@@ -181,7 +181,7 @@ class KeyedBudgetWindow:
 
     ``definition`` is the window's report: its first year, its size and the
     sides and options every year shares. ``population`` is the first
-    year's, on the current catalog version; each year calculates on the
+    year's, on the request's catalog version; each year calculates on the
     same catalog version, region and dataset in its own year. ``inputs`` is
     what ``reports.inputs`` stores (the SPM selection, answer 4). ``years``
     runs from the first year, one at a time.

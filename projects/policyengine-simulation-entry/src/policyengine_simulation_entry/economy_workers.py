@@ -1,7 +1,8 @@
-"""The default v2 worker's economy functions, and starting their calls.
+"""A v2 worker's economy functions, and starting their calls.
 
-The economy routes use only the v2 version manifest's default worker: the
-Modal application deployed for one .py version, which names its report
+The economy routes run a request on the v2 version manifest's worker for the
+.py version the request names, or on its default (``requested_versions``): the
+Modal application deployed for that version, which names its report
 coordinator, each country's simulation function, and the bundle they run.
 A report run is calculated by the coordinator, which starts a simulation
 function for each simulation run it doesn't reuse; a standalone simulation
@@ -12,7 +13,7 @@ given the run IDs it claims and records, never a Stage 12 evaluation
 record. The simulation function is a method of a Modal class, whose
 containers restore from a memory snapshot with the models loaded, and is
 started only through that class; apps deployed before the classes define it
-only as a plain function, so a default naming one of them can't start it.
+only as a plain function, so a request for one of them can't start it.
 
 This is the economy path's own Modal access, apart from the Stage 12
 comparison path's.
@@ -36,6 +37,7 @@ from policyengine_simulation_persistence import RunVersions
 from policyengine_simulation_entry.household_workers import (
     VersionManifestUnavailableError,
 )
+from policyengine_simulation_entry.requested_versions import requested_worker
 
 if TYPE_CHECKING:
     from policyengine_simulation_contract.stage12_bundle import Stage12CountryBundle
@@ -45,17 +47,19 @@ if TYPE_CHECKING:
         V2VersionManifest,
     )
 
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
+
 
 class EconomyWorkerUnavailableError(LookupError):
-    """The default v2 worker cannot calculate the country's economy runs."""
+    """The requested v2 worker cannot calculate the country's economy runs."""
 
 
 @dataclass(frozen=True)
 class EconomyWorker:
-    """A country's economy functions in the default worker, and its bundle.
+    """A country's economy functions in one v2 worker, and its bundle.
 
-    ``version`` is the worker's .py version, the manifest's default, and
-    ``version_manifest_sha256`` the digest of the manifest it was read from.
+    ``version`` is the worker's .py version, and ``version_manifest_sha256``
+    the digest of the manifest it was read from.
     ``local_area_reports`` is the country's declaration of the local-area
     report runs the coordinator runs, and the dataset it runs them on; None
     when it runs none.
@@ -80,14 +84,17 @@ class EconomyWorker:
         )
 
 
-def default_economy_worker(manifest: V2VersionManifest, country: str) -> EconomyWorker:
-    """Return the manifest's default worker's economy functions for ``country``.
+def economy_worker(
+    manifest: V2VersionManifest, country: str, requested: RequestedVersions
+) -> EconomyWorker:
+    """Return the requested worker's economy functions for ``country``.
 
-    Raise EconomyWorkerUnavailableError when it cannot calculate the
-    country's economy runs.
+    Raise RequestedVersionsRefusedError when no worker has the requested
+    versions, and EconomyWorkerUnavailableError when that worker cannot
+    calculate the country's economy runs.
     """
-    version = manifest.default_version
-    worker = manifest.versions[version]
+    worker = requested_worker(manifest, country, requested)
+    version = worker.bundle.policyengine_version
     country_worker = worker.economy_worker(country)
     country_bundle = next(
         (item for item in worker.bundle.countries if item.country == country), None
@@ -98,8 +105,8 @@ def default_economy_worker(manifest: V2VersionManifest, country: str) -> Economy
         or country_bundle is None
     ):
         msg = (
-            f"the default v2 worker, .py {version}, cannot calculate economy "
-            f"runs for {country}"
+            f"the v2 worker for .py {version} cannot calculate economy runs "
+            f"for {country}"
         )
         raise EconomyWorkerUnavailableError(msg)
     return EconomyWorker(
@@ -109,22 +116,22 @@ def default_economy_worker(manifest: V2VersionManifest, country: str) -> Economy
         coordinator_callable=worker.report_coordinator_callable,
         simulation_callable=country_worker.single_simulation_callable,
         bundle_manifest_sha256=worker.bundle_manifest_sha256,
-        policyengine_version=worker.bundle.policyengine_version,
+        policyengine_version=version,
         country=country_bundle,
         local_area_reports=country_worker.local_area_reports,
     )
 
 
 class EconomyWorkerSource(Protocol):
-    """Find the default worker's economy functions (``ManifestEconomyWorkers``)."""
+    """Find a requested worker's economy functions (``ManifestEconomyWorkers``)."""
 
-    def default_worker(self, country: str) -> EconomyWorker:
+    def worker(self, country: str, requested: RequestedVersions) -> EconomyWorker:
         """Return the country's economy functions, or raise why there are none."""
         ...
 
 
 class ManifestEconomyWorkers:
-    """Find economy functions in the v2 version manifest's default worker.
+    """Find economy functions in the v2 version manifest's workers.
 
     Each lookup reads the manifest, which is small, so a moved default is
     used at once. The loader keeps its last valid copy for a stored value
@@ -146,11 +153,11 @@ class ManifestEconomyWorkers:
             )
         )
 
-    def default_worker(self, country: str) -> EconomyWorker:
-        """Return the default worker's economy functions for ``country``.
+    def worker(self, country: str, requested: RequestedVersions) -> EconomyWorker:
+        """Return the requested worker's economy functions for ``country``.
 
-        Raise EconomyWorkerUnavailableError when it has none, and
-        VersionManifestUnavailableError when the manifest cannot be read.
+        Raise as ``economy_worker`` does, and VersionManifestUnavailableError
+        when the manifest cannot be read.
         """
         try:
             manifest = self._loader.load()
@@ -158,7 +165,7 @@ class ManifestEconomyWorkers:
         except Exception as error:
             msg = "the v2 version manifest could not be read"
             raise VersionManifestUnavailableError(msg) from error
-        return default_economy_worker(manifest, country)
+        return economy_worker(manifest, country, requested)
 
 
 class EconomyRunCaller(Protocol):

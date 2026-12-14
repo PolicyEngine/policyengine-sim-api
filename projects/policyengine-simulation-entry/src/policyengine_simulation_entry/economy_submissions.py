@@ -5,8 +5,9 @@ and dynamic, and runs on the region's dataset, or, with ``data_source``, on
 the bundle's local-area dataset. Identical submissions, together or apart,
 end on the same simulation, report and run rows (C1 · 24). The service:
 
-1. finds the v2 version manifest's default worker's economy functions for
-   the country, and its bundle, and, for a report with ``data_source``, the
+1. finds the economy functions for the country of the v2 worker the request
+   names by .py version, or of the manifest's default, and its bundle
+   (``requested_versions``), and, for a report with ``data_source``, the
    local-area dataset its UK entry declares (``local_area_reports``);
 2. reads, in one transaction, the country's catalog version for that
    worker's .py version, the region and its dataset (or the catalog's
@@ -14,7 +15,7 @@ end on the same simulation, report and run rows (C1 · 24). The service:
 3. finds or creates, in one transaction, each side's simulation and the
    report by their keys (the catalog's dataset name and region code, the
    year, the policies, dynamics and SPM selection), then the report's run
-   on the current versions that hasn't failed and wasn't forced, which it
+   on the worker's versions that hasn't failed and wasn't forced, which it
    joins, or else each simulation's run on those versions and a new report
    run naming them (``keyed_economy_records``). The report stores only the
    SPM selection of the request's options (answer 4);
@@ -116,6 +117,9 @@ from policyengine_simulation_entry.household_workers import (
     VersionManifestUnavailableError,
 )
 from policyengine_simulation_entry.local_area_reports import local_area_dataset_name
+from policyengine_simulation_entry.requested_versions import (
+    RequestedVersionsRefusedError,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -145,6 +149,7 @@ if TYPE_CHECKING:
         EconomyWorker,
         EconomyWorkerSource,
     )
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
 
 logger = logging.getLogger(__name__)
 
@@ -348,7 +353,7 @@ class EconomySubmissionService[Store: EconomyRuns = EconomyRuns]:
         keyed, with the IDs it proposes, and what its run is calculated
         from. Raise as ``submit_report`` does before writing anything.
         """
-        worker = await self._default_worker(request.country)
+        worker = await self._worker(request.country, request.requested_versions)
         area_dataset_name = local_area_dataset_name(request, worker)
         options = request.options()
         spm = options.get("spm")
@@ -401,7 +406,7 @@ class EconomySubmissionService[Store: EconomyRuns = EconomyRuns]:
         Raise the errors ``submit_report`` names, naming the simulation when
         its run was failed.
         """
-        worker = await self._default_worker(request.country)
+        worker = await self._worker(request.country, request.requested_versions)
         economy_request = economy_request_for(request, worker)
         choice = SimulationChoice(
             policy_id=request.policy_id, dynamic_id=request.dynamic_id
@@ -522,14 +527,20 @@ class EconomySubmissionService[Store: EconomyRuns = EconomyRuns]:
             created_at=self._clock(),
         )
 
-    async def _default_worker(self, country: str) -> EconomyWorker:
+    async def _worker(
+        self, country: str, requested: RequestedVersions
+    ) -> EconomyWorker:
         try:
-            return await asyncio.to_thread(self._workers.default_worker, country)
+            return await asyncio.to_thread(self._workers.worker, country, requested)
+        except RequestedVersionsRefusedError as error:
+            raise EconomySubmissionRefusedError(
+                code=error.code, detail=str(error)
+            ) from None
         except EconomyWorkerUnavailableError:
             raise EconomySubmissionRefusedError(
                 code="no_economy_worker",
                 detail=(
-                    "The default v2 worker cannot calculate economy runs for "
+                    "The request's v2 worker cannot calculate economy runs for "
                     f"{country}."
                 ),
             ) from None

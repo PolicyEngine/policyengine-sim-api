@@ -737,7 +737,7 @@ def test_the_catalog_dataset_in_the_bundle_is_the_one_calculated() -> None:
     assert payload.baseline.bundle.dataset.identity == STATE_DATASET.identity
 
 
-def test_a_country_the_default_worker_cannot_calculate_is_refused() -> None:
+def test_a_country_the_worker_cannot_calculate_is_refused() -> None:
     store = FakeStore()
     workers = FakeWorkers(EconomyWorkerUnavailableError("cannot calculate uk"))
 
@@ -1052,7 +1052,7 @@ ERROR_TEXT = "internal text that must not be passed on"
             {},
             "unknown_catalog_version",
             f"us has no catalog version for .py {POLICYENGINE_VERSION}, the "
-            "default v2 worker's version.",
+            "v2 worker's version.",
         ),
         (
             UnknownRegionError(ERROR_TEXT),
@@ -1140,7 +1140,7 @@ def test_a_country_without_an_economy_worker_is_refused_in_the_services_words() 
         _submit_report(service(FakeStore(), workers=workers))
 
     assert refusal.value.detail == (
-        "The default v2 worker cannot calculate economy runs for us."
+        "The request's v2 worker cannot calculate economy runs for us."
     )
 
 
@@ -1153,7 +1153,7 @@ def test_a_dataset_the_bundle_lacks_is_named_in_the_services_words() -> None:
         _submit_report(service(FakeStore(catalog=catalog)))
 
     assert refusal.value.detail == (
-        f"The default v2 worker, .py {POLICYENGINE_VERSION}, has no dataset "
+        f"The v2 worker for .py {POLICYENGINE_VERSION} has no dataset "
         "enhanced_cps_2024."
     )
 

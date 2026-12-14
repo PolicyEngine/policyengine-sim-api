@@ -4,7 +4,8 @@ API v1's one-time migration creates each saved report's report this way:
 the migration starts no calculation, and app v3 starts a report's first run
 when someone opens it (``POST /reports/{report_id}/runs``). A create
 without a run takes ``POST /reports``' steps up to its write, through the
-same code: it reads the v2 version manifest's default worker, then the
+same code: it finds the v2 worker of the .py version the request names, or
+the default one (``requested_versions``), reads the
 catalog rows for that worker's .py version and each side's values, and
 checks what ``POST /reports`` checks before writing (a budget window's
 first year's calculation input, a household report's household contract
@@ -258,8 +259,8 @@ def economy_reports_without_run_for(
     """Build the economy and budget-window service without a run, when configured.
 
     It needs what the economy submission service does, the simulation
-    database and the v2 Modal environment, whose version manifest names the
-    default worker; without them the route answers 503. It starts no Modal
+    database and the v2 Modal environment, whose version manifest lists the
+    workers; without them the route answers 503. It starts no Modal
     call, though it takes the caller and window store its base service
     does. Nothing is read until the first request.
     """

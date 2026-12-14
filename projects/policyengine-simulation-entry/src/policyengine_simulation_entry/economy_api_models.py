@@ -3,11 +3,11 @@
 The Public API names a region of the country's catalog by code, and each
 simulation's stored policy and dynamic by ID; the Simulation Entrypoint
 reads them, and the dataset the catalog gives the region, from the Public
-API's tables itself, and calculates on the v2 version manifest's default
-worker. No request names a dataset: only a UK-wide or nation report may
-choose the bundle's local-area dataset instead (``data_source``). A request names no
-.py version and no record ID: the service runs its default worker's version
-and chooses every ID.
+API's tables itself, and calculates on the v2 worker of the .py version the
+request names, or on the v2 version manifest's default worker when it names
+none (``requested_versions``). No request names a dataset: only a UK-wide or
+nation report may choose the bundle's local-area dataset instead
+(``data_source``). No request names a record ID: the service chooses every ID.
 
 Answers the Public API reads:
 
@@ -60,6 +60,11 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from policyengine_simulation_entry.requested_versions import (
+    RequestedVersionsRefusalCode,
+    VersionedRequest,
+)
+
 # The bounds the tables accept.
 SimulationYear = Annotated[int, Field(ge=1900, le=2200, description="The year")]
 CatalogKey = Annotated[str, Field(min_length=1, max_length=255, pattern=r"^\S+$")]
@@ -101,38 +106,40 @@ DESCRIPTION_NOT_STORED = (
 # Why a request is refused (400), naming a row the caller chose that doesn't
 # exist, or the region's dataset: the Public API answers these as its caller's
 # error. On a re-run they name the stored record's own region, dataset or
-# dynamic, which the current catalog version lacks or which was deleted. A
+# dynamic, which the worker's catalog version lacks or which was deleted. A
 # dynamic stored for another country is refused as one that doesn't exist.
 CallerRowRefusalCode = Literal["unknown_region", "unknown_dataset", "unknown_dynamic"]
 # Why a request is refused (400) for the service's own state, or a row the
 # Public API checks before asking. On a report's re-run, ``unknown_policy`` and
 # ``missing_reference`` name the stored report's own policy or simulation.
 ServiceStateRefusalCode = Literal[
-    # The country has no catalog version for the default worker's .py version.
+    # The country has no catalog version for the worker's .py version.
     "unknown_catalog_version",
     "unknown_policy",
-    # The default worker cannot calculate the country's economy runs.
+    # The worker cannot calculate the country's economy runs.
     "no_economy_worker",
-    # The default worker's bundle lacks the region's default dataset.
+    # The worker's bundle lacks the region's default dataset.
     "dataset_not_in_bundle",
     # The database refused a row: a row it names was deleted after the reads.
     "missing_reference",
     # A household report's household is not one of the country's.
     "unknown_household",
-    # The default worker has no household function for the country.
+    # The worker has no household function for the country.
     "no_household_function",
-    # The default worker's coordinator runs no local-area report runs of the
-    # input this service sends.
+    # The worker's coordinator runs no local-area report runs of the input
+    # this service sends.
     "local_areas_unsupported",
     # The catalog version's constituency and local-authority regions don't
-    # all use the dataset the default worker calculates local areas on.
+    # all use the dataset the worker calculates local areas on.
     "local_area_dataset_mismatch",
     # A stored dynamic has no parameter values this release reads. API v1
     # stores no dynamic without values, so they are stored where this release
     # doesn't read them; the dynamic is not applied as current law.
     "dynamic_without_values",
 ]
-EconomyRefusalCode = Literal[CallerRowRefusalCode, ServiceStateRefusalCode]
+EconomyRefusalCode = Literal[
+    CallerRowRefusalCode, ServiceStateRefusalCode, RequestedVersionsRefusalCode
+]
 # Why stored values cannot be calculated (422).
 EconomyUnprocessableCode = Literal[
     "missing_parameters",
@@ -141,9 +148,9 @@ EconomyUnprocessableCode = Literal[
     # be read, or the household functions' contract refuses what the report
     # would calculate: located at the household or a side's policy.
     "household_not_calculable",
-    # The default worker's .py release routes constituencies and local
-    # authorities to no dataset of their own, so it has no local-area dataset
-    # for ``data_source``: located at ``data_source``.
+    # The worker's .py release routes constituencies and local authorities to
+    # no dataset of their own, so it has no local-area dataset for
+    # ``data_source``: located at ``data_source``.
     "no_local_area_dataset",
     # A budget window's or household report's re-run asks for cliffs
     # (include_cliffs: true), which neither calculates; located at the field.
@@ -164,7 +171,7 @@ EconomyConflictCode = Literal[
     # row it calculates on.
     "rerun_not_supported",
     # An extra calculation names a household report run on other versions
-    # than the default worker's: the report is re-run first.
+    # than the worker's: the report is re-run first.
     "report_run_not_current",
     # An extra calculation names a household report run that failed: the
     # report is re-run first.
@@ -210,11 +217,11 @@ class PolicyChoice(_Request):
     dynamic_id: UUID | None = None
 
 
-class EconomySimulationRequest(PolicyChoice):
+class EconomySimulationRequest(PolicyChoice, VersionedRequest):
     """An economy simulation: a policy and dynamic applied to one region's data.
 
     ``region_code`` is a region of the country's catalog version for the
-    default worker's .py version (``us``, ``state/ca``, ``country/wales``);
+    worker's .py version (``us``, ``state/ca``, ``country/wales``);
     the simulation runs on the dataset that version gives the region.
     """
 
@@ -224,7 +231,7 @@ class EconomySimulationRequest(PolicyChoice):
     region_code: CatalogKey
 
 
-class EconomyReportRequest(_Request):
+class EconomyReportRequest(VersionedRequest):
     """An economy report: a baseline and a reform simulation of one region's data.
 
     Both simulations use the report's year and region, and the region's
@@ -335,8 +342,12 @@ class EconomyReportRequest(_Request):
         return {"spm": self.spm.model_dump(mode="json")}
 
 
-class ReportRerunRequest(_Request):
-    """A stored report's re-run on the default worker's versions.
+class SimulationRerunRequest(VersionedRequest):
+    """A stored economy simulation's re-run on the worker's versions."""
+
+
+class ReportRerunRequest(VersionedRequest):
+    """A stored report's re-run on the worker's versions.
 
     Without ``force``, a re-run of a report created by key (economy,
     budget window or household) joins the report's run on those versions

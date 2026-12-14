@@ -40,8 +40,9 @@ and ends the process with a failure if the check runs for 15 minutes.
   stuck-run sweep fails the runs and household jobs nothing will finish.
   `InlineHouseholdJobStore` deletes the `household_jobs` rows of households
   given in the request (rows with no `household_id`) that finished before a
-  cutoff and whose country and versions are not those of the deployed
-  household function; each deployment from `main` runs it once the v2
+  cutoff and whose country and versions are not those of a household
+  function in the v2 default's app or in the app of the version before it;
+  each deployment from `main` runs it once the v2
   default has moved, with a cutoff ten minutes before it runs.
   `CliffResultStore` adds a simulation run's cliff calculation
   (`cliff_impacts`): a v2 worker whose call names one claims it and records

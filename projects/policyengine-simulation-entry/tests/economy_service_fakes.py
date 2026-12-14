@@ -24,7 +24,7 @@ from policyengine_simulation_entry.economy_submissions import (
 )
 from policyengine_simulation_entry.economy_workers import (
     EconomyWorker,
-    default_economy_worker,
+    economy_worker,
 )
 from policyengine_simulation_persistence import (
     CatalogDataset,
@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from policyengine_simulation_contract.stage12_manifest import V2WorkerVersion
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
     from policyengine_simulation_persistence import (
         EconomyRequest,
         KeyedEconomyReport,
@@ -113,7 +114,7 @@ def simulation_request(**changes: Any) -> EconomySimulationRequest:
 
 
 class FakeWorkers:
-    """The default worker's economy functions, or the lookup's failure.
+    """The requested worker's economy functions, or the lookup's failure.
 
     ``worker_version`` is the manifest's default worker; without it, the
     economy fixtures' worker.
@@ -128,10 +129,10 @@ class FakeWorkers:
         self.failure = failure
         self.worker_version = worker_version
 
-    def default_worker(self, country: str) -> EconomyWorker:
+    def worker(self, country: str, requested: RequestedVersions) -> EconomyWorker:
         if self.failure is not None:
             raise self.failure
-        return default_economy_worker(economy_manifest(self.worker_version), country)
+        return economy_worker(economy_manifest(self.worker_version), country, requested)
 
 
 def created_report(report: KeyedEconomyReport) -> FoundEconomyReport:

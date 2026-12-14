@@ -6,7 +6,13 @@ runs for the US and the UK, with a second US dataset that state regions use.
 
 from __future__ import annotations
 
-from household_fixtures import POLICYENGINE_VERSION, household_worker_version
+from typing import TYPE_CHECKING
+
+from household_fixtures import (
+    COUNTRY_PACKAGE_VERSIONS,
+    POLICYENGINE_VERSION,
+    household_worker_version,
+)
 from policyengine_simulation_contract.stage12_bundle import Stage12Dataset
 from policyengine_simulation_contract.stage12_manifest import (
     LOCAL_AREA_REPORTS_VERSION,
@@ -14,6 +20,9 @@ from policyengine_simulation_contract.stage12_manifest import (
     V2VersionManifest,
     V2WorkerVersion,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 STATE_DATASET = Stage12Dataset(
     identity="populace_us_2024_acs_local",
@@ -39,9 +48,13 @@ ROUTED_LOCAL_AREAS = LocalAreaReports(
 
 def economy_worker_version(
     policyengine_version: str = POLICYENGINE_VERSION,
+    *,
+    country_package_versions: Mapping[str, str] = COUNTRY_PACKAGE_VERSIONS,
 ) -> V2WorkerVersion:
     """Return a v2 worker whose US bundle also holds the state dataset."""
-    base = household_worker_version(policyengine_version)
+    base = household_worker_version(
+        policyengine_version, country_package_versions=country_package_versions
+    )
     countries = tuple(
         country.model_copy(update={"datasets": (*country.datasets, STATE_DATASET)})
         if country.country == "us"
