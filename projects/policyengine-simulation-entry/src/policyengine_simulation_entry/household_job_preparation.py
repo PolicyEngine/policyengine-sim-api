@@ -14,6 +14,9 @@ gives one (``InlineHouseholdCalculationRequest``):
   keeps the situation and parameter values as received in their own columns,
   and the calculation's options in ``request_data``.
 
+A job records the versions it runs on in columns of their own, so
+``request_data`` holds none of the versions the request named.
+
 Either raises HouseholdCalculationUnprocessableError for what the household
 contract refuses, each reason located at the request field it traces to, and
 HouseholdCalculationInternalError for a field the service built that the
@@ -41,6 +44,7 @@ from policyengine_simulation_entry.household_conversion import (
     household_situation,
     saved_spm_selection,
 )
+from policyengine_simulation_entry.requested_versions import REQUESTED_VERSION_FIELDS
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -54,8 +58,10 @@ if TYPE_CHECKING:
     from policyengine_simulation_entry.household_workers import HouseholdWorker
 
 
-# The request fields a job of a household given in the request keeps in
-# columns of their own, apart from its options.
+# The request fields a job keeps in columns of their own, apart from its
+# options: its versions, and for a household given in the request, the
+# household and its policy's values.
+_KEPT_VERSIONS: Final[set[str]] = set(REQUESTED_VERSION_FIELDS)
 _KEPT_DOCUMENTS: Final[set[str]] = {"household", "policy"}
 
 
@@ -214,7 +220,9 @@ def prepare_household_job(
             policy_id=request.policy_id,
             dynamic_id=request.dynamic_id,
             year=household.default_year,
-            request_data=request.model_dump(mode="json", exclude_unset=True),
+            request_data=request.model_dump(
+                mode="json", exclude_unset=True, exclude=_KEPT_VERSIONS
+            ),
             tax_benefit_model_version_id=inputs.catalog_version_id,
             country_package_version=worker.bundle.country_package_version,
             policyengine_version=worker.bundle.policyengine_version,
@@ -326,7 +334,9 @@ def prepare_inline_household_job(
             dynamic_id=None,
             year=request.year,
             request_data=request.model_dump(
-                mode="json", exclude_unset=True, exclude=_KEPT_DOCUMENTS
+                mode="json",
+                exclude_unset=True,
+                exclude=_KEPT_DOCUMENTS | _KEPT_VERSIONS,
             ),
             tax_benefit_model_version_id=catalog_version_id,
             country_package_version=worker.bundle.country_package_version,

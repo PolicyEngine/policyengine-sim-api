@@ -1,7 +1,8 @@
-"""The default v2 worker's household functions, and starting their calls.
+"""A v2 worker's household functions, and starting their calls.
 
-The household routes use only the v2 version manifest's default worker: the
-Modal application deployed for one .py version, which names each country's
+The household routes run a request on the v2 version manifest's worker for
+the .py version the request names, or on its default (``requested_versions``):
+the Modal application deployed for that version, which names each country's
 household function and the bundle it runs. A calculation's request carries
 that bundle, and the household function refuses any other. The manifest is a
 Modal Dict, read through the contract's ``V2ManifestLoader``. Each call starts
@@ -27,6 +28,8 @@ from policyengine_simulation_contract.household_execution import (
 )
 from policyengine_simulation_contract.stage12_manifest import V2ManifestLoader
 
+from policyengine_simulation_entry.requested_versions import requested_worker
+
 if TYPE_CHECKING:
     from uuid import UUID
 
@@ -35,9 +38,11 @@ if TYPE_CHECKING:
         V2VersionManifest,
     )
 
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
+
 
 class HouseholdFunctionUnavailableError(LookupError):
-    """The default v2 worker has no household function for the country."""
+    """The requested v2 worker has no household function for the country."""
 
 
 class VersionManifestUnavailableError(RuntimeError):
@@ -46,7 +51,7 @@ class VersionManifestUnavailableError(RuntimeError):
 
 @dataclass(frozen=True)
 class HouseholdWorker:
-    """A country's household function in the default worker, and its bundle."""
+    """A country's household function in one v2 worker, and its bundle."""
 
     application_name: str
     function_name: str
@@ -54,9 +59,9 @@ class HouseholdWorker:
 
 
 class HouseholdWorkerSource(Protocol):
-    """Find the default worker's household function (``ManifestHouseholdWorkers``)."""
+    """Find a requested worker's household function (``ManifestHouseholdWorkers``)."""
 
-    def default_worker(self, country: str) -> HouseholdWorker:
+    def worker(self, country: str, requested: RequestedVersions) -> HouseholdWorker:
         """Return the country's household function, or raise why there is none."""
         ...
 
@@ -106,20 +111,21 @@ class HouseholdRunCalculationCaller(Protocol):
         ...
 
 
-def default_household_worker(
-    manifest: V2VersionManifest, country: str
+def household_worker(
+    manifest: V2VersionManifest, country: str, requested: RequestedVersions
 ) -> HouseholdWorker:
-    """Return the manifest's default worker's household function for ``country``.
+    """Return the requested worker's household function for ``country``.
 
-    Raise HouseholdFunctionUnavailableError when it has none.
+    Raise RequestedVersionsRefusedError when no worker has the requested
+    versions, and HouseholdFunctionUnavailableError when that worker has no
+    household function for the country.
     """
-    version = manifest.default_version
-    worker = manifest.versions[version]
+    worker = requested_worker(manifest, country, requested)
     country_worker = worker.household_worker(country)
     if country_worker is None or country_worker.household_callable is None:
         msg = (
-            f"the default v2 worker, .py {version}, has no household function "
-            f"for {country}"
+            f"the v2 worker for .py {worker.bundle.policyengine_version} has no "
+            f"household function for {country}"
         )
         raise HouseholdFunctionUnavailableError(msg)
     return HouseholdWorker(
@@ -134,7 +140,7 @@ def default_household_worker(
 
 
 class ManifestHouseholdWorkers:
-    """Find household functions in the v2 version manifest's default worker.
+    """Find household functions in the v2 version manifest's workers.
 
     Each lookup reads the manifest, which is small, so a moved default is
     used at once. The loader keeps its last valid copy for a stored value
@@ -156,10 +162,10 @@ class ManifestHouseholdWorkers:
             )
         )
 
-    def default_worker(self, country: str) -> HouseholdWorker:
-        """Return the default worker's household function for ``country``.
+    def worker(self, country: str, requested: RequestedVersions) -> HouseholdWorker:
+        """Return the requested worker's household function for ``country``.
 
-        Raise HouseholdFunctionUnavailableError when it has none, and
+        Raise as ``household_worker`` does, and
         VersionManifestUnavailableError when the manifest cannot be read.
         """
         try:
@@ -168,7 +174,7 @@ class ManifestHouseholdWorkers:
         except Exception as error:
             msg = "the v2 version manifest could not be read"
             raise VersionManifestUnavailableError(msg) from error
-        return default_household_worker(manifest, country)
+        return household_worker(manifest, country, requested)
 
 
 class ModalHouseholdFunctionCaller:

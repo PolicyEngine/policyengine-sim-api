@@ -12,12 +12,13 @@ row. A calculation Modal refused is answered failed, and the next identical
 request starts another.
 
 It answers 404 for an unknown report or run, 409 for a run that failed or
-one on other versions than the default worker's, and 422 for a report that
-is not a household report or a calculation the household contract refuses;
-then nothing is written. The other answers are a household report re-run's: 400
-when a row the stored report names is missing, 503 with ``Retry-After``
-before any write, and the JSON 500, which says when the calculations
-may have been written.
+one on other versions than the worker's (``requested_versions``), and 422
+for a report that is not a household report or a calculation the household
+contract refuses; then nothing is written. The other answers are a household
+report re-run's: 400 when a row the stored report names is missing or no
+worker has the versions the request names, 503 with ``Retry-After`` before any
+write, and the JSON 500, which says when the calculations may have been
+written.
 """
 
 from __future__ import annotations
@@ -56,6 +57,9 @@ from policyengine_simulation_entry.household_run_calculation_api_models import (
 from policyengine_simulation_entry.household_run_calculations import (
     HouseholdRunCalculationsOutcomeUnknownError,
     ReportRunNotFoundError,
+)
+from policyengine_simulation_entry.requested_versions import (
+    REQUESTED_VERSIONS_REFUSED,
 )
 from policyengine_simulation_entry.route_support import observability_context
 
@@ -98,8 +102,9 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {
         "description": (
             "A row the stored report names, such as its household, policy or "
-            "dynamic, or the default worker's household function or catalog "
-            "version, is missing; nothing was written"
+            "dynamic, or the worker's household function or catalog "
+            f"version, is missing, {REQUESTED_VERSIONS_REFUSED}; nothing was "
+            "written"
         ),
         **ERROR_ANSWER,
     },
@@ -114,7 +119,7 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     409: {
         "description": (
             "The run failed (report_run_failed), or calculated on other "
-            "versions than the default worker's (report_run_not_current): "
+            "versions than the worker's (report_run_not_current): "
             "re-run the report first; or the stored report lacks a row its "
             "runs calculate on (rerun_not_supported). Nothing was written"
         ),

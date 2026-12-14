@@ -58,7 +58,7 @@ ARTIFACT_RETENTION: Final = timedelta(days=30)
 
 
 class DatasetNotInBundleError(LookupError):
-    """The default worker's bundle has no dataset with the catalog dataset's name."""
+    """The worker's bundle has no dataset with the catalog dataset's name."""
 
 
 @dataclass(frozen=True)
@@ -106,10 +106,7 @@ def bundle_dataset(worker: EconomyWorker, dataset_name: str) -> Stage12Dataset:
         None,
     )
     if dataset is None:
-        msg = (
-            f"the default v2 worker, .py {worker.version}, has no dataset "
-            f"{dataset_name}"
-        )
+        msg = f"the v2 worker for .py {worker.version} has no dataset {dataset_name}"
         raise DatasetNotInBundleError(msg)
     return dataset
 

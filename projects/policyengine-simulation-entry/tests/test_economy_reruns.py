@@ -32,7 +32,10 @@ from policyengine_simulation_contract.stage12_execution import (
     SimulationExecutionInput,
     Stage12InvocationContext,
 )
-from policyengine_simulation_entry.economy_api_models import ReportRerunRequest
+from policyengine_simulation_entry.economy_api_models import (
+    ReportRerunRequest,
+    SimulationRerunRequest,
+)
 from policyengine_simulation_entry.economy_submission_errors import (
     EconomyRecordNotFoundError,
     EconomyRerunConflictError,
@@ -88,7 +91,10 @@ def _rerun_report(service, request: ReportRerunRequest | None = None):
 def _rerun_simulation(service, simulation_id: UUID = SIMULATION_ID):
     return asyncio.run(
         service.rerun_simulation(
-            simulation_id, request_id="observed", observability_context=OBSERVED
+            simulation_id,
+            SimulationRerunRequest(),
+            request_id="observed",
+            observability_context=OBSERVED,
         )
     )
 

@@ -226,7 +226,7 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
         calculated is refused before anything is written. Raise as
         ``submit_budget_window`` does before writing anything.
         """
-        worker = await self._default_worker(request.country)
+        worker = await self._worker(request.country, request.requested_versions)
         options = request.options()
         spm = options.get("spm")
         economy_request = economy_request_for(request, worker)

@@ -362,36 +362,40 @@ def test_every_replaced_v2_app_stops_keeping_household_containers(capsys):
 
 
 @pytest.mark.parametrize(
-    "previous_name",
-    [v2_application_name(PREVIOUS), v2_application_name(PREVIOUS).upper()],
+    "listed_name",
+    [
+        v2_application_name(PRERELEASE),
+        v2_application_name(PRERELEASE).replace("rc1", "RC1"),
+    ],
     ids=["its name", "another letter case"],
 )
-def test_a_deploy_changes_nothing_for_the_version_api_v1_is_on(previous_name, capsys):
+def test_a_deploy_changes_nothing_for_the_version_api_v1_is_on(listed_name, capsys):
     """API v1 stays on the version before the default until it is upgraded.
 
     As in API v1, whose deployment steps touch no older version's app, its
     household containers keep running.
     """
+    deployed = "6.22.0"
     fake = FakeModal(
-        store=_manifest_store(versions=(OLDER, PREVIOUS, NEWEST), default=NEWEST),
+        store=_manifest_store(versions=(OLDER, PRERELEASE, deployed), default=deployed),
         app_list=_app_list(
-            _app(v2_application_name(NEWEST)),
-            _app(previous_name),
+            _app(v2_application_name(deployed)),
+            _app(listed_name),
             _app(v2_application_name(OLDER)),
         ),
-        classes=_both_classes(OLDER, PREVIOUS, NEWEST),
+        classes=_both_classes(OLDER, PRERELEASE, deployed),
     )
 
     assert _run(fake) == 0
 
-    changed = {lookup[0].casefold() for lookup in (*fake.lookups, *fake.class_lookups)}
-    assert changed == {v2_application_name(NEWEST), v2_application_name(OLDER)}
-    assert fake.classes_set_on(v2_application_name(NEWEST)) == [
+    changed = {lookup[0] for lookup in (*fake.lookups, *fake.class_lookups)}
+    assert changed == {v2_application_name(deployed), v2_application_name(OLDER)}
+    assert fake.classes_set_on(v2_application_name(deployed)) == [
         (class_name, {"min_containers": 1}) for class_name in HOUSEHOLD_CLASSES
     ]
     assert (
-        f"the version before the default, left as it is: "
-        f"{v2_application_name(PREVIOUS)}"
+        "the version before the default, left as it is: "
+        f"{v2_application_name(PRERELEASE)}"
     ) in capsys.readouterr().out
 
 

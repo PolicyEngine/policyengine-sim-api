@@ -231,7 +231,7 @@ def test_a_simulation_answers_201_with_its_record_and_run(client_for) -> None:
         ("/reports", {**REPORT_BODY, "report_id": str(RECORD_ID)}),
         ("/reports", {**REPORT_BODY, "label": ""}),
         ("/reports", {**REPORT_BODY, "year": 2201}),
-        ("/reports", {**REPORT_BODY, "policyengine_version": "6.17.1"}),
+        ("/reports", {**REPORT_BODY, "policyengine_version": ""}),
         ("/reports", {**REPORT_BODY, "reform": {"policy_id": "not-a-uuid"}}),
         ("/simulations", {**SIMULATION_BODY, "country": "fr"}),
         ("/simulations", {**SIMULATION_BODY, "region_code": "state ca"}),

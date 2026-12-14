@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 import pytest
-from household_fixtures import household_worker_version
+from household_fixtures import NO_VERSIONS, household_worker_version
 from policyengine_simulation_contract.household_execution import (
     MAXIMUM_PEOPLE,
     HouseholdExecutionRequest,
@@ -41,7 +41,7 @@ from policyengine_simulation_entry.household_workers import (
     HouseholdFunctionUnavailableError,
     HouseholdWorker,
     VersionManifestUnavailableError,
-    default_household_worker,
+    household_worker,
 )
 from policyengine_simulation_persistence import (
     DynamicWithoutValuesError,
@@ -65,6 +65,8 @@ from sqlalchemy.exc import OperationalError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
 
 JOB_ID = UUID("00000000-0000-4000-8000-0000000000aa")
 HOUSEHOLD_ID = UUID("00000000-0000-4000-8000-0000000000bb")
@@ -109,7 +111,9 @@ SAVED_SPM = {"scenario": "ce_trend", "geography_kind": "national"}
 DATABASE_ERROR = OperationalError("SELECT 1", {}, Exception("server closed"))
 
 
-def _manifest_worker(country: str) -> HouseholdWorker:
+def _manifest_worker(
+    country: str, requested: RequestedVersions = NO_VERSIONS
+) -> HouseholdWorker:
     """Return the country's household function in a manifest of one worker."""
     version = household_worker_version()
     manifest = V2VersionManifest(
@@ -117,7 +121,7 @@ def _manifest_worker(country: str) -> HouseholdWorker:
         default_version=version.bundle.policyengine_version,
         versions={version.bundle.policyengine_version: version},
     )
-    return default_household_worker(manifest, country)
+    return household_worker(manifest, country, requested)
 
 
 def _expected_policy_fields(reform: dict[str, dict[str, object]]) -> dict[str, object]:
@@ -126,17 +130,17 @@ def _expected_policy_fields(reform: dict[str, dict[str, object]]) -> dict[str, o
 
 
 class FakeWorkers:
-    """The default worker's household functions, or the lookup's failure."""
+    """The requested worker's household functions, or the lookup's failure."""
 
     def __init__(self, failure: Exception | None = None) -> None:
         self.failure = failure
         self.countries: list[str] = []
 
-    def default_worker(self, country: str) -> HouseholdWorker:
+    def worker(self, country: str, requested: RequestedVersions) -> HouseholdWorker:
         self.countries.append(country)
         if self.failure is not None:
             raise self.failure
-        return _manifest_worker(country)
+        return _manifest_worker(country, requested)
 
 
 @dataclass
@@ -511,12 +515,11 @@ async def test_without_spm_settings_or_a_saved_selection_none_is_sent():
             FakeStore(),
             FakeWorkers(
                 HouseholdFunctionUnavailableError(
-                    "the default v2 worker, .py 6.17.1, has no household "
-                    "function for us"
+                    "the v2 worker for .py 6.17.1 has no household function for us"
                 )
             ),
             "no_household_function",
-            "the default v2 worker, .py 6.17.1, has no household function for us",
+            "the v2 worker for .py 6.17.1 has no household function for us",
         ),
         (
             FakeStore(
@@ -526,7 +529,7 @@ async def test_without_spm_settings_or_a_saved_selection_none_is_sent():
             ),
             FakeWorkers(),
             "unknown_catalog_version",
-            "us has no catalog version for .py 6.17.1, the default v2 worker's version",
+            "us has no catalog version for .py 6.17.1, the v2 worker's version",
         ),
         (
             FakeStore(read_failure=UnknownHouseholdError("us has no household x")),

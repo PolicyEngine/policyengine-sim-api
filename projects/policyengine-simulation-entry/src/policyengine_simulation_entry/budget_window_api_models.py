@@ -33,6 +33,7 @@ from policyengine_simulation_entry.economy_api_models import (
     SimulationYear,
     omit_null_default,
 )
+from policyengine_simulation_entry.requested_versions import VersionedRequest
 
 BudgetWindowSize = Annotated[
     int,
@@ -44,7 +45,7 @@ BudgetWindowSize = Annotated[
 ]
 
 
-class BudgetWindowReportRequest(BaseModel):
+class BudgetWindowReportRequest(VersionedRequest):
     """A budget-window report: a baseline and a reform in each year of a window.
 
     ``year`` is the window's first year, and ``budget_window_size`` its
@@ -53,8 +54,6 @@ class BudgetWindowReportRequest(BaseModel):
     forecast scenario and geography; omit it, rather than sending null, to
     use the bundle's certified defaults.
     """
-
-    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     country: CountryId
     report_type: Literal["budget_window"]

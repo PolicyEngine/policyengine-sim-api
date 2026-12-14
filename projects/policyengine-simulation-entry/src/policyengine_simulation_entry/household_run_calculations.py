@@ -11,8 +11,9 @@ household, policy, dynamic, year and versions. ``HouseholdRunCalculationService`
    ``report_run_failed``): the report is re-run first. A pending, running or
    succeeded run gets extra calculations, and one failing after they started
    doesn't stop them;
-2. finds the v2 version manifest's default worker's household function for
-   the country, and refuses a run on other versions than that worker's
+2. finds the household function for the country of the v2 worker the request
+   names by .py version, or of the manifest's default
+   (``requested_versions``), and refuses a run on other versions than that worker's
    (409 ``report_run_not_current``): the report is re-run first, so an
    extra calculation always matches its run;
 3. reads, in one transaction, the stored household and each side's policy
@@ -78,8 +79,8 @@ from policyengine_simulation_entry.household_report_submissions import (
     CALL_START_TIMEOUT_SECONDS,
     HouseholdInputReads,
     database_unavailable,
-    default_report_worker,
     read_report_inputs,
+    requested_report_worker,
 )
 from policyengine_simulation_entry.household_run_calculation_api_models import (
     HouseholdRunCalculationsCreated,
@@ -274,7 +275,9 @@ class HouseholdRunCalculationService:
                 detail=f"Report run {report_run_id} failed. Re-run the report first.",
             )
         side_runs = _side_runs(stored, run)
-        worker = await default_report_worker(self._workers, stored.country)
+        worker = await requested_report_worker(
+            self._workers, stored.country, request.requested_versions
+        )
         current = RunVersions(
             country_package_version=worker.bundle.country_package_version,
             policyengine_version=worker.bundle.policyengine_version,
@@ -284,7 +287,8 @@ class HouseholdRunCalculationService:
                 code="report_run_not_current",
                 detail=(
                     f"Report run {report_run_id} calculated on other versions than "
-                    "the default worker's. Re-run the report first."
+                    f".py {current.policyengine_version} and its country "
+                    "package. Re-run the report first."
                 ),
             )
         inputs = await read_report_inputs(

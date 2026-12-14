@@ -5,8 +5,9 @@ household's ``default_year``, under a baseline policy and, optionally, a
 reform, each a stored policy or current law with, optionally, a stored
 dynamic. The Simulation Entrypoint reads the household, the policies and the
 dynamics from API v1's tables itself and
-calculates on the v2 version manifest's default worker; a request names no
-.py version, no year and no record ID. Its answers and their error codes
+calculates on the v2 worker of the .py version the request names, or on the
+default one (``requested_versions``); a request names no year and no record
+ID. Its answers and their error codes
 are an economy report's (``economy_api_models``), with the household codes
 ``unknown_household``, ``no_household_function`` and
 ``household_not_calculable``.
@@ -28,6 +29,7 @@ from policyengine_simulation_entry.economy_api_models import (
     ReportLabel,
     ReportVariables,
 )
+from policyengine_simulation_entry.requested_versions import VersionedRequest
 
 
 class _Request(BaseModel):
@@ -45,7 +47,7 @@ class HouseholdPolicyChoice(_Request):
     dynamic_id: UUID | None = None
 
 
-class HouseholdReportRequest(_Request):
+class HouseholdReportRequest(VersionedRequest):
     """A household report: one stored household under a baseline and a reform.
 
     ``reform`` is null, or omitted, for a report of the baseline alone. The

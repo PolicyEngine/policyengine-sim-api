@@ -1,4 +1,4 @@
-"""Finding the default v2 worker's household function for a country."""
+"""Finding a v2 worker's household function for a country."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import modal
 import pytest
 from household_fixtures import (
     BUNDLE_MANIFEST_SHA256,
+    NO_VERSIONS,
     POLICYENGINE_VERSION,
     household_worker_version,
     manifest_store,
@@ -22,12 +23,16 @@ from policyengine_simulation_entry.household_workers import (
     ModalHouseholdFunctionCaller,
     VersionManifestUnavailableError,
 )
+from policyengine_simulation_entry.requested_versions import (
+    RequestedVersions,
+    RequestedVersionsRefusedError,
+)
 
 
 def test_the_default_workers_household_function_and_bundle_are_used() -> None:
     workers = ManifestHouseholdWorkers(manifest_store(household_worker_version()))
 
-    worker = workers.default_worker("uk")
+    worker = workers.worker("uk", NO_VERSIONS)
 
     assert worker.application_name == v2_application_name(POLICYENGINE_VERSION)
     assert worker.function_name == "calculate_household_uk"
@@ -46,26 +51,71 @@ def test_a_newer_worker_is_not_used_until_it_is_the_default() -> None:
         )
     )
 
-    assert workers.default_worker("us").bundle.policyengine_version == "6.17.1"
+    assert workers.worker("us", NO_VERSIONS).bundle.policyengine_version == "6.17.1"
 
 
-def test_a_default_worker_without_the_countrys_household_function_says_so() -> None:
+def test_moving_the_default_does_not_change_a_named_versions_worker() -> None:
+    """API v1's requests stay on the version they name when a newer one deploys."""
+    api_v1s = household_worker_version("6.17.1")
+    newer = household_worker_version("6.18.0")
+    named = RequestedVersions(
+        policyengine_version="6.17.1", country_package_version="2.2.1"
+    )
+
+    before, after = (
+        ManifestHouseholdWorkers(manifest_store(*deployed)).worker("us", named)
+        for deployed in ((api_v1s, newer), (newer, api_v1s))
+    )
+
+    assert before == after
+    assert after.application_name == v2_application_name("6.17.1")
+
+
+@pytest.mark.parametrize(
+    ("named", "code", "detail"),
+    [
+        (
+            RequestedVersions(
+                policyengine_version="6.16.0", country_package_version="2.2.1"
+            ),
+            "unknown_policyengine_version",
+            "No v2 worker is deployed for .py 6.16.0.",
+        ),
+        (
+            RequestedVersions(
+                policyengine_version="6.17.1", country_package_version="2.1.0"
+            ),
+            "country_package_version_mismatch",
+            ".py 6.17.1 installs us package version 2.2.1, not 2.1.0.",
+        ),
+    ],
+    ids=["no worker", "another country package"],
+)
+def test_versions_no_worker_has_are_refused(named, code, detail) -> None:
+    workers = ManifestHouseholdWorkers(manifest_store(household_worker_version()))
+
+    with pytest.raises(RequestedVersionsRefusedError) as raised:
+        workers.worker("us", named)
+
+    assert (raised.value.code, str(raised.value)) == (code, detail)
+
+
+def test_a_worker_without_the_countrys_household_function_says_so() -> None:
     workers = ManifestHouseholdWorkers(
         manifest_store(household_worker_version(household_countries=("uk",)))
     )
 
     with pytest.raises(HouseholdFunctionUnavailableError) as raised:
-        workers.default_worker("us")
+        workers.worker("us", NO_VERSIONS)
 
     assert str(raised.value) == (
-        f"the default v2 worker, .py {POLICYENGINE_VERSION}, has no household "
-        "function for us"
+        f"the v2 worker for .py {POLICYENGINE_VERSION} has no household function for us"
     )
 
 
 def test_an_empty_manifest_store_is_unavailable() -> None:
     with pytest.raises(VersionManifestUnavailableError):
-        ManifestHouseholdWorkers({}).default_worker("us")
+        ManifestHouseholdWorkers({}).worker("us", NO_VERSIONS)
 
 
 class UnreachableStore:
@@ -83,7 +133,7 @@ class UnreachableStore:
 
 def test_an_unreachable_manifest_store_is_unavailable() -> None:
     with pytest.raises(VersionManifestUnavailableError):
-        ManifestHouseholdWorkers(UnreachableStore()).default_worker("us")
+        ManifestHouseholdWorkers(UnreachableStore()).worker("us", NO_VERSIONS)
 
 
 class FlakyStore:
@@ -109,11 +159,11 @@ def test_a_store_that_stops_answering_is_unavailable_even_after_a_read() -> None
     """Only an invalid stored manifest falls back to the last valid one."""
     store = FlakyStore(manifest_store(household_worker_version()))
     workers = ManifestHouseholdWorkers(store)
-    workers.default_worker("us")
+    workers.worker("us", NO_VERSIONS)
     store.reads_allowed = False
 
     with pytest.raises(VersionManifestUnavailableError):
-        workers.default_worker("us")
+        workers.worker("us", NO_VERSIONS)
 
 
 class FakeModalFunction:
@@ -238,7 +288,7 @@ async def test_a_household_calculation_starts_on_its_countrys_class_with_its_job
     looked_up_functions, _function = modal_functions
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("us")
+    ).worker("us", NO_VERSIONS)
 
     call_id = await ModalHouseholdFunctionCaller("staging").spawn(
         worker,
@@ -271,7 +321,7 @@ async def test_a_call_modal_gives_no_id_is_refused(modal_household_classes):
     household_class.method.call_id = None
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("uk")
+    ).worker("uk", NO_VERSIONS)
 
     with pytest.raises(RuntimeError, match="no call ID"):
         await ModalHouseholdFunctionCaller("staging").spawn(
@@ -289,7 +339,7 @@ async def test_a_household_call_is_started_without_resolving_the_class_first(
     _looked_up_classes, household_class = modal_household_classes
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("uk")
+    ).worker("uk", NO_VERSIONS)
 
     call_id = await ModalHouseholdFunctionCaller("staging").spawn(
         worker, {}, household_job_id=JOB_ID, observability_context=None
@@ -313,7 +363,7 @@ async def test_an_app_without_the_household_class_fails_the_call_and_starts_no_f
     household_class.deployed = False
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("uk")
+    ).worker("uk", NO_VERSIONS)
 
     with pytest.raises(modal.exception.NotFoundError, match=CLASS_NOT_FOUND):
         await ModalHouseholdFunctionCaller("staging").spawn(
@@ -337,9 +387,9 @@ async def test_a_household_callable_without_a_class_starts_as_a_function(
     looked_up_functions, function = modal_functions
     looked_up_classes, _household_class = modal_household_classes
     worker = dataclasses.replace(
-        ManifestHouseholdWorkers(
-            manifest_store(household_worker_version())
-        ).default_worker("us"),
+        ManifestHouseholdWorkers(manifest_store(household_worker_version())).worker(
+            "us", NO_VERSIONS
+        ),
         function_name="a_function_of_another_kind",
     )
 
@@ -376,7 +426,7 @@ async def test_a_failed_spawn_on_the_class_is_not_retried_on_a_function(
     household_class.method.spawn = SimpleNamespace(aio=refuse)
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("us")
+    ).worker("us", NO_VERSIONS)
 
     with pytest.raises(ConnectionError, match="refused"):
         await ModalHouseholdFunctionCaller("staging").spawn(
@@ -396,7 +446,7 @@ async def test_a_household_report_run_is_started_on_its_countrys_class_with_its_
     household_class.method.call_id = "fc-household-report-1"
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("uk")
+    ).worker("uk", NO_VERSIONS)
     payload = {"baseline": {"calculation_id": str(JOB_ID)}, "reform": None}
 
     call_id = await ModalHouseholdFunctionCaller("staging").start_report_run(
@@ -427,7 +477,7 @@ async def test_a_report_run_call_modal_gives_no_id_is_refused(modal_household_cl
     household_class.method.call_id = None
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("us")
+    ).worker("us", NO_VERSIONS)
 
     with pytest.raises(RuntimeError, match="no call ID"):
         await ModalHouseholdFunctionCaller("staging").start_report_run(
@@ -447,7 +497,7 @@ async def test_an_extra_calculation_is_started_on_its_countrys_class_with_its_ro
     household_class.method.call_id = "fc-extra-calculation-1"
     worker = ManifestHouseholdWorkers(
         manifest_store(household_worker_version())
-    ).default_worker("us")
+    ).worker("us", NO_VERSIONS)
     payload = {"calculation_id": str(CALCULATION_ID)}
 
     call_id = await ModalHouseholdFunctionCaller(

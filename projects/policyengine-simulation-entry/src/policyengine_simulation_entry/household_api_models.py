@@ -6,9 +6,11 @@ in the request, as API v1's ``/calculate`` takes them. For a stored household
 the Simulation Entrypoint reads the rows from API v1's tables itself and
 calculates the household's ``default_year``; for a household in the request it
 stores no household or policy and calculates the request's ``year``. Either
-runs on the v2 version manifest's default worker. Each submission creates a
-``household_jobs`` row, which a household function on Modal calculates; the
-read route returns it as it stands.
+runs on the v2 worker of the .py version the request names, or on the v2
+version manifest's default worker when it names none
+(``requested_versions``). Each submission creates a ``household_jobs`` row,
+which a household function on Modal calculates; the read route returns it as
+it stands.
 """
 
 from __future__ import annotations
@@ -36,11 +38,17 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from policyengine_simulation_entry.requested_versions import (
+    RequestedVersionsRefusalCode,
+    VersionedRequest,
+)
+
 # Why a submission is refused (400): a row it names, or the household
 # function it needs, does not exist, or its dynamic has no values this
 # release reads.
 HouseholdRefusalCode = Literal[
-    # The country has no catalog version for the default worker's .py version.
+    RequestedVersionsRefusalCode,
+    # The country has no catalog version for the worker's .py version.
     "unknown_catalog_version",
     "unknown_household",
     "unknown_policy",
@@ -49,7 +57,7 @@ HouseholdRefusalCode = Literal[
     # The dynamic has no parameter values this release reads, so it is not
     # applied as current law: the service's state, as for economy routes.
     "dynamic_without_values",
-    # The default worker has no household function for the country.
+    # The worker has no household function for the country.
     "no_household_function",
     # The database refused the job: a row it names was deleted after the reads.
     "missing_reference",
@@ -112,7 +120,7 @@ def _refuse_variables_with_every_variable(
     )
 
 
-class HouseholdCalculationRequest(BaseModel):
+class HouseholdCalculationRequest(VersionedRequest):
     """A stored household to calculate under one stored policy, or current law.
 
     It may also name a stored dynamic, whose model assumptions apply too.
@@ -121,7 +129,7 @@ class HouseholdCalculationRequest(BaseModel):
     ``dynamic_id`` (omitted or null for none) name API v1's rows of
     ``country``; the dynamic's values are applied with the policy's, and
     neither may set a parameter the other sets. The calculation is for the
-    household's ``default_year``, on the v2 version manifest's default worker.
+    household's ``default_year``.
     ``add_missing_variables`` adds every yearly, monthly and eternal variable
     the household lacks, as the Public API's ``/calculate-full`` does;
     ``variables`` instead lists the variables to calculate, each wherever the
@@ -134,8 +142,6 @@ class HouseholdCalculationRequest(BaseModel):
     household's saved selection, or, without one, the bundle's certified
     defaults; an explicit null is refused.
     """
-
-    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     country: CountryId
     household_id: UUID
@@ -177,7 +183,7 @@ class HouseholdCalculationRequest(BaseModel):
         return "spm" in self.model_fields_set
 
 
-class InlineHouseholdCalculationRequest(BaseModel):
+class InlineHouseholdCalculationRequest(VersionedRequest):
     """A household given in the request, to calculate under its own policy.
 
     ``household`` is the household situation as API v1's ``/calculate``
@@ -199,8 +205,6 @@ class InlineHouseholdCalculationRequest(BaseModel):
     omit it to use the bundle's certified defaults; an explicit null is
     refused.
     """
-
-    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     country: CountryId
     household: dict[str, JsonValue] = Field(

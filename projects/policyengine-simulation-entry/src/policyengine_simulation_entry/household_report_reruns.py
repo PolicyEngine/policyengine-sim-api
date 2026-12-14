@@ -6,8 +6,9 @@ current versions, and keeps every earlier run. The re-run service
 (``economy_reruns``) reads the stored report and hands a household report
 to ``HouseholdReportRerunService``, which:
 
-1. finds the v2 version manifest's default worker's household function for
-   the country;
+1. finds the household function for the country of the v2 worker the request
+   names by .py version, or of the manifest's default
+   (``requested_versions``);
 2. reads, in one transaction, the country's catalog version for that
    worker's .py version, its model, the stored household and each side's
    policy and dynamic values, and checks each side's household contract
@@ -95,6 +96,7 @@ if TYPE_CHECKING:
         HouseholdReportCreated,
     )
     from policyengine_simulation_entry.household_workers import HouseholdWorker
+    from policyengine_simulation_entry.requested_versions import RequestedVersions
 
 # How long one of the service's statements may run, as a household job's.
 STATEMENT_TIMEOUT_MILLISECONDS = 5_000
@@ -146,6 +148,7 @@ class HouseholdReportReruns(Protocol):
         stored: StoredHouseholdReport,
         *,
         force: bool,
+        requested: RequestedVersions,
         observability_context: dict[str, Any] | None,
         variables: Sequence[str] | None = None,
     ) -> HouseholdReportCreated:
@@ -163,6 +166,7 @@ class HouseholdReportRerunService(
         stored: StoredHouseholdReport,
         *,
         force: bool,
+        requested: RequestedVersions,
         observability_context: dict[str, Any] | None,
         variables: Sequence[str] | None = None,
     ) -> HouseholdReportCreated:
@@ -177,7 +181,7 @@ class HouseholdReportRerunService(
         at the stored report; a 503 for Modal's refusal names the new run as
         well as the report.
         """
-        worker = await self._default_worker(stored.country)
+        worker = await self._worker(stored.country, requested)
         inputs = await self._read_inputs(
             country=stored.country,
             household_id=stored.household_id,

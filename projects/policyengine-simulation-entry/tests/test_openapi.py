@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal, TypedDict, cast
 
 from policyengine_simulation_entry.app import create_app
+from policyengine_simulation_entry.requested_versions import REQUESTED_VERSION_FIELDS
 
 type HttpMethod = Literal["get", "post", "put", "patch", "delete"]
 
@@ -578,11 +579,12 @@ def test_economy_routes_name_their_operations():
     assert names[("POST", "/simulations")] == "create_simulation"
 
 
-def test_economy_requests_name_no_version_and_no_record_id():
-    """The service runs its default worker's version and chooses every ID."""
+def test_economy_requests_may_name_their_versions_and_no_record_id():
+    """The service runs the worker of the version named, and chooses every ID."""
     schemas = create_app().openapi()["components"]["schemas"]
 
     assert set(schemas["EconomyReportRequest"]["properties"]) == {
+        *REQUESTED_VERSION_FIELDS,
         "country",
         "report_type",
         "label",
@@ -596,6 +598,7 @@ def test_economy_requests_name_no_version_and_no_record_id():
         "data_source",
     }
     assert set(schemas["EconomySimulationRequest"]["properties"]) == {
+        *REQUESTED_VERSION_FIELDS,
         "country",
         "simulation_type",
         "year",

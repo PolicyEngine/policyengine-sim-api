@@ -48,6 +48,10 @@ from policyengine_simulation_entry.report_request_errors import ReportRequestRou
 from policyengine_simulation_entry.report_without_run_api_models import (
     ReportWithoutRunCreated,
 )
+from policyengine_simulation_entry.requested_versions import (
+    REQUESTED_VERSIONS_REFUSED,
+    REQUESTED_WORKER,
+)
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -72,9 +76,9 @@ _RESPONSES: dict[int | str, dict[str, Any]] = {
     },
     400: {
         "description": (
-            "A row the request names, or a function it needs, is missing, or "
-            "the catalog disagrees with the default worker; nothing was "
-            "written. The codes are POST /reports' own"
+            "A row the request names, or a function it needs, is missing, the "
+            f"catalog disagrees with the worker, {REQUESTED_VERSIONS_REFUSED}; "
+            "nothing was written. The codes are POST /reports' own"
         ),
         **_ERROR_ANSWER,
     },
@@ -152,8 +156,8 @@ def add_report_without_run_routes(
         summary="Create an economy, budget-window or household report without a run",
         description=(
             "Find or create a report and its simulations by the key POST "
-            "/reports uses, on the v2 version manifest's default worker's "
-            "catalog, with no run and no calculation started: a report found "
+            f"/reports uses, on the catalog of {REQUESTED_WORKER}, "
+            "with no run and no calculation started: a report found "
             "keeps whatever runs it has. The body is POST /reports' own. A "
             "report created this way gets its first run from POST /reports "
             "with the same body or from POST /reports/{report_id}/runs. "

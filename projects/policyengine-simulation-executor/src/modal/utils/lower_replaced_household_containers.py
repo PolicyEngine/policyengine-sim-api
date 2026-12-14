@@ -1,8 +1,10 @@
-"""Keep household containers running only in the v2 default's app.
+"""Keep household containers running only in two versions' v2 apps.
 
-The simulation service sends household calculations only to the v2 version
-manifest's default worker, and only to its household classes' methods
-(``HouseholdWorkerUS``, ``HouseholdWorkerUK``). A deploy of
+The simulation service sends a household calculation to the v2 worker of the
+.py version the request names, the one API v1 is deployed with. After a newer
+version deploys, that is the version before the v2 version manifest's default
+until API v1 is upgraded, and then the default. It calls only the household
+classes' methods (``HouseholdWorkerUS``, ``HouseholdWorkerUK``). A deploy of
 ``src/modal/v2_app.py`` gives each household class its environment's minimum
 container count (``src/modal/v2_household_scaling.py``; one in production).
 Apps deployed before the classes have only plain household functions of the
@@ -19,7 +21,9 @@ through Modal's ``Obj.update_autoscaler`` for a class and
    jobs can make it the default without deploying it again. For a class the
    default doesn't define, it sets the household function of the method's
    name instead; the default's functions are otherwise left as deployed;
-2. sets the minimum to 0 on the household classes and functions of every
+2. leaves the app of the version before the default as it is, so a deploy
+   changes nothing for the version API v1 is on;
+3. sets the minimum to 0 on the household classes and functions of every
    other deployed v2 app in the environment.
 
 A later ``modal deploy`` of an app gives its classes and functions the
@@ -29,6 +33,9 @@ deploy's minimums again.
   stored. ``modal app list`` must list it as deployed, or the list can't be
   trusted (another format, or another environment's), and nothing changes.
   No other app whose name matches it, ignoring letter case, is lowered.
+- **The version before the default** is the newest one in the manifest that is
+  older than the default (``version_before_default``), matched by its app's
+  name in the same way. One the list doesn't show changes nothing.
 - **The apps it lowers** are those ``modal app list --json`` lists as
   deployed under a v2 worker app's name (``policyengine-simulation-v2-py``
   and a version), including any whose deploy failed before the manifest
@@ -68,6 +75,7 @@ from policyengine_simulation_contract.stage12_manifest import (
     V2ManifestStore,
     assert_separate_manifest_names,
     read_v2_manifest,
+    version_before_default,
 )
 
 if TYPE_CHECKING:
@@ -184,8 +192,18 @@ class MinimumOutcome:
         return f"{line}: {self.detail}" if self.detail else line
 
 
-def default_application_name(store: V2ManifestStore) -> str:
-    """Return the name of the app the manifest's default worker runs in.
+@dataclass(frozen=True)
+class CalledApplications:
+    """The apps whose household containers stay running."""
+
+    # The default worker's app.
+    default: str
+    # The app of the version before the default; None when there is none.
+    before_default: str | None
+
+
+def called_applications(store: V2ManifestStore) -> CalledApplications:
+    """Return the apps of the manifest's default worker and of the version before it.
 
     Raises HouseholdContainerLoweringError when the manifest can't be read,
     isn't valid, or hasn't been published.
@@ -198,10 +216,18 @@ def default_application_name(store: V2ManifestStore) -> str:
     if manifest is None:
         msg = "the v2 version manifest has not been published"
         raise HouseholdContainerLoweringError(msg)
-    return manifest.versions[manifest.default_version].application_name
+    version_before = version_before_default(manifest)
+    return CalledApplications(
+        default=manifest.versions[manifest.default_version].application_name,
+        before_default=(
+            None
+            if version_before is None
+            else manifest.versions[version_before].application_name
+        ),
+    )
 
 
-def replaced_v2_applications(app_list: str, *, default_application: str) -> list[str]:
+def deployed_v2_applications(app_list: str, *, default_application: str) -> list[str]:
     """Return each deployed v2 worker app in ``app_list`` but the default's.
 
     ``app_list`` is what ``modal app list --json`` prints. The names come
@@ -217,7 +243,7 @@ def replaced_v2_applications(app_list: str, *, default_application: str) -> list
     if not isinstance(entries, list):
         msg = "modal app list did not print a JSON list"
         raise HouseholdContainerLoweringError(msg)
-    replaced: set[str] = set()
+    others: set[str] = set()
     default_listed = False
     for entry in entries:
         if not (
@@ -233,14 +259,14 @@ def replaced_v2_applications(app_list: str, *, default_application: str) -> list
         if name.casefold() == default_application.casefold():
             default_listed = True
         elif _V2_WORKER_APPLICATION.fullmatch(name):
-            replaced.add(name)
+            others.add(name)
     if not default_listed:
         msg = (
             f"modal app list does not list the v2 default's app "
             f"{default_application} as deployed, so the list can't be trusted"
         )
         raise HouseholdContainerLoweringError(msg)
-    return sorted(replaced)
+    return sorted(others)
 
 
 def planned_changes(
@@ -511,10 +537,11 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
     class_lookup: ClassLookup,
     report: Callable[[str], object] = print,
 ) -> int:
-    """Set the default's household classes, lower the rest; return the exit status.
+    """Set the default's household classes, lower the replaced; return the exit status.
 
-    Reads the default before listing the apps, and changes nothing unless
-    both could be read. Raises ValueError for a manifest name that is empty
+    The app of the version before the default is left as it is. Reads the
+    manifest before listing the apps, and changes nothing unless both could be
+    read. Raises ValueError for a manifest name that is empty
     or names the v1 routing state, or a negative ``default_min_containers``.
     """
     if default_min_containers < 0:
@@ -526,17 +553,23 @@ def lower_replaced_household_containers(  # noqa: PLR0913  # each Modal access i
     except Exception as error:
         msg = f"the v2 version manifest could not be opened: {error}"
         raise HouseholdContainerLoweringError(msg) from error
-    default_application = default_application_name(store)
-    applications = replaced_v2_applications(
-        list_apps(environment), default_application=default_application
+    called = called_applications(store)
+    others = deployed_v2_applications(
+        list_apps(environment), default_application=called.default
     )
-    report(f"the v2 default: {default_application}")
-    if not applications:
+    before_default = (called.before_default or "").casefold()
+    replaced = [name for name in others if name.casefold() != before_default]
+    report(f"the v2 default: {called.default}")
+    if len(replaced) < len(others):
+        report(
+            f"the version before the default, left as it is: {called.before_default}"
+        )
+    if not replaced:
         report("no replaced v2 app is deployed")
     outcomes = apply_changes(
         planned_changes(
-            default_application,
-            applications,
+            called.default,
+            replaced,
             default_min_containers=default_min_containers,
         ),
         environment=environment,
@@ -564,8 +597,9 @@ def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Set the v2 default's household classes to the environment's "
-            "minimum container count, and every other deployed v2 app's "
-            "household classes and functions to 0."
+            "minimum container count, leave the app of the version before the "
+            "default as it is, and set every other deployed v2 app's household "
+            "classes and functions to 0."
         )
     )
     parser.add_argument(

@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from economy_fixtures import STATE_DATASET, economy_manifest
 from economy_service_fakes import CATALOG, report_request
-from household_fixtures import POLICYENGINE_VERSION
+from household_fixtures import NO_VERSIONS, POLICYENGINE_VERSION
 from policyengine_simulation_contract.report_type import SINGLE_YEAR_REPORT_TYPE
 from policyengine_simulation_contract.stage12_execution import (
     ReportAggregate,
@@ -29,7 +29,7 @@ from policyengine_simulation_entry.economy_calculation_inputs import (
     simulation_run_calculation,
 )
 from policyengine_simulation_entry.economy_requests import calculation_scope
-from policyengine_simulation_entry.economy_workers import default_economy_worker
+from policyengine_simulation_entry.economy_workers import economy_worker
 from policyengine_simulation_entry.rerunnable_records import rerun_scope
 from policyengine_simulation_persistence import EconomyRequest
 
@@ -54,7 +54,7 @@ RUN_IDS = ReportRunIds(
 
 
 def _worker():
-    return default_economy_worker(economy_manifest(), "us")
+    return economy_worker(economy_manifest(), "us", NO_VERSIONS)
 
 
 def _scope(**changes) -> CalculationScope:

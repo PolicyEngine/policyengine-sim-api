@@ -23,6 +23,7 @@ from policyengine_simulation_contract.stage12_manifest import (
     v2_application_name,
     write_v2_manifest,
 )
+from policyengine_simulation_entry.requested_versions import RequestedVersions
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -31,6 +32,8 @@ POLICYENGINE_VERSION = "6.17.1"
 CORE_PACKAGE_VERSION = "3.33.3"
 COUNTRY_PACKAGE_VERSIONS = {"us": "2.2.1", "uk": "2.174.1"}
 BUNDLE_MANIFEST_SHA256 = "b" * 64
+# What a request naming no version asks for: the manifest's default worker.
+NO_VERSIONS = RequestedVersions(policyengine_version=None, country_package_version=None)
 
 
 def _country_bundle(country: str, package_version: str) -> Stage12CountryBundle:

@@ -84,6 +84,10 @@ from policyengine_simulation_entry.household_report_api_models import (
 )
 from policyengine_simulation_entry.report_api_models import ReportRequest
 from policyengine_simulation_entry.report_request_errors import ReportRequestRoute
+from policyengine_simulation_entry.requested_versions import (
+    REQUESTED_VERSIONS_REFUSED,
+    REQUESTED_WORKER,
+)
 from policyengine_simulation_entry.route_support import (
     log_unexpected_failure,
     observability_context,
@@ -129,12 +133,13 @@ FORBIDDEN_ANSWER = {
 }
 _REFUSED = {
     "description": (
-        "A row the request names, or a function it needs, is missing, or the "
-        "catalog disagrees with the default worker; nothing was written. "
+        "A row the request names, or a function it needs, is missing, the "
+        f"catalog disagrees with the worker, {REQUESTED_VERSIONS_REFUSED}; "
+        "nothing was written. "
         "unknown_region and unknown_dynamic name the caller's own region or "
         "dynamic, and unknown_dataset its region's dataset (a request names "
         "none); a household report's unknown_household and "
-        "no_household_function name its household and the default worker's "
+        "no_household_function name its household and the worker's "
         "household function; any other code is the service's state, such as "
         "a catalog version missing while a release deploys, "
         "dynamic_without_values (a stored dynamic with no parameter values this "
@@ -552,7 +557,7 @@ def _submission_routes(
         description=(
             "Find or create an economy report comparing a baseline and a "
             "reform simulation of one region's data for one year, by a key of "
-            "its definition, on the v2 version manifest's default worker: an "
+            f"its definition, on {REQUESTED_WORKER}: an "
             "identical request ends on the same report and run. The report's "
             "run on those versions that hasn't failed and wasn't forced is "
             "joined, with no new call; otherwise each side joins its "
@@ -585,7 +590,7 @@ def _submission_routes(
                     "The report the request ended on and its run: a report "
                     "(economy, budget window or household) found or created by "
                     "key, with its run (a window's: its window run) on the "
-                    "default worker's versions, joined (no new call) or created "
+                    "worker's versions, joined (no new call) or created "
                     "and started; with include_cliffs, each side's cliff "
                     "calculation and its status"
                 )
@@ -619,7 +624,7 @@ def _submission_routes(
         description=(
             "Find or create a standalone economy simulation of one region's "
             "data for one year under one stored policy and dynamic, by a key of "
-            "its definition, on the v2 version manifest's default worker, and "
+            f"its definition, on {REQUESTED_WORKER}, and "
             "join its run on those versions that hasn't failed and wasn't "
             "forced, or else create and start one."
         ),
@@ -630,7 +635,7 @@ def _submission_routes(
             201: {
                 "description": (
                     "The simulation the request ended on, found or created by "
-                    "key, and its run on the default worker's versions, joined "
+                    "key, and its run on the worker's versions, joined "
                     "(no new call) or created and started"
                 )
             },

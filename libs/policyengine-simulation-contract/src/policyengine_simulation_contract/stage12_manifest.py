@@ -79,6 +79,7 @@ __all__ = [
     "v2_application_name",
     "v2_manifest_copies",
     "validate_manifest_has_no_credentials",
+    "version_before_default",
     "write_v2_manifest",
 ]
 
@@ -144,6 +145,19 @@ def _is_newer(candidate: str, current: str | None) -> bool:
         return Version(candidate) > Version(current)
     except InvalidVersion:
         return False
+
+
+def version_before_default(manifest: V2VersionManifest) -> str | None:
+    """Return the newest version older than the default, by PEP 440; None for none.
+
+    After a newer .py version deploys, this is the version API v1 is still
+    deployed with, whose worker its requests name until API v1 is upgraded.
+    """
+    newest: str | None = None
+    for version in manifest.versions:
+        if _is_newer(manifest.default_version, version) and _is_newer(version, newest):
+            newest = version
+    return newest
 
 
 def schema_1_manifest_payload(
