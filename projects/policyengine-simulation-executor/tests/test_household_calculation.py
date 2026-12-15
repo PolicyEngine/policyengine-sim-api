@@ -162,7 +162,9 @@ def _stand_in_simulation(outcomes: dict[str, object], *, axis_points: int = 1):
         def get_population(self, plural: str) -> StandInPopulation:
             return self.populations[plural]
 
-        def calculate(self, variable_name: str, period: str):
+        def calculate(
+            self, variable_name: str, period: str, *, decode_enums: bool = False
+        ):
             outcome = outcomes[variable_name]
             if isinstance(outcome, Exception):
                 raise outcome
@@ -289,7 +291,9 @@ def test_values_keyed_by_month_are_calculated_for_their_months() -> None:
             super().__init__(**options)
             created.append(self.situation)
 
-        def calculate(self, variable_name: str, period: object):
+        def calculate(
+            self, variable_name: str, period: object, *, decode_enums: bool = False
+        ):
             calculated.append((variable_name, str(period)))
             return np.array([float(str(period)[-2:])])
 
