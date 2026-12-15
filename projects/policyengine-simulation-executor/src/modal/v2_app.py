@@ -421,6 +421,11 @@ class _V2CountryModelsLoadedBeforeSnapshot(_V2RandomReseededAfterRestore):
         preload_country_models(self.snapshot_countries)
         warm_up_first_calculation(self.snapshot_countries)
 
+    @modal.method()
+    def describe_container_start(self) -> dict[str, object]:
+        """Not built yet: answers nothing."""
+        return {}
+
 
 @app.cls(**_SEGMENT_WORKER_OPTIONS, enable_memory_snapshot=True)
 class SimulationSegmentWorkerUS(_V2CountryModelsLoadedBeforeSnapshot):

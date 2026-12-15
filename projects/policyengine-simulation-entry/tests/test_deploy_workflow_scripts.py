@@ -297,6 +297,12 @@ def test_candidate_fails_when_the_tag_is_not_deployed(fakes, tmp_path):
 
 V2_APPLICATION_NAME = "stage12-v2-application-name.sh"
 VALIDATE_V2_WORKERS = "stage12-validate-v2-workers.sh"
+TAKE_V2_WORKER_SNAPSHOTS = "stage12-take-v2-worker-snapshots.sh"
+V2_RELEASE_CHECK_STEP = (
+    "Validate installed bundles, secrets, datasets, and calculations"
+)
+V2_SNAPSHOT_STEP = "Take the worker classes' memory snapshots"
+V2_APPLICATION = "policyengine-simulation-v2-py6-25-2"
 CACHE_MANIFEST_SHA256 = "a" * 64
 UK_CACHE_MANIFEST_SHA256 = "b" * 64
 STAGE12_READY = "stage12-deployment-ready.sh"
@@ -448,6 +454,89 @@ def test_validate_v2_workers_requires_the_uk_cache_manifest_digest(fakes, tmp_pa
     assert result.returncode != 0
     assert "Stage 12 UK cache manifest digest required" in result.stderr
     assert output == ""
+    assert fakes.calls() == []
+
+
+def test_deploy_workflow_takes_the_worker_snapshots_after_the_release_check():
+    import yaml
+
+    jobs = yaml.safe_load(REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["deploy_stage12_v2"]["steps"]
+    step_names = [step.get("name") for step in steps]
+    release_check = steps[step_names.index(V2_RELEASE_CHECK_STEP)]
+
+    # Right after the release check, so the workers it starts are the ones
+    # the deployment has just checked.
+    snapshot_step = steps[step_names.index(V2_RELEASE_CHECK_STEP) + 1]
+    assert snapshot_step["name"] == V2_SNAPSHOT_STEP
+    assert snapshot_step["working-directory"] == (
+        "projects/policyengine-simulation-executor"
+    )
+    assert (
+        snapshot_step["env"]
+        == release_check["env"]
+        == {
+            "MODAL_TOKEN_ID": "${{ secrets.MODAL_TOKEN_ID }}",
+            "MODAL_TOKEN_SECRET": "${{ secrets.MODAL_TOKEN_SECRET }}",
+        }
+    )
+    assert snapshot_step["run"] == (
+        f"../../.github/scripts/{TAKE_V2_WORKER_SNAPSHOTS} "
+        '"${{ inputs.modal_environment }}" '
+        '"${{ steps.application.outputs.name }}"'
+    )
+
+
+def test_take_v2_worker_snapshots_calls_each_worker_class_of_the_application(
+    fakes,
+):
+    fakes.add("uv")
+
+    result = run_script(
+        TAKE_V2_WORKER_SNAPSHOTS, "main", V2_APPLICATION, env=fakes.env()
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert fakes.calls() == [
+        [
+            "uv",
+            "run",
+            "--frozen",
+            "python",
+            "-m",
+            "src.modal.utils.take_v2_worker_snapshots",
+            "--environment",
+            "main",
+            "--application-name",
+            V2_APPLICATION,
+        ]
+    ]
+
+
+def test_take_v2_worker_snapshots_fails_when_a_worker_class_call_fails(fakes):
+    fakes.add("uv", "exit 1\n")
+
+    result = run_script(
+        TAKE_V2_WORKER_SNAPSHOTS, "main", V2_APPLICATION, env=fakes.env()
+    )
+
+    assert result.returncode == 1
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ((), "Modal environment required"),
+        (("main",), "v2 application name required"),
+    ],
+)
+def test_take_v2_worker_snapshots_requires_its_arguments(fakes, arguments, message):
+    fakes.add("uv")
+
+    result = run_script(TAKE_V2_WORKER_SNAPSHOTS, *arguments, env=fakes.env())
+
+    assert result.returncode != 0
+    assert message in result.stderr
     assert fakes.calls() == []
 
 
