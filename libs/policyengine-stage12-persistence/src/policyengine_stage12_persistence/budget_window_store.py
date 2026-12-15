@@ -3,11 +3,11 @@
 A budget-window run is one calculation of a budget-window report; its years
 are report runs naming it and their year. The simulation service creates
 every year pending with no Modal call, then starts the first ones. When a
-year's coordinator ends its year, it starts the earliest years still
-waiting, so that at most ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` are under way at
-once. A failed year fails the window and every year still waiting, with no
-further years started, and once every year has succeeded the window is
-marked succeeded.
+year's coordinator begins, and again when it ends its year, it starts the
+earliest years still waiting, so that at most
+``BUDGET_WINDOW_MAX_RUNNING_YEARS`` are under way at once. A failed year
+fails the window and every year still waiting, with no further years
+started, and once every year has succeeded the window is marked succeeded.
 
 Each advance locks the budget-window run's row while it starts years and
 records their calls, so coordinators ending at once start each year once.
@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 
 # The most years of one budget window under way at once: running, or started
 # with a Modal call recorded and waiting for Modal to run it.
-BUDGET_WINDOW_MAX_RUNNING_YEARS = 4
+BUDGET_WINDOW_MAX_RUNNING_YEARS = 10
 
 # Each failure records a fixed code, then a summary that holds no
 # calculation detail; a failed year's own message stays on that year's run.
@@ -91,7 +91,7 @@ class YearStartDeferred(Exception):  # noqa: N818  # it names an outcome, not a 
 
     Raising it starts nothing more in this advance and fails nothing: the
     years stay waiting, and the coordinator of a year already under way
-    starts them when its year ends.
+    starts them when it begins, if it hasn't yet, or when its year ends.
     """
 
 
@@ -100,9 +100,9 @@ class YearStarter(Protocol):
 
     It raises when Modal refuses the call, or ``YearStartDeferred`` to leave
     the year waiting. A starter defers only once a year of the window is
-    under way, whose coordinator starts the waiting years when its year
-    ends; otherwise nothing starts them until the stuck-run sweep fails the
-    window as stalled.
+    under way, whose coordinator starts the waiting years when it begins, if
+    it hasn't yet, or when its year ends; otherwise nothing starts them until
+    the stuck-run sweep fails the window as stalled.
     """
 
     def __call__(self, year_to_start: YearToStart, /) -> str:

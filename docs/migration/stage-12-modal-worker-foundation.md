@@ -26,11 +26,11 @@ simulation submission or polling contracts.
   and reform are separate and start before either is awaited, an eligible
   report starts 40 region-group calculation calls. These are invocations;
   Modal may reuse a warm container for more than one invocation.
-- The report coordinator has a Modal `max_containers` value of 100, as many
-  reports at once as API v1's simulation worker runs: one US nationwide
-  district map's 51 state reports, three budget windows at four years
-  each, and 37 other reports. Each country-specific single-simulation
-  function has 200, both simulations of every coordinator call; the
+- The report coordinator has a Modal `max_containers` value of 118, more
+  reports at once than the 100 API v1's simulation worker runs: one US
+  nationwide district map's 51 state reports, three budget windows at ten
+  years each, and 37 other reports. Each country-specific single-simulation
+  function has 236, both simulations of every coordinator call; the
   simulation runs and cliff calculations the simulation service starts
   directly share those containers. Until the comparison path is removed,
   the comparison reports the simulation service starts for API v1
@@ -531,18 +531,20 @@ single-year report's runs, and the reverse.
   input and context from the first year's: only the year, its three runs, the
   artifact prefix (`report_run_artifact_prefix`) and the call's creation time
   differ.
-- **At most four at once.** `BudgetWindowStore.advance_window` locks the
+- **At most ten at once.** `BudgetWindowStore.advance_window` locks the
   window run's row, then starts the earliest waiting years (pending with no
-  call) until four are under way (running, or started with a call recorded),
+  call) until ten are under way (running, or started with a call recorded),
   recording each call while the year is still pending with no call. The lock
   makes advances that run at once start each year once; a year a duplicate
   call reaches is claimed by only one call.
 - **Each year's coordinator.** `coordinate_report` runs every call through
   `coordinate_window_year`. It looks the year's window up once, marks the
-  window running before the coordinator runs, and advances the window once the
-  coordinator returns, fails or is cancelled. The advance starts the next
-  years in the same application, by `ModalYearStarter`, or finishes the
-  window. A pre-emption advances nothing; the restarted call advances when it
+  window running and advances it before the coordinator runs, so that years
+  the simulation service left waiting start without waiting for a year to
+  end, and advances the window again once the coordinator returns, fails or
+  is cancelled. Each advance starts the next years in the same application,
+  by `ModalYearStarter`, or finishes the window. A pre-emption skips the
+  advance at the end; the restarted call advances when it begins and when it
   ends, even when it finds its year already finished. A report run outside any
   window makes no window writes, and no window write ever changes the year's
   own outcome.
@@ -559,9 +561,9 @@ single-year report's runs, and the reverse.
   when they have all ended, or as stalled (`budget_window_stalled`) when years
   are still waiting.
 
-The coordinator may run 100 calls at once (one US nationwide district map's
-51 state reports, three windows at four years, and 37 other reports), so
-each simulation worker may run 200. The US segment function's 1,000 holds
+The coordinator may run 118 calls at once (one US nationwide district map's
+51 state reports, three windows at ten years, and 37 other reports), so
+each simulation worker may run 236. The US segment function's 1,000 holds
 50 split US simulation calls at once, from reports, direct runs and cliff
 calculations alike.
 

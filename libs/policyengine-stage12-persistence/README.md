@@ -66,15 +66,15 @@ and ends the process with a failure if the check runs for 15 minutes.
 - **Budget windows** (`BudgetWindowStore`): `budget_window_runs`, one row per
   calculation of a budget-window report, whose years are report runs naming
   it and their year. The simulation service creates every year pending and
-  starts the first ones; each year's coordinator, when its year ends,
-  advances the window. An advance locks the window run's row, then fails the
-  window and its waiting years when a year failed, marks it succeeded when
-  every year succeeded, or starts the earliest waiting years until
-  `BUDGET_WINDOW_MAX_RUNNING_YEARS` (four) are under way, recording each
-  call while the year is still pending with no call. A year's coordinator
-  call marks its window running. The stuck-run sweep leaves a waiting year
-  to its window, fails the window of a year it fails, and settles a window
-  no year advances any more. The Modal worker role and the simulation
+  starts the first ones; each year's coordinator, when it begins and again
+  when its year ends, advances the window. An advance locks the window run's
+  row, then fails the window and its waiting years when a year failed, marks
+  it succeeded when every year succeeded, or starts the earliest waiting
+  years until `BUDGET_WINDOW_MAX_RUNNING_YEARS` (ten) are under way,
+  recording each call while the year is still pending with no call. A year's
+  coordinator call marks its window running. The stuck-run sweep leaves a
+  waiting year to its window, fails the window of a year it fails, and
+  settles a window no year advances any more. The Modal worker role and the simulation
   service's role may both advance a window.
 - **Household report runs** (`HouseholdReportRunStore`, a `ReportRunStore`):
   one household function call claims a household report run and each of

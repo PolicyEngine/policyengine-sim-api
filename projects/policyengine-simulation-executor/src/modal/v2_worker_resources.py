@@ -39,7 +39,7 @@ US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
     # Both simulations of every coordinator call that may run at once. The
     # simulation runs and cliff calculations the simulation service starts
     # directly share the same containers.
-    "max_containers": 200,
+    "max_containers": 236,
 }
 UK_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
     **US_SIMULATION_WORKER_RESOURCES,
