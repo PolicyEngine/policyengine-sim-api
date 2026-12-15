@@ -42,8 +42,9 @@ CONTAINER_START_METHOD = "describe_container_start"
 # coverage.
 CALLS_PER_CLASS = 6
 # The classes' shortest time limit, which Modal also applies to a container's
-# start, since they set no startup_timeout. A shorter one would fail a
-# deployment whose containers start slowly but do start.
+# start, since they set no startup_timeout. Each call holds its container for
+# 300 seconds before it answers, so a container has to start within 2,700
+# seconds for its call to answer in time.
 DEADLINE_SECONDS = min(
     resources["timeout"]
     for resources in (
@@ -70,6 +71,11 @@ def _spawn_calls(
             for _call in range(CALLS_PER_CLASS)
         )
     return spawned
+
+
+def _print(message: str) -> None:
+    """Print ``message`` at once: the step runs for minutes, its output piped."""
+    print(message, flush=True)
 
 
 def _answer_problem(answer: object, expected_version: str) -> str | None:
@@ -108,27 +114,29 @@ def take_worker_snapshots(environment: str, application_name: str) -> bool:
             # Once the deadline has passed, a call is only polled.
             answer = call.get(timeout=max(0.0, deadline - monotonic()))
         except Exception as error:  # noqa: BLE001  # every failure of one call is reported, then the others are waited for
-            print(f"::error::{label} failed: {type(error).__name__}: {error}")
+            _print(f"::error::{label} failed: {type(error).__name__}: {error}")
             succeeded = False
             continue
         problem = _answer_problem(answer, expected_version)
         if problem is not None:
-            print(f"::error::{label} {problem}")
+            _print(f"::error::{label} {problem}")
             succeeded = False
             continue
         task_id = answer["modal_task_id"]
         container_start = answer["container_start"]
         task_ids_by_class[class_name].add(task_id)
-        print(f"{label}: container {task_id} {container_start}, .py {expected_version}")
+        _print(
+            f"{label}: container {task_id} {container_start}, .py {expected_version}"
+        )
         if container_start == ContainerStart.NO_SNAPSHOT:
-            print(
+            _print(
                 f"::warning::{label}: container {task_id} started without a "
                 "memory snapshot (no_snapshot)"
             )
     for class_name in WORKER_CLASS_NAMES:
         container_count = len(task_ids_by_class[class_name])
         if container_count < CALLS_PER_CLASS:
-            print(
+            _print(
                 f"::warning::{class_name}: {container_count} distinct containers "
                 f"answered its {CALLS_PER_CLASS} calls"
             )

@@ -324,12 +324,14 @@ version. It writes no record and takes no container call number.
 The step prints each answer, and fails the deployment when a call fails,
 doesn't answer within 3,000 seconds (the classes' shortest time limit, which
 Modal also applies to a container's start) or names a .py version other than
-the bundle's. A `no_snapshot` answer, or fewer than six containers answering a
+the bundle's. Since each call holds its container for 300 seconds, a container
+has to start within 2,700 seconds for its call to answer in time. A `no_snapshot` answer, or fewer than six containers answering a
 class, prints a GitHub warning and doesn't fail it. Every deployment of the v2
 workers runs it, `stage12-deploy.yml`'s included. A container placed later on
-another machine type still takes a snapshot of its own. The 18 calls cost
-about $0.70 a deployment at Modal's list price, an estimate that leaves out
-each container's idle time before Modal stops it.
+another machine type still takes a snapshot of its own. The 18 calls' 300-second holds
+cost about $0.70 a deployment at Modal's list price, an estimate that leaves
+out the time each container takes to start and its idle time before Modal
+stops it.
 
 ### Household containers
 
