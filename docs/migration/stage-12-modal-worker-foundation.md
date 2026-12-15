@@ -545,9 +545,12 @@ single-year report's runs, and the reverse.
   is cancelled. Each advance starts the next years in the same application,
   by `ModalYearStarter`, or finishes the window. A pre-emption skips the
   advance at the end; the restarted call advances when it begins and when it
-  ends, even when it finds its year already finished. A report run outside any
-  window makes no window writes, and no window write ever changes the year's
-  own outcome.
+  ends, even when it finds its year already finished. A year whose own call
+  was never recorded (Modal accepted it after the simulation service stopped
+  waiting) still counts as waiting, so an advance before its claim may start
+  it again: the new call calculates the year and the first returns
+  `deduplicated`. A report run outside any window makes no window writes, and
+  a failed window write never changes the year's own outcome.
 - **The window's outcome.** A failed year, or a start Modal refuses, fails the
   window, its waiting years and their unstarted simulation runs, and no
   further year starts; years already started run to their end. A start whose
@@ -565,7 +568,9 @@ The coordinator may run 118 calls at once (one US nationwide district map's
 51 state reports, three windows at ten years, and 37 other reports), so
 each simulation worker may run 236. The US segment function's 1,000 holds
 50 split US simulation calls at once, from reports, direct runs and cliff
-calculations alike.
+calculations alike: one US national window at ten years starts 400 segment
+calls, so three at once start 1,200, and the segments beyond 1,000 wait,
+the wait counting against their simulation worker's timeout.
 
 ## Report output planning
 

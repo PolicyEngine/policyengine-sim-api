@@ -309,9 +309,11 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
         window failed because Modal refused a year, or didn't confirm the
         first in time; a later year not confirmed within the shared wait is
         left waiting. An advance that can't be written leaves the window pending:
-        the report exists, so it is answered as created, and a year Modal
-        started claims itself, while the stuck-run sweep fails a window no
-        year advances. ``rerun`` says the report existed before the window
+        the report exists, so it is answered as created. The coordinator of a
+        year Modal did start advances the window when it begins, starting the
+        years again under recorded calls, and the calls whose IDs weren't
+        recorded return ``deduplicated``; the stuck-run sweep fails a window
+        no year advances. ``rerun`` says the report existed before the window
         run, which the 503 then names.
         """
         start_year = _YearStarts(

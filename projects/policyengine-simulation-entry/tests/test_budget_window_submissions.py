@@ -416,7 +416,7 @@ def test_a_start_modal_does_not_confirm_in_time_is_refused() -> None:
 
 
 def test_a_window_whose_advance_cannot_be_written_is_answered_created() -> None:
-    # The rows exist; a year Modal started claims itself, and the stuck-run
+    # The rows exist; a year Modal started advances the window, and the stuck-run
     # sweep fails a window no year advances.
     store = FakeWindowStore()
     advancer = FakeAdvancer(

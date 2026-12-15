@@ -10,7 +10,8 @@ fails the window and every year still waiting, with no further years
 started, and once every year has succeeded the window is marked succeeded.
 
 Each advance locks the budget-window run's row while it starts years and
-records their calls, so coordinators ending at once start each year once.
+records their calls, so coordinators beginning or ending at once start
+each year once.
 The lock is held across those Modal calls; claims and the window's start
 are separate one-statement transactions that never wait on each other, so
 other years' coordinators wait only for the lock to be released.

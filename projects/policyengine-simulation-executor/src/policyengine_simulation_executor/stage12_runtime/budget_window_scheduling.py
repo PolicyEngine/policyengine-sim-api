@@ -11,7 +11,7 @@ claim starts the years the simulation service left waiting, when Modal
 didn't confirm their calls within its wait, without waiting for a year to
 end.
 
-Neither step changes the year's own outcome. A failed write is logged,
+A failed window write never changes the year's own outcome: it is logged,
 without the error's text, and the stuck-run sweep finishes a window that
 no year advances any more. A pre-emption or cancellation propagates, as
 everywhere in the coordinator.
@@ -133,9 +133,15 @@ def coordinate_window_year[CoordinatorResult](
     the restarted call advances when it begins and when it ends, even when
     it finds its year already finished. Advancing more than once is safe,
     because an advance starts only waiting years and never more than
-    ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` under way. A report run outside any
-    window, a call naming no report run, or a store that cannot be built
-    makes no window writes. When the lookup itself fails, nothing is marked
+    ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` under way. A year whose own call
+    was never recorded (Modal accepted it after the simulation service
+    stopped waiting, or the advance that started it couldn't be written)
+    still counts as waiting, so an advance before its claim, this call's or
+    another year's, may start it again and record the new call: this call's
+    claim is then refused and it returns ``deduplicated``, while the new
+    call calculates the year. A report run outside any window, a call
+    naming no report run, or a store that cannot be built makes no window
+    writes. When the lookup itself fails, nothing is marked
     or advanced before ``coordinate`` runs, and the window is looked up
     again once the year ends.
     """
@@ -275,7 +281,7 @@ def advance_window_of_year(
         return None
     if advance.started_years or advance.changed:
         logger.info(
-            "Budget-window run %s is %s after report run %s; started years %s",
+            "Budget-window run %s is %s, advanced by report run %s; started years %s",
             window_run_id,
             advance.status.value,
             report_run_id,

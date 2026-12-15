@@ -3,8 +3,8 @@
 Before a year's coordinator claims its report run, the window is marked
 running and advanced; when the year ends, the coordinator advances the
 window again. An advance starts the earliest waiting years in this
-coordinator's own Modal application, or finishes the window. Neither step
-ever changes the year's own outcome: a failure is logged.
+coordinator's own Modal application, or finishes the window. A failed window
+write never changes the year's own outcome: it is logged.
 """
 
 from __future__ import annotations
@@ -344,6 +344,44 @@ def test_a_year_starts_a_waiting_year_with_a_free_place_before_its_own_report_ru
         "advance",
     ]
     assert events[3] == ("spawn", waiting_year.run_ids.report_run_id)
+
+
+class FailingStartAdvance(RecordingWindows):
+    """A window whose advance fails once, before the year's report runs."""
+
+    def __init__(self, events):
+        super().__init__(events)
+        self.advances = 0
+
+    def advance_window(self, window_run_id, *, now, start_year=None):
+        self.advances += 1
+        if self.advances == 1:
+            self.events.append(("advance failed", window_run_id))
+            message = "database unavailable"
+            raise RuntimeError(message)
+        return super().advance_window(window_run_id, now=now, start_year=start_year)
+
+
+def test_a_failed_advance_at_the_start_leaves_the_year_to_run(caplog) -> None:
+    events = []
+
+    def coordinate():
+        events.append(("coordinate",))
+        return {"status": "succeeded"}
+
+    with caplog.at_level(logging.WARNING, logger=budget_window_scheduling.__name__):
+        result = _year_call(events, coordinate, windows=FailingStartAdvance(events))
+
+    assert result == {"status": "succeeded"}
+    assert [event[0] for event in events] == [
+        "window_of_year",
+        "start",
+        "advance failed",
+        "coordinate",
+        "advance",
+    ]
+    assert "RuntimeError" in caplog.text
+    assert "database unavailable" not in caplog.text
 
 
 @pytest.mark.parametrize(
