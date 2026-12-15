@@ -41,6 +41,10 @@ Every known difference from the Public API is listed here:
   ``/calculate-full``). The stored-household route words a household it
   cannot read, and any other failure except an SPM error, with the household
   and policy IDs, which a household function does not have.
+- A ``GeographyConflictError`` anywhere in the cause or context chain of an
+  error raised while building or calculating the simulation fails the
+  calculation with the code ``geography_conflict`` and the resolver's own
+  message. It is never written as an uncalculated null value.
 - A request the contract's models reject, such as a group without
   ``members``, never reaches this module; the caller reports it.
 """
@@ -244,6 +248,59 @@ def _spm_failure(error: BaseException) -> _CalculationFailedError | None:
     )
 
 
+def _find_geography_conflict(error: BaseException) -> BaseException | None:
+    """Return a ``GeographyConflictError`` linked to ``error``, if any.
+
+    The walk follows both ``__cause__`` and ``__context__`` from every
+    exception it reaches, depth first with each cause before its context, so a
+    conflict that is only the context of an error raised from an unrelated
+    cause is found. Its first path takes each cause, else each context, so
+    when that path holds a conflict, that conflict is the one returned. Each
+    exception is visited once, so a looping chain ends. It ignores
+    ``__suppress_context__`` on purpose: ``raise X from Y`` sets that flag, and
+    the conflict this walk exists to find can be exactly that suppressed
+    context.
+    """
+    seen: set[int] = set()
+    pending: list[BaseException] = [error]
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if type(current).__name__ == "GeographyConflictError":
+            return current
+        pending.extend(
+            linked
+            for linked in (current.__context__, current.__cause__)
+            if linked is not None
+        )
+    return None
+
+
+def _is_geography_conflict(error: BaseException) -> bool:
+    """Return True if a ``GeographyConflictError`` is linked to ``error``.
+
+    ``error`` itself counts, as does any exception reachable from it through
+    causes and contexts.
+    """
+    return _find_geography_conflict(error) is not None
+
+
+def _geography_conflict_failure(
+    error: BaseException,
+) -> _CalculationFailedError | None:
+    """Report a ``GeographyConflictError`` linked to ``error`` in its own words.
+
+    The geography resolver raises it for geography inputs that conflict or
+    name an unknown code. Returns None when none is linked to ``error``.
+    """
+    conflict = _find_geography_conflict(error)
+    if conflict is None:
+        return None
+    return _failure("geography_conflict", str(conflict))
+
+
 def _invalid_household_failure(
     error: SituationParsingError,
 ) -> _CalculationFailedError:
@@ -309,17 +366,27 @@ def _serialize_scalar(value: object) -> object:
     return value
 
 
+def _serialize_enum_item(value: object) -> str:
+    if isinstance(value, Enum):
+        return value.name
+    if isinstance(value, bytes):
+        return value.decode("utf-8")
+    return str(value)
+
+
 def _serialize_axis_values(
     result: Any,  # noqa: ANN401  # a NumPy array or EnumArray from the country model
     value_type: type,
     entity_index: int,
     entity_count: int,
 ) -> list[object]:
-    if value_type == Enum:
+    if value_type == Enum and hasattr(result, "decode_to_str"):
         result = result.decode_to_str()
     entity_values: list[object] = (
         result.reshape((-1, entity_count)).T[entity_index].tolist()
     )
+    if value_type == Enum:
+        return [_serialize_enum_item(value) for value in entity_values]
     if value_type is float:
         return [_serialize_float(value) for value in entity_values]
     if value_type is str:
@@ -333,7 +400,9 @@ def _serialize_entity_value(
     entity_index: int,
 ) -> object:
     if value_type == Enum:
-        return result.decode()[entity_index].name
+        if hasattr(result, "decode"):
+            return result.decode()[entity_index].name
+        return _serialize_enum_item(result[entity_index])
     if value_type is float:
         return _serialize_float(result[entity_index])
     if value_type is str:
@@ -465,6 +534,8 @@ class _HouseholdSimulation:
             try:
                 self._calculate_value(requested)
             except Exception as error:
+                if _is_geography_conflict(error):
+                    raise
                 detail = household_spm_error_detail(error)
                 # A chosen measurement reports its missing inputs. An
                 # inherited one leaves its dependants uncalculated, but only
@@ -530,9 +601,13 @@ def _build_household_simulation(
     try:
         simulation = _create_simulation(model, prepared, policy)
     except SituationParsingError as error:
-        raise _invalid_household_failure(error) from error
+        failure = _geography_conflict_failure(error) or _invalid_household_failure(
+            error
+        )
+        raise failure from error
     except Exception as error:
-        raise _unexpected_failure(error) from error
+        failure = _geography_conflict_failure(error) or _unexpected_failure(error)
+        raise failure from error
     return _HouseholdSimulation(
         simulation=simulation,
         household=json.loads(json.dumps(prepared.situation)),
@@ -564,10 +639,15 @@ def _calculate_under_policy(
                 simulation.simulation, prepared.spm_selection
             )
         except SituationParsingError as error:
-            failure = _spm_failure(error) or _invalid_household_failure(error)
+            failure = (
+                _geography_conflict_failure(error)
+                or _spm_failure(error)
+                or _invalid_household_failure(error)
+            )
             raise failure from error
         except Exception as error:
-            raise _unexpected_failure(error) from error
+            failure = _geography_conflict_failure(error) or _unexpected_failure(error)
+            raise failure from error
     return HouseholdCalculationOutput(
         country=request.country,
         bundle=bundle,
@@ -684,10 +764,11 @@ def calculate_household(
     """Calculate one household under the request's policy.
 
     Returns the calculated household, or a typed failure for a request for
-    another bundle, an unusable SPM selection, unrecognized inputs, a household
-    the country model cannot build, or any other calculation error. Raises
-    ValueError when ``required_country`` is set and the request names another
-    country; a household function calculates its own country only.
+    another bundle, an unusable SPM selection, unrecognized inputs, conflicting
+    geography inputs, a household the country model cannot build, or any other
+    calculation error. Raises ValueError when ``required_country`` is set and
+    the request names another country; a household function calculates its own
+    country only.
     """
     if required_country is not None and request.country != required_country:
         msg = f"this function calculates {required_country} households only"
