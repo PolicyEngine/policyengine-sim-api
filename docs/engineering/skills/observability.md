@@ -365,6 +365,11 @@ opens, so a call that fails or is preempted carries them too.
 | `container_start` | `restored_from_snapshot`: the container was restored from a memory snapshot, so it started with the country models, or a household class's household model, loaded. `took_snapshot`: Modal took the snapshot from this container, after the snapshot hook loaded the models in it. `no_snapshot`: the container neither took a snapshot nor was restored from one. That is every container of a plain function, which has no snapshot hook (`run_budget_window_batch`), and a worker class container that Modal started without snapshots, whose hook loaded the models before its first call. |
 | `container_call_number` | The call's place among the container's calls that opened their operation: 1 for the first, 2 for the second, and so on. A call counts even when reading or setting these attributes fails. |
 
+A deployment's calls of the v2 simulation worker classes'
+`describe_container_start` (`src/modal/utils/take_v2_worker_snapshots.py`)
+answer the same `container_start` value, but open no operation and take no
+call number, so a report's first call in such a container is number 1.
+
 How a call tells them apart, in Modal 1.6.4:
 
 - **Before the snapshot:** Modal runs the workers' snapshot hook

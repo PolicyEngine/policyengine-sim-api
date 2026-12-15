@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import importlib
 import sys
+import time
 
 import pytest
 from conftest import NoOpObservabilityRuntime
@@ -407,3 +408,63 @@ def test_a_failure_to_record_the_snapshot_hook_still_loads_the_models(
     assert _call_worker(worker_method, method_name) == WORKER_RESULT
     [call_attributes] = attributes_by_call
     assert call_attributes["container_start"] == "no_snapshot"
+
+
+# Each container start the deployment's calls of ``describe_container_start``
+# can find: whether Modal started the container with snapshots enabled,
+# whether it was restored into another container, and the start it reports.
+DESCRIBED_CONTAINER_STARTS = [
+    (True, False, "took_snapshot"),
+    (True, True, "restored_from_snapshot"),
+    (False, False, "no_snapshot"),
+]
+
+
+@pytest.mark.parametrize("described_start", DESCRIBED_CONTAINER_STARTS)
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
+def test_describe_container_start_holds_the_container_then_says_how_it_started(
+    v2_app, monkeypatch, method_name, described_start
+):
+    snapshots_enabled, restored, expected_start = described_start
+    held_seconds: list[float] = []
+    monkeypatch.setattr(time, "sleep", held_seconds.append)
+    worker_method = _worker_after_snapshot_hook(
+        v2_app, monkeypatch, method_name, snapshots_enabled=snapshots_enabled
+    )
+    if restored:
+        _restore_into_another_container(monkeypatch, worker_method)
+    worker = worker_method.__self__
+
+    answer = worker.describe_container_start()
+
+    # A Modal method of every worker class, so a deployment can call it.
+    assert type(worker).describe_container_start in (
+        v2_app.modal.lifecycle_hooks.methods
+    )
+    assert answer == {
+        "modal_task_id": RESTORED_TASK_ID if restored else SNAPSHOT_TASK_ID,
+        "container_start": expected_start,
+        "policyengine_version": v2_app.RESOLVED_BUNDLE.bundle.policyengine_version,
+    }
+    # It holds its container for 300 seconds, so the deployment's other calls
+    # of the class need containers of their own.
+    assert held_seconds == [300]
+
+
+@pytest.mark.parametrize("method_name", WORKER_METHOD_NAMES)
+def test_describe_container_start_is_no_container_call_and_records_nothing(
+    v2_app, monkeypatch, method_name
+):
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    worker_method = _worker_after_snapshot_hook(v2_app, monkeypatch, method_name)
+    attributes_by_call = _record_call_attributes(v2_app, monkeypatch)
+
+    worker_method.__self__.describe_container_start()
+
+    # It configures no observability runtime, so it writes no record.
+    assert attributes_by_call == []
+    # A report's first call in the container is still number 1.
+    assert _call_worker(worker_method, method_name) == WORKER_RESULT
+    [call_attributes] = attributes_by_call
+    assert call_attributes["container_start"] == "took_snapshot"
+    assert call_attributes["container_call_number"] == 1

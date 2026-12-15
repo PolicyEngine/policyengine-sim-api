@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import os
 import random
+import time
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -149,6 +150,9 @@ modal_worker_database_secret = modal.Secret.from_name(
 )
 report_run_writer_secrets = [*worker_secrets, modal_worker_database_secret]
 _CONTAINER_CALLS = ContainerCalls()
+# How long a deployment's describe_container_start call holds its worker
+# container before it answers.
+CONTAINER_START_HOLD_SECONDS = 300
 
 
 def _validate(country: CountryId) -> dict:
@@ -406,7 +410,9 @@ class _V2CountryModelsLoadedBeforeSnapshot(_V2RandomReseededAfterRestore):
 
     Every container restored from the snapshot starts with the loaded models
     in memory. The hook also runs one warm-up calculation of the worker's
-    country in a container Modal snapshots (``v2_snapshot_warm_up``).
+    country in a container Modal snapshots (``v2_snapshot_warm_up``). Each
+    deployment calls ``describe_container_start`` so Modal takes the
+    snapshots before the first report.
     """
 
     # The image's own country: a failed import of one country's models can't
@@ -420,6 +426,24 @@ class _V2CountryModelsLoadedBeforeSnapshot(_V2RandomReseededAfterRestore):
         _CONTAINER_CALLS.try_record_snapshot_hook()
         preload_country_models(self.snapshot_countries)
         warm_up_first_calculation(self.snapshot_countries)
+
+    @modal.method()
+    def describe_container_start(self) -> dict[str, object]:
+        """Hold this container, then say how it started; calculates nothing.
+
+        Called by each deployment (``src/modal/utils/take_v2_worker_snapshots.py``):
+        a call makes Modal start a container of the class, which takes a
+        snapshot when none exists. It holds the container for
+        ``CONTAINER_START_HOLD_SECONDS``, so the deployment's other calls need
+        containers of their own. No container call: it writes no record, and a
+        report's first call here is still number 1.
+        """
+        time.sleep(CONTAINER_START_HOLD_SECONDS)
+        return {
+            "modal_task_id": os.environ.get("MODAL_TASK_ID"),
+            "container_start": _CONTAINER_CALLS.container_start().value,
+            "policyengine_version": RESOLVED_BUNDLE.bundle.policyengine_version,
+        }
 
 
 @app.cls(**_SEGMENT_WORKER_OPTIONS, enable_memory_snapshot=True)
