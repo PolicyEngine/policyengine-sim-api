@@ -308,26 +308,28 @@ def test_a_coordinator_stopped_while_preparing_its_report(
     interruption, expected_status
 ) -> None:
     report_runs = FakeReportRuns()
+    invoker = RunWorkerInvoker(report_runs, FakeArtifacts())
 
     def stopped(_report):
         raise interruption
 
     with pytest.raises(interruption):
-        _coordinate(
-            report_runs,
-            RunWorkerInvoker(report_runs, FakeArtifacts()),
-            output_plan_resolver=stopped,
-        )
+        _coordinate(report_runs, invoker, output_plan_resolver=stopped)
+    invoker.executor.shutdown(wait=True)
 
     run = report_runs.report_runs[REPORT_RUN_ID]
     assert run.status is expected_status
     if expected_status is RunStatus.FAILED:
         assert run.error_message.startswith("report_cancelled: ")
-    # Either way its simulation runs are left as they were.
-    assert all(
-        not simulation_run.writes
-        for simulation_run in report_runs.simulation_runs.values()
-    )
+    # Either way its workers started before it prepared the report, and
+    # finish: other report runs, or the restarted call, may wait for them.
+    assert invoker.events == ["spawn:baseline", "spawn:reform"]
+    for simulation_run in report_runs.simulation_runs.values():
+        assert simulation_run.status is RunStatus.SUCCEEDED
+        assert simulation_run.writes == [
+            "claim_simulation_run",
+            "complete_simulation_run",
+        ]
 
 
 class StartedWorkerCalls(TimeoutInvoker):
