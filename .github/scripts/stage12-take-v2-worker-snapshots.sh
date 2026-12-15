@@ -3,7 +3,7 @@
 # their memory snapshots before the first report: six calls of
 # describe_container_start on each class, all at once, each holding its
 # container for 300 seconds. Fails when a call fails, doesn't answer within
-# 3,000 seconds, or names another .py version.
+# 3,000 seconds, answers in another form, or names another .py version.
 # Usage: stage12-take-v2-worker-snapshots.sh <modal-environment> <v2-application-name>
 # Run from projects/policyengine-simulation-executor.
 # Required env vars: MODAL_TOKEN_ID, MODAL_TOKEN_SECRET (read by the Modal client).

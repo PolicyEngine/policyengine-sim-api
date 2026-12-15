@@ -108,7 +108,7 @@ def modal_fakes(monkeypatch) -> FakeModal:
     return fakes
 
 
-def _fail_one_call(modal_fakes: FakeModal, class_name: str, index: int, change):
+def _change_one_call(modal_fakes: FakeModal, class_name: str, index: int, change):
     """Make the call ``index`` of ``class_name`` behave as ``change`` sets it."""
     # Wrap the current lookup, so a test can change several calls.
     original_from_name = modal_fakes.Cls.from_name
@@ -192,7 +192,7 @@ def test_the_calls_share_one_deadline_of_the_classes_shortest_time_limit(
         call.seconds_to_answer = 100.0
 
     for class_name in WORKER_CLASS_NAMES:
-        _fail_one_call(modal_fakes, class_name, 0, answer_after_100_seconds)
+        _change_one_call(modal_fakes, class_name, 0, answer_after_100_seconds)
     exit_status = _run_main(monkeypatch)
 
     assert snapshots.DEADLINE_SECONDS == 3_000
@@ -217,7 +217,7 @@ def test_a_failed_call_makes_the_exit_status_1(
     def fail(call):
         call.error = RuntimeError("container failed to start")
 
-    _fail_one_call(modal_fakes, class_name, 2, fail)
+    _change_one_call(modal_fakes, class_name, 2, fail)
 
     exit_status = _run_main(monkeypatch)
 
@@ -237,7 +237,7 @@ def test_a_call_that_does_not_answer_by_the_deadline_makes_the_exit_status_1(
     def answer_too_late(call):
         call.seconds_to_answer = 3_001.0
 
-    _fail_one_call(modal_fakes, "SimulationWorkerUK", 0, answer_too_late)
+    _change_one_call(modal_fakes, "SimulationWorkerUK", 0, answer_too_late)
 
     exit_status = _run_main(monkeypatch)
 
@@ -260,7 +260,7 @@ def test_an_answer_naming_another_py_version_makes_the_exit_status_1(
     def answer_from_another_version(call):
         call.answer = {**call.answer, "policyengine_version": "0.0.1"}
 
-    _fail_one_call(
+    _change_one_call(
         modal_fakes, "SimulationSegmentWorkerUS", 4, answer_from_another_version
     )
 
@@ -293,7 +293,7 @@ def test_an_answer_of_another_shape_makes_the_exit_status_1(
         else:
             call.answer = answer
 
-    _fail_one_call(modal_fakes, "SimulationWorkerUS", 1, answer_otherwise)
+    _change_one_call(modal_fakes, "SimulationWorkerUS", 1, answer_otherwise)
 
     exit_status = _run_main(monkeypatch)
 
@@ -307,7 +307,7 @@ def test_a_container_started_without_a_snapshot_prints_a_warning_and_passes(
     def answer_without_snapshot(call):
         call.answer = {**call.answer, "container_start": "no_snapshot"}
 
-    _fail_one_call(modal_fakes, "SimulationWorkerUS", 0, answer_without_snapshot)
+    _change_one_call(modal_fakes, "SimulationWorkerUS", 0, answer_without_snapshot)
 
     exit_status = _run_main(monkeypatch)
 
@@ -328,7 +328,7 @@ def test_fewer_than_six_containers_for_a_class_prints_a_warning_and_passes(
     def answer_from_the_first_container(call):
         call.answer = {**call.answer, "modal_task_id": "ta-SimulationWorkerUK-0"}
 
-    _fail_one_call(
+    _change_one_call(
         modal_fakes, "SimulationWorkerUK", 5, answer_from_the_first_container
     )
 

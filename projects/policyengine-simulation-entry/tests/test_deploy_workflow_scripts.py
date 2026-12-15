@@ -469,6 +469,8 @@ def test_deploy_workflow_takes_the_worker_snapshots_after_the_release_check():
     # the deployment has just checked.
     snapshot_step = steps[step_names.index(V2_RELEASE_CHECK_STEP) + 1]
     assert snapshot_step["name"] == V2_SNAPSHOT_STEP
+    # No if: or continue-on-error: a class that can't start fails the job.
+    assert set(snapshot_step) == {"name", "working-directory", "env", "run"}
     assert snapshot_step["working-directory"] == (
         "projects/policyengine-simulation-executor"
     )
@@ -487,9 +489,7 @@ def test_deploy_workflow_takes_the_worker_snapshots_after_the_release_check():
     )
 
 
-def test_take_v2_worker_snapshots_calls_each_worker_class_of_the_application(
-    fakes,
-):
+def test_take_v2_worker_snapshots_runs_the_module_with_its_arguments(fakes):
     fakes.add("uv")
 
     result = run_script(

@@ -323,8 +323,8 @@ version. It writes no record and takes no container call number.
 
 The step prints each answer, and fails the deployment when a call fails,
 doesn't answer within 3,000 seconds (the classes' shortest time limit, which
-Modal also applies to a container's start) or names a .py version other than
-the bundle's. Since each call holds its container for 300 seconds, a container
+Modal also applies to a container's start), answers in another form or names a
+.py version other than the bundle's. Since each call holds its container for 300 seconds, a container
 has to start within 2,700 seconds for its call to answer in time. A `no_snapshot` answer, or fewer than six containers answering a
 class, prints a GitHub warning and doesn't fail it. Every deployment of the v2
 workers runs it, `stage12-deploy.yml`'s included. A container placed later on
