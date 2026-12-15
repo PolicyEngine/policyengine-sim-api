@@ -692,6 +692,18 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: ../../.github/scripts/stage12-validate-v2-workers.sh "${{ inputs.modal_environment }}" "${{ steps.stage12_cache.outputs.manifest_digest }}" "${{ steps.stage12_cache_uk.outputs.manifest_digest }}"
 
+      # Modal takes a worker class's memory snapshot only when it starts a
+      # container of the class, so without this step the first reports after
+      # a deployment wait for it. Six calls per class, each holding its
+      # container for 300 seconds, start containers on several machine types;
+      # a class that can't start fails the deployment.
+      - name: Take the worker classes' memory snapshots
+        working-directory: projects/policyengine-simulation-executor
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: ../../.github/scripts/stage12-take-v2-worker-snapshots.sh "${{ inputs.modal_environment }}" "${{ steps.application.outputs.name }}"
+
       - name: Retain worker validation for manifest publication
         uses: actions/upload-artifact@v7
         with:
