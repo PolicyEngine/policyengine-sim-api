@@ -1,9 +1,10 @@
 """The stuck-run sweep finishes budget windows that their years no longer advance.
 
 A budget window's years are report runs naming its budget-window run. Each
-year's coordinator starts the next waiting years and marks the window when
-its year ends; when the sweep fails a year instead, it fails the window
-too, and it settles a window that no year is advancing any more.
+year's coordinator starts waiting years when it begins, and starts the next
+waiting years and marks the window when its year ends; when the sweep fails
+a year instead, it fails the window too, and it settles a window that no
+year is advancing any more.
 """
 
 from __future__ import annotations

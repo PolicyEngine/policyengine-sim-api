@@ -547,9 +547,9 @@ single-year report's runs, and the reverse.
   advance at the end; the restarted call advances when it begins and when it
   ends, even when it finds its year already finished. A year whose own call
   was never recorded (Modal accepted it after the simulation service stopped
-  waiting) still counts as waiting, so an advance before its claim may start
-  it again: the new call calculates the year and the first returns
-  `deduplicated`. A report run outside any window makes no window writes, and
+  waiting, or the advance that started it couldn't be written) still counts
+  as waiting, so an advance before its claim may start it again: the new
+  call calculates the year and the first returns `deduplicated`. A report run outside any window makes no window writes, and
   a failed window write never changes the year's own outcome.
 - **The window's outcome.** A failed year, or a start Modal refuses, fails the
   window, its waiting years and their unstarted simulation runs, and no

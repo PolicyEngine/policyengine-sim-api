@@ -500,8 +500,9 @@ def test_the_v2_coordinator_runs_each_call_as_a_window_year(monkeypatch) -> None
 
     def window_year(coordinate, *, payload, context, windows, observability_context):
         result = coordinate()
-        # As the wrapper does, the next years' trace is captured once the
-        # year's coordinator returns, while its operation is still open.
+        # As the wrapper does when the year ends (and before the year's
+        # report runs), the next years' trace is captured while the
+        # coordinator's operation is still open.
         received.append((payload, context, observability_context()))
         return result
 

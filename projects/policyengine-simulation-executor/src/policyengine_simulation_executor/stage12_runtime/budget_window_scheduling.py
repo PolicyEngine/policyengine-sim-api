@@ -152,23 +152,23 @@ def coordinate_window_year[CoordinatorResult](
     lookup = _window_lookup(window_store, report_run_id)
     if lookup.read and lookup.window_run_id is None:
         return coordinate()
-    if lookup.read:
-        start_window_of_year(window_store, report_run_id)
+
+    def advance() -> None:
         _advance_window(
             window_store, report_run_id, lookup, payload, context, observability_context
         )
+
+    if lookup.read:
+        start_window_of_year(window_store, report_run_id)
+        advance()
     try:
         result = coordinate()
     except KeyboardInterrupt:
         raise
     except BaseException:
-        _advance_window(
-            window_store, report_run_id, lookup, payload, context, observability_context
-        )
+        advance()
         raise
-    _advance_window(
-        window_store, report_run_id, lookup, payload, context, observability_context
-    )
+    advance()
     return result
 
 
