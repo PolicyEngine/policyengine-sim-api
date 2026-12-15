@@ -1,12 +1,12 @@
-"""The v2 functions run as many reports at once as API v1.
+"""The v2 functions run at least as many reports at once as API v1.
 
-API v1's simulation worker runs 100 reports at once, each in one container.
-A v2 report takes one coordinator call, which waits for up to two simulation
-calls, and a US national simulation call waits for one segment call per
-region group. A US nationwide report's congressional district map runs one
-report per state, the 50 states and DC, and a budget window runs at most
-``BUDGET_WINDOW_MAX_RUNNING_YEARS`` years at once, each year one coordinator
-call.
+API v1's simulation worker runs 100 reports at once, each in one container;
+the v2 coordinator runs 118. A v2 report takes one coordinator call, which
+waits for up to two simulation calls, and a US national simulation call
+waits for one segment call per region group. A US nationwide report's
+congressional district map runs one report per state, the 50 states and DC,
+and a budget window runs at most ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` years at
+once, each year one coordinator call.
 
 Until the comparison path is removed, the comparison reports the simulation
 service starts for API v1 requests take some of the coordinator's containers.
@@ -49,7 +49,7 @@ def test_the_coordinator_holds_a_district_map_three_windows_and_other_reports(
         == STATE_REPORTS_PER_DISTRICT_MAP
         + WINDOWS_AT_ONCE * BUDGET_WINDOW_MAX_RUNNING_YEARS
         + OTHER_REPORTS
-        == 100
+        == 118
     )
 
 
@@ -63,7 +63,7 @@ def test_each_simulation_worker_holds_both_simulations_of_every_coordinator(
         assert (
             functions[worker]["max_containers"]
             == SIMULATIONS_PER_REPORT * coordinators
-            == 200
+            == 236
         )
 
 
