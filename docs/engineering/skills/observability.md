@@ -164,6 +164,13 @@ resolution records its own `stage12_country_model_load`,
 operations inside it. The other planning operations include the `country`
 attribute.
 
+A report run's coordinator starts its workers before these operations: it
+reads its simulation runs and records a `stage12_child_dispatch` span for
+each worker it starts, and only then enters
+`stage12_coordinator_preparation`, which covers the planning operations and
+the check of each reused simulation run's output. Its workers are given
+their simulations without an output plan and plan them themselves.
+
 ### Annual job stage durations
 
 `run_simulation` records client-visible job stages (see

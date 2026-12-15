@@ -4,10 +4,13 @@ The simulation service creates the report run and its baseline and reform
 simulation runs, or names runs other report runs share, starts the
 coordinator with the report run's ID, and records the coordinator's call on
 the report run. The coordinator claims the report run under its own Modal
-call ID, reuses the stored output of each simulation run that already
-succeeded, starts a worker for each run pending with no call, naming the run
-that worker claims under its own call ID, and waits for each run another call
-holds (``shared_simulation_runs``). It then aggregates both outputs and
+call ID and reads its simulation runs. It starts a worker for each run
+pending with no call, naming the run that worker claims under its own call
+ID, and waits for each run another call holds (``shared_simulation_runs``).
+Each worker is given the report's own simulation and plans its outputs
+itself, so the workers start before the coordinator loads the country model
+to plan what the report reads. The coordinator then reuses the stored output
+of each simulation run that already succeeded, aggregates both outputs and
 completes the report run with its result rows. No call creates or claims an
 evaluation record.
 
@@ -72,7 +75,6 @@ from .reused_outputs import (
     for_role,
     require_shared_population,
     reused_outputs,
-    simulations_to_calculate,
 )
 from .run_sweep import modal_call_state
 from .shared_simulation_runs import (
@@ -90,7 +92,6 @@ if TYPE_CHECKING:
 
     from policyengine_observability import ObservabilityRuntime
     from policyengine_simulation_contract.stage12_execution import (
-        PlannedSimulationExecutionInput,
         ReportRunIds,
         SimulationExecutionInput,
         Stage12InvocationContext,
@@ -348,10 +349,16 @@ class ReportRunCoordination(CoordinationCore):
         return self.run_ids.simulation_run_id(SimulationRole(role))
 
     def run(self) -> dict[str, Any]:
-        """Reuse or calculate both simulations, aggregate them, record the result.
+        """Calculate or reuse both simulations, aggregate them, record the result.
 
         A report asking for cliff impacts is refused first
         (``cliff_impacts_unavailable``), before any run is read or started.
+        Each simulation run that hasn't succeeded is then refused if it
+        failed, and otherwise gets its worker, or is waited for, before the
+        coordinator loads the country model to plan what the report reads.
+        Only then is each succeeded run's output checked against that plan.
+        A report whose planning or check fails leaves the workers it started
+        to finish their runs, which later reports reuse.
         """
         if self.report.baseline.options.get("include_cliffs") is True:
             raise Stage12InputError(
@@ -360,14 +367,23 @@ class ReportRunCoordination(CoordinationCore):
                 "simulation runs don't store the cliff columns. Ask with "
                 "include_cliffs false.",
             )
+        self.run_states = {
+            role.value: self.writer.get_simulation_run(
+                self.run_ids.simulation_run_id(role)
+            )
+            for role in ROLES
+        }
+        calculated = self._simulations_to_calculate()
+        self._require_unfailed(calculated)
+        for simulation in calculated:
+            if self._calculated_as_the_baseline(simulation):
+                continue
+            self._start_or_wait(simulation)
         with self.stage_scope(Stage.STAGE12_COORDINATOR_PREPARATION):
             output_plan, planned_simulations = self.plan_simulations()
             self.read_plan = output_plan
-            self.run_states = {
-                role.value: self.writer.get_simulation_run(
-                    self.run_ids.simulation_run_id(role)
-                )
-                for role in ROLES
+            self.simulations = {
+                simulation.role.value: simulation for simulation in planned_simulations
             }
             self.reused = reused_outputs(
                 planned_simulations,
@@ -377,18 +393,9 @@ class ReportRunCoordination(CoordinationCore):
                 span=self.span,
                 read_plan=output_plan,
             )
-        self.simulations = {
-            simulation.role.value: simulation for simulation in planned_simulations
-        }
         self.descriptors.update(
             {role: output.descriptor for role, output in self.reused.items()}
         )
-        calculated = simulations_to_calculate(planned_simulations, self.reused)
-        self._require_unfailed(calculated)
-        for simulation in calculated:
-            if self._calculated_as_the_baseline(simulation):
-                continue
-            self._start_or_wait(simulation)
         # Every worker has been started, and every run another call holds is
         # waited for, before the coordinator observes them together through
         # nonblocking result probes.
@@ -423,9 +430,26 @@ class ReportRunCoordination(CoordinationCore):
         """
         return self.stored_output_plan(simulation)
 
-    def _calculated_as_the_baseline(
-        self, simulation: PlannedSimulationExecutionInput
-    ) -> bool:
+    def _simulations_to_calculate(self) -> tuple[SimulationExecutionInput, ...]:
+        """Return, in order, the report's own simulations whose runs haven't succeeded.
+
+        A succeeded run's stored output stands in for its simulation
+        (``reused_outputs``); each other run is calculated, by this
+        coordinator's worker or by the call that holds it.
+        """
+        return tuple(
+            simulation
+            for simulation in (self.report.baseline, self.report.reform)
+            if self.run_states[simulation.role.value].status is not RunStatus.SUCCEEDED
+        )
+
+    def _own_simulation(self, role: str) -> SimulationExecutionInput:
+        """Return the report's own ``role`` simulation, as its worker is given it."""
+        if role == SimulationRole.BASELINE.value:
+            return self.report.baseline
+        return self.report.reform
+
+    def _calculated_as_the_baseline(self, simulation: SimulationExecutionInput) -> bool:
         """Whether ``simulation`` is a reform whose run is the baseline's run.
 
         A report run naming one simulation run on both sides starts one
@@ -448,7 +472,7 @@ class ReportRunCoordination(CoordinationCore):
         )
 
     def _require_unfailed(
-        self, simulations: Sequence[PlannedSimulationExecutionInput]
+        self, simulations: Sequence[SimulationExecutionInput]
     ) -> None:
         """Raise before any worker starts if a run to calculate already failed."""
         for simulation in simulations:
@@ -473,7 +497,7 @@ class ReportRunCoordination(CoordinationCore):
             ),
         )
 
-    def _start_or_wait(self, simulation: PlannedSimulationExecutionInput) -> None:
+    def _start_or_wait(self, simulation: SimulationExecutionInput) -> None:
         """Start the run's worker, or wait for the call that already holds it.
 
         A run pending with no call is started here, whichever report run it
@@ -481,7 +505,8 @@ class ReportRunCoordination(CoordinationCore):
         worker that finds it held returns ``deduplicated``. A run pending or
         running under a call is another report run's worker's, or an earlier
         attempt's, and is waited for, never cancelled or released
-        (``shared_simulation_runs``).
+        (``shared_simulation_runs``). ``simulation`` is the report's own,
+        without an output plan: the worker plans it.
         """
         role = simulation.role.value
         holder_id = self.run_states[role].modal_call_id
@@ -504,8 +529,8 @@ class ReportRunCoordination(CoordinationCore):
         """Return how Modal's state of a call is read, by default the sweep's way."""
         return self.dependencies.call_state or modal_call_state
 
-    def _start_worker(self, simulation: PlannedSimulationExecutionInput) -> None:
-        """Start the worker that claims the simulation's run.
+    def _start_worker(self, simulation: SimulationExecutionInput) -> None:
+        """Start the worker that claims the simulation's run, and plans it.
 
         A failed start fails the report run (``Stage12ExecutionError``) and
         leaves the run pending with no call, for another report run naming
@@ -539,7 +564,7 @@ class ReportRunCoordination(CoordinationCore):
         return self.dependencies.output_files or CloudStorageOutputFiles()
 
     def _require_recorded(
-        self, simulations: Sequence[PlannedSimulationExecutionInput]
+        self, simulations: Sequence[SimulationExecutionInput]
     ) -> None:
         """Raise unless each calculated run succeeded with its worker's output."""
         for simulation in simulations:
@@ -568,9 +593,10 @@ class ReportRunCoordination(CoordinationCore):
 
         A waited-for run that succeeded is read from its stored file and
         checked, as a reused run is. One left pending with no call gets this
-        coordinator's own worker. A worker of this coordinator that found its
-        run held by another call returns a ``deduplicated`` summary; the
-        coordinator then waits for that run instead.
+        coordinator's own worker, given the report's own simulation. A worker
+        of this coordinator that found its run held by another call returns a
+        ``deduplicated`` summary; the coordinator then waits for that run
+        instead.
         """
         if isinstance(result, WaitedRunSucceeded):
             simulation = self.simulations[role]
@@ -596,7 +622,7 @@ class ReportRunCoordination(CoordinationCore):
             self.reused[role] = reused
             return reused.descriptor
         if isinstance(result, WaitedRunUnstarted):
-            self._start_worker(self.simulations[role])
+            self._start_worker(self._own_simulation(role))
             return None
         if isinstance(result, dict) and result.get("deduplicated"):
             logger.warning(

@@ -224,10 +224,14 @@ class CoordinationCore:
 
     def spawn_child(
         self,
-        simulation: PlannedSimulationExecutionInput,
+        simulation: SimulationExecutionInput,
         context: Mapping[str, Any],
     ) -> ChildCall:
-        """Start the simulation's worker with ``context``; return its call."""
+        """Start the simulation's worker with ``context``; return its call.
+
+        ``simulation`` is sent as given: a report run's own simulation, which
+        its worker plans, or a comparison run's planned one.
+        """
         with self.span(
             Stage.STAGE12_CHILD_DISPATCH,
             {"simulation_role": simulation.role.value},

@@ -440,13 +440,3 @@ def _read_output(
             "the one recorded for it.",
         )
     return stored.output_uri, digest, payload
-
-
-def simulations_to_calculate(
-    simulations: Sequence[PlannedSimulationExecutionInput],
-    reused: Mapping[str, ReusedSimulationOutput],
-) -> tuple[PlannedSimulationExecutionInput, ...]:
-    """Return, in order, the simulations no reused output stands in for."""
-    return tuple(
-        simulation for simulation in simulations if simulation.role.value not in reused
-    )

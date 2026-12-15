@@ -10,6 +10,7 @@ from policyengine_simulation_contract.stage12_execution import (
     ComparisonRunLifecycleStatus,
     ComparisonSimulationRecord,
     PlannedSimulationExecutionInput,
+    SimulationExecutionInput,
     Stage12InvocationContext,
 )
 from policyengine_simulation_observability.log_records import log_extra
@@ -153,7 +154,7 @@ def cancel_pending_simulations(
 
 
 def simulation_failure_attributes(
-    simulation: PlannedSimulationExecutionInput,
+    simulation: SimulationExecutionInput,
 ) -> dict[str, object]:
     """Return the telemetry attributes that identify a failed simulation."""
     return {
