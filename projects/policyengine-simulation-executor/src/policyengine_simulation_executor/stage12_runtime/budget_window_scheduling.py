@@ -2,13 +2,16 @@
 
 A budget window's years are report runs naming its budget-window run. The
 simulation service creates every year and starts the first ones. A year's
-coordinator call marks the window running before it claims its year and,
-once the year has ended, advances the window: it starts the earliest waiting years
-in its own Modal application, so that at most ``BUDGET_WINDOW_MAX_RUNNING_YEARS``
-are under way, or marks the window failed or succeeded (see
-``BudgetWindowStore``).
+coordinator call marks the window running and advances it before it claims
+its year, and advances it again once the year has ended. Each advance starts
+the earliest waiting years in the call's own Modal application, so that at
+most ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` are under way, or marks the window
+failed or succeeded (see ``BudgetWindowStore``). The advance before the
+claim starts the years the simulation service left waiting, when Modal
+didn't confirm their calls within its wait, without waiting for a year to
+end.
 
-Neither step changes the year's own outcome. A failed write is logged,
+A failed window write never changes the year's own outcome: it is logged,
 without the error's text, and the stuck-run sweep finishes a window that
 no year advances any more. A pre-emption or cancellation propagates, as
 everywhere in the coordinator.
@@ -123,17 +126,24 @@ def coordinate_window_year[CoordinatorResult](
     """Run one coordinator call, starting and advancing its year's window.
 
     A call naming a report run looks its window up once. A window's year
-    marks the window running before ``coordinate`` runs, and advances it
-    once ``coordinate`` returns, raises or is cancelled, starting waiting
-    years in this application. A pre-emption advances nothing: Modal runs
-    the call again, and the restarted call advances when it ends, even when
+    marks the window running and advances it before ``coordinate`` runs,
+    and advances it again once ``coordinate`` returns, raises or is
+    cancelled; each advance starts waiting years in this application. A
+    pre-emption skips the second advance: Modal runs the call again, and
+    the restarted call advances when it begins and when it ends, even when
     it finds its year already finished. Advancing more than once is safe,
     because an advance starts only waiting years and never more than
-    ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` under way. A report run outside any
-    window, a call naming no report run, or a store that cannot be built
-    makes no window writes. When the lookup
-    itself fails, nothing is marked and the window is looked up again once
-    the year ends.
+    ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` under way. A year whose own call
+    was never recorded (Modal accepted it after the simulation service
+    stopped waiting, or the advance that started it couldn't be written)
+    still counts as waiting, so an advance before its claim, this call's or
+    another year's, may start it again and record the new call: this call's
+    claim is then refused and it returns ``deduplicated``, while the new
+    call calculates the year. A report run outside any window, a call
+    naming no report run, or a store that cannot be built makes no window
+    writes. When the lookup itself fails, nothing is marked
+    or advanced before ``coordinate`` runs, and the window is looked up
+    again once the year ends.
     """
     report_run_id = report_run_named_by(context)
     window_store = None if report_run_id is None else _built(windows)
@@ -142,20 +152,23 @@ def coordinate_window_year[CoordinatorResult](
     lookup = _window_lookup(window_store, report_run_id)
     if lookup.read and lookup.window_run_id is None:
         return coordinate()
+
+    def advance() -> None:
+        _advance_window(
+            window_store, report_run_id, lookup, payload, context, observability_context
+        )
+
     if lookup.read:
         start_window_of_year(window_store, report_run_id)
+        advance()
     try:
         result = coordinate()
     except KeyboardInterrupt:
         raise
     except BaseException:
-        _advance_after_year(
-            window_store, report_run_id, lookup, payload, context, observability_context
-        )
+        advance()
         raise
-    _advance_after_year(
-        window_store, report_run_id, lookup, payload, context, observability_context
-    )
+    advance()
     return result
 
 
@@ -178,7 +191,7 @@ def _window_lookup(windows: YearWindowWriter, report_run_id: UUID) -> _WindowLoo
         return _WindowLookup(read=False)
 
 
-def _advance_after_year(  # noqa: PLR0913  # the store, the year, its window and the call's inputs
+def _advance_window(  # noqa: PLR0913  # the store, the year, its window and the call's inputs
     windows: YearWindowWriter,
     report_run_id: UUID,
     lookup: _WindowLookup,
@@ -186,7 +199,7 @@ def _advance_after_year(  # noqa: PLR0913  # the store, the year, its window and
     context: Mapping[str, Any],
     observability_context: Callable[[], dict[str, Any] | None],
 ) -> None:
-    """Advance the window of a year whose coordinator call has ended."""
+    """Advance the window of this call's year, starting years in this application."""
     advance_window_of_year(
         windows,
         report_run_id,
@@ -249,7 +262,7 @@ def advance_window_of_year(
     now: datetime | None = None,
     window_run_id: UUID | None = None,
 ) -> WindowAdvance | None:
-    """Advance the window of a year that has ended; never raise.
+    """Advance the window of a year whose coordinator began or ended; never raise.
 
     ``window_run_id`` is the year's window when the caller has read it;
     otherwise it is looked up. Returns what the advance did, or None when
@@ -268,7 +281,7 @@ def advance_window_of_year(
         return None
     if advance.started_years or advance.changed:
         logger.info(
-            "Budget-window run %s is %s after report run %s; started years %s",
+            "Budget-window run %s is %s, advanced by report run %s; started years %s",
             window_run_id,
             advance.status.value,
             report_run_id,

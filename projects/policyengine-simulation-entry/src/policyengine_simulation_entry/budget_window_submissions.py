@@ -10,9 +10,10 @@ each year's report run on its sides' runs, found or inserted
 (``find_or_create_budget_window``), all pending with no Modal call. Only
 for a window run it created does the service then advance the window as
 its own role (``BudgetWindowStore.advance_window``): under the window
-run's row lock, up to the earliest four years' coordinators are started
-and their calls recorded. Each year's coordinator starts the next ones when
-its year ends. A joined window run is answered as it is.
+run's row lock, up to the earliest ten years' coordinators are started
+and their calls recorded. Each year's coordinator starts any years still
+waiting when it begins, and the next ones when its year ends. A joined
+window run is answered as it is.
 
 The first year's coordinator input is built as a single-year report's is,
 naming its report type ``budget_window_year`` as API v1's budget-window batch
@@ -140,7 +141,7 @@ class BudgetWindowAdvancer(Protocol):
         now: datetime,
         start_year: YearStarter | None = None,
     ) -> WindowAdvance:
-        """Start the earliest waiting years, at most four under way."""
+        """Start the earliest waiting years, at most ten under way."""
         ...
 
 
@@ -308,9 +309,11 @@ class ReportSubmissionService[Store: BudgetWindowRuns = BudgetWindowRuns](
         window failed because Modal refused a year, or didn't confirm the
         first in time; a later year not confirmed within the shared wait is
         left waiting. An advance that can't be written leaves the window pending:
-        the report exists, so it is answered as created, and a year Modal
-        started claims itself, while the stuck-run sweep fails a window no
-        year advances. ``rerun`` says the report existed before the window
+        the report exists, so it is answered as created. The coordinator of a
+        year Modal did start advances the window when it begins, starting the
+        years again under recorded calls, and the calls whose IDs weren't
+        recorded return ``deduplicated``; the stuck-run sweep fails a window
+        no year advances. ``rerun`` says the report existed before the window
         run, which the 503 then names.
         """
         start_year = _YearStarts(

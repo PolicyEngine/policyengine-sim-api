@@ -1,10 +1,10 @@
 """A budget window's years, started and finished by their coordinators.
 
-When a year's coordinator claims its report run, the window is marked
-running; when the year ends, the coordinator advances the window, which
-starts the earliest waiting years in this coordinator's own Modal
-application, or finishes the window. Neither step ever changes the year's
-own outcome: a failure is logged.
+Before a year's coordinator claims its report run, the window is marked
+running and advanced; when the year ends, the coordinator advances the
+window again. An advance starts the earliest waiting years in this
+coordinator's own Modal application, or finishes the window. A failed window
+write never changes the year's own outcome: it is logged.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from uuid import uuid4
 import pytest
 from policyengine_simulation_contract.stage12_execution import (
     ReportRunIds,
+    Stage12InvocationContext,
     year_calculation,
 )
 from policyengine_simulation_executor.stage12_runtime import (
@@ -246,7 +247,7 @@ def _year_call(events, coordinate, *, windows=None, context=None):
     )
 
 
-def test_a_year_marks_its_window_running_then_advances_it_when_it_ends() -> None:
+def test_a_year_marks_its_window_running_and_advances_it_at_start_and_end() -> None:
     events = []
 
     def coordinate():
@@ -260,16 +261,127 @@ def test_a_year_marks_its_window_running_then_advances_it_when_it_ends() -> None
     assert [event[0] for event in events] == [
         "window_of_year",
         "start",
+        "advance",
         "coordinate",
         "advance",
     ]
     assert events[1] == ("start", report_run_id)
-    assert events[3][1] == WINDOW_RUN_ID
-    starter = events[3][2]
-    assert isinstance(starter, ModalYearStarter)
-    assert starter.payload == report_execution_input().model_dump(mode="json")
-    assert starter.context == report_run_context().model_dump(mode="json")
-    assert starter.observability_context == {"traceparent": "trace"}
+    for advance in (events[2], events[4]):
+        assert advance[1] == WINDOW_RUN_ID
+        starter = advance[2]
+        assert isinstance(starter, ModalYearStarter)
+        assert starter.payload == report_execution_input().model_dump(mode="json")
+        assert starter.context == report_run_context().model_dump(mode="json")
+        assert starter.observability_context == {"traceparent": "trace"}
+
+
+class WindowWithAWaitingYear(RecordingWindows):
+    """A window with a year still waiting and a place free for it.
+
+    Each advance starts the waiting years with the starter it is given, as
+    ``BudgetWindowStore.advance_window`` does while a place is free.
+    """
+
+    def __init__(self, events, waiting_years):
+        super().__init__(events)
+        self.waiting_years = list(waiting_years)
+
+    def advance_window(self, window_run_id, *, now, start_year=None):
+        self.events.append(("advance", window_run_id, start_year))
+        started_years = tuple(waiting.year for waiting in self.waiting_years)
+        for waiting in self.waiting_years:
+            start_year(waiting)
+        self.waiting_years = []
+        return WindowAdvance(
+            status=RunStatus.RUNNING, changed=False, started_years=started_years
+        )
+
+
+def test_a_year_starts_a_waiting_year_with_a_free_place_before_its_own_report_runs(
+    monkeypatch,
+) -> None:
+    # The simulation service leaves a year waiting when Modal doesn't confirm
+    # its call in time; the first year's coordinator to begin starts it then,
+    # rather than when that coordinator's own year ends.
+    events = []
+    waiting_year = YearToStart(
+        year=2029,
+        run_ids=ReportRunIds(
+            report_run_id=uuid4(),
+            baseline_simulation_run_id=uuid4(),
+            reform_simulation_run_id=uuid4(),
+        ),
+    )
+
+    def from_name(_application_name, _function_name, **_options):
+        def spawn(_report_payload, context_payload, **_spawn_options):
+            started_context = Stage12InvocationContext.model_validate(context_payload)
+            events.append(("spawn", started_context.report_run.report_run_id))
+            return SimpleNamespace(object_id="fc-waiting-year")
+
+        return SimpleNamespace(spawn=spawn)
+
+    fake_modal = SimpleNamespace(Function=SimpleNamespace(from_name=from_name))
+    monkeypatch.setattr(
+        budget_window_scheduling, "import_module", lambda _module_name: fake_modal
+    )
+
+    def coordinate():
+        events.append(("coordinate",))
+        return {"status": "succeeded"}
+
+    result = _year_call(
+        events, coordinate, windows=WindowWithAWaitingYear(events, [waiting_year])
+    )
+
+    assert result == {"status": "succeeded"}
+    assert [event[0] for event in events] == [
+        "window_of_year",
+        "start",
+        "advance",
+        "spawn",
+        "coordinate",
+        "advance",
+    ]
+    assert events[3] == ("spawn", waiting_year.run_ids.report_run_id)
+
+
+class FailingStartAdvance(RecordingWindows):
+    """A window whose advance fails once, before the year's report runs."""
+
+    def __init__(self, events):
+        super().__init__(events)
+        self.advances = 0
+
+    def advance_window(self, window_run_id, *, now, start_year=None):
+        self.advances += 1
+        if self.advances == 1:
+            self.events.append(("advance failed", window_run_id))
+            message = "database unavailable"
+            raise RuntimeError(message)
+        return super().advance_window(window_run_id, now=now, start_year=start_year)
+
+
+def test_a_failed_advance_at_the_start_leaves_the_year_to_run(caplog) -> None:
+    events = []
+
+    def coordinate():
+        events.append(("coordinate",))
+        return {"status": "succeeded"}
+
+    with caplog.at_level(logging.WARNING, logger=budget_window_scheduling.__name__):
+        result = _year_call(events, coordinate, windows=FailingStartAdvance(events))
+
+    assert result == {"status": "succeeded"}
+    assert [event[0] for event in events] == [
+        "window_of_year",
+        "start",
+        "advance failed",
+        "coordinate",
+        "advance",
+    ]
+    assert "RuntimeError" in caplog.text
+    assert "database unavailable" not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -286,10 +398,17 @@ def test_a_failed_or_cancelled_year_still_advances_its_window(ending) -> None:
     with pytest.raises(type(ending)):
         _year_call(events, coordinate)
 
-    assert [event[0] for event in events] == ["window_of_year", "start", "advance"]
+    assert [event[0] for event in events] == [
+        "window_of_year",
+        "start",
+        "advance",
+        "advance",
+    ]
 
 
-def test_a_preempted_year_leaves_its_window_to_the_restarted_call() -> None:
+def test_a_preempted_year_advances_its_window_only_when_it_starts() -> None:
+    # Modal runs a pre-empted call again, and the restarted call advances the
+    # window when it starts and when it ends.
     events = []
 
     def coordinate():
@@ -298,7 +417,7 @@ def test_a_preempted_year_leaves_its_window_to_the_restarted_call() -> None:
     with pytest.raises(KeyboardInterrupt):
         _year_call(events, coordinate)
 
-    assert [event[0] for event in events] == ["window_of_year", "start"]
+    assert [event[0] for event in events] == ["window_of_year", "start", "advance"]
 
 
 def test_a_call_naming_no_report_run_touches_no_window() -> None:
@@ -381,8 +500,9 @@ def test_the_v2_coordinator_runs_each_call_as_a_window_year(monkeypatch) -> None
 
     def window_year(coordinate, *, payload, context, windows, observability_context):
         result = coordinate()
-        # As the wrapper does, the next years' trace is captured once the
-        # year's coordinator returns, while its operation is still open.
+        # As the wrapper does when the year ends (and before the year's
+        # report runs), the next years' trace is captured while the
+        # coordinator's operation is still open.
         received.append((payload, context, observability_context()))
         return result
 

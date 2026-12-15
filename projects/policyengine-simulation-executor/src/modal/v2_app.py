@@ -521,12 +521,12 @@ class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
     # the production-result wait, and time to finish and record the report.
     timeout=COORDINATOR_TIMEOUT_SECONDS,
     retries=0,
-    # As many reports at once as API v1's simulation worker runs: one US
-    # nationwide district map's 51 state reports, three budget windows at
-    # four years each, and 37 other reports. Until the comparison path is
-    # removed, the comparison reports the simulation service starts for
-    # API v1 requests share these containers.
-    max_containers=100,
+    # One US nationwide district map's 51 state reports, three budget
+    # windows at ten years each, and 37 other reports: more than the 100
+    # reports at once API v1's simulation worker runs. Until the comparison
+    # path is removed, the comparison reports the simulation service starts
+    # for API v1 requests share these containers.
+    max_containers=118,
     secrets=report_run_writer_secrets,
 )
 def coordinate_report(
@@ -588,7 +588,8 @@ def coordinate_report(
             remote_context=propagated,
         ):
             # A call naming a budget window's year marks the window running
-            # first and, when the year ends, starts the window's next years.
+            # and starts its waiting years before the report runs, and starts
+            # the window's next years again when the year ends.
             return stage12_runtime.coordinate_window_year(
                 lambda: stage12_runtime.coordinate_report(
                     payload,

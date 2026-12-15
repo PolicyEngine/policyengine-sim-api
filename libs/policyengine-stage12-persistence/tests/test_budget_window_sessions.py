@@ -59,6 +59,16 @@ def window(windows: BudgetWindowSeeder) -> Iterator[SeededWindow]:
 
 
 @pytest.fixture
+def long_window(windows: BudgetWindowSeeder) -> Iterator[SeededWindow]:
+    """Yield a window longer than the limit: twelve years, 2026 to 2037."""
+    seeded = windows.seed_window(first_year=2026, size=12)
+    try:
+        yield seeded
+    finally:
+        windows.remove(seeded)
+
+
+@pytest.fixture
 def store(
     worker_sessions: sessionmaker[Session], statements: StatementLog
 ) -> BudgetWindowStore:
@@ -86,28 +96,30 @@ def test_the_first_claimed_year_starts_its_window_once(store, windows, window) -
 
 
 def test_an_advance_starts_the_earliest_waiting_years(
-    store, statements, windows, window
+    store, statements, windows, long_window
 ) -> None:
     starter = CountingStarter()
 
-    advance = store.advance_window(window.window_run_id, now=LATER, start_year=starter)
+    advance = store.advance_window(
+        long_window.window_run_id, now=LATER, start_year=starter
+    )
 
     assert advance == WindowAdvance(
         status=RunStatus.PENDING,
         changed=False,
-        started_years=(2026, 2027, 2028, 2029),
+        started_years=tuple(range(2026, 2036)),
     )
-    assert starter.started == [2026, 2027, 2028, 2029]
-    years = windows.year_rows(window)
+    assert starter.started == list(range(2026, 2036))
+    years = windows.year_rows(long_window)
     assert years[2026]["modal_call_id"].startswith("fc-started-2026")
-    assert years[2030]["modal_call_id"] is None
+    assert years[2036]["modal_call_id"] is None
     assert statements.commits == 1
     [lock] = [sent for sent in statements.sent if sent.endswith("FOR UPDATE")]
     assert "public.budget_window_runs" in lock
 
 
 def test_concurrent_advances_start_each_year_once(
-    worker_sessions, statements, windows, window
+    worker_sessions, statements, windows, long_window
 ) -> None:
     assert statements.sent == []
     advancers = 4
@@ -117,18 +129,20 @@ def test_concurrent_advances_start_each_year_once(
     def advance(_advancer: int) -> WindowAdvance:
         store = BudgetWindowStore(session_factory=worker_sessions)
         start_together.wait(timeout=10)
-        return store.advance_window(window.window_run_id, now=LATER, start_year=starter)
+        return store.advance_window(
+            long_window.window_run_id, now=LATER, start_year=starter
+        )
 
     with ThreadPoolExecutor(max_workers=advancers) as executor:
         list(executor.map(advance, range(advancers)))
 
-    assert sorted(starter.started) == [2026, 2027, 2028, 2029]
+    assert sorted(starter.started) == list(range(2026, 2036))
     started = [
         year
-        for year, row in windows.year_rows(window).items()
+        for year, row in windows.year_rows(long_window).items()
         if row["modal_call_id"] is not None
     ]
-    assert sorted(started) == [2026, 2027, 2028, 2029]
+    assert sorted(started) == list(range(2026, 2036))
 
 
 def test_a_refused_start_fails_the_year_and_the_window(store, windows, window) -> None:

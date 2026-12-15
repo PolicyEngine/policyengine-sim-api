@@ -11,7 +11,7 @@
   calculates both simulations again, as an extra run marked forced that
   nothing joins.
   A budget-window report's run is a budget-window run with a report run
-  per year, up to a new one's first four started at once as a new window's are;
+  per year, up to a new one's first ten started at once as a new window's are;
   it answers as the budget-window create does, naming the window run and
   every year's runs. A household report's re-run joins or creates its run as an
   economy report's does, each side's run of its own household simulation,
@@ -333,7 +333,7 @@ def add_economy_rerun_routes(
             "asking for cliffs is refused (422 cliffs_not_available). A "
             "budget-window report's run is a "
             "budget-window run with a report run per year, up to a new one's "
-            "first four started at once, each year on its own year's simulations. "
+            "first ten started at once, each year on its own year's simulations. "
             "A household report's run calculates its stored household in the "
             "report's year, in one household function call; with variables, "
             "each simulation run the re-run creates calculates those alone, "

@@ -59,7 +59,7 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
         # Both simulations of every coordinator call that may run at once;
         # the simulation runs and cliff calculations the simulation service
         # starts directly share these containers.
-        "max_containers": 200,
+        "max_containers": 236,
         "secrets": v2_app.report_run_writer_secrets,
     }
     return {

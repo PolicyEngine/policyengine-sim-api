@@ -1,7 +1,7 @@
 """Creating a budget-window report and starting its first years.
 
 The service creates every year's runs in one transaction, then advances the
-window, which starts the earliest years (at most four) by calling the
+window, which starts the earliest years (at most ten) by calling the
 coordinator with each year's input. The first year's input is built as a
 single-year report's is, and every later year's is derived from it. The
 store and the window advance are faked here; both are tested against
@@ -214,13 +214,13 @@ def _submit(submissions, **changes):
     )
 
 
-def test_a_window_is_created_with_a_run_per_year_and_its_first_four_started() -> None:
+def test_a_window_is_created_with_a_run_per_year_and_its_first_ten_started() -> None:
     store = FakeWindowStore()
     caller = FakeCaller()
     advancer = FakeAdvancer(store)
 
     created = _submit(
-        _service(store, caller=caller, advancer=advancer), budget_window_size=7
+        _service(store, caller=caller, advancer=advancer), budget_window_size=12
     )
 
     ((request, baseline, reform),) = store.window_reads
@@ -237,21 +237,18 @@ def test_a_window_is_created_with_a_run_per_year_and_its_first_four_started() ->
         dataset_name=CATALOG.dataset.name,
         region_code=CATALOG.region.code,
         year=2026,
-        budget_window_size=7,
+        budget_window_size=12,
         spm={"geography_kind": "national"},
     )
-    assert [window_year.year for window_year in report.years] == list(range(2026, 2033))
+    assert [window_year.year for window_year in report.years] == list(range(2026, 2038))
     assert report.population == CATALOG.population(2026)
     assert report.inputs == {"spm": {"geography_kind": "national"}}
     assert advancer.advances == [report.window_run_id]
-    # The first four years were started, each with its own year and runs.
-    assert [year_to_start.year for year_to_start, _ in advancer.started] == [
-        2026,
-        2027,
-        2028,
-        2029,
-    ]
-    assert len(caller.report_runs) == 4
+    # The first ten years were started, each with its own year and runs.
+    assert [year_to_start.year for year_to_start, _ in advancer.started] == list(
+        range(2026, 2036)
+    )
+    assert len(caller.report_runs) == 10
     for (year_to_start, call_id), (_, payload, context, observed) in zip(
         advancer.started, caller.report_runs, strict=True
     ):
@@ -419,7 +416,7 @@ def test_a_start_modal_does_not_confirm_in_time_is_refused() -> None:
 
 
 def test_a_window_whose_advance_cannot_be_written_is_answered_created() -> None:
-    # The rows exist; a year Modal started claims itself, and the stuck-run
+    # The rows exist; a year Modal started advances the window, and the stuck-run
     # sweep fails a window no year advances.
     store = FakeWindowStore()
     advancer = FakeAdvancer(
