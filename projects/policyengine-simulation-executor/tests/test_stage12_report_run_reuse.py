@@ -480,6 +480,28 @@ def test_a_reused_output_that_cannot_be_used_fails_the_report_run(
     _assert_calculated(report_runs.simulation_runs[REFORM_RUN_ID])
 
 
+def test_a_failed_run_is_refused_before_the_other_runs_unusable_file_is_read() -> None:
+    report_runs = FakeReportRuns()
+    files = FakeOutputFiles()
+    _file_deleted(report_runs, files)
+    reform = report_runs.simulation_runs[REFORM_RUN_ID]
+    reform.status = RunStatus.FAILED
+    reform.error_message = "simulation_execution_failed: the reform calculation"
+    artifacts = FakeArtifacts()
+    invoker = RunWorkerInvoker(report_runs, artifacts)
+
+    with pytest.raises(RuntimeError, match="coordination failed"):
+        _coordinate(report_runs, invoker, artifacts, files)
+
+    # The failed run is refused before any worker starts or the report is
+    # planned, so the baseline's missing file is never looked for.
+    report_run = report_runs.report_runs[REPORT_RUN_ID]
+    assert report_run.error_message == reform.error_message
+    assert files.reads == []
+    assert invoker.events == []
+    assert reform.writes == []
+
+
 @pytest.mark.parametrize(
     ("column", "recorded"),
     [("dataset_id", OTHER_CATALOG_ID), ("region_id", None)],
