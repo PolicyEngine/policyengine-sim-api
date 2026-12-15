@@ -286,7 +286,9 @@ def _stage_scope(
 
 
 # Value formatting, as the Public API's country module and JSON encoder
-# write values.
+# write values. An enum variable's values arrive as member names, because
+# every value is read with ``decode_enums=True``, and are written as text, as
+# a ``str`` variable's values are.
 
 
 def _serialize_float(value: object) -> float | str:
@@ -310,33 +312,29 @@ def _serialize_scalar(value: object) -> object:
 
 
 def _serialize_axis_values(
-    result: Any,  # noqa: ANN401  # a NumPy array or EnumArray from the country model
+    result: Any,  # noqa: ANN401  # a NumPy array from the country model
     value_type: type,
     entity_index: int,
     entity_count: int,
 ) -> list[object]:
-    if value_type == Enum:
-        result = result.decode_to_str()
     entity_values: list[object] = (
         result.reshape((-1, entity_count)).T[entity_index].tolist()
     )
     if value_type is float:
         return [_serialize_float(value) for value in entity_values]
-    if value_type is str:
+    if value_type is str or value_type is Enum:
         return [str(value) for value in entity_values]
     return [_serialize_scalar(value) for value in entity_values]
 
 
 def _serialize_entity_value(
-    result: Any,  # noqa: ANN401  # a NumPy array or EnumArray from the country model
+    result: Any,  # noqa: ANN401  # a NumPy array from the country model
     value_type: type,
     entity_index: int,
 ) -> object:
-    if value_type == Enum:
-        return result.decode()[entity_index].name
     if value_type is float:
         return _serialize_float(result[entity_index])
-    if value_type is str:
+    if value_type is str or value_type is Enum:
         return str(result[entity_index])
     return _serialize_scalar(result.tolist()[entity_index])
 
@@ -485,7 +483,12 @@ class _HouseholdSimulation:
             msg = f"the country model has no variable {variable_name}"
             raise LookupError(msg)
         value_type = variable.value_type
-        result = self.simulation.calculate(variable_name, _model_period(period))
+        # policyengine-core returns an enum variable's values as member names
+        # only when asked; policyengine-uk asks for every read made outside a
+        # calculation, and this asks for every country.
+        result = self.simulation.calculate(
+            variable_name, _model_period(period), decode_enums=True
+        )
         entities = self.household[entity_plural]
         if self.has_axes:
             value: object = _serialize_axis_values(
