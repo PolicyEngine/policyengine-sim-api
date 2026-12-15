@@ -3,9 +3,10 @@
 The simulation service may name, as a report run's baseline or reform, a
 simulation run that already succeeded for the same simulation, year and
 versions. The coordinator never claims, starts or calculates that run again.
-While it prepares the report, it reads the run's status, year, versions,
-dataset, region, output URI and digest from the database, and checks them
-against the simulation input and the report run's other simulation run. It
+Before it starts any worker, it reads the run's status, year, versions,
+dataset, region, output URI and digest from the database; once it has
+planned the report, it checks them against the simulation input and the
+report run's other simulation run. It
 reads the file from whichever ``gs://`` bucket the URI names, checks its
 SHA-256 digest, decodes it once, and checks the outputs the report plans and
 the SPM calculation receipt a worker would write now. (A run another call
@@ -440,13 +441,3 @@ def _read_output(
             "the one recorded for it.",
         )
     return stored.output_uri, digest, payload
-
-
-def simulations_to_calculate(
-    simulations: Sequence[PlannedSimulationExecutionInput],
-    reused: Mapping[str, ReusedSimulationOutput],
-) -> tuple[PlannedSimulationExecutionInput, ...]:
-    """Return, in order, the simulations no reused output stands in for."""
-    return tuple(
-        simulation for simulation in simulations if simulation.role.value not in reused
-    )

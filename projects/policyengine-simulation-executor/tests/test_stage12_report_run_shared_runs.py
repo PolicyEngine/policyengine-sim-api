@@ -452,6 +452,9 @@ def test_a_waited_for_run_left_unstarted_gets_this_coordinators_worker() -> None
 
     assert result == {"report_run_id": str(REPORT_RUN_ID), "status": "succeeded"}
     assert sorted(invoker.events) == ["spawn:baseline", "spawn:reform"]
+    # The worker started for the run its holder left unstarted is given the
+    # report's own simulation, as the reform's is, and plans it itself.
+    assert all("output_plan" not in simulation for simulation in invoker.simulations)
     baseline = report_runs.simulation_runs[BASELINE_RUN_ID]
     assert baseline.status is RunStatus.SUCCEEDED
     assert baseline.modal_call_id in invoker.call_ids

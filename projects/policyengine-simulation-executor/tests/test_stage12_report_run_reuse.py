@@ -3,7 +3,10 @@
 The coordinator never claims, starts or calculates such a run again: it reads
 the run's output file from whichever bucket its URI names, checks the file's
 digest and planned outputs, and aggregates it as if a worker had just written
-it. A file it can't use fails the report run instead.
+it. A file it can't use fails the report run instead. The coordinator starts
+the worker of the report run's other simulation run, when that run hasn't
+succeeded, before it checks the file; a failed report leaves that worker to
+finish its run.
 """
 
 from __future__ import annotations
@@ -217,13 +220,17 @@ def _succeeded_with_output(
     return stored
 
 
-def _assert_left_unstarted(simulation_run) -> None:
-    """Check a simulation run the failed report never started is left pending.
+def _assert_calculated(simulation_run) -> None:
+    """Check the failed report's worker calculated and stored its pending run.
 
-    Another report run naming it may start it; otherwise the stuck-run sweep
-    fails it.
+    The worker started before the coordinator checked the reused output, and
+    other report runs may name its run, so the report's failure leaves it to
+    finish.
     """
-    assert (simulation_run.status, simulation_run.writes) == (RunStatus.PENDING, [])
+    assert (simulation_run.status, simulation_run.writes) == (
+        RunStatus.SUCCEEDED,
+        ["claim_simulation_run", "complete_simulation_run"],
+    )
 
 
 def _coordinate(  # noqa: PLR0913  # the stores, the seams and the call's identity
@@ -448,7 +455,7 @@ UNUSABLE_OUTPUTS = {
     list(UNUSABLE_OUTPUTS.values()),
     ids=list(UNUSABLE_OUTPUTS),
 )
-def test_a_reused_output_that_cannot_be_used_fails_the_report_run_uncalculated(
+def test_a_reused_output_that_cannot_be_used_fails_the_report_run(
     make_unusable, error_code
 ) -> None:
     report_runs = FakeReportRuns()
@@ -460,16 +467,39 @@ def test_a_reused_output_that_cannot_be_used_fails_the_report_run_uncalculated(
 
     with pytest.raises(RuntimeError, match="coordination failed"):
         _coordinate(report_runs, invoker, artifacts, files)
+    invoker.executor.shutdown(wait=True)
 
     report_run = report_runs.report_runs[REPORT_RUN_ID]
     assert report_run.status is RunStatus.FAILED
     assert report_run.error_message.startswith(f"{error_code}: ")
     assert f"baseline simulation run {BASELINE_RUN_ID}" in report_run.error_message
-    # Nothing is calculated, and the reused run is not written; the reform
-    # was never started, and is left pending.
-    assert invoker.events == []
+    # The reused run is not calculated or written; the reform's worker
+    # started before the check, and finishes its run.
+    assert invoker.events == ["spawn:reform"]
     assert report_runs.simulation_runs[BASELINE_RUN_ID] == baseline_before
-    _assert_left_unstarted(report_runs.simulation_runs[REFORM_RUN_ID])
+    _assert_calculated(report_runs.simulation_runs[REFORM_RUN_ID])
+
+
+def test_a_failed_run_is_refused_before_the_other_runs_unusable_file_is_read() -> None:
+    report_runs = FakeReportRuns()
+    files = FakeOutputFiles()
+    _file_deleted(report_runs, files)
+    reform = report_runs.simulation_runs[REFORM_RUN_ID]
+    reform.status = RunStatus.FAILED
+    reform.error_message = "simulation_execution_failed: the reform calculation"
+    artifacts = FakeArtifacts()
+    invoker = RunWorkerInvoker(report_runs, artifacts)
+
+    with pytest.raises(RuntimeError, match="coordination failed"):
+        _coordinate(report_runs, invoker, artifacts, files)
+
+    # The failed run is refused before any worker starts or the report is
+    # planned, so the baseline's missing file is never looked for.
+    report_run = report_runs.report_runs[REPORT_RUN_ID]
+    assert report_run.error_message == reform.error_message
+    assert files.reads == []
+    assert invoker.events == []
+    assert reform.writes == []
 
 
 @pytest.mark.parametrize(
@@ -492,15 +522,16 @@ def test_a_reused_run_must_share_the_dataset_and_region_of_its_report_runs_other
 
     with pytest.raises(RuntimeError, match="coordination failed"):
         _coordinate(report_runs, invoker, artifacts, files)
+    invoker.executor.shutdown(wait=True)
 
     message = report_runs.report_runs[REPORT_RUN_ID].error_message
     assert message.startswith("reused_simulation_run_mismatch: ")
     assert f"baseline simulation run {BASELINE_RUN_ID}" in message
     assert f"reform simulation run {REFORM_RUN_ID}" in message
     assert f"{column} {recorded or 'none'} instead of " in message
-    assert invoker.events == []
+    assert invoker.events == ["spawn:reform"]
     assert report_runs.simulation_runs[BASELINE_RUN_ID].writes == []
-    _assert_left_unstarted(report_runs.simulation_runs[REFORM_RUN_ID])
+    _assert_calculated(report_runs.simulation_runs[REFORM_RUN_ID])
 
 
 def _report_with_options(options):
@@ -632,12 +663,14 @@ def test_a_reused_output_without_the_resolved_spm_calculation_fails_the_report()
 
     with pytest.raises(RuntimeError, match="coordination failed"):
         _coordinate(report_runs, invoker, artifacts, files)
+    invoker.executor.shutdown(wait=True)
 
     report_run = report_runs.report_runs[REPORT_RUN_ID]
     assert report_run.error_message.startswith("reused_simulation_spm_mismatch: ")
     assert "without an SPM calculation receipt" in report_run.error_message
-    assert invoker.events == []
+    assert invoker.events == ["spawn:reform"]
     assert report_runs.simulation_runs[BASELINE_RUN_ID].writes == []
+    _assert_calculated(report_runs.simulation_runs[REFORM_RUN_ID])
 
 
 def test_an_output_with_an_spm_receipt_fails_where_no_spm_measure_is_calculated(
@@ -653,11 +686,13 @@ def test_an_output_with_an_spm_receipt_fails_where_no_spm_measure_is_calculated(
 
     with pytest.raises(RuntimeError, match="coordination failed"):
         _coordinate(report_runs, invoker, artifacts, files)
+    invoker.executor.shutdown(wait=True)
 
     report_run = report_runs.report_runs[REPORT_RUN_ID]
     assert report_run.error_message.startswith("reused_simulation_spm_mismatch: ")
     assert "calculates no SPM measure" in report_run.error_message
-    assert invoker.events == []
+    assert invoker.events == ["spawn:reform"]
+    _assert_calculated(report_runs.simulation_runs[REFORM_RUN_ID])
 
 
 @dataclass(frozen=True)
@@ -696,7 +731,7 @@ OTHER_SPM_SELECTIONS = {
     list(OTHER_SPM_SELECTIONS.items()),
     ids=list(OTHER_SPM_SELECTIONS),
 )
-def test_outputs_reused_from_another_spm_selection_fail_before_any_worker_starts(
+def test_outputs_reused_from_another_spm_selection_fail_the_report_run(
     reused_run_ids, differing_field, mismatch
 ) -> None:
     report_runs = FakeReportRuns()
@@ -720,20 +755,25 @@ def test_outputs_reused_from_another_spm_selection_fail_before_any_worker_starts
             files,
             report=_report_with_options(options),
         )
+    invoker.executor.shutdown(wait=True)
 
     report_run = report_runs.report_runs[REPORT_RUN_ID]
     assert report_run.status is RunStatus.FAILED
     assert report_run.error_message.startswith("reused_simulation_spm_mismatch: ")
     assert f"SPM receipt {differing_field} differs" in report_run.error_message
-    # Neither simulation is calculated, and no reused run is written; a run
-    # that was not reused was never started, and is left pending.
-    assert invoker.events == []
+    # No reused run is calculated or written; the worker of a run that was
+    # not reused started before the check, and finishes its run.
+    assert invoker.events == [
+        f"spawn:{role}"
+        for role, run_id in (("baseline", BASELINE_RUN_ID), ("reform", REFORM_RUN_ID))
+        if run_id not in reused_run_ids
+    ]
     for run_id in (BASELINE_RUN_ID, REFORM_RUN_ID):
         simulation_run = report_runs.simulation_runs[run_id]
         if run_id in reused_run_ids:
             assert simulation_run.writes == []
         else:
-            _assert_left_unstarted(simulation_run)
+            _assert_calculated(simulation_run)
 
 
 def test_an_output_whose_spm_receipt_lacks_the_report_year_fails_the_report() -> None:
@@ -750,11 +790,13 @@ def test_an_output_whose_spm_receipt_lacks_the_report_year_fails_the_report() ->
 
     with pytest.raises(RuntimeError, match="coordination failed"):
         _coordinate(report_runs, invoker, artifacts, files)
+    invoker.executor.shutdown(wait=True)
 
     report_run = report_runs.report_runs[REPORT_RUN_ID]
     assert report_run.error_message.startswith("reused_simulation_spm_mismatch: ")
     assert "covers 2027, not 2026" in report_run.error_message
-    assert invoker.events == []
+    assert invoker.events == ["spawn:reform"]
+    _assert_calculated(report_runs.simulation_runs[REFORM_RUN_ID])
 
 
 @pytest.mark.parametrize(

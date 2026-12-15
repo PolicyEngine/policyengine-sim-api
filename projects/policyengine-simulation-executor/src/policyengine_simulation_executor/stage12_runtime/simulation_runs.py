@@ -1,9 +1,11 @@
 """A worker's detailed-save call: claim its simulation run, calculate, record.
 
 The call's context names one simulation run of the Public API's run tables.
-A report run's coordinator starts it with a planned simulation; the
-simulation service may start it on a simulation run of its own, which the
-worker plans by itself (``resolve_simulation_output_plan``). The worker
+A report run's coordinator starts it with the report's own simulation, and
+the simulation service may start it on a simulation run of its own; either
+way the worker plans the simulation by itself
+(``resolve_simulation_output_plan``), and a simulation given with its plan,
+as coordinators deployed earlier sent one, is used as given. The worker
 claims the run under its own Modal call ID, so Modal restarting a
 pre-empted call resumes it, and a run another call holds, or one that has
 finished, is not calculated again. It records the run's output file, or its

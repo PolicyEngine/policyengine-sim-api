@@ -350,7 +350,8 @@ both the run's ID) and a context naming the run in `simulation_run_id`, with
 an `artifact_prefix` that contains the run's ID (for example
 `stage-12-runs/<environment>/<YYYY>/<MM>/<simulation_run_id>`), and records the
 call as for a report run. A prefix without it fails the run. The worker plans the simulation's
-outputs with its stored plan, as a report run's coordinator does (below).
+outputs with its stored plan, as it does for each simulation of a report run
+(below).
 
 **A re-run.** The service re-runs a stored report or simulation with the same
 two calls, by run ID. A simulation's re-run, which takes no `force`, joins
@@ -428,8 +429,10 @@ their own (above), so the simulation service never asks a coordinator for
 them: a report run asking for them (`include_cliffs: true`) would fail before
 any worker starts, with `cliff_impacts_unavailable`, and touch none of its
 simulation runs. The
-coordinator gives each worker its simulation's
-stored plan, and keeps the report's own plan, from its pair, for what the
+coordinator starts each worker with its simulation alone, before it loads the
+country model, and the worker plans the simulation's stored plan itself. The
+coordinator then resolves the same stored plan for each side, to check the
+worker's output, and keeps the report's own plan, from its pair, for what the
 aggregation reads. A reused or waited-for file must hold what the report reads
 from its side (`side_read_plan`); a side that stores no responses the report
 reads is read with them as zeros. A run that succeeded before this rule, under
@@ -567,8 +570,10 @@ calculations alike.
 
 ## Report output planning
 
-Before starting either child simulation, the Modal report coordinator resolves
-one immutable, strongly typed output plan for the complete Stage 12 report. The
+The Modal report coordinator resolves one immutable, strongly typed output
+plan for the complete Stage 12 report: the comparison-path coordinator before
+starting either child simulation, and a report run's coordinator after
+starting its workers, which plan their own outputs. The
 plan records the requested aggregate profile, whether cliff analysis was
 requested, whether either policy activates labor-supply responses, and the
 required columns for every country-model entity.
@@ -585,11 +590,14 @@ The comparison-path coordinator gives the reform child the report's output
 plan, and the baseline child either the same plan or, when it holds every
 column the report reads from the baseline, the baseline's stored plan (see
 "What a simulation run stores"); a report run's coordinator gives each child
-its stored plan. Each child adds its plan's additional variables before calling
+its simulation alone, and the child plans its stored plan itself
+(`resolve_simulation_output_plan`), which the coordinator also resolves for
+that side. Each child adds its plan's additional variables before calling
 `Simulation.ensure()`, then verifies that every planned entity and column is
 present before writing its Parquet artifact. The artifact descriptor records a
 digest of the plan. After both calls complete, the coordinator checks each
-artifact's plan digest against the plan its child was given, and validates
+artifact's plan digest against the plan its child was given, or, for a
+report run, the stored plan it resolved for that side, and validates
 both loaded Parquet schemas against the report's plan, with any labour-supply
 response a side doesn't store read as zeros, before it runs aggregate
 calculations. Extra columns are permitted; missing planned columns

@@ -188,9 +188,9 @@ class TimeoutInvoker:
         self.events = []
 
     def spawn(self, request):
-        role = PlannedSimulationExecutionInput.model_validate(
-            request.simulation
-        ).role.value
+        # A report run's coordinator sends its simulation without an output
+        # plan, and a comparison run's coordinator sends a planned one.
+        role = request.simulation["role"]
         self.events.append(f"spawn:{role}")
         return TimeoutCall(f"call-{role}")
 

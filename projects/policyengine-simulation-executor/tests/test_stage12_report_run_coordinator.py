@@ -2,13 +2,16 @@
 
 The simulation service starts the coordinator with a report run's ID. The
 coordinator claims that run under its own Modal call ID and starts a worker
-for each simulation run it doesn't reuse; each worker claims its own
-simulation run under its own call ID. No call creates or claims a Stage 12
-evaluation record: every test here hands the coordinator a comparison store
-that fails on any use.
+for each simulation run it doesn't reuse, before it plans the report's
+outputs; each worker claims its own simulation run under its own call ID,
+and plans its own outputs. No call creates or claims a Stage 12 evaluation
+record: every test here hands the coordinator a comparison store that fails
+on any use.
 """
 
 from __future__ import annotations
+
+from hashlib import sha256
 
 import pytest
 from fixtures.fake_object_store import InMemoryObjectStore
@@ -18,6 +21,7 @@ from policyengine_simulation_executor import stage12_artifacts
 from policyengine_simulation_executor.stage12_artifacts import (
     SimulationOutputBucket,
     Stage12ArtifactStore,
+    serialize_simulation_frames,
 )
 from policyengine_simulation_executor.stage12_runtime import (
     report_run_coordination as report_run_coordination_module,
@@ -37,14 +41,21 @@ from stage12_fake_report_runs import (
     report_run_context,
     report_run_input,
 )
-from stage12_fake_stores import SIMULATION_OUTPUT_BUCKET, FakeArtifacts, FakeStore
+from stage12_fake_stores import (
+    SIMULATION_OUTPUT_BUCKET,
+    FakeArtifacts,
+    FakeStore,
+    simulation_frames,
+)
 from stage12_run_worker_support import RunWorkerInvoker
 from stage12_runtime_support import (
     coordinate_report,
     invocation_context,
     parent_record,
     report_execution_input,
+    shared_output_plan,
 )
+from stage12_shared_run_support import StoredOutputFiles, stored_output_uri
 
 COORDINATOR_CALL_ID = "fc-coordinator"
 # A worker's longest recorded failure: a 64-character code, and a summary of
@@ -56,6 +67,8 @@ LONG_RECORDED_FAILURE = (
     + "c" * 32
     + ")"
 )
+# A household column the shared plan doesn't name.
+UNSTORED_HOUSEHOLD_COLUMN = "household_market_income"
 
 
 def _coordinate(report_runs, invoker, artifacts, *, report=None, **seams):
@@ -154,7 +167,99 @@ def test_each_worker_is_started_with_only_its_own_simulation_run() -> None:
         assert context.artifact_prefix == REPORT_RUN_PREFIX
         assert simulation["simulation_execution_id"] == str(run_id)
         assert simulation["evaluation_id"] == str(REPORT_RUN_ID)
-        assert "output_plan" in simulation
+        # The worker plans its own outputs.
+        assert "output_plan" not in simulation
+
+
+class RecordingReportPlanResolver:
+    """Resolve the report's output plan as ``plan``, noting each call in ``events``.
+
+    ``events`` is the invoker's list of started workers, so a test sees
+    whether each worker started before the coordinator planned the report.
+    """
+
+    def __init__(self, events: list[str], plan=None) -> None:
+        self.events = events
+        self.plan = plan or shared_output_plan()
+
+    def __call__(self, _report):
+        self.events.append("resolve:report")
+        return self.plan
+
+
+def test_both_workers_start_before_the_coordinator_plans_the_report() -> None:
+    report_runs, artifacts, invoker = _run_through_workers()
+
+    result = _coordinate(
+        report_runs,
+        invoker,
+        artifacts,
+        output_plan_resolver=RecordingReportPlanResolver(invoker.events),
+    )
+
+    assert result == {"report_run_id": str(REPORT_RUN_ID), "status": "succeeded"}
+    assert invoker.events == ["spawn:baseline", "spawn:reform", "resolve:report"]
+
+
+def _with_household_column(plan, column):
+    """Return ``plan`` with ``column`` among its household columns."""
+    entities = tuple(
+        entity.model_copy(
+            update={
+                "materialized_variables": tuple(
+                    sorted({*entity.materialized_variables, column})
+                )
+            }
+        )
+        if entity.entity == "household"
+        else entity
+        for entity in plan.entities
+    )
+    return plan.model_copy(update={"entities": entities})
+
+
+def test_the_reform_worker_starts_before_a_succeeded_baselines_file_is_checked() -> (
+    None
+):
+    report_runs, artifacts, invoker = _run_through_workers()
+    files = StoredOutputFiles()
+    # The baseline run already succeeded, with a file of its stored plan's
+    # columns.
+    payload, _row_identity = serialize_simulation_frames(simulation_frames(90.0))
+    files.payloads[stored_output_uri(BASELINE_RUN_ID)] = payload
+    baseline = report_runs.simulation_runs[BASELINE_RUN_ID]
+    baseline.status = RunStatus.SUCCEEDED
+    baseline.output_uri = stored_output_uri(BASELINE_RUN_ID)
+    baseline.output_sha256 = sha256(payload).hexdigest()
+    # The report reads a household column that file lacks.
+    read_plan = _with_household_column(shared_output_plan(), UNSTORED_HOUSEHOLD_COLUMN)
+
+    with pytest.raises(RuntimeError, match="coordination failed"):
+        _coordinate(
+            report_runs,
+            invoker,
+            artifacts,
+            output_files=files,
+            output_plan_resolver=RecordingReportPlanResolver(invoker.events, read_plan),
+        )
+    invoker.executor.shutdown(wait=True)
+
+    # Only the reform's worker started, before the report was planned; the
+    # baseline's file was then checked against what the report reads.
+    assert invoker.events == ["spawn:reform", "resolve:report"]
+    assert files.reads == [stored_output_uri(BASELINE_RUN_ID)]
+    run = report_runs.report_runs[REPORT_RUN_ID]
+    assert run.status is RunStatus.FAILED
+    assert run.error_message.startswith("reused_simulation_output_incompatible: ")
+    assert f"baseline simulation run {BASELINE_RUN_ID}" in run.error_message
+    assert UNSTORED_HOUSEHOLD_COLUMN in run.error_message
+    assert baseline.writes == []
+    # Other report runs may name the reform's run, so its worker finishes it.
+    reform = report_runs.simulation_runs[REFORM_RUN_ID]
+    assert (reform.status, reform.writes) == (
+        RunStatus.SUCCEEDED,
+        ["claim_simulation_run", "complete_simulation_run"],
+    )
 
 
 def test_coordinator_completes_its_report_run_with_the_economy_output_as_rows() -> None:
@@ -372,7 +477,7 @@ def test_a_failed_worker_fails_the_report_run_with_its_own_cause() -> None:
     assert baseline.writes == ["claim_simulation_run", "complete_simulation_run"]
 
 
-def test_a_planning_failure_fails_the_report_run_and_leaves_its_unstarted_runs() -> (
+def test_a_planning_failure_fails_the_report_run_and_its_started_workers_finish() -> (
     None
 ):
     report_runs, artifacts, invoker = _run_through_workers()
@@ -383,14 +488,17 @@ def test_a_planning_failure_fails_the_report_run_and_leaves_its_unstarted_runs()
 
     with pytest.raises(RuntimeError, match="coordination failed"):
         _coordinate(report_runs, invoker, artifacts, output_plan_resolver=unplannable)
+    invoker.executor.shutdown(wait=True)
 
     run = report_runs.report_runs[REPORT_RUN_ID]
     assert run.status is RunStatus.FAILED
     assert run.error_message.startswith("report_coordination_failed: ")
-    assert invoker.call_ids == []
-    # Other report runs may name them, so they are left pending.
+    # Both workers started before the coordinator planned the report. Other
+    # report runs may name their runs, so the workers finish and store them.
+    assert invoker.events == ["spawn:baseline", "spawn:reform"]
     assert all(
-        (simulation_run.status, simulation_run.writes) == (RunStatus.PENDING, [])
+        (simulation_run.status, simulation_run.writes)
+        == (RunStatus.SUCCEEDED, ["claim_simulation_run", "complete_simulation_run"])
         for simulation_run in report_runs.simulation_runs.values()
     )
 

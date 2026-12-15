@@ -1,11 +1,12 @@
 """A report run's workers store their own simulation's plan; the report reads its own.
 
-Each worker is given its simulation's stored plan (``resolve_simulation_output_plan``),
-the same whatever report names the run, so a shared run's file holds what any
-report reads from that side. The report keeps the plan of its pair, which says
-what the aggregation reads; a side that doesn't store the labour-supply
-responses the report reads, because its own policy turns none on, is read with
-those responses as zeros.
+Each worker is given its simulation without an output plan, and plans the
+simulation's stored plan itself (``resolve_simulation_output_plan``), the same
+whatever report names the run, so a shared run's file holds what any report
+reads from that side. The report keeps the plan of its pair, which says what
+the aggregation reads; a side that doesn't store the labour-supply responses
+the report reads, because its own policy turns none on, is read with those
+responses as zeros.
 """
 
 from __future__ import annotations
@@ -100,13 +101,12 @@ def _coordinate(report_runs, invoker, artifacts, files, **seams):
     )
 
 
-def test_each_worker_is_given_its_own_simulations_stored_plan() -> None:
+def test_each_worker_plans_its_own_simulations_stored_plan() -> None:
     report_runs, files, artifacts = (
         FakeReportRuns(),
         StoredOutputFiles(),
         FakeArtifacts(),
     )
-    invoker = RunWorkerInvoker(report_runs, artifacts)
     stored_plans = {
         SimulationRole.BASELINE: shared_output_plan(),
         SimulationRole.REFORM: _with_person_columns(
@@ -114,20 +114,28 @@ def test_each_worker_is_given_its_own_simulations_stored_plan() -> None:
         ),
     }
 
+    def stored_plan(simulation):
+        return stored_plans[simulation.role]
+
+    # Each worker plans with the stored-plan resolver the coordinator uses, as
+    # a deployed worker and coordinator both use resolve_simulation_output_plan.
+    invoker = RunWorkerInvoker(report_runs, artifacts, stored_plan_resolver=stored_plan)
+
     result = _coordinate(
-        report_runs,
-        invoker,
-        artifacts,
-        files,
-        stored_plan_resolver=lambda simulation: stored_plans[simulation.role],
+        report_runs, invoker, artifacts, files, stored_plan_resolver=stored_plan
     )
 
     assert result == {"report_run_id": str(REPORT_RUN_ID), "status": "succeeded"}
-    planned = {
-        simulation["role"]: Stage12OutputPlan.model_validate(simulation["output_plan"])
-        for simulation in invoker.simulations
+    assert sorted(simulation["role"] for simulation in invoker.simulations) == [
+        "baseline",
+        "reform",
+    ]
+    assert all("output_plan" not in simulation for simulation in invoker.simulations)
+    calculated_plans = {
+        role: simulation.output_plan
+        for role, simulation in invoker.calculated_simulations.items()
     }
-    assert planned == {
+    assert calculated_plans == {
         role.value: stored_plan for role, stored_plan in stored_plans.items()
     }
 
