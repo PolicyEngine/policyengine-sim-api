@@ -129,8 +129,10 @@ class CoordinationCore:
     progress: StageProgress
     # The shared child-wait window closes at this monotonic time.
     child_wait_deadline: float
-    # Each child by role: its plan, its started call and its descriptor once
-    # finished, so a failure at any point can find the unfinished children.
+    # Each child by role: its planned input, its started call and its
+    # descriptor once finished, so a failure at any point can find the
+    # unfinished children. A report run's coordinator starts its calls
+    # before it plans, so ``calls`` may name a role ``simulations`` doesn't.
     simulations: dict[str, PlannedSimulationExecutionInput] = dataclasses.field(
         default_factory=dict
     )

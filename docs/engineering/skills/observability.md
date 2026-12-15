@@ -148,12 +148,12 @@ operations:
 
 | Stage | Work measured |
 |---|---|
-| `stage12_coordinator_preparation` | The complete interval between acquiring report execution ownership and starting child-state persistence |
+| `stage12_coordinator_preparation` | On the comparison path, the complete interval between acquiring report execution ownership and starting child-state persistence; for a report run, planning and the check of reused outputs, after its workers start (below) |
 | `stage12_output_planning` | The complete coordinator interval that builds the shared output plan |
 | `stage12_country_model_load` | Loading the country model and its Python modules |
 | `stage12_output_configuration` | Creating planning simulations and configuring requested output groups |
 | `stage12_output_variable_resolution` | Resolving entity variables and constructing the output schema |
-| `stage12_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the child input |
+| `stage12_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the child input: the input sent on the comparison path, and for a report run the coordinator's own copy, which checks the worker's output |
 
 `stage12_child_input_planning` runs once for each simulation and includes a
 `simulation_role` attribute. Where a coordinator resolves a simulation's

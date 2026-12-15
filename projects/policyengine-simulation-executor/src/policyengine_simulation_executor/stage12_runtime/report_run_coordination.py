@@ -320,7 +320,7 @@ class ReportRunCoordination(CoordinationCore):
     """One claimed report run, its simulation runs' states, and their workers."""
 
     report_run: ReportRunRecorder
-    # Each simulation run's state by role, as read while preparing.
+    # Each simulation run's state by role, as read before any worker starts.
     run_states: dict[str, SimulationRunState] = field(default_factory=dict)
     # The report's own plan, what the aggregation reads from both sides, once
     # preparation has resolved it.
