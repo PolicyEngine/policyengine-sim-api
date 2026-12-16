@@ -79,8 +79,6 @@ def test_the_reusable_deploy_requires_both_household_settings(input_name):
     [
         ("simulation-deploy.yml", "beta", "staging", 0, 60),
         ("simulation-deploy.yml", "prod", "main", 1, 600),
-        ("stage12-deploy.yml", "deploy-stage12-staging", "staging", 0, 60),
-        ("stage12-deploy.yml", "deploy-stage12-production", "main", 1, 600),
     ],
 )
 def test_each_deploy_sets_its_environments_household_settings(
@@ -136,9 +134,8 @@ def test_the_lowering_job_waits_for_the_default_move():
     assert job["defaults"]["run"]["shell"] == "bash"
 
 
-def _context(*, default_result="success", deploy_stage12=True, cancelled=False):
+def _context(*, default_result="success", cancelled=False):
     return {
-        "inputs": {"deploy_stage12_v2": deploy_stage12},
         "needs": {DEFAULT_JOB: {"result": default_result}},
         "cancelled": cancelled,
     }
@@ -151,8 +148,6 @@ def _context(*, default_result="success", deploy_stage12=True, cancelled=False):
         (_context(default_result="failure"), False),
         (_context(default_result="skipped"), False),
         (_context(default_result="cancelled"), False),
-        (_context(deploy_stage12=False), False),
-        (_context(deploy_stage12=False, default_result="skipped"), False),
         (_context(cancelled=True), False),
     ],
     ids=[
@@ -160,8 +155,6 @@ def _context(*, default_result="success", deploy_stage12=True, cancelled=False):
         "default-job-failed",
         "default-job-skipped",
         "default-job-cancelled",
-        "stage12-input-off",
-        "stage12-not-requested",
         "run-cancelled",
     ],
 )

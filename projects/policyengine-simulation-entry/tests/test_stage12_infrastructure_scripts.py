@@ -15,6 +15,7 @@ import subprocess
 import textwrap
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -34,6 +35,90 @@ def _run_bash(
         env=env,
         check=False,
     )
+
+
+def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
+    result = _run_bash("-n", str(SCRIPT))
+    assert result.returncode == 0, result.stderr
+    sync_result = _run_bash("-n", str(SYNC_SCRIPT))
+    assert sync_result.returncode == 0, sync_result.stderr
+    source = SCRIPT.read_text(encoding="utf-8")
+    assert "STAGE12_ENVIRONMENT" in source
+    assert "STAGE12_ARTIFACT_BUCKET" in source
+    assert "STAGE12_CACHE_BUCKET" in source
+    assert "V2_SIMULATION_OUTPUT_BUCKET" in source
+    assert (
+        "Pre-provisioned Stage 12 secret, report storage, simulation output "
+        "storage, cache storage, and UK geography lookup access" in source
+    )
+    assert "gcloud secrets versions list" in source
+    assert "gcloud secrets versions access" in source
+    assert "gcloud secrets create" not in source
+    assert "gcloud secrets versions add" not in source
+    assert "gcloud iam service-accounts create" not in source
+    assert "gcloud iam service-accounts keys create" not in source
+    assert "gcloud storage buckets create" not in source
+    assert "gcloud storage buckets update" not in source
+    assert "add-iam-policy-binding" not in source
+    assert "storage cp" in source
+    assert "storage rm" in source
+    assert "stage-12-runs/_deployment-validation" in source
+    assert "get-iam-policy" in source
+    assert "STAGE12_DATABASE_ADMIN_URL" not in source
+    assert "psql" not in source
+    assert "CREATE TABLE" not in source
+    assert "ALTER TABLE" not in source
+
+    modal_sync = SYNC_SCRIPT.read_text(encoding="utf-8")
+    assert "--from-json" in modal_sync
+    assert "stage12-evaluation-runtime" in modal_sync
+    assert "stage12-evaluation-gcp-credentials" in modal_sync
+    assert "STAGE12_CACHE_BUCKET:" in modal_sync
+    assert "V2_SIMULATION_OUTPUT_BUCKET:" in modal_sync
+    assert "GOOGLE_APPLICATION_CREDENTIALS_JSON:" in modal_sync
+
+
+def test_infrastructure_validation_rejects_missing_configuration() -> None:
+    result = _run_bash(str(SCRIPT), env={})
+    assert result.returncode != 0
+    assert "STAGE12_ENVIRONMENT is required" in result.stderr
+
+
+def test_storage_validation_checks_runtime_and_deployment_credentials() -> None:
+    source = SCRIPT.read_text(encoding="utf-8")
+    helper_start = source.index("runtime_gcloud()")
+    helper_end = source.index("\n}\n", helper_start)
+    helper = source[helper_start:helper_end]
+
+    for inherited_variable in (
+        "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+        "GOOGLE_GHA_CREDS_PATH",
+    ):
+        assert f"-u {inherited_variable}" in helper
+
+    assert "runtime_gcloud auth activate-service-account" in source
+    modal_account = '--account="${STAGE12_MODAL_SERVICE_ACCOUNT}"'
+    assert source.count(f"runtime_gcloud {modal_account} storage cp") == 7
+    assert source.count(f"runtime_gcloud {modal_account} storage rm") == 6
+    assert (
+        'gcloud storage cp \\\n  "${cache_canary_object}" '
+        '"${canary_download_file}" --quiet'
+    ) in source
+    assert "gs://${STAGE12_CACHE_BUCKET}/_deployment-validation" in source
+    assert (
+        "gs://${V2_SIMULATION_OUTPUT_BUCKET}/simulation-runs/_deployment-validation"
+        in source
+    )
+    assert "gs://policyengine-uk-data-private/constituencies_2024.csv" in source
+    assert "gs://policyengine-uk-data-private/local_authorities_2021.csv" not in source
+    assert "STAGE12_UK_GEOGRAPHY_BUCKET" not in source
+
+
+def test_modal_secret_sync_rejects_missing_configuration() -> None:
+    result = _run_bash(str(SYNC_SCRIPT), "staging", env={})
+    assert result.returncode != 0
+    assert "STAGE12_GCP_PROJECT_ID is required" in result.stderr
 
 
 PROJECT_ID = "policyengine-simulation-entry"
@@ -251,3 +336,101 @@ def test_infrastructure_validation_job_installs_no_python_packages() -> None:
     assert "actions/setup-python" not in actions
     assert "astral-sh/setup-uv" not in actions
     assert not [step for step in steps if "uv " in step.get("run", "")]
+
+
+def test_infrastructure_validation_writes_a_canary_to_the_output_bucket(
+    tmp_path: Path,
+) -> None:
+    environment = _validation_environment(tmp_path)
+
+    result = _run_bash(str(SCRIPT), env=environment)
+
+    assert result.returncode == 0, result.stderr
+    assert "simulation output storage" in result.stdout
+    canary_prefix = f"gs://{OUTPUT_BUCKET}/simulation-runs/_deployment-validation/"
+    canary_calls = [
+        call for call in _calls(environment["FAKE_GCLOUD_LOG"]) if canary_prefix in call
+    ]
+    (canary,) = {
+        word for call in canary_calls for word in call.split() if canary_prefix in word
+    }
+    assert canary.startswith(f"{canary_prefix}staging/")
+    # The worker's credential writes, reads back and removes the canary.
+    account = f"--account={MODAL_SERVICE_ACCOUNT}"
+    assert [call.split()[:3] for call in canary_calls] == [
+        [account, "storage", "cp"],
+        [account, "storage", "cp"],
+        [account, "storage", "rm"],
+    ]
+    assert canary_calls[0].split()[4] == canary
+    assert canary_calls[1].split()[3] == canary
+    assert not any((tmp_path / "objects" / OUTPUT_BUCKET).rglob("*.txt"))
+
+
+@pytest.mark.parametrize(
+    ("output_bucket", "message"),
+    [
+        (
+            "policyengine-v2-production-simulation-outputs",
+            "V2_SIMULATION_OUTPUT_BUCKET must be valid and identify the environment",
+        ),
+        (
+            ARTIFACT_BUCKET,
+            "V2_SIMULATION_OUTPUT_BUCKET must differ from STAGE12_ARTIFACT_BUCKET",
+        ),
+    ],
+)
+def test_infrastructure_validation_rejects_a_wrong_output_bucket(
+    tmp_path: Path, output_bucket: str, message: str
+) -> None:
+    environment = {
+        **_validation_environment(tmp_path),
+        "V2_SIMULATION_OUTPUT_BUCKET": output_bucket,
+    }
+
+    result = _run_bash(str(SCRIPT), env=environment)
+
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert _calls(environment["FAKE_GCLOUD_LOG"]) == []
+
+
+def test_infrastructure_validation_requires_the_output_bucket(tmp_path: Path) -> None:
+    environment = _validation_environment(tmp_path)
+    del environment["V2_SIMULATION_OUTPUT_BUCKET"]
+
+    result = _run_bash(str(SCRIPT), env=environment)
+
+    assert result.returncode != 0
+    assert "V2_SIMULATION_OUTPUT_BUCKET is required" in result.stderr
+    assert _calls(environment["FAKE_GCLOUD_LOG"]) == []
+
+
+def test_modal_secret_sync_requires_the_simulation_output_bucket(
+    tmp_path: Path,
+) -> None:
+    environment = _sync_environment(tmp_path)
+    del environment["V2_SIMULATION_OUTPUT_BUCKET"]
+
+    result = _run_bash(str(SYNC_SCRIPT), "staging", env=environment)
+
+    assert result.returncode != 0
+    assert "V2_SIMULATION_OUTPUT_BUCKET is required" in result.stderr
+    assert _calls(environment["FAKE_UV_LOG"]) == []
+    assert _calls(environment["FAKE_GCLOUD_LOG"]) == []
+
+
+def test_both_stage12_deploy_steps_receive_the_simulation_output_bucket() -> None:
+    jobs = yaml.safe_load(DEPLOY_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+
+    for job_name, script_name in (
+        ("configure_stage12_v2", "stage12-validate-infrastructure.sh"),
+        ("deploy_stage12_v2", "stage12-sync-modal-secrets.sh"),
+    ):
+        job = jobs[job_name]
+        # The job's environment supplies the GitHub environment's variables.
+        assert job["environment"] == "${{ inputs.release_environment }}"
+        (step,) = [step for step in job["steps"] if script_name in step.get("run", "")]
+        assert step["env"]["V2_SIMULATION_OUTPUT_BUCKET"] == (
+            "${{ vars.V2_SIMULATION_OUTPUT_BUCKET }}"
+        )

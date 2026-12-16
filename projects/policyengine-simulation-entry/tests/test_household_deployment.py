@@ -1,8 +1,8 @@
 """Deployment wiring for the household calculation routes.
 
 The entrypoint calls the v2 workers' household functions on Modal, so every
-deploy, whatever the Stage 12 setting, gives it the Modal token as pinned
-Cloud Run secrets and the v2 manifest's Modal environment and name.
+deploy gives it the Modal token as pinned Cloud Run secrets and the v2
+manifest's Modal environment and name.
 """
 
 from __future__ import annotations
@@ -69,9 +69,8 @@ COMPARISON_DEPLOY_INPUTS = frozenset(
 )
 
 
-@pytest.mark.parametrize("deploy_stage12", ["true", "false"])
-def test_every_deploy_mounts_the_modal_token_once(tmp_path, deploy_stage12):
-    result, environment = _run_deploy(tmp_path, DEPLOY_STAGE12_V2=deploy_stage12)
+def test_every_deploy_mounts_the_modal_token_once(tmp_path):
+    result, environment = _run_deploy(tmp_path)
 
     assert result.returncode == 0, result.stderr
     secrets = _secrets(environment)
@@ -84,22 +83,16 @@ def test_every_deploy_mounts_the_modal_token_once(tmp_path, deploy_stage12):
 
 
 @pytest.mark.parametrize(
-    ("app_environment", "modal_environment", "deploy_stage12"),
-    [
-        ("staging", "staging", "true"),
-        ("staging", "staging", "false"),
-        ("production", "main", "true"),
-        ("production", "main", "false"),
-    ],
+    ("app_environment", "modal_environment"),
+    [("staging", "staging"), ("production", "main")],
 )
 def test_every_deploy_names_the_v2_manifest_and_its_modal_environment(
-    tmp_path, app_environment, modal_environment, deploy_stage12
+    tmp_path, app_environment, modal_environment
 ):
     result, environment = _run_deploy(
         tmp_path,
         APP_ENVIRONMENT=app_environment,
         MODAL_ENVIRONMENT=modal_environment,
-        DEPLOY_STAGE12_V2=deploy_stage12,
     )
 
     assert result.returncode == 0, result.stderr
@@ -110,37 +103,8 @@ def test_every_deploy_names_the_v2_manifest_and_its_modal_environment(
     )
 
 
-def test_without_stage12_no_stage12_setting_is_deployed(tmp_path):
-    """The household settings are the household path's own."""
-    result, environment = _run_deploy(tmp_path, DEPLOY_STAGE12_V2="false")
-
-    assert result.returncode == 0, result.stderr
-    runtime_environment = _runtime_environment(environment)
-    assert runtime_environment["STAGE12_ENABLED"] == "0"
-    assert not {
-        "STAGE12_V2_MANIFEST_NAME",
-        "STAGE12_V2_MANIFEST_ENVIRONMENT",
-        "STAGE12_ARTIFACT_BUCKET",
-    } & set(runtime_environment)
-    assert not any(
-        secret.startswith("STAGE12_DATABASE_URL=") for secret in _secrets(environment)
-    )
-
-
 def test_a_deploy_gives_the_service_no_comparison_setting(tmp_path):
-    environment = {
-        name: value
-        for name, value in cloud_run_deploy_environment(tmp_path).items()
-        if name not in COMPARISON_DEPLOY_INPUTS
-    }
-
-    result = subprocess.run(
-        [CLOUD_RUN_DEPLOY_SCRIPT],
-        check=False,
-        capture_output=True,
-        text=True,
-        env=environment,
-    )
+    result, environment = _run_deploy(tmp_path)
 
     assert result.returncode == 0, result.stderr
     deployed_names = set(_runtime_environment(environment)) | {
@@ -153,13 +117,10 @@ def test_a_deploy_gives_the_service_no_comparison_setting(tmp_path):
     "secret_name_variable",
     ["MODAL_TOKEN_ID_SECRET_NAME", "MODAL_TOKEN_SECRET_SECRET_NAME"],
 )
-@pytest.mark.parametrize("deploy_stage12", ["true", "false"])
 def test_a_deploy_without_the_modal_token_secret_names_stops(
-    tmp_path, secret_name_variable, deploy_stage12
+    tmp_path, secret_name_variable
 ):
-    result, environment = _run_deploy(
-        tmp_path, DEPLOY_STAGE12_V2=deploy_stage12, **{secret_name_variable: ""}
-    )
+    result, environment = _run_deploy(tmp_path, **{secret_name_variable: ""})
 
     assert result.returncode != 0
     assert f"{secret_name_variable} must be set" in result.stderr

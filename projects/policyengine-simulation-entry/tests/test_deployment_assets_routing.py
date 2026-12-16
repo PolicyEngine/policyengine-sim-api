@@ -317,9 +317,7 @@ def test_deployment_ready_requires_the_journal_finalizer_to_complete():
         step for step in ready["steps"] if step.get("name") == "Check deployment result"
     )
     assert "continue-on-error" not in gate
-    assert gate["env"]["EXISTING_STACK_REQUESTED"] == (
-        "${{ inputs.deploy_existing_stack }}"
-    )
+    assert "EXISTING_STACK_REQUESTED" not in gate["env"]
     assert gate["env"]["ROUTING_RESULT"] == "${{ needs.update_routing.result }}"
     assert gate["env"]["LATEST_RESULT"] == "${{ needs.publish_latest.result }}"
     assert gate["env"]["FINALIZE_RESULT"] == "${{ needs.finalize_routing.result }}"
@@ -359,7 +357,6 @@ def test_failed_release_gate_cannot_report_a_successful_release(tmp_path, failed
         "INTEGRATION_RESULT": "success",
         "AUTHENTICATED_TEST_RESULT": "success",
         "PROMOTION_RESULT": "success",
-        "EXISTING_STACK_REQUESTED": "true",
         "ROUTING_RESULT": "success",
         "LATEST_RESULT": "success",
         "FINALIZE_RESULT": "success",
@@ -384,20 +381,19 @@ def test_failed_release_gate_cannot_report_a_successful_release(tmp_path, failed
 
 
 @pytest.mark.parametrize(
-    ("existing", "result", "outcome", "passes"),
+    ("result", "outcome", "passes"),
     [
-        ("true", "success", "completed", True),
-        ("true", "success", "restored", False),
-        ("true", "success", "no-pending", False),
-        ("true", "success", "foreign-publication", False),
-        ("true", "failure", "completed", False),
-        ("true", "cancelled", "", False),
-        ("true", "skipped", "", False),
-        ("false", "skipped", "", True),
+        ("success", "completed", True),
+        ("success", "restored", False),
+        ("success", "no-pending", False),
+        ("success", "foreign-publication", False),
+        ("failure", "completed", False),
+        ("cancelled", "", False),
+        ("skipped", "", False),
     ],
 )
 def test_release_success_requires_completed_finalization_for_published_routing(
-    existing, result, outcome, passes
+    result, outcome, passes
 ):
     gate = next(
         step
@@ -419,9 +415,8 @@ def test_release_success_requires_completed_finalization_for_published_routing(
             "INTEGRATION_RESULT": "success",
             "AUTHENTICATED_TEST_RESULT": "success",
             "PROMOTION_RESULT": "skipped",
-            "EXISTING_STACK_REQUESTED": existing,
-            "ROUTING_RESULT": "success" if existing == "true" else "skipped",
-            "LATEST_RESULT": "success" if existing == "true" else "skipped",
+            "ROUTING_RESULT": "success",
+            "LATEST_RESULT": "success",
             "FINALIZE_RESULT": result,
             "FINALIZE_OUTCOME": outcome,
         },

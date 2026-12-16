@@ -43,7 +43,6 @@ def _report_run_store(
     return Stage12ArtifactStore(
         ARTIFACT_BUCKET,
         store=artifact_objects or InMemoryObjectStore(),
-        content_addressed=True,
         simulation_outputs=SimulationOutputBucket(
             OUTPUT_BUCKET, store=output_objects or InMemoryObjectStore()
         ),
@@ -122,9 +121,7 @@ def test_a_restarted_simulation_run_keeps_each_different_output_apart() -> None:
 
 def test_a_store_without_a_simulation_output_bucket_refuses_a_run_output() -> None:
     artifact_objects = InMemoryObjectStore()
-    store = Stage12ArtifactStore(
-        ARTIFACT_BUCKET, store=artifact_objects, content_addressed=True
-    )
+    store = Stage12ArtifactStore(ARTIFACT_BUCKET, store=artifact_objects)
 
     with pytest.raises(ValueError, match="simulation output bucket"):
         store.write_simulation_run_output(
@@ -250,17 +247,3 @@ def test_the_artifact_store_without_the_output_bucket_variable_fails(
         artifact_store()
 
     assert in_memory_buckets == {}
-
-
-def test_a_comparison_store_needs_no_simulation_output_bucket(
-    monkeypatch, in_memory_buckets
-) -> None:
-    monkeypatch.delenv("V2_SIMULATION_OUTPUT_BUCKET", raising=False)
-
-    store = artifact_store()
-    planned_input = store.write_input(
-        prefix=PREFIX, simulation=planned_simulation(SimulationRole.BASELINE)
-    )
-
-    assert planned_input.uri == f"gs://{ARTIFACT_BUCKET}/{PREFIX}/inputs/baseline.json"
-    assert set(in_memory_buckets) == {ARTIFACT_BUCKET}

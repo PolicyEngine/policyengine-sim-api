@@ -1,7 +1,7 @@
 """Deployment wiring for the simulation service's database.
 
 The entrypoint receives its role's URL as a pinned Cloud Run secret on every
-deploy, whatever the Stage 12 setting, and the candidate smoke requires it to
+deploy, and the candidate smoke requires it to
 reach the database with every table and column privilege its role needs.
 """
 
@@ -46,11 +46,8 @@ def _secrets_argument(environment) -> str:
     return arguments[arguments.index("--set-secrets") + 1]
 
 
-@pytest.mark.parametrize("deploy_stage12", ["true", "false"])
-def test_the_entrypoint_receives_the_database_url_as_a_pinned_secret(
-    tmp_path, deploy_stage12
-):
-    result, environment = _run_deploy(tmp_path, DEPLOY_STAGE12_V2=deploy_stage12)
+def test_the_entrypoint_receives_the_database_url_as_a_pinned_secret(tmp_path):
+    result, environment = _run_deploy(tmp_path)
 
     assert result.returncode == 0, result.stderr
     assert (

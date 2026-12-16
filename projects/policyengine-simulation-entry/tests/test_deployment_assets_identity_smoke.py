@@ -232,24 +232,14 @@ def test_deploy_gates_pass_the_release_identity_to_the_smoke():
         if "cloud-run-simulation-entry-smoke.sh" in step.get("run", "")
     )
     expected = {
-        "EXPECTED_IDENTITY": (
-            "${{ inputs.deploy_existing_stack && 'required' || 'none' }}"
-        ),
-        "EXPECTED_APP_NAME": (
-            "${{ inputs.deploy_existing_stack && "
-            "needs.deploy_executor.outputs.app_name || '' }}"
-        ),
+        "EXPECTED_IDENTITY": "required",
+        "EXPECTED_APP_NAME": "${{ needs.deploy_executor.outputs.app_name }}",
         "EXPECTED_POLICYENGINE_VERSION": (
-            "${{ inputs.deploy_existing_stack && "
-            "needs.prepare.outputs.policyengine_version || '' }}"
+            "${{ needs.prepare.outputs.policyengine_version }}"
         ),
-        "EXPECTED_UK_MODEL_VERSION": (
-            "${{ inputs.deploy_existing_stack && "
-            "needs.prepare.outputs.uk_version || '' }}"
-        ),
+        "EXPECTED_UK_MODEL_VERSION": "${{ needs.prepare.outputs.uk_version }}",
         "EXPECTED_UK_DATASET_SHA256": (
-            "${{ inputs.deploy_existing_stack && "
-            "needs.prepare.outputs.uk_dataset_sha256 || '' }}"
+            "${{ needs.prepare.outputs.uk_dataset_sha256 }}"
         ),
     }
     promote = jobs["promote_entrypoint"]

@@ -128,14 +128,13 @@ def test_publisher_rejects_validation_for_another_application() -> None:
         publisher.build_worker(payload)
 
 
-def test_deployment_workflow_keeps_v2_optional_and_separate() -> None:
+def test_deployment_workflow_keeps_v2_separate_from_v1_routing() -> None:
     repository_root = publisher.Path(__file__).resolve().parents[3]
     workflow = (
         repository_root / ".github/workflows/simulation-deploy.reusable.yml"
     ).read_text(encoding="utf-8")
 
     assert "deploy_stage12_v2:" in workflow
-    assert "default: false" in workflow
     assert "src/modal/v2_app.py" in workflow
     assert "simulation-api-v2-version-manifest" in workflow
     assert "src.modal.utils.update_v2_version_manifest" in workflow
@@ -143,8 +142,7 @@ def test_deployment_workflow_keeps_v2_optional_and_separate() -> None:
     v2_job = workflow.index("\n  deploy_stage12_v2:")
     assert update_job < v2_job
     v2_section = workflow[v2_job:]
-    # The Stage 12 jobs never touch v1 routing; revert_routing (after them in
-    # the file) restores v1 routing only for existing-stack deployments.
+    # The Stage 12 jobs never touch v1 routing.
     stage12_jobs = v2_section[: v2_section.index("\n  integration:")]
     assert "src.modal.utils.update_version_registry" not in stage12_jobs
     # Nor do the repository scripts those jobs run.

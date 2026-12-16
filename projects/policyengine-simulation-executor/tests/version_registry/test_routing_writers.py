@@ -20,7 +20,7 @@ from src.modal.utils import update_version_registry as registry
 
 @pytest.mark.parametrize(
     "workflow",
-    ["simulation-deploy.yml", "stage12-deploy.yml", "simulation-rollback.yml"],
+    ["simulation-deploy.yml", "simulation-rollback.yml"],
 )
 @pytest.mark.parametrize("ref", ["refs/heads/main", "refs/tags/v6.3.0", "a" * 40])
 @pytest.mark.usefixtures("serialized_workflow")

@@ -25,7 +25,6 @@ from policyengine_simulation_executor.stage12_runtime import (
     run_single_simulation,
 )
 from stage12_child_call_support import FutureCall
-from stage12_fake_report_runs import ComparisonStoreNotUsed
 from stage12_fake_stores import simulation_frames
 from stage12_runtime_support import shared_output_plan
 
@@ -41,11 +40,10 @@ def shared_stored_plan(_simulation: SimulationExecutionInput) -> Stage12OutputPl
 class EarlierCall:
     """A restored call no test expects to finish, which returns no result.
 
-    A comparison-path coordinator that Modal restarted restores its earlier
-    children this way. Each cancellation is recorded in ``events``, beside
-    the run tables' writes. A test of a call holding a simulation run
-    restores a ``HolderCall`` (``stage12_shared_run_support``) or a real
-    worker call instead.
+    A test restores an earlier worker that should not finish this way. Each
+    cancellation is recorded in ``events``, beside the run tables' writes. A
+    test of a call holding a simulation run restores a ``HolderCall``
+    (``stage12_shared_run_support``) or a real worker call instead.
     """
 
     def __init__(self, object_id: str, events: list[str]) -> None:
@@ -136,7 +134,6 @@ class RunWorkerInvoker:
             required_country="us",
             modal_call_id=call_id,
             dependencies=SimulationWorkerDependencies(
-                store=ComparisonStoreNotUsed(),
                 artifacts=self.artifacts,
                 calculator=calculate,
                 report_runs=self.report_runs,

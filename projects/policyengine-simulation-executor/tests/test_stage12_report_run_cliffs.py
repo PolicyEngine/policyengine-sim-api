@@ -13,7 +13,6 @@ import pytest
 from policyengine_stage12_persistence import RunStatus
 from stage12_fake_report_runs import (
     REPORT_RUN_ID,
-    ComparisonStoreNotUsed,
     FakeReportRuns,
     economy_aggregate,
     report_run_context,
@@ -48,7 +47,6 @@ def test_a_report_run_asking_for_cliffs_is_refused_before_any_worker() -> None:
             context.model_dump(mode="json"),
             application_name=context.modal_application,
             coordinator_invocation_id=COORDINATOR_CALL_ID,
-            store=ComparisonStoreNotUsed(),
             artifacts=artifacts,
             invoker=invoker,
             aggregator=economy_aggregate,

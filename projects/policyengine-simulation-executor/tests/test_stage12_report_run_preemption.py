@@ -20,19 +20,15 @@ from stage12_fake_report_runs import (
     BASELINE_RUN_ID,
     REFORM_RUN_ID,
     REPORT_RUN_ID,
-    ComparisonStoreNotUsed,
     FakeReportRuns,
     economy_aggregate,
     report_run_context,
     report_run_input,
 )
-from stage12_fake_stores import FakeArtifacts, FakeStore
+from stage12_fake_stores import FakeArtifacts
 from stage12_run_worker_support import EarlierCall, RunWorkerInvoker
 from stage12_runtime_support import (
     coordinate_report,
-    invocation_context,
-    parent_record,
-    report_execution_input,
 )
 from stage12_shared_run_support import (
     HolderCall,
@@ -72,7 +68,6 @@ def _coordinate(report_runs, invoker, artifacts=None, **seams):
         context.model_dump(mode="json"),
         application_name=context.modal_application,
         coordinator_invocation_id=COORDINATOR_CALL_ID,
-        store=ComparisonStoreNotUsed(),
         artifacts=artifacts or FakeArtifacts(),
         invoker=invoker,
         aggregator=seams.pop("aggregator", economy_aggregate),
@@ -401,32 +396,3 @@ def test_a_restarted_call_after_its_report_run_succeeded_records_nothing_again()
     }
     assert invoker.call_ids == []
     assert run.writes == ["claim_report_run"]
-
-
-def test_a_preempted_comparison_run_behaves_as_before() -> None:
-    store = FakeStore()
-    report_runs = FakeReportRuns()
-    context = invocation_context()
-
-    invoker = StartedWorkerCalls(report_runs.events)
-
-    with pytest.raises(KeyboardInterrupt):
-        coordinate_report(
-            report_execution_input().model_dump(mode="json"),
-            context.model_dump(mode="json"),
-            parent_record().model_dump(mode="json"),
-            application_name=context.modal_application,
-            coordinator_invocation_id=COORDINATOR_CALL_ID,
-            store=store,
-            artifacts=FakeArtifacts(),
-            invoker=invoker,
-            aggregator=economy_aggregate,
-            report_runs=report_runs,
-            sleep=_preempt,
-        )
-
-    assert report_runs.events == []
-    assert store.parent is not None
-    # A comparison run's children keep running: its restarted call
-    # reattaches to them.
-    assert [call.cancelled for call in invoker.calls] == [0, 0]

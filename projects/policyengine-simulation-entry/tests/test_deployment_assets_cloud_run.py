@@ -16,7 +16,6 @@ from test_deployment_assets_support import (
     DOCKERFILE,
     REPOSITORY_ROOT,
     REUSABLE_DEPLOY_WORKFLOW,
-    STAGE12_DEPLOY_WORKFLOW,
     cloud_run_deploy_environment,
 )
 
@@ -56,8 +55,6 @@ def test_cloud_run_deployment_escapes_environment_and_pins_secret_versions(tmp_p
     assert runtime_environment["SIMULATION_ENTRYPOINT_AUTH_ISSUER"] == (
         "https://issuer.example/path?literal=$(not-a-command)"
     )
-    assert runtime_environment["STAGE12_ENABLED"] == "0"
-    assert runtime_environment["STAGE12_V2_MANIFEST_ENVIRONMENT"] == "staging"
     assert runtime_environment["OBSERVABILITY_SERVICE_NAMESPACE"] == (
         "policyengine.simulation-entry"
     )
@@ -71,15 +68,13 @@ def test_cloud_run_deployment_escapes_environment_and_pins_secret_versions(tmp_p
     assert runtime_environment["POLICYENGINE_OTEL_GOOGLE_AUDIENCE"] == (
         "https://collector.example"
     )
-    assert "STAGE12_DATABASE_URL" not in runtime_environment
     arguments = arguments_capture.read_text(encoding="utf-8").splitlines()
     secrets_argument = arguments[arguments.index("--set-secrets") + 1]
     assert secrets_argument == (
         "OLD_GATEWAY_AUTH_CLIENT_SECRET=old-client-secret:3,"
         "SIMULATION_SERVICE_DATABASE_URL=simulation-staging-service-database-url:3,"
         "MODAL_TOKEN_ID=modal-token-id:3,"
-        "MODAL_TOKEN_SECRET=modal-token-secret:3,"
-        "STAGE12_DATABASE_URL=stage12-staging-database-url:3"
+        "MODAL_TOKEN_SECRET=modal-token-secret:3"
     )
     assert ":latest" not in secrets_argument
 
@@ -91,7 +86,6 @@ def test_cloud_run_deployment_escapes_environment_and_pins_secret_versions(tmp_p
         "SIMULATION_SERVICE_DATABASE_URL_SECRET_NAME",
         "MODAL_TOKEN_ID_SECRET_NAME",
         "MODAL_TOKEN_SECRET_SECRET_NAME",
-        "STAGE12_DATABASE_URL_SECRET_NAME",
     ],
 )
 def test_cloud_run_deployment_stops_when_a_runtime_secret_cannot_be_resolved(
@@ -152,21 +146,6 @@ def test_rule_proof_workflow_shell_safety():
     )
 
 
-def test_stage12_secrets_are_resolved_by_the_stage12_block_alone():
-    """The comparison path shares no deploy helper with the main path."""
-    script = Path(CLOUD_RUN_DEPLOY_SCRIPT).read_text(encoding="utf-8")
-    stage12_block = script.split('if [[ "${DEPLOY_STAGE12_V2}" == "true" ]]; then', 1)[
-        1
-    ].split("\nfi\n", 1)[0]
-    main_path = script.replace(stage12_block, "")
-
-    assert "add_stage12_runtime_secret STAGE12_DATABASE_URL" in stage12_block
-    assert "add_runtime_secret " not in stage12_block
-    assert "add_stage12_runtime_secret " not in main_path.replace(
-        "add_stage12_runtime_secret() {", ""
-    )
-
-
 @pytest.mark.parametrize(
     ("configured", "expected"),
     [(None, "0"), ("", "0"), ("0", "0"), ("1", "1")],
@@ -219,31 +198,6 @@ def test_cloud_run_deployment_rejects_invalid_permission_enforcement(
     assert not Path(command_environment["GCLOUD_ENV_FILE_CAPTURE"]).exists()
 
 
-def test_permission_enforcement_reaches_candidate_and_authenticated_tests():
-    reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-
-    assert (
-        reusable_workflow.count(
-            "SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS_VALUE: "
-            "${{ vars.SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS }}"
-        )
-        == 1
-    )
-    # Every deployed authentication run must know whether the target revision
-    # enforces permissions, so its enforcement check runs or skips correctly.
-    authenticated_runs = reusable_workflow.count(
-        "run: uv run --frozen pytest authenticated_tests/ -v"
-    )
-    assert authenticated_runs == 3
-    assert (
-        reusable_workflow.count(
-            "SIMULATION_ENTRYPOINT_TEST_ENFORCE_PERMISSIONS: "
-            "${{ vars.SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS }}"
-        )
-        == authenticated_runs
-    )
-
-
 def test_permission_enforcement_reaches_candidate():
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
@@ -282,19 +236,17 @@ def test_cloud_run_revision_tags_are_valid_on_the_first_workflow_run():
 
 def test_revision_tags_fit_existing_cloud_run_service_names():
     deploy_workflow = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-    stage12_workflow = STAGE12_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     deployments = {
         "policyengine-simulation-entry-staging": "s-",
         "policyengine-simulation-entry": "p-",
     }
 
-    for workflow in (deploy_workflow, stage12_workflow):
-        for service, prefix in deployments.items():
-            assert f"entrypoint_service: {service}" in workflow
-            assert f"entrypoint_revision_prefix: {prefix}" in workflow
-            # Reserve seven digits for the monotonically increasing workflow
-            # run number while satisfying Cloud Run's service-plus-tag limit.
-            assert len(service) + len(f"{prefix}9999999") <= 46
+    for service, prefix in deployments.items():
+        assert f"entrypoint_service: {service}" in deploy_workflow
+        assert f"entrypoint_revision_prefix: {prefix}" in deploy_workflow
+        # Reserve seven digits for the monotonically increasing workflow
+        # run number while satisfying Cloud Run's service-plus-tag limit.
+        assert len(service) + len(f"{prefix}9999999") <= 46
 
 
 def test_entrypoint_container_uses_requested_target_platform():

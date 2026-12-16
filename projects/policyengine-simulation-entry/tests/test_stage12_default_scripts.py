@@ -155,27 +155,6 @@ def test_restore_without_a_plan_has_nothing_to_restore(fakes, tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("requested", "result", "passes"),
-    [
-        ("true", "success", True),
-        ("true", "failure", False),
-        ("true", "skipped", False),
-        ("true", "cancelled", False),
-        ("false", "skipped", True),
-        ("false", "success", False),
-    ],
-)
-def test_ready_requires_the_default_job_exactly_when_stage12_was_requested(
-    fakes, requested, result, passes
-):
-    completed = run_script(
-        READY, env=fakes.env(REQUESTED=requested, DEFAULT_RESULT=result)
-    )
-
-    assert (completed.returncode == 0) is passes
-
-
-@pytest.mark.parametrize(
     ("result", "passes"),
     [
         ("success", True),

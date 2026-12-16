@@ -23,7 +23,6 @@ jobs:
       entrypoint_max_instances: 2
       promote_entrypoint: false
       run_full_integration: true
-      deploy_existing_stack: true
     secrets: inherit
 
   prod:
@@ -40,5 +39,4 @@ jobs:
       entrypoint_max_instances: 20
       promote_entrypoint: true
       run_full_integration: false
-      deploy_existing_stack: true
     secrets: inherit

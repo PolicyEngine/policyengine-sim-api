@@ -555,36 +555,6 @@ def test_deploy_workflow_checks_stage12_results_with_the_tested_script():
 
 
 @pytest.mark.parametrize(
-    ("requested", "results", "passes"),
-    [
-        ("true", ("success", "success", "success"), True),
-        ("true", ("success", "success", "failure"), False),
-        ("true", ("success", "skipped", "skipped"), False),
-        ("true", ("skipped", "skipped", "skipped"), False),
-        ("false", ("skipped", "skipped", "skipped"), True),
-        ("false", ("success", "skipped", "skipped"), False),
-        ("false", ("skipped", "skipped", "failure"), False),
-    ],
-)
-def test_stage12_ready_requires_all_or_none_of_the_v2_jobs(
-    fakes, requested, results, passes
-):
-    configuration, deployment, publication = results
-
-    result = run_script(
-        STAGE12_READY,
-        env=fakes.env(
-            REQUESTED=requested,
-            CONFIGURATION_RESULT=configuration,
-            DEPLOYMENT_RESULT=deployment,
-            PUBLICATION_RESULT=publication,
-        ),
-    )
-
-    assert result.returncode == (0 if passes else 1)
-
-
-@pytest.mark.parametrize(
     ("results", "passes"),
     [
         (("success", "success", "success"), True),

@@ -4,7 +4,7 @@ A cliff result belongs to one simulation run. The worker claims it, checks
 that the call's payload is that run's simulation on the run's versions,
 calculates the simulation with the cliff columns, and writes the run's
 cliff gap and cliff share, or the failure. It writes nothing to the
-simulation run itself, to any report run, or to the comparison store.
+simulation run itself or to any report run.
 """
 
 from __future__ import annotations
@@ -55,7 +55,6 @@ from stage12_fake_cliff_results import (
 from stage12_fake_report_runs import (
     BASELINE_RUN_ID,
     REFORM_RUN_ID,
-    ComparisonStoreNotUsed,
 )
 from stage12_fake_stores import FakeArtifacts
 
@@ -134,7 +133,6 @@ def _run_cliff_worker(
     cliff_results, *, simulation=None, context=None, **dependencies
 ) -> dict:
     simulation = simulation or cliff_simulation()
-    dependencies.setdefault("store", ComparisonStoreNotUsed())
     dependencies.setdefault("artifacts", FakeArtifacts())
     dependencies.setdefault("calculator", RecordingCalculator())
     return run_single_simulation(

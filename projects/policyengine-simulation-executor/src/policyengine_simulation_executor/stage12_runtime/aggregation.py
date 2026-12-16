@@ -130,9 +130,7 @@ def validate_aligned_outputs(
 
     Raises ``ValueError`` unless the roles, evaluation, bundle, output schema
     and row identities line up, and each artifact names the plan its own
-    simulation was given: on the comparison path the report's plan, or the
-    baseline's stored plan when it holds what the report reads, and each
-    simulation's stored plan for a report run.
+    simulation was given: its simulation's stored plan.
     """
     if baseline.role.value != "baseline" or reform.role.value != "reform":
         msg = "simulation artifacts have incorrect report roles"
@@ -141,7 +139,7 @@ def validate_aligned_outputs(
         baseline.evaluation_id != report.evaluation_id
         or reform.evaluation_id != report.evaluation_id
     ):
-        msg = "simulation artifacts name another comparison run"
+        msg = "simulation artifacts name another report"
         raise ValueError(msg)
     if baseline.bundle != reform.bundle or baseline.bundle != report.baseline.bundle:
         msg = "simulation artifacts have incompatible bundle provenance"

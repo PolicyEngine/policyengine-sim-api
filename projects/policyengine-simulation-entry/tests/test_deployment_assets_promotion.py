@@ -1,4 +1,4 @@
-"""Tests for promotion order, Stage 12-only runs, the sentinel and staging promotion."""
+"""Tests for promotion order, the Stage 12 jobs, the sentinel and staging promotion."""
 
 from __future__ import annotations
 
@@ -12,14 +12,12 @@ from test_deployment_assets_support import (
     MAIN_ONLY_PROMOTION,
     REUSABLE_DEPLOY_WORKFLOW,
     REUSABLE_DEPLOY_WORKFLOW_REFERENCE,
-    STAGE12_DEPLOY_WORKFLOW,
     STAGING_PROMOTION_FIXTURES,
     WORKFLOWS_DIRECTORY,
     evaluate_github_expression,
     job_section,
     sentinel_check_step,
     step_shell,
-    with_called_scripts,
     workflow_jobs,
 )
 
@@ -92,33 +90,6 @@ def test_full_stack_promotion_order_is_explicit():
     assert "skip_beta" not in deploy_workflow
 
 
-def test_stage12_only_deployment_runs_candidate_tests_and_requested_promotion():
-    reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-
-    authenticated_test = re.search(
-        r"^  authenticated_test:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
-        reusable_workflow,
-        flags=re.MULTILINE | re.DOTALL,
-    )
-    assert authenticated_test is not None
-    authenticated_test_body = authenticated_test.group("body")
-    assert "!cancelled()" in authenticated_test_body
-    assert "needs.deploy_entrypoint.result == 'success'" in authenticated_test_body
-    assert "needs.integration.result == 'success'" in authenticated_test_body
-
-    promotion = re.search(
-        r"^  promote_entrypoint:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
-        reusable_workflow,
-        flags=re.MULTILINE | re.DOTALL,
-    )
-    assert promotion is not None
-    promotion_body = promotion.group("body")
-    assert "!cancelled()" in promotion_body
-    assert "inputs.promote_entrypoint" in promotion_body
-    assert "needs.deploy_entrypoint.result == 'success'" in promotion_body
-    assert "needs.authenticated_test.result == 'success'" in promotion_body
-
-
 def test_reusable_deployment_rejects_unexpected_skipped_phases():
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     completion = re.search(
@@ -172,31 +143,23 @@ def test_complete_integration_suite_is_configured_for_beta_only():
     assert "run_full_integration:" in reusable_workflow
 
 
-def test_stage12_only_deployment_skips_existing_stack_integration_suite():
-    stage12_workflow = STAGE12_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-
-    assert stage12_workflow.count("run_full_integration: false") == 2
-    assert "run_full_integration: true" not in stage12_workflow
-
-
 def test_main_deployment_automatically_deploys_stage12_in_both_environments():
-    deploy_workflow = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
+    deploy_jobs = workflow_jobs(DEPLOY_WORKFLOW)
+    reusable_jobs = workflow_jobs(REUSABLE_DEPLOY_WORKFLOW)
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
-    beta_workflow = deploy_workflow[
-        deploy_workflow.index("  beta:") : deploy_workflow.index("  prod:")
-    ]
-    prod_workflow = deploy_workflow[
-        deploy_workflow.index("  prod:") : deploy_workflow.index("  summary:")
-    ]
-
-    assert "deploy_stage12_v2: true" in beta_workflow
-    assert "deploy_stage12_v2: true" in prod_workflow
-    assert deploy_workflow.count("deploy_stage12_v2: true") == 2
-    assert "deploy_stage12_v2: false" not in deploy_workflow
+    # Both environments run the reusable deployment, whose jobs that deploy
+    # and publish API v2's workers run whenever the jobs they need succeed.
+    for job_id in ("beta", "prod"):
+        assert deploy_jobs[job_id]["uses"] == REUSABLE_DEPLOY_WORKFLOW_REFERENCE
+    for job_id in (
+        "configure_stage12_v2",
+        "deploy_stage12_v2",
+        "publish_stage12_v2_manifest",
+    ):
+        assert "if" not in reusable_jobs[job_id], job_id
 
     assert "src.modal.utils.set_stage12_dual_execution" not in reusable_workflow
-    assert "STAGE12_ENABLED_VALUE: ${{ vars.STAGE12_ENABLED }}" in reusable_workflow
 
 
 def test_stage12_worker_deployment_can_request_a_google_oidc_token():
@@ -240,37 +203,6 @@ def test_every_deployment_includes_the_api_v2_workers():
             assert input_name not in settings, caller
 
 
-def test_stage12_only_deployment_cannot_redeploy_existing_modal_resources():
-    reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-
-    for job_name in ("deploy_gateway", "deploy_executor", "update_routing"):
-        match = re.search(
-            rf"^  {job_name}:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
-            reusable_workflow,
-            flags=re.MULTILINE | re.DOTALL,
-        )
-        assert match is not None
-        section = match.group("body")
-        assert "if: ${{ inputs.deploy_existing_stack }}" in section
-
-    stage12_section = reusable_workflow[
-        reusable_workflow.index("\n  deploy_stage12_v2:") : reusable_workflow.index(
-            "\n  integration:"
-        )
-    ]
-    # The Stage 12 jobs, and the repository scripts they run, never touch v1
-    # routing.
-    assert "src.modal.utils.update_version_registry" not in with_called_scripts(
-        stage12_section
-    )
-    for job_name in ("finalize_routing", "publish_latest"):
-        assert "inputs.deploy_existing_stack &&" in job_section(
-            reusable_workflow, job_name
-        )
-    sentinel_job = job_section(reusable_workflow, "sentinel_expected")
-    assert "if: ${{ inputs.deploy_existing_stack }}" in sentinel_job
-
-
 def test_deployed_stack_must_reproduce_the_numerical_sentinel():
     workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     jobs = workflow_jobs(REUSABLE_DEPLOY_WORKFLOW)
@@ -288,11 +220,10 @@ def test_deployed_stack_must_reproduce_the_numerical_sentinel():
 
     integration = jobs["integration"]
     assert "needs.sentinel_expected.result == 'success'" in integration["if"]
-    assert "needs.sentinel_expected.result == 'skipped'" in integration["if"]
     check = sentinel_check_step(integration)
-    # Both checks run on every existing-stack deployment, after the identity
-    # smoke, against the candidate and then the stable URL.
-    assert check["if"] == "${{ inputs.deploy_existing_stack }}"
+    # Both checks run on every deployment, after the identity smoke, against
+    # the candidate and then the stable URL.
+    assert "if" not in check
     assert "needs.deploy_entrypoint.outputs.candidate_url" in check["run"]
     steps = integration["steps"]
     smoke = next(
@@ -304,7 +235,7 @@ def test_deployed_stack_must_reproduce_the_numerical_sentinel():
 
     promote = jobs["promote_entrypoint"]
     stable = sentinel_check_step(promote)
-    assert stable["if"] == "${{ inputs.deploy_existing_stack }}"
+    assert "if" not in stable
     assert '"${STABLE_URL}"' in stable["run"]
     names = [step.get("name", "") for step in promote["steps"]]
     # A failing stable sentinel triggers the existing traffic restore step.
@@ -360,12 +291,9 @@ def test_staging_deployments_promote_their_tested_entrypoint_revision():
             for violation in staging_promotion_violations(jobs)
         )
 
-    # The check must find the two known staging deployments, so that a renamed
+    # The check must find the known staging deployment, so that a renamed
     # input or reusable workflow cannot make it pass by finding nothing.
     assert "beta" in staging_jobs_by_workflow.get(DEPLOY_WORKFLOW.name, [])
-    assert "deploy-stage12-staging" in staging_jobs_by_workflow.get(
-        STAGE12_DEPLOY_WORKFLOW.name, []
-    )
     for workflow_name, staging_job_ids in staging_jobs_by_workflow.items():
         jobs = workflow_jobs(WORKFLOWS_DIRECTORY / workflow_name)
         for job_id in staging_job_ids:

@@ -63,11 +63,11 @@ ignore = [
 # Command-line scripts report on stdout, run other programs and use today's
 # date.
 "**/scripts/**" = ["DTZ011", "S603", "S607", "T201"]
-# Programs under src: the Modal deployment utilities, and the OpenAPI and
-# Stage 12 infrastructure commands. They report on stdout, and the release
-# sentinel opens URLs from its arguments. The Modal utilities run with
-# python -m from a directory that isn't a package.
-"projects/*/src/{modal/utils/*,policyengine_simulation_entry/generate_openapi,policyengine_simulation_entry/stage12_infrastructure,policyengine_simulation_gateway/generate_openapi}.py" = ["INP001", "S310", "T201"]
+# Programs under src: the Modal deployment utilities and the OpenAPI
+# commands. They report on stdout, and the release sentinel opens URLs from
+# its arguments. The Modal utilities run with python -m from a directory that
+# isn't a package.
+"projects/*/src/{modal/utils/*,policyengine_simulation_entry/generate_openapi,policyengine_simulation_gateway/generate_openapi}.py" = ["INP001", "S310", "T201"]
 # The shared rules tool needs only the standard library, so its tests use
 # unittest on purpose; pytest-style rules don't apply to them.
 "scripts/rules/tests/**" = ["PT"]
