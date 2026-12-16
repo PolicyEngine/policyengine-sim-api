@@ -268,7 +268,7 @@ test = "tests/test_schema_authority.py::test_rule_proof_no_schema_ddl"
 [[rule]]
 id = "sim.persistence.no-migration-chain"
 category = "persistence"
-statement = "This repository has no schema migration chain (no Alembic); comparison tables are migrated by policyengine-api."
+statement = "This repository has no schema migration chain (no Alembic); API v2's tables are migrated by policyengine-api."
 rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
 scope = ["projects/*/src/**/*.py", "libs/*/src/**/*.py"]
 tier = "mechanical"

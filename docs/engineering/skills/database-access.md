@@ -22,7 +22,7 @@ It builds on the API v2 rules:
   persistence library contain no schema DDL. Its `DDL_PATTERN` regex is the
   one this rule matches against every source directory's string literals.
 - `sim.persistence.no-migration-chain`: this repository has no migration chain
-  of its own; policyengine-api migrates the comparison tables.
+  of its own; policyengine-api migrates API v2's tables.
 - `sim.persistence.typed-dml-only` and
   `sim.persistence.deployment-uses-api-schema`: the worker stores
   use typed SQLAlchemy statements only, with no raw SQL text.

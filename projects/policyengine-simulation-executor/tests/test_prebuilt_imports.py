@@ -1,10 +1,10 @@
 """The level handlers import without the v2 database packages.
 
 The run_simulation app's images (the executor, the precompute and the image
-smoke) install neither ``policyengine_simulation_persistence.worker_stores`` nor
-``policyengine_simulation_persistence``, but they load the handlers. Each
-check runs in a fresh interpreter with both packages blocked, so a module
-cached by an earlier test cannot hide an import that needs them.
+smoke) don't install ``policyengine_simulation_persistence``, which holds the
+worker stores, but they load the handlers. Each check runs in a fresh
+interpreter with that package blocked, so a module cached by an earlier test
+cannot hide an import that needs it.
 """
 
 from __future__ import annotations

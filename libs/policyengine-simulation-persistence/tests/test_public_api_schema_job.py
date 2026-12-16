@@ -191,6 +191,9 @@ SKIPPING_MARKS = frozenset({"skip", "skipif", "xfail"})
 # The Simulation database job selects postgres but has no Public API
 # database, so a schema test marked postgres could only skip there.
 EXCLUDED_MARKERS = {"sim.persistence.models-match-public-api": {"postgres"}}
+# Rules whose tests read source files only: the plain Test job runs them, with
+# no database and no marker.
+SOURCE_SCAN_RULES = {"sim.persistence.typed-dml-only"}
 
 
 def _persistence_rules() -> list[dict]:
@@ -200,6 +203,7 @@ def _persistence_rules() -> list[dict]:
         if entry["enforcer"].get("project")
         == "libs/policyengine-simulation-persistence"
         and entry["enforcer"]["kind"] == "pytest"
+        and entry["id"] not in SOURCE_SCAN_RULES
     ]
 
 
