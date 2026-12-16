@@ -255,11 +255,12 @@ while no deployment is running:
    new Modal environment there is no earlier worker, and the failed
    deployment's own worker starts the manifest. `--first-publication` refuses
    a manifest that exists.
-   In this step and the next, a deployment from before December 2026 kept
-   each artifact under an older name that ends the same way, so look for the
-   artifact whose name ends in `v2-default-plan-<release environment>-<attempt>`
-   (kept 30 days) or in `worker-validation-<release environment>` (kept for
-   the repository's default of 90 days).
+   In this step and the next, a deployment from before the artifacts took
+   these names kept each under an older name that ends the same way, so look
+   for the artifact whose name ends in
+   `v2-default-plan-<release environment>-<attempt>` (kept 30 days) or in
+   `worker-validation-<release environment>` (kept for the repository's
+   default of 90 days).
 3. Publishes the worker of the version API v1 is deployed with, unless step 2
    did: the same command, from the commit and artifact of the last deployment
    that published that worker, with `--keep-default` in place of
