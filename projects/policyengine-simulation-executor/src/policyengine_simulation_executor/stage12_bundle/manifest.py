@@ -14,7 +14,7 @@ from policyengine_simulation_contract.stage12_bundle import (
 )
 from pydantic import ValidationError
 
-from .errors import Stage12BundleError
+from .errors import InstalledBundleError
 from .parsing import (
     normalize_country_bundle,
     require_exact_package,
@@ -40,7 +40,7 @@ def _normalize_stage12_bundle(
             "PolicyEngine.py bundle schema_version must be "
             f"{SUPPORTED_BUNDLE_SCHEMA_VERSION}"
         )
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     policyengine_version = require_text(
         bundle.get("policyengine_version"),
         "policyengine_version",
@@ -50,7 +50,7 @@ def _normalize_stage12_bundle(
         != policyengine_version
     ):
         msg = "PolicyEngine.py bundle_version does not match policyengine_version"
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
 
     packages = require_mapping(bundle.get("packages"), "packages")
     packaged_policyengine_version, policyengine_requirement = require_exact_package(
@@ -59,7 +59,7 @@ def _normalize_stage12_bundle(
     )
     if packaged_policyengine_version != policyengine_version:
         msg = "PolicyEngine.py package version does not match the bundle version"
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     core_package_version, core_package_requirement = require_exact_package(
         packages,
         "policyengine-core",
@@ -99,7 +99,7 @@ def normalize_stage12_bundle(
         )
     except ValidationError as error:
         msg = "PolicyEngine.py bundle contains malformed values"
-        raise Stage12BundleError(msg) from error
+        raise InstalledBundleError(msg) from error
 
 
 def bundle_digest(bundle: Stage12BundleManifest) -> str:
@@ -127,7 +127,7 @@ def bundle_digest(bundle: Stage12BundleManifest) -> str:
 def resolve_stage12_bundle(raw_bundle: object) -> ResolvedStage12Bundle:
     """Normalize a raw bundle and pair it with its manifest digest.
 
-    Raises ``Stage12BundleError`` when the bundle is incomplete or inconsistent.
+    Raises ``InstalledBundleError`` when the bundle is incomplete or inconsistent.
     """
     bundle = normalize_stage12_bundle(raw_bundle)
     return ResolvedStage12Bundle(

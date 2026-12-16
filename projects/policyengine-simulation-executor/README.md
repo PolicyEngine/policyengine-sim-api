@@ -234,7 +234,7 @@ while no deployment is running:
 2. Starts the manifest with the worker that was Stage 12's default before the
    failed deployment, so that the failed deployment's own default move still
    waits for its checks. That worker is the `default_version` of the `after`
-   manifest in the newest `stage12-v2-default-plan-<release environment>-<attempt>`
+   manifest in the newest `v2-default-plan-<release environment>-<attempt>`
    artifact, or of its `before` manifest if that run's restore step reported
    "restored" (kept 30 days; past that, the last deployment whose "Move the
    Stage 12 v2 default to the release after every check" job succeeded). The
@@ -244,7 +244,7 @@ while no deployment is running:
    the release environment that deploys to the Modal environment being
    recovered: `beta` for `staging`, `prod` for `main`. From the commit of the
    deployment that published that worker, after `uv sync --frozen`, with that
-   deployment's `stage12-worker-validation-<release environment>` artifact, run
+   deployment's `v2-worker-validation-<release environment>` artifact, run
    `uv run --frozen python -m src.modal.utils.update_v2_version_manifest
    --environment <modal environment> --validation-file <validation.json>
    --first-publication`; on a commit from before `--first-publication`
@@ -255,6 +255,11 @@ while no deployment is running:
    new Modal environment there is no earlier worker, and the failed
    deployment's own worker starts the manifest. `--first-publication` refuses
    a manifest that exists.
+   In this step and the next, a deployment from before December 2026 kept
+   each artifact under an older name that ends the same way, so look for the
+   artifact whose name ends in `v2-default-plan-<release environment>-<attempt>`
+   (kept 30 days) or in `worker-validation-<release environment>` (kept for
+   the repository's default of 90 days).
 3. Publishes the worker of the version API v1 is deployed with, unless step 2
    did: the same command, from the commit and artifact of the last deployment
    that published that worker, with `--keep-default` in place of
@@ -271,7 +276,7 @@ Other earlier workers' entries are not restored, so a request that names one of
 them, or pins it through `STAGE12_V2_WORKER_VERSION`, fails until it is
 published again.
 
-The plan is kept as the `stage12-v2-default-plan-<environment>-<attempt>`
+The plan is kept as the `v2-default-plan-<environment>-<attempt>`
 artifact whenever the move step ran, including a move that stopped part-way;
 `<environment>` is the GitHub release environment, and `beta` deploys to the
 Modal environment `staging`, `prod` to `main`. The move step adds the
@@ -605,7 +610,7 @@ region groups whenever the run's own calculation is: its cliff gap and share
 are weighted sums of the merged person rows.
 
 A comparison run keeps both simulation output files in the Stage 12 artifact
-bucket (`STAGE12_ARTIFACT_BUCKET`), which deletes every object 30 days after it
+bucket (`V2_RUN_INPUT_BUCKET`), which deletes every object 30 days after it
 is written. A detailed-save worker, whose call names its simulation run,
 writes its file to the simulation output bucket (`V2_SIMULATION_OUTPUT_BUCKET`)
 instead, under
@@ -638,12 +643,12 @@ redacted cause (type, stage, simulation role and redacted message) followed
 by the same correlation ID.
 
 Stage 12 deployments run `src/modal/stage12_precompute_app.py` against the
-dedicated `STAGE12_CACHE_BUCKET`. It publishes three annual datasets, 60
+dedicated `V2_PREBUILT_CACHE_BUCKET`. It publishes three annual datasets, 60
 current-law US baseline files (one per year and group of states) and, for
 each state region whose requests load a dataset other than the bundle
 default, that dataset's year file filtered to the state's households and the
 state's current-law baseline computed on it (one of each per state and
-year), and emits `STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
+year), and emits `PREBUILT_US_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
 saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a
@@ -655,7 +660,7 @@ after the state year files are built, since each is computed on its own. Like th
 workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
-`stage12-evaluation-gcp-credentials`; the US data it reads comes from the
+`policyengine-v2-worker-gcp-credentials`; the US data it reads comes from the
 public `policyengine/populace-us` dataset repository, and its image's install
 step, which has that secret, also installs the UK data, since one image
 builds either country's cache. The plan comes from
@@ -683,7 +688,7 @@ two year files, the default dataset's and the dense dataset's that the
 release routes constituency and local-authority regions to, and the UK-wide
 current-law baseline computed on each: six year files and six baselines for
 2026 to 2028. They are listed in a manifest of their own, which names `uk`,
-and the deploy job passes its digest as `STAGE12_UK_CACHE_MANIFEST_DIGEST`.
+and the deploy job passes its digest as `PREBUILT_UK_CACHE_MANIFEST_DIGEST`.
 The UK worker image downloads and verifies them into
 `prebuilt/uk/<dataset>/all/`, checking the manifest against that variable.
 The UK worker's deploy check loads both 2026 UK-wide baselines, the

@@ -54,8 +54,8 @@ from .failure_causes import (
 )
 from .failure_recording import FailureSite, persist_failure_record, report_failure
 from .failures import (
-    Stage12CancellationError,
-    Stage12ExecutionError,
+    RunCancelledError,
+    RunExecutionError,
     Stage12FailureDetail,
     validate_policy_periods,
 )
@@ -359,7 +359,7 @@ def calculate_simulation_frames(
                 model.ensure()
         cache_outcome = getattr(model, "stage12_cache_outcome", None)
         if runtime is not None and cache_outcome is not None:
-            runtime.set_context(stage12_cache_outcome=cache_outcome)
+            runtime.set_context(cache_outcome=cache_outcome)
         output_data = getattr(getattr(model, "output_dataset", None), "data", None)
         entity_data = getattr(output_data, "entity_data", None)
         if not isinstance(entity_data, Mapping):
@@ -434,7 +434,7 @@ def descriptor_from_record(
 
 
 def _require_completion_recorded(*, replaced: bool) -> None:
-    """Raise ``Stage12CancellationError`` when the completion write replaced nothing.
+    """Raise ``RunCancelledError`` when the completion write replaced nothing.
 
     The coordinator records a cancelled simulation as failed while it is still
     running, so a write that finds the record no longer running means this
@@ -442,7 +442,7 @@ def _require_completion_recorded(*, replaced: bool) -> None:
     """
     if not replaced:
         msg = "Stage 12 simulation was cancelled"
-        raise Stage12CancellationError(msg)
+        raise RunCancelledError(msg)
 
 
 def _mark_running_simulation_failed(
@@ -583,7 +583,7 @@ def run_single_simulation(
             )
         _record_success(persistence, running, descriptor)
         return descriptor.model_dump(mode="json")
-    except Stage12CancellationError:
+    except RunCancelledError:
         msg = "Stage 12 simulation was cancelled"
         raise RuntimeError(msg) from None
     # Persist a redacted cause for any country-package calculation failure
@@ -730,7 +730,7 @@ def _record_success(
 ) -> None:
     """Record the stored artifact on the running simulation.
 
-    Raises ``Stage12CancellationError`` when the coordinator stopped the
+    Raises ``RunCancelledError`` when the coordinator stopped the
     simulation first.
     """
     completed = datetime.now(UTC)
@@ -762,7 +762,7 @@ def _record_failure(
     progress: StageProgress,
 ) -> None:
     """Report a calculation failure once, then record it if still running."""
-    if isinstance(error, Stage12ExecutionError):
+    if isinstance(error, RunExecutionError):
         # A segmented calculation reports its segment failure where it
         # occurs, before raising this error.
         detail = error.detail

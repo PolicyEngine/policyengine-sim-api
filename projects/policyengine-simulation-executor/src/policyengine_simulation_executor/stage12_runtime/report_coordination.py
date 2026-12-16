@@ -58,7 +58,7 @@ from .failure_recording import (
     persist_failure_record,
     report_failure,
 )
-from .failures import Stage12ExecutionError, Stage12FailureDetail
+from .failures import RunExecutionError, Stage12FailureDetail
 from .output_planning import side_read_plan, stored_plan_holds
 from .simulation import descriptor_from_record
 
@@ -148,7 +148,7 @@ class ReportCoordination(CoordinationCore):
             self.context = self.context.model_copy(
                 update={
                     "artifact_prefix": (
-                        f"stage-12-runs/{parent.environment}/"
+                        f"run-inputs/{parent.environment}/"
                         f"{parent.created_at:%Y}/{parent.created_at:%m}/"
                         f"{parent.evaluation_id}"
                     ),
@@ -229,7 +229,7 @@ class ReportCoordination(CoordinationCore):
         """Mark the child dispatching, spawn it, and attach its Modal call ID.
 
         A spawn failure is reported and recorded on the child (unless it already
-        finished), every started peer is stopped, and Stage12ExecutionError is
+        finished), every started peer is stopped, and RunExecutionError is
         raised with the failure.
         """
         dispatching_at = datetime.now(UTC)
@@ -279,7 +279,7 @@ class ReportCoordination(CoordinationCore):
                 store=self.persistence,
                 detail=cancellation(f"the {simulation.role.value} simulation failed"),
             )
-            raise Stage12ExecutionError(detail) from None
+            raise RunExecutionError(detail) from None
         # Record the call before attaching its ID, so a failed attach still
         # stops it.
         self.calls[simulation.role.value] = call
@@ -345,14 +345,14 @@ class ReportCoordination(CoordinationCore):
     def fail(self, parent: ComparisonReportRecord, error: Exception) -> None:
         """Record a failed run once, stop its unfinished children, fail the parent.
 
-        Child, dispatch and wait-timeout failures raise Stage12ExecutionError
+        Child, dispatch and wait-timeout failures raise RunExecutionError
         only after reporting the original failure and stopping their unfinished
         peers. Any other failure is reported here, once, before any database
         write. If it occurred after a child started, such as a failed
         placeholder write or invocation attach, every started, unfinished child
         is then stopped so none keeps running for a failed report.
         """
-        if isinstance(error, Stage12ExecutionError):
+        if isinstance(error, RunExecutionError):
             detail = error.detail
         else:
             detail = report_failure(

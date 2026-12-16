@@ -20,7 +20,7 @@ from src.modal.v2_app import build_v2_image, hf_secret
 
 import modal
 
-app = modal.App("policyengine-stage12-v2-static-runtime-files-smoke")
+app = modal.App("policyengine-v2-static-runtime-files-smoke")
 uk_worker_image_without_cache = build_v2_image(("uk",))
 
 

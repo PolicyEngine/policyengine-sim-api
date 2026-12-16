@@ -28,8 +28,8 @@ _PREBUILT_DIRECTORY = "prebuilt"
 # ``stage12_cache.store.CACHE_MANIFEST_DIGEST_ENV_NAMES``, since this module
 # imports nothing from the package.
 _CACHE_MANIFEST_DIGEST_ENV_NAMES = {
-    "us": "STAGE12_CACHE_MANIFEST_DIGEST",
-    "uk": "STAGE12_UK_CACHE_MANIFEST_DIGEST",
+    "us": "PREBUILT_US_CACHE_MANIFEST_DIGEST",
+    "uk": "PREBUILT_UK_CACHE_MANIFEST_DIGEST",
 }
 # A prebuilt folder names at least the directory, the country and the dataset.
 _MINIMUM_FOLDER_PARTS = 3
@@ -59,7 +59,7 @@ def fetch_stage12_cache(
     data_dir.mkdir(parents=True, exist_ok=True)
     for artifact, destination in zip(artifacts, destinations, strict=True):
         _fetch_artifact(artifact, client=client, bucket=bucket, destination=destination)
-    (data_dir / ".stage12-cache-manifest.json").write_bytes(canonical)
+    (data_dir / ".prebuilt-cache-manifest.json").write_bytes(canonical)
 
 
 def _validated_manifest(
@@ -122,13 +122,13 @@ def _expected_years_and_counts(
 
 def _require_installed_identity(manifest: dict, years: list) -> None:
     """Require the manifest's schema, installed bundle and precomputed years."""
-    if manifest.get("schema") != "stage12-mf1":
+    if manifest.get("schema") != "manifest-1":
         msg = "Stage 12 cache manifest schema is unsupported"
         raise RuntimeError(msg)
     bundle = manifest.get("bundle")
     if not isinstance(bundle, dict) or bundle.get(
         "bundle_manifest_sha256"
-    ) != os.getenv("STAGE12_BUNDLE_MANIFEST_SHA256"):
+    ) != os.getenv("INSTALLED_BUNDLE_SHA256"):
         msg = "Stage 12 cache manifest names another installed bundle"
         raise RuntimeError(msg)
     if manifest.get("years") != years:

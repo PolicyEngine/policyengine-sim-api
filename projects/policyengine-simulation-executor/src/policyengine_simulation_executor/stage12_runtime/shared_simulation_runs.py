@@ -45,7 +45,7 @@ from typing import TYPE_CHECKING, Protocol
 from policyengine_stage12_persistence import RunStatus
 
 from .failures import (
-    Stage12ExecutionError,
+    RunExecutionError,
     Stage12FailureDetail,
     failure_detail_from_record,
 )
@@ -91,7 +91,7 @@ class WaitedRunUnstarted:
     """A waited-for run is pending with no call: no worker holds it."""
 
 
-class WaitedRunFailedError(Stage12ExecutionError):
+class WaitedRunFailedError(RunExecutionError):
     """A waited-for run failed; ``detail`` is the failure it recorded."""
 
 

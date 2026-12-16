@@ -150,7 +150,7 @@ class Settings:
             ),
             stage12_v2_worker_version=(os.getenv("STAGE12_V2_WORKER_VERSION") or None),
             stage12_database_url=os.getenv("STAGE12_DATABASE_URL", ""),
-            stage12_artifact_bucket=os.getenv("STAGE12_ARTIFACT_BUCKET", ""),
+            stage12_artifact_bucket=os.getenv("V2_RUN_INPUT_BUCKET", ""),
             stage12_retention_days=int(os.getenv("STAGE12_RETENTION_DAYS", "30")),
             simulation_database_url=os.getenv("SIMULATION_SERVICE_DATABASE_URL", ""),
             v2_modal_environment=os.getenv("SIMULATION_V2_MODAL_ENVIRONMENT", ""),
@@ -273,7 +273,7 @@ class Settings:
         required_stage12 = {
             "STAGE12_V2_MANIFEST_ENVIRONMENT": self.stage12_v2_manifest_environment,
             "STAGE12_DATABASE_URL": self.stage12_database_url,
-            "STAGE12_ARTIFACT_BUCKET": self.stage12_artifact_bucket,
+            "V2_RUN_INPUT_BUCKET": self.stage12_artifact_bucket,
         }
         configured_count = sum(bool(value) for value in required_stage12.values())
         if configured_count not in {0, len(required_stage12)}:

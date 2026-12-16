@@ -56,9 +56,9 @@ from .failure_causes import (
 )
 from .failure_recording import FailureSite, persist_failure_record, report_failure
 from .failures import (
-    Stage12ExecutionError,
+    RunExecutionError,
+    RunInputError,
     Stage12FailureDetail,
-    Stage12InputError,
 )
 from .output_planning import side_read_plan
 from .parent_claim import validate_dispatch_context
@@ -243,13 +243,13 @@ def _checked_report(
     The input's evaluation ID is the report run's, each simulation's
     execution ID is its simulation run's, the artifact prefix names the
     report run, and the report run row names those simulation runs. Raises
-    ``Stage12InputError`` when they differ.
+    ``RunInputError`` when they differ.
     """
     report = ReportExecutionInput.model_validate(payload)
     try:
         validate_dispatch_context(report, context, invocation.application_name)
     except ValueError as error:
-        raise Stage12InputError(REPORT_RUN_INPUT_MISMATCH, str(error)) from error
+        raise RunInputError(REPORT_RUN_INPUT_MISMATCH, str(error)) from error
     named = {
         "evaluation_id": (report.evaluation_id, run_ids.report_run_id),
         "baseline simulation_execution_id": (
@@ -263,19 +263,19 @@ def _checked_report(
     }
     for name, (given, expected) in named.items():
         if given != expected:
-            raise Stage12InputError(
+            raise RunInputError(
                 REPORT_RUN_INPUT_MISMATCH,
                 f"The report input's {name} is {given}, not its run's {expected}.",
             )
     if str(run_ids.report_run_id) not in context.artifact_prefix:
-        raise Stage12InputError(
+        raise RunInputError(
             REPORT_RUN_INPUT_MISMATCH,
             "The call's artifact prefix does not name its report run.",
         )
     try:
         writer.require_simulation_runs(run_ids)
     except ValueError as error:
-        raise Stage12InputError(REPORT_RUN_INPUT_MISMATCH, str(error)) from error
+        raise RunInputError(REPORT_RUN_INPUT_MISMATCH, str(error)) from error
     return report
 
 
@@ -361,7 +361,7 @@ class ReportRunCoordination(CoordinationCore):
         to finish their runs, which later reports reuse.
         """
         if self.report.baseline.options.get("include_cliffs") is True:
-            raise Stage12InputError(
+            raise RunInputError(
                 CLIFF_IMPACTS_UNAVAILABLE,
                 "Report runs don't calculate cliff impacts yet: shared "
                 "simulation runs don't store the cliff columns. Ask with "
@@ -479,7 +479,7 @@ class ReportRunCoordination(CoordinationCore):
             role = simulation.role.value
             state = self.run_states[role]
             if state.status is RunStatus.FAILED:
-                raise Stage12ExecutionError(self._already_failed(role, state))
+                raise RunExecutionError(self._already_failed(role, state))
 
     def _already_failed(
         self, role: str, state: SimulationRunState
@@ -532,7 +532,7 @@ class ReportRunCoordination(CoordinationCore):
     def _start_worker(self, simulation: SimulationExecutionInput) -> None:
         """Start the worker that claims the simulation's run, and plans it.
 
-        A failed start fails the report run (``Stage12ExecutionError``) and
+        A failed start fails the report run (``RunExecutionError``) and
         leaves the run pending with no call, for another report run naming
         it to start, and the workers already started to finish.
         """
@@ -556,7 +556,7 @@ class ReportRunCoordination(CoordinationCore):
                 runtime=self.runtime,
                 progress=self.progress,
             )
-            raise Stage12ExecutionError(detail) from None
+            raise RunExecutionError(detail) from None
         self.calls[role] = ProbedWorkerCall(call, self._call_state())
 
     def _output_files(self) -> OutputFileReader:
@@ -575,7 +575,7 @@ class ReportRunCoordination(CoordinationCore):
                 state.status is not RunStatus.SUCCEEDED
                 or state.output_uri != descriptor.artifact.uri
             ):
-                raise Stage12ExecutionError(
+                raise RunExecutionError(
                     Stage12FailureDetail(
                         error_code=SIMULATION_RUN_NOT_RECORDED,
                         error_summary=(
@@ -707,13 +707,13 @@ class ReportRunCoordination(CoordinationCore):
     def fail(self, error: Exception) -> None:
         """Record a failed report run once, leaving its simulation runs as they are.
 
-        A ``Stage12ExecutionError`` arrives already reported: a worker's,
+        A ``RunExecutionError`` arrives already reported: a worker's,
         start's or wait window's failure, or a run found failed before any
         started. Any other failure is reported here. Only the report run is
         written: its workers finish, and other report runs may name its
         simulation runs.
         """
-        if isinstance(error, Stage12ExecutionError):
+        if isinstance(error, RunExecutionError):
             detail = error.detail
         else:
             detail = report_failure(

@@ -93,10 +93,6 @@ class Stage12InvocationContext(StrictContractModel):
     version_manifest_sha256: Sha256Digest
     bundle_manifest_sha256: Sha256Digest
     artifact_prefix: Annotated[str, Field(min_length=1, max_length=2048)]
-    # Automatic runs retain the existing Modal function-call identifier so the
-    # coordinator can retrieve the production aggregate after Stage 12 finishes.
-    # Direct Stage 12-only runs have no associated production call.
-    production_function_call_id: ContractText | None = None
     created_at: datetime
     retention_expires_at: datetime
     # Comparison runs leave all three unset and record only the Stage 12 tables.
@@ -115,16 +111,13 @@ class Stage12InvocationContext(StrictContractModel):
         return self
 
     @model_validator(mode="after")
-    def validate_report_run_is_direct(self) -> Stage12InvocationContext:
-        """Reject runs on a shadow run compared with a production call.
+    def validate_one_named_record(self) -> Stage12InvocationContext:
+        """Require a call to name at most one record.
 
         A call names at most one of a report run, for its coordinator, a
         simulation run, for a worker, and a cliff result, for a worker
         calculating a run's cliffs.
         """
-        if self.records_runs and self.production_function_call_id:
-            msg = "a run compared with a production function call has no report run"
-            raise ValueError(msg)
         if len(self._named_records()) > 1:
             msg = (
                 "a call names one of a report run, a simulation run and a "

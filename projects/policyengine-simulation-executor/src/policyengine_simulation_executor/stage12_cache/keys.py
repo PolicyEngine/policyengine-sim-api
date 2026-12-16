@@ -20,9 +20,9 @@ if TYPE_CHECKING:
         ResolvedStage12Bundle,
     )
 
-DATASET_SCHEMA = "stage12-ds1"
-STATE_DATASET_SCHEMA = "stage12-sds1"
-BASELINE_SCHEMA = "stage12-bl1"
+DATASET_SCHEMA = "dataset-1"
+STATE_DATASET_SCHEMA = "state-dataset-1"
+BASELINE_SCHEMA = "baseline-1"
 CURRENT_LAW_POLICY = "current-law"
 _ID_DIGEST_CHARS = 16
 

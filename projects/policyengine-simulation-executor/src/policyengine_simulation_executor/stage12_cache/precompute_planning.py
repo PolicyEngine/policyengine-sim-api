@@ -84,7 +84,7 @@ if TYPE_CHECKING:
         ResolvedStage12Bundle,
     )
 
-DETERMINISM_SCHEMA = "stage12-dv1"
+DETERMINISM_SCHEMA = "repeat-check-1"
 
 
 def required_baseline_levels(country: str) -> tuple[DatasetLevel, ...]:
@@ -258,7 +258,9 @@ def _planned_pair(
         )
     )
     evaluation_name = (
-        f"stage12-cache:{year}" if region is None else f"stage12-cache:{year}:{region}"
+        f"prebuilt-cache:{year}"
+        if region is None
+        else f"prebuilt-cache:{year}:{region}"
     )
     if dataset_name is not None:
         evaluation_name = f"{evaluation_name}:{dataset_name}"

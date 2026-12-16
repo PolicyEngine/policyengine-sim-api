@@ -14,7 +14,7 @@ MODAL_ENV="${1:?Modal environment required}"
 CACHE_MANIFEST_SHA256="${2:?Stage 12 cache manifest digest required}"
 UK_CACHE_MANIFEST_SHA256="${3:?Stage 12 UK cache manifest digest required}"
 
-output="${RUNNER_TEMP}/stage12-worker-validation.json"
+output="${RUNNER_TEMP}/v2-worker-validation.json"
 uv run --frozen python -m src.modal.utils.validate_v2_worker_release \
   --environment "${MODAL_ENV}" \
   --cache-manifest-sha256 "${CACHE_MANIFEST_SHA256}" \

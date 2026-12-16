@@ -79,7 +79,7 @@ with the live API-owned schema.
 - Publishing or rejecting either manifest must leave the other manifest and
   its selected applications unchanged.
 - V2 worker object access uses the already-provisioned separate
-  `stage12-evaluation-gcp-credentials` Modal secret. The worker application
+  `policyengine-v2-worker-gcp-credentials` Modal secret. The worker application
   does not receive the existing general GCP credential secret. The credential's
   service account can read and write its environment-specific Stage 12 artifact
   bucket and simulation output bucket. A conditional IAM binding separately
@@ -89,7 +89,7 @@ with the live API-owned schema.
   local-authority output uses packaged metadata and does not require access to
   `local_authorities_2021.csv`.
 - Stage 12 uses a dedicated environment-specific cache bucket named by
-  `STAGE12_CACHE_BUCKET`. Its object keys and manifest namespace are separate
+  `V2_PREBUILT_CACHE_BUCKET`. Its object keys and manifest namespace are separate
   from the v1 precompute store. The same restricted worker credential can
   create, read, and delete objects in this cache bucket.
 - `STAGE12_DATABASE_URL` is delivered from the environment-specific Secret
@@ -218,7 +218,7 @@ correlation metadata but does not include it in either simulation input.
 
 | Files | Bucket, named by the GitHub environment variable | Object key | Retention |
 | --- | --- | --- | --- |
-| Every artifact of a comparison run; the planned inputs of a detailed-save call | `STAGE12_ARTIFACT_BUCKET`: `policyengine-stage12-staging-artifacts`, `policyengine-stage12-production-artifacts` | `<artifact_prefix>/...`; a comparison run's prefix is `stage-12-runs/<environment>/<YYYY>/<MM>/<evaluation_id>` | Deleted 30 days after it is written |
+| Every artifact of a comparison run; the planned inputs of a detailed-save call | `V2_RUN_INPUT_BUCKET`, one bucket in each environment | `<artifact_prefix>/...`; a comparison run's prefix is `run-inputs/<environment>/<YYYY>/<MM>/<evaluation_id>` | Deleted 30 days after it is written |
 | The simulation output files of a detailed-save call | `V2_SIMULATION_OUTPUT_BUCKET`: `policyengine-v2-staging-simulation-outputs`, `policyengine-v2-production-simulation-outputs` | `simulation-runs/<environment>/<country>/<simulation_run_id>/output-<SHA-256>.parquet` | Never deleted; moved to Coldline 90 days after it is written |
 
 A detailed-save call names the Public API's runs instead of evaluation records
@@ -239,14 +239,14 @@ bucket. Comparison runs never read the variable.
 
 The deployment's Stage 12 secret-sync step copies the environment's
 `V2_SIMULATION_OUTPUT_BUCKET` GitHub variable into the
-`stage12-evaluation-runtime` Modal secret, beside `STAGE12_ARTIFACT_BUCKET` and
-`STAGE12_CACHE_BUCKET`, and every v2 function receives that secret. The
+`policyengine-v2-worker-buckets` Modal secret, beside `V2_RUN_INPUT_BUCKET` and
+`V2_PREBUILT_CACHE_BUCKET`, and every v2 function receives that secret. The
 infrastructure validation requires the name to identify the environment and to
 differ from the artifact bucket, and writes, reads back and removes a canary
 object under `simulation-runs/_deployment-validation/<environment>/` with the
 worker's credential. Worker validation fails when the secret lacks the
 variable. The workers write both buckets with the same
-`stage12-evaluation-gcp-credentials` service account
+`policyengine-v2-worker-gcp-credentials` service account
 (`stage12-modal-staging@` or `stage12-modal-production@` in
 `policyengine-simulation-entry`), which has `roles/storage.objectUser` on each.
 
@@ -271,7 +271,7 @@ any check. That gives these cases:
   secret-sync step, which runs earlier in the same job, has already added
   `V2_SIMULATION_OUTPUT_BUCKET`.
 - **A deployment from an earlier commit.** Its secret-sync step replaces the
-  whole `stage12-evaluation-runtime` secret without `V2_SIMULATION_OUTPUT_BUCKET`.
+  whole `policyengine-v2-worker-buckets` secret without `V2_SIMULATION_OUTPUT_BUCKET`.
   - At the .py version of an application from this change, its `modal deploy`
     puts the earlier code back in that application. Report runs reaching it
     then succeed and write their files to the artifact bucket. They fail with
@@ -348,7 +348,7 @@ created, it starts the country's
 `standalone`, no output plan, `evaluation_id` and `simulation_execution_id`
 both the run's ID) and a context naming the run in `simulation_run_id`, with
 an `artifact_prefix` that contains the run's ID (for example
-`stage-12-runs/<environment>/<YYYY>/<MM>/<simulation_run_id>`), and records the
+`run-inputs/<environment>/<YYYY>/<MM>/<simulation_run_id>`), and records the
 call as for a report run. A prefix without it fails the run. The worker plans the simulation's
 outputs with its stored plan, as it does for each simulation of a report run
 (below).
@@ -795,7 +795,7 @@ Typed input failures, including invalid policy periods and SPM selection
 errors, retain their code and bounded message through the segment, simulation,
 and report layers. Unexpected exceptions are logged with their complete stack
 trace and persisted as their redacted cause followed by the correlation ID,
-for example `OperationalError in stage12_child_state_create: ...
+for example `OperationalError in v2_economy_child_state_create: ...
 (correlation_id=...)`. Redaction is described in the executor's
 `stage12_runtime.failure_causes` module; the cause is shortened, never the
 correlation ID, to fit the 512-character summary. The coordinator and

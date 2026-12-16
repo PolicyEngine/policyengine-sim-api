@@ -202,7 +202,7 @@ jq -n '
   + if env.DEPLOY_STAGE12_V2 == "true" then {
       STAGE12_V2_MANIFEST_NAME: "simulation-api-v2-version-manifest",
       STAGE12_V2_MANIFEST_ENVIRONMENT: env.MODAL_ENVIRONMENT,
-      STAGE12_ARTIFACT_BUCKET: env.STAGE12_ARTIFACT_BUCKET_VALUE
+      V2_RUN_INPUT_BUCKET: env.STAGE12_ARTIFACT_BUCKET_VALUE
     } else {} end
 ' > "${runtime_environment_file}"
 

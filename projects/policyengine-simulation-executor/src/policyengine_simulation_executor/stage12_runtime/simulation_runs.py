@@ -37,9 +37,9 @@ from .failure_causes import (
 )
 from .failure_recording import FailureSite, persist_failure_record, report_failure
 from .failures import (
-    Stage12CancellationError,
-    Stage12ExecutionError,
-    Stage12InputError,
+    RunCancelledError,
+    RunExecutionError,
+    RunInputError,
     validate_policy_periods,
 )
 from .output_planning import plan_simulation_input, validate_output_frames
@@ -168,7 +168,7 @@ def run_simulation_run(  # noqa: PLR0913  # the call's inputs, then the worker's
             )
         _require_completed(recorder, descriptor)
         return descriptor.model_dump(mode="json")
-    except Stage12CancellationError:
+    except RunCancelledError:
         msg = "Stage 12 simulation was cancelled"
         raise RuntimeError(msg) from None
     # Persist a redacted cause for any input or calculation failure before
@@ -189,14 +189,14 @@ def _checked_simulation(
 ) -> PlannedSimulationExecutionInput:
     """Return the planned simulation, checked against the run the call claimed.
 
-    Raises ``Stage12InputError`` for an input naming another simulation run,
+    Raises ``RunInputError`` for an input naming another simulation run,
     or a policy with an invalid period, and ValueError for a context
     describing another worker.
     """
     simulation = _planned_simulation(payload, planner)
     require_worker_context(simulation, context, required_country=required_country)
     if simulation.simulation_execution_id != recorder.simulation_run_id:
-        raise Stage12InputError(
+        raise RunInputError(
             SIMULATION_RUN_INPUT_MISMATCH,
             "The simulation input's simulation_execution_id is "
             f"{simulation.simulation_execution_id}, not its run's "
@@ -213,11 +213,11 @@ def _require_completed(
 
     A run failed meanwhile, by the stuck-run sweep's age limit or a
     coordinator that saw this call end, takes no write from it:
-    ``Stage12CancellationError``.
+    ``RunCancelledError``.
     """
     if not recorder.complete(descriptor).changed:
         msg = "Stage 12 simulation was cancelled"
-        raise Stage12CancellationError(msg)
+        raise RunCancelledError(msg)
 
 
 def _planned_simulation(
@@ -263,7 +263,7 @@ def _record_failure(
     progress: StageProgress,
 ) -> None:
     """Report a failure once, then fail the run while this call holds it."""
-    if isinstance(error, Stage12ExecutionError):
+    if isinstance(error, RunExecutionError):
         # A segmented calculation reports its segment failure where it
         # occurs, before raising this error.
         detail = error.detail

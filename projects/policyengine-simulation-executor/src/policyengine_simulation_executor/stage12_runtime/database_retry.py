@@ -113,9 +113,9 @@ def _report_connection_retry(
             "Stage 12 database connection unavailable; retrying",
             severity="WARNING",
             attributes={
-                "stage12_database_operation": operation_name,
-                "stage12_database_failed_attempt": failed_attempt,
-                "stage12_database_retry_delay_seconds": round(delay_seconds, 3),
+                "database_operation": operation_name,
+                "database_failed_attempt": failed_attempt,
+                "database_retry_delay_seconds": round(delay_seconds, 3),
             },
             error=error,
         )

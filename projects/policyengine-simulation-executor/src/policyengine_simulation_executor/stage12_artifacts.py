@@ -60,7 +60,7 @@ def comparison_run_prefix(
     created_at: datetime,
     evaluation_id: UUID,
 ) -> str:
-    """Return ``stage-12-runs/<environment>/<YYYY>/<MM>/<evaluation_id>`` for one run.
+    """Return ``run-inputs/<environment>/<YYYY>/<MM>/<evaluation_id>`` for one run.
 
     Raises ``ValueError`` for an environment that could escape the prefix or a
     naive ``created_at``. The contract builds the prefix, so the simulation

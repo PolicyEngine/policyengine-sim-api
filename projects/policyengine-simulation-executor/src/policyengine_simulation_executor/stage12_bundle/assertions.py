@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .errors import Stage12BundleError
+from .errors import InstalledBundleError
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -49,9 +49,9 @@ def assert_expected_bundle_values(
     for name, expected_value in expected.items():
         if name not in actual:
             msg = f"Unknown Stage 12 bundle assertion {name!r}"
-            raise Stage12BundleError(msg)
+            raise InstalledBundleError(msg)
         if actual[name] != expected_value:
             msg = (
                 f"Stage 12 bundle assertion {name!r} does not match the packaged bundle"
             )
-            raise Stage12BundleError(msg)
+            raise InstalledBundleError(msg)

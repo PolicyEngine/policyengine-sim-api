@@ -11,14 +11,14 @@ from policyengine_simulation_contract.stage12_bundle import (
     Stage12RegionDataset,
 )
 
-from .errors import Stage12BundleError
+from .errors import InstalledBundleError
 
 
 def require_mapping(value: object, path: str) -> Mapping[str, object]:
     """Return ``value`` as a string-keyed mapping, or raise naming ``path``."""
     if not isinstance(value, Mapping):
         msg = f"PolicyEngine.py bundle field {path} is missing"
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     return {str(key): item for key, item in value.items()}
 
 
@@ -26,10 +26,10 @@ def require_text(value: object, path: str) -> str:
     """Return ``value`` if a non-empty string without outer whitespace, else raise."""
     if not isinstance(value, str) or not value.strip():
         msg = f"PolicyEngine.py bundle field {path} must be a non-empty string"
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     if value != value.strip():
         msg = f"PolicyEngine.py bundle field {path} must not contain outer whitespace"
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     return value
 
 
@@ -39,7 +39,7 @@ def require_exact_package(
 ) -> tuple[str, str]:
     """Return a package's version and its exact ``name==version`` install requirement.
 
-    Raises ``Stage12BundleError`` unless the entry names itself consistently and
+    Raises ``InstalledBundleError`` unless the entry names itself consistently and
     its requirement pins exactly that version.
     """
     package = require_mapping(packages.get(package_name), f"packages.{package_name}")
@@ -57,11 +57,11 @@ def require_exact_package(
             f"PolicyEngine.py bundle package key {package_name!r} "
             "does not match its name"
         )
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     expected_requirement = f"{name}=={version}"
     if requirement != expected_requirement:
         msg = f"PolicyEngine.py bundle package {name!r} is not exactly pinned"
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     return version, requirement
 
 
@@ -96,7 +96,7 @@ def normalize_country_bundle(
         msg = (
             f"PolicyEngine.py bundle data release for {country!r} names another country"
         )
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     if (
         require_text(
             release.get("policyengine_version"),
@@ -108,7 +108,7 @@ def normalize_country_bundle(
             f"PolicyEngine.py bundle data release for {country!r} names another "
             "PolicyEngine.py version"
         )
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
 
     release_model = require_mapping(
         release.get("model_package"),
@@ -130,7 +130,7 @@ def normalize_country_bundle(
             "PolicyEngine.py bundle country package metadata is inconsistent "
             f"for {country!r}"
         )
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
 
     data_package = require_mapping(
         release.get("data_package"),
@@ -214,13 +214,13 @@ def normalize_country_bundle(
     selected_dataset = datasets_by_identity.get(default_dataset)
     if selected_dataset is None:
         msg = f"PolicyEngine.py bundle default dataset is absent for {country!r}"
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
     if selected_dataset.uri != default_dataset_uri:
         msg = (
             "PolicyEngine.py bundle default dataset URI is inconsistent "
             f"for {country!r}"
         )
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
 
     certified = require_mapping(
         release.get("certified_data_artifact"),
@@ -248,7 +248,7 @@ def normalize_country_bundle(
         msg = (
             f"PolicyEngine.py bundle certified artifact is inconsistent for {country!r}"
         )
-        raise Stage12BundleError(msg)
+        raise InstalledBundleError(msg)
 
     return Stage12CountryBundle(
         country=country,
@@ -302,7 +302,7 @@ def _region_datasets(
                     f"PolicyEngine.py bundle {field_path} names {template!r}, "
                     "which is not one of its datasets"
                 )
-                raise Stage12BundleError(msg)
+                raise InstalledBundleError(msg)
         region_datasets.append(
             Stage12RegionDataset(region_type=region_type, dataset=dataset)
         )

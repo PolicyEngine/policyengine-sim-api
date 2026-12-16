@@ -57,7 +57,7 @@ def build_dataset_impl(bucket: str, expected: DatasetPlanEntry) -> DatasetBuildR
     targets = [target]
     started = time.monotonic()
     with tempfile.TemporaryDirectory(
-        prefix="policyengine-stage12-datasets-"
+        prefix="policyengine-prebuilt-datasets-"
     ) as work_folder:
         written = handler.write_year_files(expected.year, targets, Path(work_folder))
         uploaded, stored = Stage12CacheStore(bucket).upload_file(
@@ -148,7 +148,7 @@ def build_state_datasets_impl(
     started = time.monotonic()
     targets = _planned_state_targets(year, expected)
     work_folder = work_folder or Path(
-        tempfile.mkdtemp(prefix="policyengine-stage12-state-datasets-")
+        tempfile.mkdtemp(prefix="policyengine-prebuilt-state-datasets-")
     )
     handler = country_prebuilt(expected[0].country).handlers[DatasetLevel.STATE]
     written = handler.write_year_files(year, targets, work_folder)

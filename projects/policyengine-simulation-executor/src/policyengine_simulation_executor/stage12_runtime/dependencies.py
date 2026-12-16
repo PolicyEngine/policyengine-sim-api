@@ -192,7 +192,7 @@ SIMULATION_OUTPUT_BUCKET_ENV = "V2_SIMULATION_OUTPUT_BUCKET"
 
 
 def artifact_store(*, report_run: bool = False) -> Stage12ArtifactStore:
-    """Build the store for ``STAGE12_ARTIFACT_BUCKET``; ValueError if it is unset.
+    """Build the store for ``V2_RUN_INPUT_BUCKET``; ValueError if it is unset.
 
     A detailed-save call, which names a report run or a simulation run,
     gets a store that names each artifact's digest in its key, and that
@@ -211,7 +211,7 @@ def artifact_store(*, report_run: bool = False) -> Stage12ArtifactStore:
             raise ValueError(msg)
         simulation_outputs = SimulationOutputBucket(output_bucket)
     return Stage12ArtifactStore(
-        os.environ.get("STAGE12_ARTIFACT_BUCKET", ""),
+        os.environ.get("V2_RUN_INPUT_BUCKET", ""),
         content_addressed=report_run,
         simulation_outputs=simulation_outputs,
     )

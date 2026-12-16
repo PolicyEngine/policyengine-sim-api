@@ -459,7 +459,7 @@ class Stage12ComparisonBackend:
         parent = prepared.parent
         version, worker, manifest_sha256 = prepared.worker_version
         artifact_prefix = (
-            f"stage-12-runs/{self._settings.environment}/"
+            f"run-inputs/{self._settings.environment}/"
             f"{parent.created_at:%Y}/{parent.created_at:%m}/"
             f"{parent.evaluation_id}"
         )
@@ -490,7 +490,7 @@ class Stage12ComparisonBackend:
                         if production_function_call_id is not None
                         else "authoritative"
                     ),
-                    "runner_name": "stage12",
+                    "runner_name": "v2",
                 },
             ):
                 invocation_id = await self._invoker.spawn(

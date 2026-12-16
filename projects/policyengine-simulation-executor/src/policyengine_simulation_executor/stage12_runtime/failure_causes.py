@@ -6,7 +6,7 @@ redacted message. Without the message an operator cannot tell a database
 session limit from a validation defect, because both surface as a generic
 exception class.
 
-The summary stored in ``error_summary`` and the ``Stage12FailureCause``
+The summary stored in ``error_summary`` and the ``RunFailureCause``
 recorded to telemetry are redacted. Redaction removes credentials embedded in
 URLs, the query strings of URLs and paths, secret-looking key/value pairs
 (including quoted JSON and dictionary keys), ``Authorization`` and cookie
@@ -196,7 +196,7 @@ def tracked_stage(
         yield
 
 
-class Stage12FailureCause(Exception):  # noqa: N818  # telemetry records its name as the error type of every recorded Stage 12 failure cause
+class RunFailureCause(Exception):  # noqa: N818  # telemetry records its name as the error type of every recorded Stage 12 failure cause
     """A redacted stand-in for a failure, safe to export to telemetry."""
 
 
@@ -256,10 +256,10 @@ def record_failure_cause(
     if runtime is None:
         return
     try:
-        cause = Stage12FailureCause(summary).with_traceback(error.__traceback__)
+        cause = RunFailureCause(summary).with_traceback(error.__traceback__)
         runtime.record_exception(cause, handled=True)
     except Exception:  # noqa: BLE001  # telemetry must not change the outcome
-        logger.warning("stage12_failure_cause_not_recorded")
+        logger.warning("v2_economy_failure_cause_not_recorded")
 
 
 def _simulation_role(attributes: Mapping[str, object] | None) -> str | None:
