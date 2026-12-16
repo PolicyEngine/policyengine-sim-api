@@ -1045,6 +1045,7 @@ class TestStage12CachePrecompute:
             assert len(found) == 1, f"{len(found)} steps match {marker!r}"
             return found[0]
 
+        us_digest = "${{ steps.stage12_cache.outputs.manifest_digest }}"
         uk_digest = "${{ steps.stage12_cache_uk.outputs.manifest_digest }}"
         uk_cache = step("id: stage12_cache_uk")
         assert steps.index(step("id: stage12_cache\n")) < steps.index(uk_cache)
@@ -1058,6 +1059,7 @@ class TestStage12CachePrecompute:
             "V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}",
         ):
             assert variable in uk_cache
+        assert f"PREBUILT_US_CACHE_MANIFEST_DIGEST: {us_digest}" in step("modal deploy")
         assert f"PREBUILT_UK_CACHE_MANIFEST_DIGEST: {uk_digest}" in step("modal deploy")
         assert (
             step("id: validation")
