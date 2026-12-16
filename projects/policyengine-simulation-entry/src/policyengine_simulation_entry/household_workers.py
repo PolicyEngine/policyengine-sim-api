@@ -11,9 +11,6 @@ of the function's name on its country's Modal class, whose containers start
 from a memory snapshot with the household model loaded. The method is
 reached only through its class: an app deployed before the classes, which
 has only a plain function of that name, can't serve household calculations.
-
-This is the household path's own Modal access, apart from the Stage 12
-comparison path's.
 """
 
 from __future__ import annotations

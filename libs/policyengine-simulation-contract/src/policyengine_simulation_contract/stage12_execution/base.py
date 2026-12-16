@@ -10,8 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 ContractText = Annotated[str, Field(min_length=1, max_length=255)]
 ObservabilityId = Annotated[str, Field(min_length=1, max_length=36)]
-# ``evaluation_id`` is the already-deployed physical database and wire field
-# for the temporary comparison-run identifier. Stage 14 owns its removal.
+# ``evaluation_id`` is the wire field of a report's or simulation's ID: on a
+# report run's call it is the report run's ID.
 Sha256Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 StorageUri = Annotated[
     str,
@@ -38,7 +38,7 @@ class StrictContractModel(BaseModel):
 
 
 class SimulationRole(StrEnum):
-    """Role of a simulation: baseline or reform of a comparison, or a standalone run."""
+    """Role of a simulation: baseline or reform of a report, or a standalone run."""
 
     BASELINE = "baseline"
     REFORM = "reform"
@@ -187,12 +187,12 @@ class GeographySelection(StrictContractModel):
 
 
 class SimulationExecutionInput(StrictContractModel):
-    """Everything needed to run one simulation of a comparison run.
+    """Everything needed to run one simulation of a report or on its own.
 
-    ``evaluation_id`` identifies the comparison run and
-    ``simulation_execution_id`` this simulation within it. The input fixes the
-    policy, population, year, geography, options and pinned bundle; a baseline
-    and reform pair is described by ``ReportExecutionInput`` instead.
+    ``evaluation_id`` identifies the report and ``simulation_execution_id``
+    this simulation within it. The input fixes the policy, population, year,
+    geography, options and pinned bundle; a baseline and reform pair is
+    described by ``ReportExecutionInput`` instead.
     """
 
     contract_version: Literal[1] = 1

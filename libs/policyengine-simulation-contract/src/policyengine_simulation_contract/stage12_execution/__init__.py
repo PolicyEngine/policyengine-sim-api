@@ -35,16 +35,9 @@ from policyengine_simulation_contract.stage12_execution.budget_window_years impo
 )
 from policyengine_simulation_contract.stage12_execution.comparison_runs import (
     MAX_COMPARISON_RUN_ARTIFACT_RETENTION,
-    ComparisonReportPersistenceResult,
-    ComparisonReportRecord,
-    ComparisonRunAggregationStatus,
-    ComparisonRunLifecycleStatus,
-    ComparisonSimulationPersistenceResult,
-    ComparisonSimulationRecord,
     ErrorCode,
     ErrorSummary,
     ReportRunIds,
-    ResultComparisonStatus,
     Stage12InvocationContext,
 )
 from policyengine_simulation_contract.stage12_execution.report_inputs import (
@@ -57,10 +50,7 @@ from policyengine_simulation_contract.stage12_execution.report_inputs import (
     stage12_output_plan_sha256,
 )
 from policyengine_simulation_contract.stage12_execution.result_artifacts import (
-    AggregateReportArtifactDescriptor,
     AggregateReportArtifactPayload,
-    ResultComparisonArtifactPayload,
-    ResultDifference,
     RowIdentity,
     SimulationArtifactDescriptor,
 )
@@ -72,17 +62,10 @@ from policyengine_simulation_contract.uk_geography import (
 __all__ = [
     "MAX_COMPARISON_RUN_ARTIFACT_RETENTION",
     "SIMULATION_PARQUET_PAYLOAD_CONTRACT",
-    "AggregateReportArtifactDescriptor",
     "AggregateReportArtifactPayload",
     "ArtifactMediaType",
     "ArtifactReference",
     "BundleProvenance",
-    "ComparisonReportPersistenceResult",
-    "ComparisonReportRecord",
-    "ComparisonRunAggregationStatus",
-    "ComparisonRunLifecycleStatus",
-    "ComparisonSimulationPersistenceResult",
-    "ComparisonSimulationRecord",
     "ContractText",
     "CountryId",
     "DatasetArtifactMediaType",
@@ -102,9 +85,6 @@ __all__ = [
     "ReportExecutionInput",
     "ReportOutputRequirements",
     "ReportRunIds",
-    "ResultComparisonArtifactPayload",
-    "ResultComparisonStatus",
-    "ResultDifference",
     "RowIdentity",
     "Sha256Digest",
     "SimulationArtifactDescriptor",

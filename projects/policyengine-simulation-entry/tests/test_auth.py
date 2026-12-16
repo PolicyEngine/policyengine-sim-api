@@ -191,7 +191,7 @@ def test_malformed_token_returns_403(monkeypatch, signing_keys):
     assert result.status_code == 403
 
 
-ALL_PERMISSIONS = ("simulation:submit", "simulation:read", "stage12:operate")
+ALL_PERMISSIONS = ("simulation:submit", "simulation:read")
 COMPARISON_PAYLOAD = {"country": "us", "scope": "macro", "reform": {}}
 BUDGET_WINDOW_PAYLOAD = {
     "country": "us",
@@ -201,7 +201,6 @@ BUDGET_WINDOW_PAYLOAD = {
     "start_year": "2026",
     "window_size": 1,
 }
-STAGE12_REPORT_PATH = "/internal/stage12/reports/00000000-0000-0000-0000-000000000001"
 HOUSEHOLD_CALCULATION_PAYLOAD = {
     "country": "us",
     "household_id": "00000000-0000-4000-8000-0000000000bb",
@@ -233,9 +232,9 @@ REPORT_WITHOUT_RUN_PAYLOAD = {
 
 
 # Each protected route, the permission it requires, and the status its handler
-# returns once authorized. Stage 12, household calculations and economy
-# reports are unconfigured in these tests, so an authorized request to any of
-# them reaches the handler's 503 response.
+# returns once authorized. Household calculations and economy reports are
+# unconfigured in these tests, so an authorized request to any of them
+# reaches the handler's 503 response.
 PROTECTED_ROUTES = [
     pytest.param(
         ProtectedRoute(
@@ -276,26 +275,6 @@ PROTECTED_ROUTES = [
             200,
         ),
         id="poll-budget-window",
-    ),
-    pytest.param(
-        ProtectedRoute(
-            "post",
-            "/internal/stage12/reports",
-            COMPARISON_PAYLOAD,
-            "stage12:operate",
-            503,
-        ),
-        id="stage12-submit",
-    ),
-    pytest.param(
-        ProtectedRoute(
-            "get",
-            STAGE12_REPORT_PATH,
-            None,
-            "stage12:operate",
-            503,
-        ),
-        id="stage12-status",
     ),
     pytest.param(
         ProtectedRoute(
@@ -651,26 +630,6 @@ def test_no_route_requires_the_comparison_permission():
         "simulation:submit",
         "simulation:read",
     )
-
-
-def test_enforced_stage12_routes_reject_simulation_permissions():
-    app = _app_for(
-        _identity(
-            permissions=["simulation:submit", "simulation:read"],
-            scope="simulation:submit simulation:read",
-        ),
-        enforce=True,
-    )
-
-    with TestClient(app) as client:
-        submission = client.post(
-            "/internal/stage12/reports",
-            json=COMPARISON_PAYLOAD,
-        )
-        status = client.get(STAGE12_REPORT_PATH)
-
-    assert submission.status_code == 403
-    assert status.status_code == 403
 
 
 @pytest.mark.parametrize(

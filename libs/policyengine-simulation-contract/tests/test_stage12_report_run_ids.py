@@ -46,11 +46,36 @@ def _run_ids() -> ReportRunIds:
     )
 
 
-def test_context_without_run_ids_keeps_its_comparison_fields() -> None:
+def test_a_context_naming_no_run_leaves_them_out_of_its_json() -> None:
     context = Stage12InvocationContext(**_context_fields())
 
     assert context.report_run is None
     assert "report_run" not in context.model_dump(mode="json", exclude_none=True)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        pytest.param(
+            {"created_at": NOW.replace(tzinfo=None)},
+            "retention timestamps must include a timezone",
+            id="naive-created-at",
+        ),
+        pytest.param(
+            {"retention_expires_at": NOW},
+            "retention must be greater than zero",
+            id="zero-retention",
+        ),
+        pytest.param(
+            {"retention_expires_at": NOW + timedelta(days=30, seconds=1)},
+            "retention must not exceed 30 days",
+            id="long-retention",
+        ),
+    ],
+)
+def test_a_context_keeps_its_files_for_at_most_thirty_days(overrides, message) -> None:
+    with pytest.raises(ValidationError, match=message):
+        Stage12InvocationContext(**_context_fields(**overrides))
 
 
 def test_context_carries_the_report_run_and_both_simulation_runs() -> None:
@@ -104,7 +129,7 @@ def test_one_simulation_run_may_be_both_the_baseline_and_the_reform() -> None:
     assert not _run_ids().names_one_simulation_run
 
 
-def test_a_shadow_comparison_run_cannot_record_report_runs() -> None:
+def test_a_context_naming_an_api_v1_call_names_no_report_run() -> None:
     with pytest.raises(ValidationError, match="production function call"):
         Stage12InvocationContext(
             **_context_fields(
@@ -126,19 +151,16 @@ def test_a_workers_context_names_the_simulation_run_its_call_claims() -> None:
     assert restored.simulation_run_id == BASELINE_RUN_ID
 
 
-def test_only_a_detailed_save_call_records_runs() -> None:
-    comparison = Stage12InvocationContext(**_context_fields())
+def test_only_a_context_naming_a_run_records_runs() -> None:
+    unnamed = Stage12InvocationContext(**_context_fields())
     coordinator = Stage12InvocationContext(
         **_context_fields(report_run=_run_ids().model_dump(mode="json"))
     )
 
-    assert comparison.simulation_run_id is None
-    assert not comparison.records_runs
+    assert unnamed.simulation_run_id is None
+    assert not unnamed.records_runs
     assert coordinator.records_runs
-    # A comparison context's JSON is unchanged, for the workers deployed now.
-    assert "simulation_run_id" not in comparison.model_dump(
-        mode="json", exclude_none=True
-    )
+    assert "simulation_run_id" not in unnamed.model_dump(mode="json", exclude_none=True)
 
 
 def test_a_context_names_a_report_run_or_a_simulation_run_not_both() -> None:
@@ -170,7 +192,7 @@ def test_a_cliff_workers_context_names_the_cliff_result_its_call_claims() -> Non
         {"report_run": _run_ids().model_dump(mode="json")},
         {"simulation_run_id": str(BASELINE_RUN_ID)},
     ],
-    ids=["comparison", "report-run", "simulation-run"],
+    ids=["no-run", "report-run", "simulation-run"],
 )
 def test_a_context_naming_no_cliff_result_keeps_its_json(named_run) -> None:
     """Workers deployed before the field refuse it, even as null (extra fields)."""
@@ -223,7 +245,7 @@ def test_a_context_naming_a_cliff_result_names_no_run(named_run) -> None:
         )
 
 
-def test_a_shadow_comparison_run_cannot_record_a_cliff_result() -> None:
+def test_a_context_naming_an_api_v1_call_names_no_cliff_result() -> None:
     with pytest.raises(ValidationError, match="production function call"):
         Stage12InvocationContext(
             **_context_fields(
@@ -233,7 +255,7 @@ def test_a_shadow_comparison_run_cannot_record_a_cliff_result() -> None:
         )
 
 
-def test_a_shadow_comparison_run_cannot_record_a_simulation_run() -> None:
+def test_a_context_naming_an_api_v1_call_names_no_simulation_run() -> None:
     with pytest.raises(ValidationError, match="production function call"):
         Stage12InvocationContext(
             **_context_fields(

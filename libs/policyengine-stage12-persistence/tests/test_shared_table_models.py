@@ -1,9 +1,8 @@
 """The Modal worker role's stores use the simulation service's table models.
 
 ``policyengine-simulation-persistence`` holds the one set of models of the
-Public API's run tables, which the CI comparison checks against the tables the
-Public API's migration chain builds. This library keeps only the comparison
-path's own tables (``tables.py``) until that path is removed.
+Public API's run tables, which a CI job checks against the tables the Public
+API's migration chain builds. This library declares no table model itself.
 """
 
 from __future__ import annotations
@@ -39,7 +38,6 @@ from policyengine_stage12_persistence import (
     household_report_run_store,
     report_run_result,
     report_run_store,
-    store,
 )
 from policyengine_stage12_persistence import engine as stage12_engine
 from policyengine_stage12_persistence.report_run_store import (
@@ -47,7 +45,6 @@ from policyengine_stage12_persistence.report_run_store import (
     RunKind,
     RunStatus,
 )
-from policyengine_stage12_persistence.tables import metadata as comparison_metadata
 from sqlalchemy import Table
 
 if TYPE_CHECKING:
@@ -83,16 +80,12 @@ def test_the_household_report_store_writes_the_shared_run_table_models() -> None
     )
 
 
-def test_every_table_the_library_names_is_shared_or_a_comparison_table() -> None:
-    """The library declares no model of a Public API run or result table itself.
-
-    Its only tables of its own are the comparison path's, in ``tables.py``.
-    """
+def test_every_table_the_library_names_is_a_shared_table() -> None:
+    """The library declares no model of a table itself."""
     shared_models = (
         *service_metadata.tables.values(),
         *result_metadata.tables.values(),
     )
-    comparison_tables = tuple(comparison_metadata.tables.values())
     for module_info in pkgutil.iter_modules(policyengine_stage12_persistence.__path__):
         module = importlib.import_module(
             f"{policyengine_stage12_persistence.__name__}.{module_info.name}"
@@ -101,9 +94,9 @@ def test_every_table_the_library_names_is_shared_or_a_comparison_table() -> None
             table = getattr(value, "__table__", value)
             if not isinstance(table, Table):
                 continue
-            assert _is_one_of(table, shared_models) or _is_one_of(
-                table, comparison_tables
-            ), f"{module_info.name}.{name} models {table.name} itself"
+            assert _is_one_of(table, shared_models), (
+                f"{module_info.name}.{name} models {table.name} itself"
+            )
 
 
 # The comparison's store, its two tables and its database checks: nothing
@@ -163,8 +156,7 @@ def test_the_stores_connect_with_the_service_librarys_one_engine_helper() -> Non
         stage12_engine.create_unpooled_session_factory
         is engine.create_unpooled_session_factory
     )
-    assert not hasattr(store, "normalized_database_url")
-    for store_module in (store, report_run_store, budget_window_store):
+    for store_module in (report_run_store, budget_window_store):
         assert not hasattr(store_module, "create_unpooled_session_factory")
 
 

@@ -31,7 +31,6 @@ logger = logging.getLogger(__name__)
 type CallerPermission = Literal[
     "simulation:submit",
     "simulation:read",
-    "stage12:operate",
 ]
 type AuthenticationDependency = Callable[[], CallerIdentity | None]
 type AuthorizationDependency = Callable[..., CallerIdentity | None]

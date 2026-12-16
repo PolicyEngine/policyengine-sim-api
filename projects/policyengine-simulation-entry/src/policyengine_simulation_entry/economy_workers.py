@@ -9,14 +9,10 @@ function for each simulation run it doesn't reuse; a standalone simulation
 run is calculated by the simulation function alone, and so is a simulation
 run's cliff calculation, by the same function in its cliff mode. Each is called by name
 with ``spawn``, so a route waits only for Modal to accept the call, and is
-given the run IDs it claims and records, never a Stage 12 evaluation
-record. The simulation function is a method of a Modal class, whose
+given the run IDs it claims and records. The simulation function is a method of a Modal class, whose
 containers restore from a memory snapshot with the models loaded, and is
 started only through that class; apps deployed before the classes define it
 only as a plain function, so a request for one of them can't start it.
-
-This is the economy path's own Modal access, apart from the Stage 12
-comparison path's.
 """
 
 from __future__ import annotations
