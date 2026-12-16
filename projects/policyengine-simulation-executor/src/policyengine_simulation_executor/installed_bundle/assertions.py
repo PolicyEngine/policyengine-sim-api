@@ -52,6 +52,7 @@ def assert_expected_bundle_values(
             raise Stage12BundleError(msg)
         if actual[name] != expected_value:
             msg = (
-                f"Installed bundle assertion {name!r} differs from the packaged bundle"
+                f"Installed bundle assertion {name!r} does not match "
+                "the packaged bundle"
             )
             raise Stage12BundleError(msg)

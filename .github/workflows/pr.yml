@@ -214,7 +214,8 @@ jobs:
       working-directory: libs/policyengine-simulation-persistence
       run: uv run --frozen pytest tests/ -v -m public_api_schema
 
-    # The worker stores write the same tables as the Modal worker role, which the manifest creates without a login: the password exists
+    # The worker stores write the same tables as the Modal worker role,
+    # which the manifest creates without a login: the password exists
     # only in this job's database.
     - name: Give the Modal worker role a login on the job's database
       env:
