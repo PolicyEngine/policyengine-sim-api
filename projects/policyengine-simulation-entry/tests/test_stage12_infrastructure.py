@@ -83,7 +83,10 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
     assert "policyengine-v2-worker-buckets" in modal_sync
     assert "policyengine-v2-worker-gcp-credentials" in modal_sync
     assert "STAGE12_DATABASE_URL:" in modal_sync
-    assert "V2_PREBUILT_CACHE_BUCKET:" in modal_sync
+    assert "V2_RUN_INPUT_BUCKET:" in modal_sync
+    # The worker images hold the prepared files, so no worker reads the
+    # prepared-file bucket while it runs, and its secret doesn't name it.
+    assert "V2_PREBUILT_CACHE_BUCKET" not in modal_sync
     assert "V2_SIMULATION_OUTPUT_BUCKET:" in modal_sync
     assert "GOOGLE_APPLICATION_CREDENTIALS_JSON:" in modal_sync
 
@@ -380,7 +383,6 @@ def test_modal_secret_sync_gives_workers_the_simulation_output_bucket(
     assert runtime == {
         "STAGE12_DATABASE_URL": DATABASE_URL,
         "V2_RUN_INPUT_BUCKET": ARTIFACT_BUCKET,
-        "V2_PREBUILT_CACHE_BUCKET": CACHE_BUCKET,
         "V2_SIMULATION_OUTPUT_BUCKET": OUTPUT_BUCKET,
     }
     credentials = json.loads(

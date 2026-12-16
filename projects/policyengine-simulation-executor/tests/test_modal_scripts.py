@@ -962,7 +962,7 @@ class TestStage12CachePrecompute:
 
         result, calls, emitted = self._run_with_fake_uv(
             tmp_path,
-            f"progress\nSTAGE12_CACHE_MANIFEST_DIGEST={digest}",
+            f"progress\nPREBUILT_US_CACHE_MANIFEST_DIGEST={digest}",
         )
 
         assert result.returncode == 0, result.stderr

@@ -23,7 +23,6 @@ def _environment() -> dict[str, str]:
         "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
         "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
         "V2_RUN_INPUT_BUCKET": "policyengine-stage12-staging",
-        "V2_PREBUILT_CACHE_BUCKET": "policyengine-stage12-cache-staging",
         "V2_SIMULATION_OUTPUT_BUCKET": "policyengine-v2-staging-simulation-outputs",
     }
 
@@ -414,6 +413,16 @@ def test_validation_requires_the_simulation_output_bucket(monkeypatch) -> None:
         r"V2_SIMULATION_OUTPUT_BUCKET$",
     ):
         _validate(environment=None)
+
+
+def test_validation_does_not_ask_for_the_prebuilt_cache_bucket(monkeypatch) -> None:
+    # The worker image holds the prepared files, so no worker reads that
+    # bucket while it runs, and the workers' Modal secret doesn't name it.
+    for name, value in _environment().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("V2_PREBUILT_CACHE_BUCKET", raising=False)
+
+    assert _validate(environment=None)["validated"] is True
 
 
 def test_digest_mismatch_is_checked_before_any_dataset_access() -> None:
