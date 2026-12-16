@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.45.1] - 2026-12-16
+
+### Fixed
+
+- API v2 household calculations return policyengine-uk enum values, such as `tenure_type` or `region`, as their member names instead of null, without and with axes, and with axes no longer add an "Unable to calculate" warning for them. The household function now reads every value with policyengine-core's `decode_enums=True` and no longer decodes enum codes itself. A number given for an enum input that is outside the enum's codes comes back as `"unknown"` wherever it is calculated. Results stored before this release keep their nulls.
+
+
 ## [0.45.0] - 2026-12-16
 
 ### Added
