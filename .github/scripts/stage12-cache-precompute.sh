@@ -26,12 +26,12 @@ fi
 output_file="$(mktemp)"
 trap 'rm -f "${output_file}"' EXIT
 uv run --frozen modal run --env="${modal_environment}" src/modal/stage12_precompute_app.py ${country_args[@]+"${country_args[@]}"} 2>&1 | tee "${output_file}"
-digest_line="$(tr -d '\r' <"${output_file}" | grep '^PREBUILT_US_CACHE_MANIFEST_DIGEST=' | tail -n 1 || true)"
+digest_line="$(tr -d '\r' <"${output_file}" | grep '^PREBUILT_CACHE_MANIFEST_DIGEST=' | tail -n 1 || true)"
 if [[ -z "${digest_line}" ]]; then
   echo "Stage 12 precompute returned no cache manifest digest" >&2
   exit 1
 fi
-digest="${digest_line#PREBUILT_US_CACHE_MANIFEST_DIGEST=}"
+digest="${digest_line#PREBUILT_CACHE_MANIFEST_DIGEST=}"
 if [[ ! "${digest}" =~ ^[0-9a-f]{64}$ ]]; then
   echo "Stage 12 precompute returned an invalid cache manifest digest" >&2
   exit 1

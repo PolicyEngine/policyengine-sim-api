@@ -239,16 +239,16 @@ bucket. Comparison runs never read the variable.
 
 The deployment's Stage 12 secret-sync step copies the environment's
 `V2_SIMULATION_OUTPUT_BUCKET` GitHub variable into the
-`policyengine-v2-worker-buckets` Modal secret, beside `V2_RUN_INPUT_BUCKET` and
-`V2_PREBUILT_CACHE_BUCKET`, and every v2 function receives that secret. The
+`policyengine-v2-worker-buckets` Modal secret, beside `V2_RUN_INPUT_BUCKET`,
+and every v2 function receives that secret. The
 infrastructure validation requires the name to identify the environment and to
 differ from the artifact bucket, and writes, reads back and removes a canary
 object under `simulation-runs/_deployment-validation/<environment>/` with the
 worker's credential. Worker validation fails when the secret lacks the
-variable. The workers write both buckets with the same
-`policyengine-v2-worker-gcp-credentials` service account
-(`stage12-modal-staging@` or `stage12-modal-production@` in
-`policyengine-simulation-entry`), which has `roles/storage.objectUser` on each.
+variable. The workers write both buckets with the service account whose key
+the `policyengine-v2-worker-gcp-credentials` Modal secret holds, which the
+`V2_WORKER_SERVICE_ACCOUNT` GitHub variable names, and which has
+`roles/storage.objectUser` on each.
 
 ### Deployments that change where output files go
 
@@ -271,7 +271,11 @@ any check. That gives these cases:
   secret-sync step, which runs earlier in the same job, has already added
   `V2_SIMULATION_OUTPUT_BUCKET`.
 - **A deployment from an earlier commit.** Its secret-sync step replaces the
-  whole `policyengine-v2-worker-buckets` secret without `V2_SIMULATION_OUTPUT_BUCKET`.
+  whole bucket secret without `V2_SIMULATION_OUTPUT_BUCKET`, under the older
+  name that commit's workers read. Workers that read
+  `policyengine-v2-worker-buckets` keep their settings, because such a
+  deployment never writes that secret; the cases below are about workers
+  that read the older one.
   - At the .py version of an application from this change, its `modal deploy`
     puts the earlier code back in that application. Report runs reaching it
     then succeed and write their files to the artifact bucket. They fail with

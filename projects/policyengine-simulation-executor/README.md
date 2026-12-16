@@ -648,7 +648,7 @@ current-law US baseline files (one per year and group of states) and, for
 each state region whose requests load a dataset other than the bundle
 default, that dataset's year file filtered to the state's households and the
 state's current-law baseline computed on it (one of each per state and
-year), and emits `PREBUILT_US_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
+year), and emits `PREBUILT_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
 saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a

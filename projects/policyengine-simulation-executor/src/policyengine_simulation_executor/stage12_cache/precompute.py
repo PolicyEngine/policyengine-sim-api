@@ -60,7 +60,7 @@ __all__ = [
     "verify_determinism_impl",
 ]
 
-MANIFEST_DIGEST_PREFIX = "PREBUILT_US_CACHE_MANIFEST_DIGEST="
+MANIFEST_DIGEST_PREFIX = "PREBUILT_CACHE_MANIFEST_DIGEST="
 
 
 def manifest_digest_line(digest: str) -> str:
