@@ -64,7 +64,7 @@ from policyengine_simulation_contract.report_type import (
     BUDGET_WINDOW_YEAR_REPORT_TYPE,
     SINGLE_YEAR_REPORT_TYPE,
 )
-from policyengine_simulation_contract.stage12_execution import ReportRunIds
+from policyengine_simulation_contract.run_contracts import ReportRunIds
 from policyengine_simulation_persistence import (
     EconomyRequest,
     NewReportRerun,

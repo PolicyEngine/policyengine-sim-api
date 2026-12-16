@@ -33,7 +33,7 @@ role what it may do on them.
 The deploy step resolves the Secret Manager secret named by the
 `SIMULATION_SERVICE_DATABASE_URL_SECRET_NAME` environment variable to its
 newest enabled version and mounts that version as
-`SIMULATION_SERVICE_DATABASE_URL` on every deploy, whatever the Stage 12
+`SIMULATION_SERVICE_DATABASE_URL` on every deploy, whatever the API v2
 setting. The deploy service account must be
 able to list the secret's versions (`gcloud secrets versions list`), as for
 the other runtime secrets, and only the entrypoint's runtime service account
@@ -65,7 +65,7 @@ that reached the database answers every request for 30 seconds, so repeated
 requests don't each take a database connection; a failed check isn't reused,
 so the next request checks again. The
 database does not change the readiness status, because no old-gateway or
-Stage 12 route uses it. The candidate smoke check
+API v2 route uses it. The candidate smoke check
 (`REQUIRE_SIMULATION_DATABASE_ACCESS=true`) requires the database reached with
 every privilege held, which shows that the role's URL reached the revision and
 that the role holds its grants, and points to the revision's Cloud Run logs
@@ -81,21 +81,21 @@ database.
 `POST /household-calculations` and `GET /household-calculations/{id}` read
 the Public API's household, policy and catalog rows and write
 `household_jobs` through the simulation database above, and call the v2
-workers' household functions on Modal. Every deploy, whatever the Stage 12
+workers' household functions on Modal. Every deploy, whatever the API v2
 setting, gives the entrypoint:
 
 - `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET`, the newest enabled versions of
   the Secret Manager secrets the `beta` or `prod` variables
   `MODAL_TOKEN_ID_SECRET_NAME` and `MODAL_TOKEN_SECRET_SECRET_NAME` name,
   mounted once. The Modal client reads the token from those names, so the
-  Stage 12 comparison path, in the same process, uses the same mount. A
+  API v2 comparison path, in the same process, uses the same mount. A
   missing name stops the deploy.
 - `SIMULATION_V2_MODAL_ENVIRONMENT`, the deploy's Modal environment
   (`staging` or `main`), and `SIMULATION_V2_MANIFEST_NAME`,
   `simulation-api-v2-version-manifest`: where the household routes read the
   v2 version manifest and find the household functions. These are the
   household path's own settings, apart from the `STAGE12_V2_MANIFEST_*`
-  settings the Stage 12 block sets.
+  settings the API v2 block sets.
 
 Without the database URL or the Modal environment the routes answer 503
 (`not_configured`). They use the worker of the .py version a request names,
@@ -148,7 +148,7 @@ things follow:
 ### The staging household check
 
 Every staging deployment runs `staging_household_check` after the v2
-default has moved (or, in a deployment without Stage 12, after the
+default has moved (or, in a deployment without API v2, after the
 authenticated tests): `.github/scripts/simulation-staging-household-check.sh`
 calculates the stored staging household that the `beta` variable
 `SIMULATION_STAGING_HOUSEHOLD_ID` names, through the candidate's tagged URL,
@@ -167,7 +167,7 @@ report joins its sides' simulation runs by version set (C1 · 24's answers 4
 and 5), not by their output files, so the service needs no simulation
 output bucket setting and no storage permission. The coordinator and workers
 get the bucket they write those files to, `V2_SIMULATION_OUTPUT_BUCKET`, from
-the Modal secret the Stage 12 secret sync writes.
+the Modal secret the API v2 secret sync writes.
 
 ### The staging economy check
 
@@ -224,7 +224,7 @@ tested revision.
 In `beta`, promotion keeps the staging service's stable URL on the revision
 that passed the staging tests, so staging callers of that URL, such as the
 Public API's staging service, reach the build the deployment tested. The
-staging deployment of the **Deploy Stage 12 comparison path** workflow promotes
+staging deployment of the **Deploy API v2 comparison path** workflow promotes
 in the same way. Rule `sim.deploy.staging-promotes-tested-revision` requires
 both.
 
@@ -248,8 +248,8 @@ so the last revision deployed from `main` stays available for rollback.
 Promotion covers only the Cloud Run entrypoint. A branch run still deploys the
 branch's Modal services to the staging Modal environment and publishes their
 routing there, so callers of the staging stable URL can reach them: the main
-deployment workflow deploys the gateway, the executor and the Stage 12 workers,
-and the Stage 12 workflow deploys the Stage 12 workers. A later deployment from
+deployment workflow deploys the gateway, the executor and the API v2 workers,
+and the API v2 workflow deploys the API v2 workers. A later deployment from
 `main` replaces the apps it deploys, but routes and versions that it doesn't
 deploy can stay.
 
@@ -311,7 +311,7 @@ variable to `1`:
      use: `simulation:submit` and `simulation:read`. Do not grant it
      `stage12:operate`, because the enforced deployment check relies on its
      absence;
-   - the Stage 12 operator client: `stage12:operate`.
+   - the API v2 operator client: `stage12:operate`.
 3. API v1 requests one token for its `GATEWAY_AUTH_AUDIENCE` and presents it to
    both the old Modal gateway and this entrypoint. The RBAC settings and grants
    above therefore apply to the same Auth0 API the old gateway uses. Review
@@ -339,7 +339,7 @@ variable to `1`:
    own token, so step 2 is the only check that API v1 holds its grants.
 
 To roll back, set the variable to `0` and deploy. The regular deployment
-rebuilds and tests `beta` before `prod`. For `prod` alone, the **Deploy Stage
-12 comparison path** workflow with `deployment_environment: production` (and the
+rebuilds and tests `beta` before `prod`. For `prod` alone, the **Deploy API
+v2 comparison path** workflow with `deployment_environment: production` (and the
 `DEPLOY_STAGE12_PRODUCTION` confirmation) redeploys and promotes the production
-entrypoint, and also redeploys the production Stage 12 resources.
+entrypoint, and also redeploys the production API v2 resources.

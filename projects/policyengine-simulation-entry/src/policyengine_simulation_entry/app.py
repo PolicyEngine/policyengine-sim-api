@@ -30,7 +30,7 @@ from policyengine_simulation_contract.gateway_models import (
     VersionMap,
     VersionsResponse,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ComparisonReportRecord,
     ComparisonRunLifecycleStatus,
 )
@@ -43,7 +43,7 @@ from policyengine_simulation_observability.observability import (
     init_simulation_observability,
 )
 from policyengine_simulation_persistence import EconomyRunStore, HouseholdJobStore
-from policyengine_stage12_persistence import BudgetWindowStore
+from policyengine_simulation_persistence.worker_stores import BudgetWindowStore
 from starlette.datastructures import MutableHeaders
 
 from policyengine_simulation_entry.auth import (
@@ -161,7 +161,7 @@ def _temporary_submission_payload(
 
 
 def _stage12_unavailable_response(detail: str) -> JSONResponse:
-    """Return the 503 the temporary Stage 12 routes send when they cannot run."""
+    """Return the 503 the temporary API v2 routes send when they cannot run."""
     return JSONResponse(
         status_code=503,
         content={"detail": detail},
@@ -216,9 +216,9 @@ def _register_temporary_stage12_submission(
     entry: EntryRuntime,
     stage12_operator: AuthorizationDependency,
 ) -> None:
-    """Add the operator-only route that submits a temporary Stage 12 report."""
+    """Add the operator-only route that submits a temporary API v2 report."""
 
-    # TEMPORARY(Stage 12): This operator-only route is deliberately excluded
+    # TEMPORARY(API v2 comparison): This operator-only route is deliberately excluded
     # from OpenAPI. Remove it when Stage 14 provides authoritative v2 report
     # submission and polling through production report records.
     @app.post(
@@ -233,9 +233,9 @@ def _register_temporary_stage12_submission(
         comparison = entry.comparison
         if not entry.settings.stage12_enabled or comparison is None:
             return _stage12_unavailable_response(
-                "Stage 12 direct execution is unavailable."
+                "API v2 direct execution is unavailable."
                 if entry.settings.stage12_enabled
-                else "Stage 12 execution is disabled."
+                else "API v2 execution is disabled."
             )
         observability_id = entry.start_workflow_observability(request)
         try:
@@ -250,14 +250,14 @@ def _register_temporary_stage12_submission(
         except TimeoutError:
             return JSONResponse(
                 status_code=504,
-                content={"detail": "Stage 12 submission acknowledgement timed out."},
+                content={"detail": "API v2 submission acknowledgement timed out."},
                 headers={"Retry-After": "10"},
             )
         except TemporaryStage12UnsupportedRequestError as error:
             return JSONResponse(
                 status_code=422,
                 content={
-                    "detail": "Stage 12 does not support this request.",
+                    "detail": "API v2 does not support this request.",
                     "reason": error.reason,
                 },
             )
@@ -271,7 +271,7 @@ def _register_temporary_stage12_submission(
         # This temporary diagnostic route must convert every integration
         # failure into an HTTP response rather than crash the application.
         except Exception as error:  # noqa: BLE001  # every integration failure becomes a 503
-            logger.error(  # noqa: TRY400  # Stage 12 failure logs carry only the error type; a traceback could expose request or calculation data
+            logger.error(  # noqa: TRY400  # API v2 failure logs carry only the error type; a traceback could expose request or calculation data
                 "stage12_direct_submission_failed",
                 extra=log_extra(
                     request_id=request.state.request_id,
@@ -279,7 +279,7 @@ def _register_temporary_stage12_submission(
                 ),
             )
             return _stage12_unavailable_response(
-                "Stage 12 direct execution is unavailable."
+                "API v2 direct execution is unavailable."
             )
         return JSONResponse(
             status_code=202,
@@ -295,9 +295,9 @@ def _register_temporary_stage12_status(
     entry: EntryRuntime,
     stage12_operator: AuthorizationDependency,
 ) -> None:
-    """Add the operator-only route that reads a temporary Stage 12 report."""
+    """Add the operator-only route that reads a temporary API v2 report."""
 
-    # TEMPORARY(Stage 12): Read temporary comparison state through the
+    # TEMPORARY(API v2 comparison): Read temporary comparison state through the
     # API-owned persistence service; never wait on or poll a Modal FunctionCall
     # from this Cloud Run request.
     @app.get(
@@ -312,14 +312,14 @@ def _register_temporary_stage12_status(
         comparison = entry.comparison
         if comparison is None:
             return _stage12_unavailable_response(
-                "Stage 12 direct execution is unavailable."
+                "API v2 direct execution is unavailable."
             )
         try:
             report, simulations = await comparison.get_temporary_report(evaluation_id)
         except LookupError:
             return JSONResponse(
                 status_code=404,
-                content={"detail": "Stage 12 report was not found."},
+                content={"detail": "API v2 report was not found."},
                 # A newly acknowledged Modal invocation may not yet have
                 # created its parent row. The same response also covers an
                 # identifier that never existed, so callers must bound retries.
@@ -328,7 +328,7 @@ def _register_temporary_stage12_status(
         # Reading temporary diagnostic state crosses an internal HTTP boundary
         # whose concrete exception types are implementation details.
         except Exception as error:  # noqa: BLE001  # any status-read failure becomes a 503
-            logger.error(  # noqa: TRY400  # Stage 12 failure logs carry only the error type; a traceback could expose request or calculation data
+            logger.error(  # noqa: TRY400  # API v2 failure logs carry only the error type; a traceback could expose request or calculation data
                 "stage12_direct_status_failed",
                 extra=log_extra(
                     request_id=request.state.request_id,
@@ -336,9 +336,7 @@ def _register_temporary_stage12_status(
                     error_type=type(error).__name__,
                 ),
             )
-            return _stage12_unavailable_response(
-                "Stage 12 report status is unavailable."
-            )
+            return _stage12_unavailable_response("API v2 report status is unavailable.")
         payload = TemporaryStage12ReportResponse(
             report=report,
             simulations=simulations,

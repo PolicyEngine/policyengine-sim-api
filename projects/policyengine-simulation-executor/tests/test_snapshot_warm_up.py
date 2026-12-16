@@ -26,7 +26,7 @@ from fixtures.fake_modal import install_fake_modal
 from policyengine_observability.runtime import ObservabilityRuntime
 from policyengine_simulation_executor import precompute_planning, simulation_runtime
 from policyengine_simulation_executor.national_partition import national_region_groups
-from policyengine_simulation_executor.stage12_cache import levels
+from policyengine_simulation_executor.prebuilt_cache import levels
 from src.modal import segmented_national
 
 if TYPE_CHECKING:

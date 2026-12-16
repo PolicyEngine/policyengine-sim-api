@@ -1,4 +1,4 @@
-"""Validate the shared API v2 runtime credential and Stage 12 schema."""
+"""Validate the shared API v2 runtime credential and API v2 schema."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from contextlib import suppress
 from pathlib import Path
 
 from policyengine_simulation_persistence import dispose_session_factory
-from policyengine_stage12_persistence import (
+from policyengine_simulation_persistence.worker_stores import (
     Stage12RuntimeAccessError,
     create_stage12_check_session_factory,
     validate_runtime_database,
@@ -28,7 +28,7 @@ TIME_LIMIT_MESSAGE_WAIT_SECONDS = 5
 def _report_the_time_limit() -> None:
     with suppress(OSError, ValueError):
         print(
-            "Stage 12 runtime database verification did not finish within "
+            "API v2 runtime database verification did not finish within "
             f"{CHECK_TIME_LIMIT_SECONDS} seconds",
             file=sys.stderr,
             flush=True,
@@ -59,7 +59,7 @@ def main() -> None:
     """Check the runtime database credential from the command line.
 
     Exit with the error message if the role, environment or schema does not
-    match what the Stage 12 runtime expects.
+    match what the API v2 runtime expects.
     """
     args = _parser().parse_args()
     database_url = args.database_url_file.read_text(encoding="utf-8").strip()
@@ -81,7 +81,7 @@ def main() -> None:
     finally:
         time_limit.cancel()
     print(
-        "Shared API v2 runtime database access verified for Stage 12: "
+        "Shared API v2 runtime database access verified for API v2: "
         f"environment={args.environment}, role={args.expected_role}"
     )
 

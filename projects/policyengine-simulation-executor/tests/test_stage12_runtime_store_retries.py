@@ -1,4 +1,4 @@
-"""Tests for the Stage 12 runtime store's retry of refused database connections."""
+"""Tests for the API v2 runtime store's retry of refused database connections."""
 
 from __future__ import annotations
 
@@ -7,27 +7,29 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from policyengine_simulation_contract.stage12_execution import SimulationRole
-from policyengine_simulation_executor.stage12_runtime import (
+from policyengine_simulation_contract.run_contracts import SimulationRole
+from policyengine_simulation_executor.run_execution import (
     database_retry,
     household_report_recording,
 )
-from policyengine_simulation_executor.stage12_runtime.dependencies import runtime_store
-from policyengine_simulation_executor.stage12_runtime.report_run_access import (
+from policyengine_simulation_executor.run_execution.dependencies import runtime_store
+from policyengine_simulation_executor.run_execution.report_run_access import (
     MODAL_WORKER_DATABASE_URL_ENV,
     budget_window_store,
     cliff_result_store,
     report_run_store,
 )
-from policyengine_stage12_persistence import engine as persistence_engine_module
-from sqlalchemy.exc import OperationalError
-from stage12_runtime_support import (
+from policyengine_simulation_persistence.worker_stores import (
+    engine as persistence_engine_module,
+)
+from run_execution_support import (
     TelemetryRecordingRuntime,
     child_record,
     connection_limit_error,
     parent_record,
     planned_simulation,
 )
+from sqlalchemy.exc import OperationalError
 
 REPORT_RUN_ID = UUID("00000000-0000-0000-0000-00000000000a")
 CLIFF_RESULT_ID = UUID("00000000-0000-0000-0000-00000000000c")
@@ -110,7 +112,7 @@ def _use_pooler(pooler, monkeypatch) -> None:
     monkeypatch.setattr(database_retry, "INITIAL_RETRY_DELAY_SECONDS", 0.0)
     monkeypatch.setattr(
         persistence_engine_module,
-        "create_stage12_session_factory",
+        "create_worker_session_factory",
         lambda _database_url: pooler,
     )
 
@@ -141,7 +143,7 @@ def test_runtime_store_retries_a_refused_connection_for_child_state_creation(
     assert pooler.statement_count == 2
     [(event_kind, (message, attributes, error))] = ordered_events
     assert event_kind == "telemetry"
-    assert message == "Stage 12 database connection unavailable; retrying"
+    assert message == "API v2 database connection unavailable; retrying"
     assert attributes["stage12_database_operation"] == "create_or_resolve_simulation"
     assert attributes["stage12_database_failed_attempt"] == 1
     assert isinstance(error, OperationalError)

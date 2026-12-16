@@ -577,7 +577,7 @@ def test_jobs_never_write_one_modal_environment_in_parallel():
             )
 
 
-def test_stage12_callers_propagate_distinct_modal_routing_environments():
+def test_v2_callers_propagate_distinct_modal_routing_environments():
     workflows = _workflows()
     path = ".github/workflows/stage12-deploy.yml"
     jobs = workflows[path]["jobs"]

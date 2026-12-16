@@ -1,4 +1,4 @@
-name: Deploy Stage 12 comparison path
+name: Deploy API v2 comparison path
 
 on:
   workflow_dispatch:
@@ -60,11 +60,11 @@ jobs:
       # Like the main deployment, promote the tested staging revision, and
       # only from main. Rule: sim.deploy.staging-promotes-tested-revision.
       promote_entrypoint: ${{ github.ref == 'refs/heads/main' }}
-      # This workflow deploys and validates only the independent Stage 12 path.
+      # This workflow deploys and validates only the independent API v2 path.
       # The main API deployment continues to run the existing-stack suite.
       run_full_integration: false
       deploy_existing_stack: false
-      deploy_stage12_v2: true
+      deploy_v2_workers: true
     secrets: inherit
 
   deploy-stage12-production:
@@ -91,5 +91,5 @@ jobs:
       promote_entrypoint: true
       run_full_integration: false
       deploy_existing_stack: false
-      deploy_stage12_v2: true
+      deploy_v2_workers: true
     secrets: inherit

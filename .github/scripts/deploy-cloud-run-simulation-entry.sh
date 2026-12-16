@@ -70,8 +70,8 @@ add_runtime_secret() {
   runtime_secrets+=("${variable_name}=${resolved_reference}")
 }
 
-# The Stage 12 comparison path's own copy of add_runtime_secret, so the
-# Stage 12 block resolves its secrets through a wrapper of its own and the
+# The API v2 comparison path's own copy of add_runtime_secret, so the
+# API v2 block resolves its secrets through a wrapper of its own and the
 # wrapper is removed with it. Both still call resolve_secret_reference.
 add_stage12_runtime_secret() {
   local variable_name="$1"
@@ -143,12 +143,12 @@ export SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS_VALUE="${SIMULATION_ENTRYPOINT_
 add_runtime_secret OLD_GATEWAY_AUTH_CLIENT_SECRET \
   "${OLD_GATEWAY_AUTH_CLIENT_SECRET_SECRET_NAME}"
 # The simulation service role's URL for the database that holds the Public
-# API's tables, on every deploy whatever the Stage 12 setting.
+# API's tables, on every deploy whatever the API v2 setting.
 add_runtime_secret SIMULATION_SERVICE_DATABASE_URL \
   "${SIMULATION_SERVICE_DATABASE_URL_SECRET_NAME}"
 # The Modal token the household routes call the v2 workers' household
-# functions with, on every deploy whatever the Stage 12 setting. The Modal
-# client reads it from MODAL_TOKEN_ID and MODAL_TOKEN_SECRET, so the Stage 12
+# functions with, on every deploy whatever the API v2 setting. The Modal
+# client reads it from MODAL_TOKEN_ID and MODAL_TOKEN_SECRET, so the API v2
 # comparison path, in the same process, uses this mount too.
 add_runtime_secret MODAL_TOKEN_ID "${MODAL_TOKEN_ID_SECRET_NAME}"
 add_runtime_secret MODAL_TOKEN_SECRET "${MODAL_TOKEN_SECRET_SECRET_NAME}"

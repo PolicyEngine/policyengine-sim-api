@@ -20,7 +20,7 @@ from uuid import UUID
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     BundleProvenance,
     CountryId,
     DatasetArtifactMediaType,
@@ -33,8 +33,8 @@ from policyengine_simulation_contract.stage12_execution import (
     SimulationExecutionInput,
     SimulationRole,
 )
-from policyengine_simulation_executor import stage12_runtime
-from policyengine_simulation_executor.stage12_runtime import (
+from policyengine_simulation_executor import run_execution
+from policyengine_simulation_executor.run_execution import (
     local_area_datasets,
     operation_records,
 )
@@ -83,7 +83,7 @@ def v2_app(monkeypatch):
     app = importlib.import_module("src.modal.v2_app")
     monkeypatch.setattr(app.modal, "current_function_call_id", lambda: "fc-call")
     monkeypatch.setattr(
-        stage12_runtime,
+        run_execution,
         "coordinate_window_year",
         lambda _coordinate, **_keywords: COORDINATOR_RESULT,
     )

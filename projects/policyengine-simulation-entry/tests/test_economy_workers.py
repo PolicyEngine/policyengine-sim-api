@@ -18,7 +18,7 @@ from household_fixtures import (
     household_worker_version,
     manifest_store,
 )
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     V2CountryWorker,
     manifest_digest,
     v2_application_name,

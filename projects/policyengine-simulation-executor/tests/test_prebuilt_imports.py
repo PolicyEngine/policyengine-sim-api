@@ -1,7 +1,7 @@
 """The level handlers import without the v2 database packages.
 
 The run_simulation app's images (the executor, the precompute and the image
-smoke) install neither ``policyengine_stage12_persistence`` nor
+smoke) install neither ``policyengine_simulation_persistence.worker_stores`` nor
 ``policyengine_simulation_persistence``, but they load the handlers. Each
 check runs in a fresh interpreter with both packages blocked, so a module
 cached by an earlier test cannot hide an import that needs them.
@@ -16,10 +16,7 @@ from pathlib import Path
 import pytest
 
 SOURCE_FOLDER = Path(__file__).resolve().parents[1] / "src"
-BLOCKED_PACKAGES = (
-    "policyengine_stage12_persistence",
-    "policyengine_simulation_persistence",
-)
+BLOCKED_PACKAGES = ("policyengine_simulation_persistence",)
 _BLOCKING_PRELUDE = """
 import importlib
 import importlib.abc
@@ -56,8 +53,8 @@ def _run_without_database_packages(code: str) -> subprocess.CompletedProcess[str
 @pytest.mark.parametrize(
     "module",
     [
-        "policyengine_simulation_executor.stage12_cache.levels_us",
-        "policyengine_simulation_executor.stage12_cache.levels_uk",
+        "policyengine_simulation_executor.prebuilt_cache.levels_us",
+        "policyengine_simulation_executor.prebuilt_cache.levels_uk",
         "policyengine_simulation_executor.national_partition",
         "policyengine_simulation_executor.simulation_runtime",
         "policyengine_simulation_executor.baseline_artifacts",
@@ -72,7 +69,7 @@ def test_imports_without_the_database_packages(module):
 
 def test_the_us_settings_load_without_the_database_packages():
     result = _run_without_database_packages(
-        "from policyengine_simulation_executor.stage12_cache import levels\n"
+        "from policyengine_simulation_executor.prebuilt_cache import levels\n"
         "assert len(levels.prebuilt_for('us').handlers) == 4\n"
     )
 

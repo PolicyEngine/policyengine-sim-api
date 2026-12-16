@@ -86,11 +86,11 @@ from src.modal.country_model_preload import COUNTRY_MODEL_MODULES
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
 
-    from policyengine_simulation_contract.stage12_execution import (
+    from policyengine_simulation_contract.run_contracts import (
         PlannedSimulationExecutionInput,
     )
-    from policyengine_simulation_executor.stage12_runtime.segment_contracts import (
-        Stage12SegmentInput,
+    from policyengine_simulation_executor.run_execution.segment_contracts import (
+        SegmentInput,
     )
 
 logger = logging.getLogger(__name__)
@@ -174,7 +174,7 @@ def _warm_up_in_snapshotted_container(calculate: Callable[[], None]) -> None:
         gc.collect()
 
 
-def warm_up_segment_input() -> Stage12SegmentInput:
+def warm_up_segment_input() -> SegmentInput:
     """Return the warm-up's segment: a precomputed group's reform, first year.
 
     The group is the first whose current-law baseline the v2 cache
@@ -184,14 +184,14 @@ def warm_up_segment_input() -> Stage12SegmentInput:
     reform and planned again as a report run's reform child with that policy
     is planned.
     """
-    from policyengine_simulation_executor.stage12_cache import (  # noqa: PLC0415  # imported here so a move of the planning code costs only the warm-up, never the app's import
+    from policyengine_simulation_executor.prebuilt_cache import (  # noqa: PLC0415  # imported here so a move of the planning code costs only the warm-up, never the app's import
         precompute_planning,
     )
-    from policyengine_simulation_executor.stage12_cache.cache_levels import (  # noqa: PLC0415  # as above
+    from policyengine_simulation_executor.prebuilt_cache.cache_levels import (  # noqa: PLC0415  # as above
         cache_baseline_levels,
     )
-    from policyengine_simulation_executor.stage12_runtime.segment_contracts import (  # noqa: PLC0415  # as above
-        Stage12SegmentInput,
+    from policyengine_simulation_executor.run_execution.segment_contracts import (  # noqa: PLC0415  # as above
+        SegmentInput,
     )
 
     baseline_levels = cache_baseline_levels(WARM_UP_COUNTRY)
@@ -206,7 +206,7 @@ def warm_up_segment_input() -> Stage12SegmentInput:
     planned = _planned_with_reform(
         template, {WARM_UP_REFORM_PARAMETER: WARM_UP_REFORM_VALUE}
     )
-    return Stage12SegmentInput(simulation=planned, segment_index=0, region_codes=group)
+    return SegmentInput(simulation=planned, segment_index=0, region_codes=group)
 
 
 def uk_warm_up_simulation() -> PlannedSimulationExecutionInput:
@@ -216,7 +216,7 @@ def uk_warm_up_simulation() -> PlannedSimulationExecutionInput:
     nation's report run sends, given the warm-up's reform and planned again
     as a report run's reform child with that policy is planned.
     """
-    from policyengine_simulation_executor.stage12_cache import (  # noqa: PLC0415  # see warm_up_segment_input
+    from policyengine_simulation_executor.prebuilt_cache import (  # noqa: PLC0415  # see warm_up_segment_input
         precompute_planning,
     )
 
@@ -233,10 +233,10 @@ def _planned_with_reform(
     template: PlannedSimulationExecutionInput, reform_values: dict[str, float]
 ) -> PlannedSimulationExecutionInput:
     """Return ``template`` with ``reform_values`` from its year on, planned again."""
-    from policyengine_simulation_contract.stage12_execution import (  # noqa: PLC0415  # see warm_up_segment_input
+    from policyengine_simulation_contract.run_contracts import (  # noqa: PLC0415  # see warm_up_segment_input
         SimulationExecutionInput,
     )
-    from policyengine_simulation_executor.stage12_runtime import (  # noqa: PLC0415  # as above
+    from policyengine_simulation_executor.run_execution import (  # noqa: PLC0415  # as above
         output_planning,
     )
 
@@ -270,7 +270,7 @@ def _calculate_uk_unless_unsafe() -> None:
     """Run the UK warm-up calculation; raise ``_WarmUpUnsafeError`` when unsafe."""
     _require_preloaded(WARM_UP_UK_COUNTRY)
     from policyengine_simulation_executor import (  # noqa: PLC0415  # resolved per call so tests can replace calculate_simulation_frames; loaded in the worker container, not at deploy time
-        stage12_runtime,
+        run_execution,
     )
     from policyengine_simulation_executor.gcp_credentials import (  # noqa: PLC0415  # as above
         skip_gcp_credential_setup,
@@ -286,7 +286,7 @@ def _calculate_uk_unless_unsafe() -> None:
         _removing_what_the_calculation_leaves(prebuilt_folder),
     ):
         # Calculated as a simulation run's worker calculates it.
-        stage12_runtime.calculate_simulation_frames(simulation, runtime=None)
+        run_execution.calculate_simulation_frames(simulation, runtime=None)
     logger.info(
         "Warm-up calculation of the reform for region %s in %s finished in %.1fs",
         WARM_UP_UK_REGION,
@@ -299,7 +299,7 @@ def _calculate_unless_unsafe() -> None:
     """Run the warm-up calculation; raise ``_WarmUpUnsafeError`` when it isn't safe."""
     _require_preloaded(WARM_UP_COUNTRY)
     from policyengine_simulation_executor import (  # noqa: PLC0415  # resolved per call so tests can replace calculate_segment; loaded in the worker container, not at deploy time
-        stage12_runtime,
+        run_execution,
     )
     from policyengine_simulation_executor.gcp_credentials import (  # noqa: PLC0415  # as above
         skip_gcp_credential_setup,
@@ -315,9 +315,7 @@ def _calculate_unless_unsafe() -> None:
         _removing_what_the_calculation_leaves(prebuilt_folder),
     ):
         # Sent as the fan-out sends a segment to its worker.
-        stage12_runtime.calculate_segment(
-            segment.model_dump(mode="python"), runtime=None
-        )
+        run_execution.calculate_segment(segment.model_dump(mode="python"), runtime=None)
     logger.info(
         "Warm-up calculation of the reform for region group %s in %s finished in %.1fs",
         "+".join(segment.region_codes),
@@ -326,7 +324,7 @@ def _calculate_unless_unsafe() -> None:
     )
 
 
-def _scoped_simulation(segment: Stage12SegmentInput) -> PlannedSimulationExecutionInput:
+def _scoped_simulation(segment: SegmentInput) -> PlannedSimulationExecutionInput:
     """Return the segment's simulation as ``calculate_segment`` scopes it."""
     options = {
         key: value
@@ -348,16 +346,16 @@ def _prebuilt_folder_with_year_file(
     ``_WarmUpUnsafeError`` then, naming ``label``: the calculation would
     build the year file from its source, which it may download.
     """
+    from policyengine_simulation_executor.run_execution.local_area_datasets import (  # noqa: PLC0415  # see warm_up_segment_input
+        run_dataset_selection,
+    )
+    from policyengine_simulation_executor.run_execution.worker_inputs import (  # noqa: PLC0415  # as above
+        simulation_runtime_params,
+    )
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime
         _country_module,
         _prebuilt_folder,
         resolve_region,
-    )
-    from policyengine_simulation_executor.stage12_runtime.local_area_datasets import (  # noqa: PLC0415  # see warm_up_segment_input
-        run_dataset_selection,
-    )
-    from policyengine_simulation_executor.stage12_runtime.worker_inputs import (  # noqa: PLC0415  # as above
-        simulation_runtime_params,
     )
 
     country = simulation.geography.country

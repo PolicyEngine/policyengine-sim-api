@@ -17,7 +17,9 @@ from uuid import UUID, uuid5
 
 import pandas as pd
 import pytest
-from policyengine_simulation_contract.stage12_execution import (
+from child_call_support import ImmediateCall
+from fake_stores import FakeArtifacts, FakeStore
+from policyengine_simulation_contract.run_contracts import (
     BundleProvenance,
     DatasetArtifactMediaType,
     DatasetArtifactReference,
@@ -25,48 +27,46 @@ from policyengine_simulation_contract.stage12_execution import (
     DatasetProvenance,
     EntityOutputPlan,
     GeographySelection,
+    OutputPlan,
     PlannedSimulationExecutionInput,
     ReportAggregate,
     ReportExecutionInput,
     SimulationExecutionInput,
     SimulationRole,
-    Stage12OutputPlan,
-    stage12_output_plan_sha256,
+    compute_output_plan_sha256,
 )
 from policyengine_simulation_executor import simulation_runtime
-from policyengine_simulation_executor.spm import normalize_runtime_spm
-from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
-from policyengine_simulation_executor.stage12_cache import levels, precompute_planning
-from policyengine_simulation_executor.stage12_runtime import segmentation
-from policyengine_simulation_executor.stage12_runtime.cached_simulation import (
+from policyengine_simulation_executor.installed_bundle import load_installed_bundle
+from policyengine_simulation_executor.prebuilt_cache import levels, precompute_planning
+from policyengine_simulation_executor.run_execution import segmentation
+from policyengine_simulation_executor.run_execution.cached_simulation import (
     qualifying_cache_identity,
 )
-from policyengine_simulation_executor.stage12_runtime.coordination_core import (
+from policyengine_simulation_executor.run_execution.coordination_core import (
     CoordinatorDependencies,
     CoordinatorInvocation,
 )
-from policyengine_simulation_executor.stage12_runtime.failure_causes import (
+from policyengine_simulation_executor.run_execution.failure_causes import (
     StageProgress,
 )
-from policyengine_simulation_executor.stage12_runtime.output_planning import (
+from policyengine_simulation_executor.run_execution.output_planning import (
     resolve_simulation_output_plan,
 )
-from policyengine_simulation_executor.stage12_runtime.partition import (
+from policyengine_simulation_executor.run_execution.partition import (
     US_REGION_GROUPS,
     should_segment_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime.report_coordination import (
+from policyengine_simulation_executor.run_execution.report_coordination import (
     ReportCoordination,
 )
-from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
+from policyengine_simulation_executor.run_execution.worker_inputs import (
     simulation_runtime_params,
 )
+from policyengine_simulation_executor.spm import normalize_runtime_spm
 from policyengine_simulation_observability.stages import (
-    STAGE12_CANONICAL_REPORT_STAGES,
+    V2_CANONICAL_REPORT_STAGES,
 )
-from stage12_child_call_support import ImmediateCall
-from stage12_fake_stores import FakeArtifacts, FakeStore
-from stage12_runtime_support import (
+from run_execution_support import (
     aggregate_payload,
     coordinate_report,
     invocation_context,
@@ -107,7 +107,7 @@ def _national_report(
     The baseline is current law and the population is the installed bundle's
     default dataset, with every aggregate requested.
     """
-    resolved = load_stage12_bundle()
+    resolved = load_installed_bundle()
     country = next(item for item in resolved.bundle.countries if item.country == "us")
     dataset = next(
         item for item in country.datasets if item.identity == country.default_dataset
@@ -157,7 +157,7 @@ def _national_report(
 
 def _planned_by_the_comparison_coordinator(
     report: ReportExecutionInput,
-) -> tuple[Stage12OutputPlan, dict[SimulationRole, PlannedSimulationExecutionInput]]:
+) -> tuple[OutputPlan, dict[SimulationRole, PlannedSimulationExecutionInput]]:
     """Plan ``report`` as ``ReportCoordination`` does, with the deployed planners.
 
     Returns the report's plan and each child's planned input by role. Planning
@@ -174,7 +174,7 @@ def _planned_by_the_comparison_coordinator(
         artifact_storage=FakeArtifacts(),
         child_invoker=None,
         dependencies=CoordinatorDependencies(),
-        stage_plan=STAGE12_CANONICAL_REPORT_STAGES,
+        stage_plan=V2_CANONICAL_REPORT_STAGES,
         progress=StageProgress(),
         child_wait_deadline=0.0,
     )
@@ -203,7 +203,7 @@ def _group_segment_identity(
     )
     return qualifying_cache_identity(
         scoped,
-        resolved=load_stage12_bundle(),
+        resolved=load_installed_bundle(),
         run=levels.RunScope(
             country=scoped.geography.country,
             year=scoped.year,
@@ -275,11 +275,11 @@ def test_the_reform_keeps_the_report_plan(reform_policy: dict) -> None:
 
 
 def _with_person_columns(
-    plan: Stage12OutputPlan,
+    plan: OutputPlan,
     columns: tuple[str, ...],
     *,
     labour_supply_response_active: bool,
-) -> Stage12OutputPlan:
+) -> OutputPlan:
     """Return ``plan`` with ``columns`` added to its person entity."""
     entities = tuple(
         EntityOutputPlan(
@@ -307,7 +307,7 @@ class PlanShapedInvoker:
 
     def __init__(self, artifacts: FakeArtifacts) -> None:
         self.artifacts = artifacts
-        self.planned: dict[str, Stage12OutputPlan] = {}
+        self.planned: dict[str, OutputPlan] = {}
 
     def spawn(self, request):
         simulation = PlannedSimulationExecutionInput.model_validate(request.simulation)
@@ -324,7 +324,7 @@ class PlanShapedInvoker:
         }
         descriptor = self.artifacts.add_simulation(simulation, frames).model_copy(
             update={
-                "output_plan_sha256": stage12_output_plan_sha256(simulation.output_plan)
+                "output_plan_sha256": compute_output_plan_sha256(simulation.output_plan)
             }
         )
         return ImmediateCall(f"call-{role}", descriptor.model_dump(mode="json"), [])
@@ -380,7 +380,7 @@ def _report_columns(frames, report_plan):
     }
 
 
-def _labour_supply_report_plans() -> tuple[Stage12OutputPlan, Stage12OutputPlan]:
+def _labour_supply_report_plans() -> tuple[OutputPlan, OutputPlan]:
     """Return the plans of a report whose reform turns responses on.
 
     The report reads the responses and the copied inputs; the current-law
@@ -398,7 +398,7 @@ def _labour_supply_report_plans() -> tuple[Stage12OutputPlan, Stage12OutputPlan]
     )
 
 
-def _no_response_report_plans() -> tuple[Stage12OutputPlan, Stage12OutputPlan]:
+def _no_response_report_plans() -> tuple[OutputPlan, OutputPlan]:
     """Return the plans of a report turning no response on.
 
     The baseline's stored plan holds the copied inputs, which neither side of

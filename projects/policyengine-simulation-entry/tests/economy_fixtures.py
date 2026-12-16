@@ -13,8 +13,8 @@ from household_fixtures import (
     POLICYENGINE_VERSION,
     household_worker_version,
 )
-from policyengine_simulation_contract.stage12_bundle import Stage12Dataset
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.installed_bundle import BundleDataset
+from policyengine_simulation_contract.worker_manifest import (
     LOCAL_AREA_REPORTS_VERSION,
     LocalAreaReports,
     V2VersionManifest,
@@ -24,7 +24,7 @@ from policyengine_simulation_contract.stage12_manifest import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-STATE_DATASET = Stage12Dataset(
+STATE_DATASET = BundleDataset(
     identity="populace_us_2024_acs_local",
     uri="hf://policyengine/data/populace_us_2024_acs_local.h5@acs-local-revision",
     artifact_revision="acs-local-revision",
@@ -32,7 +32,7 @@ STATE_DATASET = Stage12Dataset(
     repo_type="dataset",
 )
 # The dataset the UK release routes constituencies and local authorities to.
-LOCAL_AREA_DATASET = Stage12Dataset(
+LOCAL_AREA_DATASET = BundleDataset(
     identity="microcosm_uk_2024_25_dense",
     uri="hf://policyengine/data/microcosm_uk_2024_25_dense.h5@dense-revision",
     artifact_revision="dense-revision",

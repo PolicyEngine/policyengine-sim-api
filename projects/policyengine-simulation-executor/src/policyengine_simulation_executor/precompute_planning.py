@@ -1,6 +1,6 @@
 """Plan one country's precompute through its level handlers.
 
-The country's settings (``stage12_cache.levels.prebuilt_for``) name the years
+The country's settings (``prebuilt_cache.levels.prebuilt_for``) name the years
 and the levels whose year files and baselines are built. Each level's handler
 returns its targets for a year; this module keys each target with the
 run_simulation app's identities and checks the store for it.
@@ -10,6 +10,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from policyengine_simulation_executor.prebuilt_cache.levels import (
+    BaselineTarget,
+    CountryPrebuilt,
+    prebuilt_for,
+)
 from policyengine_simulation_executor.precompute_models import (
     BaselinePlanEntry,
     BundleVersionIdentity,
@@ -17,11 +22,6 @@ from policyengine_simulation_executor.precompute_models import (
     SourceFilePlanEntry,
     WorkSelection,
     YearFilePlanEntry,
-)
-from policyengine_simulation_executor.stage12_cache.levels import (
-    BaselineTarget,
-    CountryPrebuilt,
-    prebuilt_for,
 )
 
 if TYPE_CHECKING:

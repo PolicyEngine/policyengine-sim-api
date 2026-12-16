@@ -170,7 +170,7 @@ def test_the_expression_evaluator_refuses_what_it_cannot_read(expression):
             False,
             "false",
         ),
-        # Stage12 alone never publishes, even when all its gates pass.
+        # API v2 alone never publishes, even when all its gates pass.
         (
             {
                 "inputs__deploy_existing_stack": False,
@@ -272,7 +272,7 @@ def test_a_failing_sentinel_fails_its_step(tmp_path, job):
     assert result.returncode == 9, result.stderr
 
 
-def test_stage12_only_promotion_runs_whatever_the_skipped_stack_jobs():
+def test_v2_only_promotion_runs_whatever_the_skipped_stack_jobs():
     """#743 review: the explicit status function must stay active."""
     promote = workflow_jobs(REUSABLE_DEPLOY_WORKFLOW)["promote_entrypoint"]
     context = {

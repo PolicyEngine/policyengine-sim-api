@@ -1,4 +1,4 @@
-"""Tests for acknowledgement-only Stage 12 dispatch."""
+"""Tests for acknowledgement-only API v2 dispatch."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from uuid import UUID, uuid5
 
 import pytest
 from conftest import make_settings
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ComparisonReportRecord,
     ComparisonRunLifecycleStatus,
 )
@@ -23,7 +23,7 @@ from policyengine_simulation_entry.stage12_backend import (
     TemporaryStage12DispatchFailed,
     TemporaryStage12UnsupportedRequestError,
 )
-from stage12_fixtures import eligible_payload, worker
+from worker_fixtures import eligible_payload, worker
 
 OBSERVABILITY_ID = "00000000-0000-4000-8000-000000000012"
 
@@ -218,7 +218,7 @@ def test_dispatch_failure_is_sanitized_without_database_cleanup() -> None:
 
     with pytest.raises(
         TemporaryStage12DispatchFailed,
-        match="Stage 12 comparison-run dispatch failed",
+        match="API v2 comparison-run dispatch failed",
     ) as error:
         asyncio.run(
             _backend(store, invoker).dispatch_after_production(
@@ -699,7 +699,7 @@ def _event_names(backend) -> list[str]:
 @pytest.mark.parametrize("region", ["state/ca", "State/CA", "ca", " ca "])
 def test_automatic_dispatch_starts_no_report_for_a_us_state(region) -> None:
     # The app runs every state for a nationwide report's district view, and
-    # Stage 12 is being replaced, so a state run gets no shadow report.
+    # API v2 is being replaced, so a state run gets no shadow report.
     invoker = FakeInvoker()
     backend = _backend(FakeStore(), invoker)
 

@@ -1,6 +1,6 @@
 """Proof fixture: a store that connects through SQLAlchemy and only reads rows.
 
-The rule must accept it. It follows today's Stage 12 store: a SQLAlchemy engine
+The rule must accept it. It follows today's API v2 store: a SQLAlchemy engine
 selects the psycopg 3 driver through the URL's driver name, and statements are
 typed SQLAlchemy Core. It never runs CREATE TABLE or metadata.create_all; the
 schema changes only through Alembic migrations. Dropping a pandas column is not

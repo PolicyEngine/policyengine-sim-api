@@ -14,7 +14,7 @@ PROBE_PAYLOAD = {
     "reform": {},
 }
 # A read-only route guarded by stage12:operate, which the deployed test client
-# must not hold. The nil identifier never names a real Stage 12 report.
+# must not hold. The nil identifier never names a real API v2 report.
 PERMISSION_PROBE_PATH = "/internal/stage12/reports/00000000-0000-0000-0000-000000000000"
 
 
@@ -121,7 +121,7 @@ def test_enforced_permissions_reject_token_without_route_permission(
     base_url: str,
     access_token: str,
 ) -> None:
-    """Check a valid token without stage12:operate gets 403 on a Stage 12 route."""
+    """Check a valid token without stage12:operate gets 403 on an API v2 route."""
     response = httpx.get(
         f"{base_url}{PERMISSION_PROBE_PATH}",
         headers={"Authorization": f"Bearer {access_token}"},

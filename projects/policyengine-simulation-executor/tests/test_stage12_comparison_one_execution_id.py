@@ -8,11 +8,11 @@ such an input before it claims or writes anything, as it did before.
 from __future__ import annotations
 
 import pytest
-from policyengine_simulation_contract.stage12_execution import SimulationRole
-from stage12_child_call_support import TimeoutInvoker
-from stage12_fake_report_runs import economy_aggregate
-from stage12_fake_stores import FakeArtifacts, FakeStore
-from stage12_runtime_support import (
+from child_call_support import TimeoutInvoker
+from fake_report_runs import economy_aggregate
+from fake_stores import FakeArtifacts, FakeStore
+from policyengine_simulation_contract.run_contracts import SimulationRole
+from run_execution_support import (
     coordinate_report,
     invocation_context,
     parent_record,

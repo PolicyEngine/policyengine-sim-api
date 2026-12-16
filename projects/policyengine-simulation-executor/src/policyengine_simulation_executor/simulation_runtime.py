@@ -30,6 +30,7 @@ from policyengine_simulation_executor.job_progress import (
     NULL_JOB_PROGRESS,
     JobProgressReporter,
 )
+from policyengine_simulation_executor.prebuilt_cache import levels
 from policyengine_simulation_executor.region_resolution import (
     RegionResolution,
     require_local_area_breakdown,
@@ -53,7 +54,6 @@ from policyengine_simulation_executor.simulation_output_builder import (
 from policyengine_simulation_executor.simulation_output_local_areas import (
     LocalAreaBreakdownBuilder,
 )
-from policyengine_simulation_executor.stage12_cache import levels
 
 if TYPE_CHECKING:
     from types import ModuleType

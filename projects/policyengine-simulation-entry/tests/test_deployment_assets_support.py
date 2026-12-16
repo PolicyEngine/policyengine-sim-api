@@ -26,8 +26,8 @@ TRAFFIC_SCRIPT = (
 SMOKE_SCRIPT = (
     REPOSITORY_ROOT / ".github" / "scripts" / "cloud-run-simulation-entry-smoke.sh"
 )
-STAGE12_VALIDATION_SCRIPT = (
-    REPOSITORY_ROOT / ".github" / "scripts" / "stage12-validate-infrastructure.sh"
+V2_WORKER_RESOURCES_SCRIPT = (
+    REPOSITORY_ROOT / ".github" / "scripts" / "validate-v2-worker-resources.sh"
 )
 CLOUD_RUN_DEPLOY_SCRIPT = (
     REPOSITORY_ROOT / ".github" / "scripts" / "deploy-cloud-run-simulation-entry.sh"

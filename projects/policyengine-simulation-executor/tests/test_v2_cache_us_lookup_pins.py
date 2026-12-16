@@ -5,8 +5,8 @@ Every expected value below is what ``main`` produced on 2026-11-25 (commit
 lookups are pinned, each through the worker function that uses it, so the
 pins hold however the lookup is implemented:
 
-* which runs ``build_stage12_simulation`` gives a fixed cache identity (a
-  ``Stage12CachedSimulation``, whose saved file the worker image may hold)
+* which runs ``build_cached_simulation`` gives a fixed cache identity (a
+  ``CachedSimulation``, whose saved file the worker image may hold)
   and which a random one (a plain ``Simulation``). Moving the v2 cache onto
   the level handlers must leave every outcome unchanged; in particular a US
   national run without a region group, a district and a UK-wide run get no
@@ -33,21 +33,21 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     GeographySelection,
     SimulationRole,
 )
 from policyengine_simulation_executor import simulation_runtime
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.precompute_planning import (
     _planned_pair,
     scoped_planned_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime import (
-    simulation as stage12_simulation,
+from policyengine_simulation_executor.run_execution import (
+    simulation as worker_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime.partition import US_REGION_GROUPS
-from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
+from policyengine_simulation_executor.run_execution.partition import US_REGION_GROUPS
+from policyengine_simulation_executor.run_execution.worker_inputs import (
     simulation_runtime_params,
 )
 
@@ -67,7 +67,7 @@ SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26a
 
 
 class _RecordedCachedSimulation:
-    """Stands in for ``Stage12CachedSimulation``: records what it was built with."""
+    """Stands in for ``CachedSimulation``: records what it was built with."""
 
     kind = "cached"
 
@@ -75,7 +75,7 @@ class _RecordedCachedSimulation:
         self.arguments = keyword_arguments
         self.output_plan = None
 
-    def configure_stage12_cache(self, output_plan):
+    def configure_prebuilt_cache(self, output_plan):
         self.output_plan = output_plan
 
 
@@ -100,9 +100,9 @@ def us_plan(us_inputs):
 def recorded_build(us_inputs, monkeypatch):
     """Build a planned simulation as the worker does, recording what is built."""
     monkeypatch.setattr(
-        stage12_simulation, "Stage12CachedSimulation", _RecordedCachedSimulation
+        worker_simulation, "CachedSimulation", _RecordedCachedSimulation
     )
-    monkeypatch.setattr(stage12_simulation, "Simulation", _recorded_plain_simulation)
+    monkeypatch.setattr(worker_simulation, "Simulation", _recorded_plain_simulation)
 
     def build(simulation):
         params = simulation_runtime_params(simulation)
@@ -114,9 +114,9 @@ def recorded_build(us_inputs, monkeypatch):
         selection = simulation_runtime._resolve_dataset_selection(
             params, region_resolution=region
         )
-        return stage12_simulation.build_stage12_simulation(
+        return worker_simulation.build_cached_simulation(
             params,
-            resolved=stage12_simulation.ResolvedSimulationInputs(
+            resolved=worker_simulation.ResolvedSimulationInputs(
                 country_module=country_module,
                 region=region,
                 dataset_selection=selection,
@@ -289,20 +289,20 @@ def recorded_load(us_inputs, monkeypatch, tmp_path):
     def stop_after_loading(*_args, **_kwargs):
         raise _StoppedAfterLoadingError
 
-    monkeypatch.setattr(stage12_simulation, "_require_installed_bundle", lambda _: None)
+    monkeypatch.setattr(worker_simulation, "_require_installed_bundle", lambda _: None)
     monkeypatch.setattr(simulation_runtime, "setup_gcp_credentials", nullcontext)
     monkeypatch.setattr(simulation_runtime, "_load_dataset", load_dataset)
     monkeypatch.setattr(
-        stage12_simulation, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
+        worker_simulation, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
     )
     monkeypatch.setattr(
-        stage12_simulation, "build_stage12_simulation", stop_after_loading
+        worker_simulation, "build_cached_simulation", stop_after_loading
     )
 
     def load(simulation):
         loads.clear()
         with pytest.raises(_StoppedAfterLoadingError):
-            stage12_simulation.calculate_simulation_frames(simulation)
+            worker_simulation.calculate_simulation_frames(simulation)
         (loaded,) = loads
         return loaded
 

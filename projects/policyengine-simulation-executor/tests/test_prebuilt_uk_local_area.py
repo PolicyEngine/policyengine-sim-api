@@ -26,18 +26,18 @@ from policyengine_simulation_executor import (
     uk_local_authority_metadata,
 )
 from policyengine_simulation_executor import simulation_runtime as runtime
-from policyengine_simulation_executor.precompute_datasets import (
-    build_year_files_impl,
-)
-from policyengine_simulation_executor.region_resolution import RegionResolution
-from policyengine_simulation_executor.simulation_runtime import DatasetSelection
-from policyengine_simulation_executor.stage12_cache import levels, levels_uk
-from policyengine_simulation_executor.stage12_cache.levels import (
+from policyengine_simulation_executor.prebuilt_cache import levels, levels_uk
+from policyengine_simulation_executor.prebuilt_cache.levels import (
     DatasetLevel,
     PrebuiltFolder,
     RunScope,
     YearFileTarget,
 )
+from policyengine_simulation_executor.precompute_datasets import (
+    build_year_files_impl,
+)
+from policyengine_simulation_executor.region_resolution import RegionResolution
+from policyengine_simulation_executor.simulation_runtime import DatasetSelection
 
 UK = "uk"
 UK_DATASET = "enhanced_frs"

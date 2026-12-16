@@ -1,16 +1,16 @@
-"""Tests for the reviewed Stage 12 annual-comparison adapter."""
+"""Tests for the reviewed API v2 annual-comparison adapter."""
 
 from __future__ import annotations
 
 from uuid import UUID
 
 import pytest
-from policyengine_simulation_contract.stage12_execution import SimulationRole
+from policyengine_simulation_contract.run_contracts import SimulationRole
 from policyengine_simulation_entry.stage12_adapter import (
     ComparisonSkipReason,
     adapt_annual_comparison,
 )
-from stage12_fixtures import eligible_payload, worker
+from worker_fixtures import eligible_payload, worker
 
 EVALUATION_ID = UUID("00000000-0000-0000-0000-000000000001")
 
@@ -166,7 +166,7 @@ def _uk_payload(**fields: object) -> dict:
 
 
 def test_a_local_area_breakdown_gets_no_comparison_run() -> None:
-    # No Stage 12 report computes a local-area breakdown alone.
+    # No API v2 report computes a local-area breakdown alone.
     result = adapt_annual_comparison(
         _uk_payload(breakdown="local_areas"),
         evaluation_id=EVALUATION_ID,
@@ -374,7 +374,7 @@ def _datasets_named(report) -> set[tuple[str, str, str, str, str]]:
     "region", ["state/ut", "State/UT", "ut", " ut ", "congressional_district/UT-01"]
 )
 def test_state_and_district_requests_name_the_regional_dataset(region) -> None:
-    from stage12_fixtures import (
+    from worker_fixtures import (
         REGIONAL_DATASET,
         REGIONAL_REVISION,
         REGIONAL_URI,
@@ -395,7 +395,7 @@ def test_state_and_district_requests_name_the_regional_dataset(region) -> None:
 
 
 def test_a_national_request_keeps_the_default_dataset_with_regional_workers() -> None:
-    from stage12_fixtures import regional_worker
+    from worker_fixtures import regional_worker
 
     payload = {**eligible_payload(), "include_cliffs": True}
     payload["spm"] = {"geography_kind": "national"}
@@ -424,7 +424,7 @@ def test_a_worker_without_region_datasets_gets_the_default_dataset() -> None:
 
 
 def test_a_uk_request_keeps_the_default_dataset_with_regional_workers() -> None:
-    from stage12_fixtures import regional_worker
+    from worker_fixtures import regional_worker
 
     result = adapt_annual_comparison(
         {

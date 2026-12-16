@@ -29,7 +29,7 @@ def test_the_smoke_builds_every_v2_image(v2_modules) -> None:
 
     assert functions["smoke_v2_coordinator_image"]["image"] is v2_app.coordinator_image
     assert functions["smoke_v2_household_image"]["image"] is v2_app.household_image
-    # Each worker image without its last data layer, its country's Stage 12
+    # Each worker image without its last data layer, its country's API v2
     # cache, which only a deployment can fetch: the deployment's precompute
     # writes it with the deployment's Cloud Storage credential.
     for country, other_country in (("us", "uk"), ("uk", "us")):
@@ -65,8 +65,8 @@ def test_report_image_smokes_import_the_v2_entry_points(
     assert report["modules"] == list(smoke.REPORT_ENTRY_POINT_MODULES)
     assert {
         "src.modal.v2_app",
-        "policyengine_simulation_executor.stage12_runtime",
-        "policyengine_simulation_executor.stage12_worker_validation",
+        "policyengine_simulation_executor.run_execution",
+        "policyengine_simulation_executor.worker_validation",
         # Imported only while handling a request.
         "policyengine_simulation_executor.simulation_runtime",
         "microdf",

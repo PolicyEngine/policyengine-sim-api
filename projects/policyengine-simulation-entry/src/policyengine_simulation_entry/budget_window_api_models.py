@@ -13,8 +13,8 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
+from policyengine_simulation_contract.installed_bundle import CountryId
 from policyengine_simulation_contract.spm import SPMSelection
-from policyengine_simulation_contract.stage12_bundle import CountryId
 from policyengine_simulation_persistence import (
     LATEST_YEAR,
     MAX_BUDGET_WINDOW_YEARS,

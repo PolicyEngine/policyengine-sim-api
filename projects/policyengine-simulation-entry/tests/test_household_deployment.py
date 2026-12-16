@@ -1,7 +1,7 @@
 """Deployment wiring for the household calculation routes.
 
 The entrypoint calls the v2 workers' household functions on Modal, so every
-deploy, whatever the Stage 12 setting, gives it the Modal token as pinned
+deploy, whatever the API v2 setting, gives it the Modal token as pinned
 Cloud Run secrets and the v2 manifest's Modal environment and name.
 """
 

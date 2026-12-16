@@ -16,11 +16,11 @@ from contextlib import contextmanager
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
-from policyengine_simulation_contract.stage12_simulation_workers import (
+from policyengine_simulation_contract.simulation_worker_classes import (
     SEGMENT_WORKER_METHOD,
     worker_class_name,
 )
-from policyengine_simulation_executor import stage12_runtime
+from policyengine_simulation_executor import run_execution
 
 WORKER_RESULT = {"ok": True}
 # Each worker with the service name its records carry today; existing queries
@@ -71,12 +71,12 @@ def v2_app(monkeypatch):
     monkeypatch.setattr(app, "preload_country_models", lambda _countries: None)
     monkeypatch.setattr(app.modal, "current_function_call_id", lambda: "fc-call")
     monkeypatch.setattr(
-        stage12_runtime,
+        run_execution,
         "run_single_simulation",
         lambda _payload, _context, **_keywords: WORKER_RESULT,
     )
     monkeypatch.setattr(
-        stage12_runtime, "calculate_segment", lambda _payload, **_: _SegmentResult()
+        run_execution, "calculate_segment", lambda _payload, **_: _SegmentResult()
     )
     yield app
     sys.modules.pop("src.modal.v2_images", None)

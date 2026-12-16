@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Give the Public API's Modal worker role a login on the disposable database
-# the Public API schema job built, so the Stage 12 library's tests connect as
+# the Public API schema job built, so the worker stores' tests connect as
 # that role (rule sim.persistence.models-match-public-api).
 #
 # Usage: public-api-schema-worker-login.sh

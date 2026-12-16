@@ -1,4 +1,4 @@
-"""Controlled parity qualification across the existing and Stage 12 paths."""
+"""Controlled parity qualification across the existing and API v2 paths."""
 
 from __future__ import annotations
 
@@ -8,7 +8,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
-from policyengine_simulation_contract.stage12_execution import SimulationRole
+from policyengine_simulation_contract.run_contracts import SimulationRole
+from policyengine_simulation_executor.run_execution import (
+    SimulationCalculation,
+    calculate_segment,
+)
+from policyengine_simulation_executor.run_execution.partition import (
+    US_REGION_GROUPS,
+)
 from policyengine_simulation_executor.simulation_microdata import (
     extract_output_microdata,
 )
@@ -19,14 +26,7 @@ from policyengine_simulation_executor.stage12_qualification import (
     _run_stage12_simulation_for_qualification,
     qualify_report_parity,
 )
-from policyengine_simulation_executor.stage12_runtime import (
-    SimulationCalculation,
-    calculate_segment,
-)
-from policyengine_simulation_executor.stage12_runtime.partition import (
-    US_REGION_GROUPS,
-)
-from stage12_runtime_support import (
+from run_execution_support import (
     UK_LOCAL_AREA_REVISION,
     UK_RELEASE_DATA_VERSION,
     bundle_provenance,
@@ -495,7 +495,7 @@ class _Stage12SimulationsStartedError(Exception):
 
 def _uk_area_report(region: str):
     """Return a UK report of ``region``, its simulations on the local-area dataset."""
-    from policyengine_simulation_contract.stage12_execution import (
+    from policyengine_simulation_contract.run_contracts import (
         ReportExecutionInput,
     )
 

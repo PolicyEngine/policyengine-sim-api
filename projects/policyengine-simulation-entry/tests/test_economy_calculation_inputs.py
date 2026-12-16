@@ -10,13 +10,13 @@ from economy_fixtures import STATE_DATASET, economy_manifest
 from economy_service_fakes import CATALOG, report_request
 from household_fixtures import NO_VERSIONS, POLICYENGINE_VERSION
 from policyengine_simulation_contract.report_type import SINGLE_YEAR_REPORT_TYPE
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ReportAggregate,
     ReportExecutionInput,
     ReportRunIds,
+    RunCallContext,
     SimulationExecutionInput,
     SimulationRole,
-    Stage12InvocationContext,
 )
 from policyengine_simulation_entry.economy_calculation_inputs import (
     CalculationScope,
@@ -154,7 +154,7 @@ def test_a_report_run_is_named_by_its_run_ids_with_no_evaluation_record() -> Non
         assert side.bundle.dataset.artifact_revision == "acs-local-revision"
         assert side.bundle.bundle_manifest_sha256 == worker.bundle_manifest_sha256
 
-    context = Stage12InvocationContext.model_validate(calculation.context)
+    context = RunCallContext.model_validate(calculation.context)
     assert context.report_run == RUN_IDS
     assert context.simulation_run_id is None
     assert context.production_function_call_id is None
@@ -211,7 +211,7 @@ def test_a_standalone_run_is_named_in_its_functions_context() -> None:
     assert simulation.simulation_execution_id == BASELINE_RUN_ID
     assert simulation.evaluation_id == BASELINE_RUN_ID
     assert simulation.policy == REFORM
-    context = Stage12InvocationContext.model_validate(calculation.context)
+    context = RunCallContext.model_validate(calculation.context)
     assert context.simulation_run_id == BASELINE_RUN_ID
     assert context.report_run is None
     assert context.records_runs
@@ -248,7 +248,7 @@ def test_a_cliff_calculation_names_its_cliff_result_and_its_runs_own_input() -> 
         "us",
         "state/ca",
     )
-    context = Stage12InvocationContext.model_validate(calculation.context)
+    context = RunCallContext.model_validate(calculation.context)
     assert context.cliff_result_id == CLIFF_RESULT_ID
     assert (context.simulation_run_id, context.report_run) == (None, None)
     assert context.simulation_callable == "run_single_simulation_us"

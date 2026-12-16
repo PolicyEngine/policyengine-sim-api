@@ -1,7 +1,7 @@
 """The Modal images install the shared table-model library's database ranges.
 
 The images install third-party packages only from the ``modal-simulation-image``
-group, and the Stage 12 stores in them use ``policyengine-simulation-persistence``'s
+group, and the API v2 stores in them use ``policyengine-simulation-persistence``'s
 models, so the group declares that library's SQLAlchemy and psycopg ranges.
 """
 

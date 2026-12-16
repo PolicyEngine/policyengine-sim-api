@@ -1,4 +1,4 @@
-"""Private comparison of production and Stage 12 aggregate results."""
+"""Private comparison of production and API v2 aggregate results."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ from decimal import Decimal
 from hashlib import sha256
 from typing import TYPE_CHECKING, TypeGuard
 
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ResultComparisonArtifactPayload,
     ResultDifference,
 )
 from pydantic import JsonValue, TypeAdapter
 
-from policyengine_simulation_executor.stage12_artifacts import canonical_json_bytes
+from policyengine_simulation_executor.run_files import canonical_json_bytes
 
 if TYPE_CHECKING:
     from uuid import UUID

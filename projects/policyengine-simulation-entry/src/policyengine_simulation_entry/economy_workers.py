@@ -9,13 +9,13 @@ function for each simulation run it doesn't reuse; a standalone simulation
 run is calculated by the simulation function alone, and so is a simulation
 run's cliff calculation, by the same function in its cliff mode. Each is called by name
 with ``spawn``, so a route waits only for Modal to accept the call, and is
-given the run IDs it claims and records, never a Stage 12 evaluation
+given the run IDs it claims and records, never an API v2 evaluation
 record. The simulation function is a method of a Modal class, whose
 containers restore from a memory snapshot with the models loaded, and is
 started only through that class; apps deployed before the classes define it
 only as a plain function, so a request for one of them can't start it.
 
-This is the economy path's own Modal access, apart from the Stage 12
+This is the economy path's own Modal access, apart from the API v2
 comparison path's.
 """
 
@@ -25,12 +25,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 import modal
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.simulation_worker_classes import (
+    worker_class_name,
+)
+from policyengine_simulation_contract.worker_manifest import (
     V2ManifestLoader,
     manifest_digest,
-)
-from policyengine_simulation_contract.stage12_simulation_workers import (
-    worker_class_name,
 )
 from policyengine_simulation_persistence import RunVersions
 
@@ -40,8 +40,8 @@ from policyengine_simulation_entry.household_workers import (
 from policyengine_simulation_entry.requested_versions import requested_worker
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_bundle import Stage12CountryBundle
-    from policyengine_simulation_contract.stage12_manifest import (
+    from policyengine_simulation_contract.installed_bundle import CountryBundle
+    from policyengine_simulation_contract.worker_manifest import (
         LocalAreaReports,
         V2ManifestStore,
         V2VersionManifest,
@@ -72,7 +72,7 @@ class EconomyWorker:
     simulation_callable: str
     bundle_manifest_sha256: str
     policyengine_version: str
-    country: Stage12CountryBundle
+    country: CountryBundle
     local_area_reports: LocalAreaReports | None = None
 
     @property

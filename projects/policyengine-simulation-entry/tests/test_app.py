@@ -20,7 +20,7 @@ from conftest import (
 )
 from fastapi import HTTPException
 from policyengine_observability import REQUEST_ID_HEADER
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ComparisonRunLifecycleStatus,
     SimulationRole,
 )
@@ -39,7 +39,7 @@ from policyengine_simulation_entry.stage12_backend import (
     TemporaryStage12UnsupportedRequestError,
 )
 from policyengine_simulation_observability.identifiers import OBSERVABILITY_ID_HEADER
-from stage12_fixtures import (
+from worker_fixtures import (
     EVALUATION_ID,
     comparison_report,
     comparison_simulation,
@@ -403,7 +403,7 @@ def test_temporary_stage12_submission_has_a_hard_acknowledgement_timeout(
         )
 
     assert result.status_code == 504
-    assert result.json() == {"detail": "Stage 12 submission acknowledgement timed out."}
+    assert result.json() == {"detail": "API v2 submission acknowledgement timed out."}
     assert len(comparison.submissions) == 1
 
 
@@ -432,7 +432,7 @@ def test_temporary_stage12_poll_not_found_has_short_retry_hint(backend):
 
     assert result.status_code == 404
     assert result.headers["retry-after"] == "1"
-    assert result.json() == {"detail": "Stage 12 report was not found."}
+    assert result.json() == {"detail": "API v2 report was not found."}
     assert OBSERVABILITY_ID_HEADER not in result.headers
 
 
@@ -587,7 +587,7 @@ def test_temporary_stage12_submission_is_disabled_when_flag_is_zero(backend):
         )
 
     assert result.status_code == 503
-    assert result.json() == {"detail": "Stage 12 execution is disabled."}
+    assert result.json() == {"detail": "API v2 execution is disabled."}
     assert comparison.submissions == []
 
 
@@ -639,7 +639,7 @@ def test_temporary_stage12_poll_returns_404_for_unknown_report(backend):
         )
 
     assert result.status_code == 404
-    assert result.json() == {"detail": "Stage 12 report was not found."}
+    assert result.json() == {"detail": "API v2 report was not found."}
 
 
 @pytest.mark.parametrize(

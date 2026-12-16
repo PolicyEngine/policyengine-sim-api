@@ -30,8 +30,8 @@ from fixtures.us_prebuilt_inputs import (
     install_us_prebuilt_inputs,
 )
 from policyengine_simulation_executor import artifact_keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.levels import DatasetLevel
 from policyengine_simulation_executor.precompute_models import BundleVersionIdentity
-from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
 
 if TYPE_CHECKING:
     from policyengine_simulation_executor.precompute_models import (

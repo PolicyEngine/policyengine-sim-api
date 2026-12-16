@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
-from policyengine_simulation_contract.stage12_simulation_workers import (
+from policyengine_simulation_contract.simulation_worker_classes import (
     SEGMENT_WORKER_METHOD,
     worker_class_name,
 )
@@ -88,7 +88,7 @@ def _run_one_input(
     Returns the worker's result and its observability runtime, ``runtime``
     if given; raises what the worker raises.
     """
-    from policyengine_simulation_executor import stage12_runtime
+    from policyengine_simulation_executor import run_execution
 
     if runtime is None:
         runtime = RecordingRuntime()
@@ -106,12 +106,12 @@ def _run_one_input(
             return self.calculated
 
     monkeypatch.setattr(
-        stage12_runtime,
+        run_execution,
         "run_single_simulation",
         lambda *_arguments, **_keywords: calculation(),
     )
     monkeypatch.setattr(
-        stage12_runtime,
+        run_execution,
         "calculate_segment",
         lambda *_arguments, **_keywords: SegmentResult(calculation()),
     )

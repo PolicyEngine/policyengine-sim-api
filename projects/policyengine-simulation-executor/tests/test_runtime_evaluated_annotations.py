@@ -44,7 +44,6 @@ CHECKED_PACKAGES = (
     "policyengine_simulation_executor",
     "policyengine_simulation_observability",
     "policyengine_simulation_persistence",
-    "policyengine_stage12_persistence",
 )
 # src/modal holds the Modal entry files. They are not part of the installed
 # package, and importing them builds Modal images and functions, which the tests

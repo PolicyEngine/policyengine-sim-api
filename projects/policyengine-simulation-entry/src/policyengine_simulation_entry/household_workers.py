@@ -12,7 +12,7 @@ from a memory snapshot with the household model loaded. The method is
 reached only through its class: an app deployed before the classes, which
 has only a plain function of that name, can't serve household calculations.
 
-This is the household path's own Modal access, apart from the Stage 12
+This is the household path's own Modal access, apart from the API v2
 comparison path's.
 """
 
@@ -26,14 +26,14 @@ from policyengine_simulation_contract.household_execution import (
     HouseholdBundleProvenance,
     household_worker_class_name,
 )
-from policyengine_simulation_contract.stage12_manifest import V2ManifestLoader
+from policyengine_simulation_contract.worker_manifest import V2ManifestLoader
 
 from policyengine_simulation_entry.requested_versions import requested_worker
 
 if TYPE_CHECKING:
     from uuid import UUID
 
-    from policyengine_simulation_contract.stage12_manifest import (
+    from policyengine_simulation_contract.worker_manifest import (
         V2ManifestStore,
         V2VersionManifest,
     )

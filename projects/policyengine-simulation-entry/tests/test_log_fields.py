@@ -1,7 +1,10 @@
-"""Every Simulation Entrypoint and Stage 12 log call's fields reach the log record.
+"""Every Simulation Entrypoint and API v2 worker log call's fields reach the log.
 
-Stage 12 here is every executor ``stage12_*`` module and package, and the
-Stage 12 and v2 Modal applications. The v1 code's logs are left as they are.
+API v2's workers here are the executor's ``run_execution``,
+``prebuilt_cache`` and ``installed_bundle`` packages, its ``run_files``,
+``worker_timeouts`` and ``worker_validation`` modules, and the Modal
+applications that build the prebuilt cache, sweep runs and run the workers.
+The v1 code's logs are left as they are.
 
 The observability runtime's log handler keeps only a record's
 ``policyengine_attributes``, and drops each of those whose key contains
@@ -30,18 +33,21 @@ EXECUTOR_SOURCE = (
     REPOSITORY_ROOT / "projects" / "policyengine-simulation-executor" / "src"
 )
 EXECUTOR_PACKAGE = EXECUTOR_SOURCE / "policyengine_simulation_executor"
-# Every Stage 12 module: the executor package's ``stage12_*`` modules and
-# packages, and the Stage 12 and v2 Modal applications.
-STAGE12_SOURCES = sorted(
+WORKER_PACKAGES = ("run_execution", "prebuilt_cache", "installed_bundle")
+WORKER_MODULES = ("run_files.py", "worker_timeouts.py", "worker_validation.py")
+# Every module of API v2's workers: the executor's worker packages and
+# modules, and the Modal applications that build the prebuilt cache, sweep
+# runs and run the workers.
+V2_WORKER_SOURCES = sorted(
     {
         *(
             path
-            for stage12_path in EXECUTOR_PACKAGE.glob("stage12_*")
-            for path in (
-                stage12_path.rglob("*.py") if stage12_path.is_dir() else [stage12_path]
-            )
+            for package in WORKER_PACKAGES
+            for path in (EXECUTOR_PACKAGE / package).rglob("*.py")
         ),
-        *(EXECUTOR_SOURCE / "modal").glob("stage12_*.py"),
+        *(EXECUTOR_PACKAGE / module for module in WORKER_MODULES),
+        EXECUTOR_SOURCE / "modal" / "prebuilt_cache_image.py",
+        EXECUTOR_SOURCE / "modal" / "prebuilt_cache_app.py",
         *(EXECUTOR_SOURCE / "modal").glob("v2_*.py"),
         EXECUTOR_SOURCE / "modal" / "run_sweep_app.py",
     }
@@ -122,15 +128,15 @@ def _dropped_field_names(calls: list[tuple[str, ast.expr]]) -> list[tuple[str, s
 
 
 def _package_log_calls() -> list[tuple[str, ast.expr]]:
-    return _log_calls_with_extra([*PACKAGE_DIRECTORY.rglob("*.py"), *STAGE12_SOURCES])
+    return _log_calls_with_extra([*PACKAGE_DIRECTORY.rglob("*.py"), *V2_WORKER_SOURCES])
 
 
 def test_the_package_has_log_calls_with_fields() -> None:
     # Guards the next tests against finding nothing to check: the
-    # Entrypoint's 33 calls and the Stage 12 runtime's four, counted apart so
-    # a moved Stage 12 package is noticed.
+    # Entrypoint's 33 calls and the workers' four, counted apart so a moved
+    # worker package is noticed.
     assert len(_log_calls_with_extra(list(PACKAGE_DIRECTORY.rglob("*.py")))) >= 33
-    assert len(_log_calls_with_extra(STAGE12_SOURCES)) >= 4
+    assert len(_log_calls_with_extra(V2_WORKER_SOURCES)) >= 4
 
 
 def test_every_log_call_passes_its_fields_through_log_extra() -> None:

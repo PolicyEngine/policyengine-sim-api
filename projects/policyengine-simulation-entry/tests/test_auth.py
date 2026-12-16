@@ -233,7 +233,7 @@ REPORT_WITHOUT_RUN_PAYLOAD = {
 
 
 # Each protected route, the permission it requires, and the status its handler
-# returns once authorized. Stage 12, household calculations and economy
+# returns once authorized. API v2, household calculations and economy
 # reports are unconfigured in these tests, so an authorized request to any of
 # them reaches the handler's 503 response.
 PROTECTED_ROUTES = [

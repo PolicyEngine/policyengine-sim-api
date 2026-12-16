@@ -15,7 +15,7 @@ nests its year file's digest, so anything that rotates a year file rotates
 every baseline on it. Bump a schema label when its payload or the file
 format changes.
 
-The level handlers (``stage12_cache.levels``) say which files to build;
+The level handlers (``prebuilt_cache.levels``) say which files to build;
 this module turns their targets into keys and store paths. The precompute
 writer, the runtime reader and the download step all take keys and paths from
 here, so a drift between writer and reader is a review diff here, not a
@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from policyengine_simulation_executor.stage12_cache.levels import (
+    from policyengine_simulation_executor.prebuilt_cache.levels import (
         BaselineScope,
         SourceFileTarget,
         YearFileTarget,

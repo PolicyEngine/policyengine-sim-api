@@ -1,4 +1,4 @@
-"""Controlled output-parity tests for the existing and Stage 12 paths."""
+"""Controlled output-parity tests for the existing and API v2 paths."""
 
 import numpy as np
 import pandas as pd

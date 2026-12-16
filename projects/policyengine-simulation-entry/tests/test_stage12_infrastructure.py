@@ -1,4 +1,4 @@
-"""Checks of bounded Stage 12 deployment validation and its Modal secret sync."""
+"""Checks of bounded API v2 deployment validation and its Modal secret sync."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from policyengine_simulation_entry import stage12_infrastructure
 from policyengine_simulation_persistence.engine import (
     SINGLE_CONNECTION_CONNECT_TIMEOUT_SECONDS,
 )
-from policyengine_stage12_persistence import validation
+from policyengine_simulation_persistence.worker_stores import validation
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import QueuePool
 
@@ -24,8 +24,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / ".github/scripts/stage12-validate-infrastructure.sh"
-SYNC_SCRIPT = REPO_ROOT / ".github/scripts/stage12-sync-modal-secrets.sh"
+SCRIPT = REPO_ROOT / ".github/scripts/validate-v2-worker-resources.sh"
+SYNC_SCRIPT = REPO_ROOT / ".github/scripts/sync-v2-worker-secrets.sh"
 DEPLOY_WORKFLOW = REPO_ROOT / ".github/workflows/simulation-deploy.reusable.yml"
 
 
@@ -53,7 +53,7 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
     assert "STAGE12_CACHE_BUCKET" in source
     assert "V2_SIMULATION_OUTPUT_BUCKET" in source
     assert (
-        "Pre-provisioned Stage 12 database, secret, report storage, simulation "
+        "Pre-provisioned API v2 database, secret, report storage, simulation "
         "output storage, cache storage, and UK geography lookup access" in source
     )
     assert "STAGE12_DATABASE_URL_SECRET_NAME" in source
@@ -133,14 +133,14 @@ def test_modal_secret_sync_rejects_missing_configuration() -> None:
 
 def test_infrastructure_validation_installs_its_locked_dependencies() -> None:
     workflow = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-    start = workflow.index("  configure_stage12_v2:")
-    section = workflow[start : workflow.index("\n  deploy_stage12_v2:", start)]
+    start = workflow.index("  configure_v2_workers:")
+    section = workflow[start : workflow.index("\n  deploy_v2_workers:", start)]
 
     assert "actions/setup-python@v6" in section
     assert "astral-sh/setup-uv@v8.1.0" in section
     assert "uv sync --frozen" in section
     assert section.index("uv sync --frozen") < section.index(
-        "stage12-validate-infrastructure.sh"
+        "validate-v2-worker-resources.sh"
     )
 
 
@@ -409,12 +409,12 @@ def test_modal_secret_sync_requires_the_simulation_output_bucket(
     assert _calls(environment["FAKE_GCLOUD_LOG"]) == []
 
 
-def test_both_stage12_deploy_steps_receive_the_simulation_output_bucket() -> None:
+def test_both_v2_deploy_steps_receive_the_simulation_output_bucket() -> None:
     jobs = yaml.safe_load(DEPLOY_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
 
     for job_name, script_name in (
-        ("configure_stage12_v2", "stage12-validate-infrastructure.sh"),
-        ("deploy_stage12_v2", "stage12-sync-modal-secrets.sh"),
+        ("configure_v2_workers", "validate-v2-worker-resources.sh"),
+        ("deploy_v2_workers", "sync-v2-worker-secrets.sh"),
     ):
         job = jobs[job_name]
         # The job's environment supplies the GitHub environment's variables.

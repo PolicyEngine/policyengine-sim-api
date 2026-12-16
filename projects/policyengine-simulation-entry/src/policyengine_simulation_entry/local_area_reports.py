@@ -6,7 +6,7 @@ both area levels. The worker's UK entry in the v2 version manifest
 declares both whether its coordinator runs such report runs
 (``local_area_reports``, with the input version it accepts) and that
 dataset, which the publisher computes in the worker's own environment by the
-rule Stage 12's national aggregation uses to leave the areas out
+rule API v2's national aggregation uses to leave the areas out
 (``uk_area_regions_routed``). So the service, the national runs and the
 worker decide alike on every release.
 """
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     LOCAL_AREA_REPORTS_VERSION,
 )
 

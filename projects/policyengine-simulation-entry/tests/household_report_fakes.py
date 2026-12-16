@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from household_fixtures import NO_VERSIONS, household_worker_version
-from policyengine_simulation_contract.stage12_manifest import V2VersionManifest
+from policyengine_simulation_contract.worker_manifest import V2VersionManifest
 from policyengine_simulation_entry.household_report_api_models import (
     HouseholdReportRequest,
 )

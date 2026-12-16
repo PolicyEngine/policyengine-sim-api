@@ -400,11 +400,11 @@ def test_the_uk_local_area_breakdown_retries_its_dataset_load(monkeypatch):
 
 def test_the_annual_runtime_retries_its_dataset_load(monkeypatch):
     from policyengine_simulation_executor import simulation_runtime
+    from policyengine_simulation_executor.prebuilt_cache import levels
     from policyengine_simulation_executor.simulation_runtime import (
         RegionResolution,
         _run_simulation_impl_core,
     )
-    from policyengine_simulation_executor.stage12_cache import levels
     from test_simulation_output_fakes import TrackingRuntime
 
     recorded = _RecordedTiming()

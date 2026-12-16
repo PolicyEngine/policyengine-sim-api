@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from policyengine_simulation_contract.household_execution import (
         HouseholdWorkerIdentity,
     )
-    from policyengine_simulation_contract.stage12_bundle import CountryId
+    from policyengine_simulation_contract.installed_bundle import CountryId
 
 # The group entity, besides the household, that holds the adult in each
 # country's validation household.

@@ -133,7 +133,7 @@ def test_stage12_manifest_must_not_reuse_v1_storage_name():
 
 
 def test_partial_stage12_resource_configuration_is_rejected():
-    with pytest.raises(ConfigurationError, match="Stage 12 resources require"):
+    with pytest.raises(ConfigurationError, match="API v2 resources require"):
         make_settings(
             stage12_v2_manifest_environment="staging",
             stage12_database_url=(
@@ -246,7 +246,7 @@ STAGE12_DATABASE_URL = (
         ),
         pytest.param(
             {"stage12_artifact_bucket": "bucket", "stage12_enabled": True},
-            "Stage 12 resources require: STAGE12_V2_MANIFEST_ENVIRONMENT, "
+            "API v2 resources require: STAGE12_V2_MANIFEST_ENVIRONMENT, "
             "STAGE12_DATABASE_URL.",
             id="partial-resources-before-enabled",
         ),
@@ -371,7 +371,7 @@ def test_the_v2_manifest_settings_are_read_from_the_environment(monkeypatch):
 
 
 def test_the_v2_manifest_is_the_published_one_unless_named(monkeypatch):
-    from policyengine_simulation_contract.stage12_manifest import (
+    from policyengine_simulation_contract.worker_manifest import (
         V2_VERSION_MANIFEST_NAME,
     )
     from policyengine_simulation_entry.config import Settings
@@ -403,7 +403,7 @@ def test_the_v2_manifest_must_not_reuse_the_v1_storage_name():
 
 
 def test_the_v2_manifest_settings_configure_no_stage12_resource():
-    """The household path has settings of its own; Stage 12 stays all or nothing."""
+    """The household path has settings of its own; API v2 stays all or nothing."""
     settings = make_settings(
         simulation_database_url=DATABASE_URL, v2_modal_environment="staging"
     )

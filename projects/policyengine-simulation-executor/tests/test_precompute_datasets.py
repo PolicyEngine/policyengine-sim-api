@@ -6,14 +6,14 @@ from types import SimpleNamespace
 import pytest
 from fixtures.us_prebuilt_inputs import install_us_prebuilt_inputs
 from policyengine_simulation_executor import artifact_keys, precompute
-from policyengine_simulation_executor.precompute_models import YearFilePlanEntry
-from policyengine_simulation_executor.stage12_cache import levels_us
-from policyengine_simulation_executor.stage12_cache.levels import (
+from policyengine_simulation_executor.prebuilt_cache import levels_us
+from policyengine_simulation_executor.prebuilt_cache.levels import (
     DatasetLevel,
     SubsetFilter,
     YearFileTarget,
     prebuilt_folder,
 )
+from policyengine_simulation_executor.precompute_models import YearFilePlanEntry
 
 
 def _entry_for(identity, target):

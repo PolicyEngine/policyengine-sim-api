@@ -12,8 +12,8 @@ and only then moves it into place, removing the temporary file on any
 failure. A retry therefore downloads again any file that did not complete,
 and reuses only files whose SHA-256 matched.
 
-Stage 12 has its own copy of this retry
-(``stage12_runtime.dataset_download_retry``): the two paths share no retry
+API v2 has its own copy of this retry
+(``run_execution.dataset_download_retry``): the two paths share no retry
 code.
 """
 

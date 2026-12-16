@@ -1,4 +1,4 @@
-"""Canonical Stage 12 comparisons that never include calculation values in errors."""
+"""Canonical API v2 comparisons that never include calculation values in errors."""
 
 from __future__ import annotations
 

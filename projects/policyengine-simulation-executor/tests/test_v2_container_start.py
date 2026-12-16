@@ -16,11 +16,11 @@ import time
 import pytest
 from conftest import NoOpObservabilityRuntime
 from fixtures.fake_modal import install_fake_modal
-from policyengine_simulation_contract.stage12_simulation_workers import (
+from policyengine_simulation_contract.simulation_worker_classes import (
     SEGMENT_WORKER_METHOD,
     worker_class_name,
 )
-from policyengine_simulation_executor import stage12_runtime
+from policyengine_simulation_executor import run_execution
 
 WORKER_RESULT = {"ok": True}
 # The Modal task IDs of the container that takes the snapshot and of a
@@ -80,8 +80,8 @@ def _replace_worker_jobs(monkeypatch, job) -> None:
     def calculate_segment(_payload, **_keywords):
         return _SegmentResult(job())
 
-    monkeypatch.setattr(stage12_runtime, "run_single_simulation", run_single_simulation)
-    monkeypatch.setattr(stage12_runtime, "calculate_segment", calculate_segment)
+    monkeypatch.setattr(run_execution, "run_single_simulation", run_single_simulation)
+    monkeypatch.setattr(run_execution, "calculate_segment", calculate_segment)
 
 
 @pytest.fixture

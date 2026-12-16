@@ -1,4 +1,4 @@
-"""Controlled parity qualification for the existing and Stage 12 runtimes."""
+"""Controlled parity qualification for the existing and API v2 runtimes."""
 
 from __future__ import annotations
 
@@ -17,32 +17,18 @@ from policyengine_observability import (
     OTelConfig,
     ServiceIdentity,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ArtifactMediaType,
     ArtifactReference,
     BundleProvenance,
     PlannedSimulationExecutionInput,
     ReportExecutionInput,
     SimulationArtifactDescriptor,
-    stage12_output_plan_sha256,
+    compute_output_plan_sha256,
 )
 from pydantic import BaseModel, ConfigDict
 
-from policyengine_simulation_executor.simulation_microdata import (
-    rebuild_entity_frame,
-)
-from policyengine_simulation_executor.simulation_runtime import _country_module
-from policyengine_simulation_executor.stage12_artifacts import (
-    canonical_json_bytes,
-    serialize_simulation_frames,
-)
-from policyengine_simulation_executor.stage12_parity import (
-    NumericalTolerance,
-    ParityMismatchError,
-    compare_aggregate_reports,
-    compare_simulation_frames,
-)
-from policyengine_simulation_executor.stage12_runtime import (
+from policyengine_simulation_executor.run_execution import (
     RetainedSimulationOutput,
     SimulationCalculation,
     build_aggregate_report,
@@ -50,21 +36,35 @@ from policyengine_simulation_executor.stage12_runtime import (
     calculate_segment,
     calculate_simulation_frames,
     merge_segment_results,
+    segment_region_groups_for_model,
     should_segment_simulation,
     simulation_input_sha256,
-    stage12_region_groups_for_model,
 )
-from policyengine_simulation_executor.stage12_runtime.aggregation import (
+from policyengine_simulation_executor.run_execution.aggregation import (
     reported_data_version,
     validate_uk_local_authority_metadata,
 )
-from policyengine_simulation_executor.stage12_runtime.output_planning import (
+from policyengine_simulation_executor.run_execution.output_planning import (
     plan_simulation_input,
     resolve_report_output_plan,
 )
+from policyengine_simulation_executor.run_files import (
+    canonical_json_bytes,
+    serialize_simulation_frames,
+)
+from policyengine_simulation_executor.simulation_microdata import (
+    rebuild_entity_frame,
+)
+from policyengine_simulation_executor.simulation_runtime import _country_module
+from policyengine_simulation_executor.stage12_parity import (
+    NumericalTolerance,
+    ParityMismatchError,
+    compare_aggregate_reports,
+    compare_simulation_frames,
+)
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_execution import GeographySelection
+    from policyengine_simulation_contract.run_contracts import GeographySelection
 
 
 class Stage12ParityReceipt(BaseModel):
@@ -109,7 +109,7 @@ def _run_stage12_simulation_for_qualification(
     selected_groups = groups
     if selected_groups is None:
         country = simulation.geography.country
-        selected_groups = stage12_region_groups_for_model(
+        selected_groups = segment_region_groups_for_model(
             country,
             _country_module(country).model,
         )
@@ -253,7 +253,7 @@ def _descriptor(
             content_sha256=sha256(payload).hexdigest(),
             size_bytes=len(payload),
         ),
-        output_plan_sha256=stage12_output_plan_sha256(simulation.output_plan),
+        output_plan_sha256=compute_output_plan_sha256(simulation.output_plan),
         row_identity=row_identity,
         bundle=simulation.bundle,
         calculation_provenance=calculation.calculation_provenance,
@@ -265,8 +265,8 @@ class QualificationRunners:
     """Seams for the calculations a qualification runs; None selects the default.
 
     The defaults are the existing combined executor (on a local telemetry
-    runtime that sends nothing remotely), the Stage 12 single-simulation
-    calculation and the Stage 12 aggregate builder.
+    runtime that sends nothing remotely), the API v2 single-simulation
+    calculation and the API v2 aggregate builder.
     """
 
     existing: ExistingRunner | None = None
@@ -287,14 +287,14 @@ class ParityTolerances:
 
 @dataclass(frozen=True)
 class _QualifiedSide:
-    """One role's planned input, existing-executor frames and Stage 12 result."""
+    """One role's planned input, existing-executor frames and API v2 result."""
 
     planned_input: PlannedSimulationExecutionInput
     existing_frames: dict[str, pd.DataFrame]
     calculation: SimulationCalculation
 
     def output_digests(self) -> tuple[str, str]:
-        """Return the SHA-256 of the existing and the Stage 12 output artifacts."""
+        """Return the SHA-256 of the existing and the API v2 output artifacts."""
         existing_payload, _ = serialize_simulation_frames(self.existing_frames)
         v2_payload, _ = serialize_simulation_frames(
             self.calculation.frames,
@@ -369,7 +369,7 @@ def _run_v2_simulations(
     baseline_input: PlannedSimulationExecutionInput,
     reform_input: PlannedSimulationExecutionInput,
 ) -> tuple[SimulationCalculation, SimulationCalculation]:
-    """Run the Stage 12 baseline and reform calculations.
+    """Run the API v2 baseline and reform calculations.
 
     Without an injected runner, each side runs the segmented calculation
     locally, one after the other. The production segments run in isolated
@@ -399,7 +399,7 @@ def _v2_aggregate_result(
     baseline: _QualifiedSide,
     reform: _QualifiedSide,
 ) -> Mapping[str, Any]:
-    """Build the Stage 12 aggregate report and return its ``result`` object."""
+    """Build the API v2 aggregate report and return its ``result`` object."""
     baseline_descriptor = _descriptor(baseline.planned_input, baseline.calculation)
     reform_descriptor = _descriptor(reform.planned_input, reform.calculation)
     v2_report = aggregate_builder(

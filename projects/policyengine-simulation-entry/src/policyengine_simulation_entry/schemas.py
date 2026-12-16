@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Literal, TypedDict
 from uuid import UUID
 
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ComparisonReportRecord,
     ComparisonRunLifecycleStatus,
     ComparisonSimulationRecord,
@@ -96,10 +96,10 @@ class BackendTelemetryAttributes(TypedDict, total=False):
     job_state: BackendJobState
 
 
-# TEMPORARY(Stage 12): Remove these operator-only HTTP models when Stage 14
+# TEMPORARY(API v2 comparison): Remove these operator-only HTTP models when Stage 14
 # replaces the comparison tables with authoritative report submission and polling.
 class TemporaryStage12SubmissionResponse(BaseModel):
-    """Acknowledgement for one temporary direct Stage 12 report submission."""
+    """Acknowledgement for one temporary direct API v2 report submission."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -127,7 +127,7 @@ class SimulationDatabaseReadiness(BaseModel):
     The route is public, so it names neither the failure nor the missing
     privileges; the service's log does. A check that reached the database
     answers for 30 seconds, so the answer may be that old; a failed check isn't
-    reused. Neither changes ``status``: no old-gateway or Stage 12 route uses
+    reused. Neither changes ``status``: no old-gateway or API v2 route uses
     this database.
     """
 

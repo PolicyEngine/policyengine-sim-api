@@ -1,10 +1,12 @@
-"""Tests for Stage 12 report coordination: starting, aggregating and comparing."""
+"""Tests for API v2 report coordination: starting, aggregating and comparing."""
 
 from __future__ import annotations
 
 import io
 import json
 
+from child_call_support import ConcurrentInvoker
+from fake_stores import FakeArtifacts, FakeStore
 from policyengine_observability import (
     DeploymentIdentity,
     LoggingConfig,
@@ -14,21 +16,19 @@ from policyengine_observability import (
     StdoutLogDestination,
     configure,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ComparisonRunAggregationStatus,
     ComparisonRunLifecycleStatus,
     ResultComparisonStatus,
 )
-from policyengine_simulation_executor.stage12_runtime import (
+from policyengine_simulation_executor.run_execution import (
     CoordinatorDependencies,
     CoordinatorInvocation,
 )
-from policyengine_simulation_executor.stage12_runtime import (
+from policyengine_simulation_executor.run_execution import (
     coordinate_report as coordinate_report_impl,
 )
-from stage12_child_call_support import ConcurrentInvoker
-from stage12_fake_stores import FakeArtifacts, FakeStore
-from stage12_runtime_support import (
+from run_execution_support import (
     EVALUATION_ID,
     NOW,
     RecordingRuntime,

@@ -23,9 +23,9 @@ class RunConfiguration(StrEnum):
     BUDGET_WINDOW = "budget_window"
     SEGMENTED_NATIONAL = "segmented_national"
     STAGE12_SHADOW_REPORT = "stage12_shadow_report"
-    STAGE12_CANONICAL_REPORT = "stage12_canonical_report"
-    STAGE12_SIMULATION = "stage12_simulation"
-    STAGE12_SEGMENT = "stage12_segment"
+    V2_CANONICAL_REPORT = "stage12_canonical_report"
+    V2_SIMULATION = "stage12_simulation"
+    V2_SEGMENT = "stage12_segment"
     V2_HOUSEHOLD = "v2_household"
     RUNTIME_ESTIMATES = "runtime_estimates"
 
@@ -90,28 +90,28 @@ class Stage(StrEnum):
     OUTPUT_DATA_VERSION = "output_data_version"
 
     STAGE12_ENTRY_DISPATCH = "stage12_entry_dispatch"
-    STAGE12_COORDINATOR_EXECUTION = "stage12_coordinator_execution"
-    STAGE12_COORDINATOR_CLAIM = "stage12_coordinator_claim"
-    STAGE12_COORDINATOR_PREPARATION = "stage12_coordinator_preparation"
-    STAGE12_OUTPUT_PLANNING = "stage12_output_planning"
-    STAGE12_COUNTRY_MODEL_LOAD = "stage12_country_model_load"
-    STAGE12_OUTPUT_CONFIGURATION = "stage12_output_configuration"
-    STAGE12_OUTPUT_VARIABLE_RESOLUTION = "stage12_output_variable_resolution"
-    STAGE12_CHILD_INPUT_PLANNING = "stage12_child_input_planning"
+    V2_COORDINATOR_EXECUTION = "stage12_coordinator_execution"
+    V2_COORDINATOR_CLAIM = "stage12_coordinator_claim"
+    V2_COORDINATOR_PREPARATION = "stage12_coordinator_preparation"
+    V2_OUTPUT_PLANNING = "stage12_output_planning"
+    V2_COUNTRY_MODEL_LOAD = "stage12_country_model_load"
+    V2_OUTPUT_CONFIGURATION = "stage12_output_configuration"
+    V2_OUTPUT_VARIABLE_RESOLUTION = "stage12_output_variable_resolution"
+    V2_CHILD_INPUT_PLANNING = "stage12_child_input_planning"
     STAGE12_CHILD_STATE_CREATE = "stage12_child_state_create"
-    STAGE12_CHILD_DISPATCH = "stage12_child_dispatch"
-    STAGE12_CHILD_WAIT = "stage12_child_wait"
-    STAGE12_INPUT_WRITE = "stage12_input_write"
-    STAGE12_SIMULATION_EXECUTION = "stage12_simulation_execution"
-    STAGE12_SEGMENT_EXECUTION = "stage12_segment_execution"
-    STAGE12_SEGMENT_DISPATCH = "stage12_segment_dispatch"
-    STAGE12_SEGMENT_WAIT = "stage12_segment_wait"
-    STAGE12_SEGMENT_MERGE = "stage12_segment_merge"
-    STAGE12_CACHE_LOOKUP = "stage12_cache_lookup"
-    STAGE12_CALCULATION = "stage12_calculation"
-    STAGE12_SIMULATION_ARTIFACT_WRITE = "stage12_simulation_artifact_write"
-    STAGE12_ARTIFACT_READ = "stage12_artifact_read"
-    STAGE12_AGGREGATION = "stage12_aggregation"
+    V2_CHILD_DISPATCH = "stage12_child_dispatch"
+    V2_CHILD_WAIT = "stage12_child_wait"
+    V2_INPUT_WRITE = "stage12_input_write"
+    V2_SIMULATION_EXECUTION = "stage12_simulation_execution"
+    V2_SEGMENT_EXECUTION = "stage12_segment_execution"
+    V2_SEGMENT_DISPATCH = "stage12_segment_dispatch"
+    V2_SEGMENT_WAIT = "stage12_segment_wait"
+    V2_SEGMENT_MERGE = "stage12_segment_merge"
+    V2_CACHE_LOOKUP = "stage12_cache_lookup"
+    V2_CALCULATION = "stage12_calculation"
+    V2_SIMULATION_ARTIFACT_WRITE = "stage12_simulation_artifact_write"
+    V2_ARTIFACT_READ = "stage12_artifact_read"
+    V2_AGGREGATION = "stage12_aggregation"
     STAGE12_AGGREGATE_ARTIFACT_WRITE = "stage12_aggregate_artifact_write"
     STAGE12_RESULT_COMPARISON = "stage12_result_comparison"
     V2_HOUSEHOLD_EXECUTION = "v2_household_execution"
@@ -209,21 +209,21 @@ _SEGMENTED_NATIONAL = (
     *_COMMON_SIMULATION,
 )
 
-_STAGE12_COMMON = (
+_V2_REPORT_COMMON = (
     Stage.STAGE12_ENTRY_DISPATCH,
-    Stage.STAGE12_COORDINATOR_EXECUTION,
-    Stage.STAGE12_COORDINATOR_CLAIM,
-    Stage.STAGE12_COORDINATOR_PREPARATION,
-    Stage.STAGE12_OUTPUT_PLANNING,
-    Stage.STAGE12_COUNTRY_MODEL_LOAD,
-    Stage.STAGE12_OUTPUT_CONFIGURATION,
-    Stage.STAGE12_OUTPUT_VARIABLE_RESOLUTION,
-    Stage.STAGE12_CHILD_INPUT_PLANNING,
+    Stage.V2_COORDINATOR_EXECUTION,
+    Stage.V2_COORDINATOR_CLAIM,
+    Stage.V2_COORDINATOR_PREPARATION,
+    Stage.V2_OUTPUT_PLANNING,
+    Stage.V2_COUNTRY_MODEL_LOAD,
+    Stage.V2_OUTPUT_CONFIGURATION,
+    Stage.V2_OUTPUT_VARIABLE_RESOLUTION,
+    Stage.V2_CHILD_INPUT_PLANNING,
     Stage.STAGE12_CHILD_STATE_CREATE,
-    Stage.STAGE12_CHILD_DISPATCH,
-    Stage.STAGE12_CHILD_WAIT,
-    Stage.STAGE12_ARTIFACT_READ,
-    Stage.STAGE12_AGGREGATION,
+    Stage.V2_CHILD_DISPATCH,
+    Stage.V2_CHILD_WAIT,
+    Stage.V2_ARTIFACT_READ,
+    Stage.V2_AGGREGATION,
     Stage.STAGE12_AGGREGATE_ARTIFACT_WRITE,
 )
 
@@ -240,19 +240,19 @@ RUN_STAGE_REGISTRY: Mapping[RunConfiguration, StagePlan] = MappingProxyType(
         ),
         RunConfiguration.STAGE12_SHADOW_REPORT: StagePlan(
             RunConfiguration.STAGE12_SHADOW_REPORT,
-            (*_STAGE12_COMMON, Stage.STAGE12_RESULT_COMPARISON),
+            (*_V2_REPORT_COMMON, Stage.STAGE12_RESULT_COMPARISON),
         ),
-        RunConfiguration.STAGE12_CANONICAL_REPORT: StagePlan(
-            RunConfiguration.STAGE12_CANONICAL_REPORT, _STAGE12_COMMON
+        RunConfiguration.V2_CANONICAL_REPORT: StagePlan(
+            RunConfiguration.V2_CANONICAL_REPORT, _V2_REPORT_COMMON
         ),
-        RunConfiguration.STAGE12_SIMULATION: StagePlan(
-            RunConfiguration.STAGE12_SIMULATION,
+        RunConfiguration.V2_SIMULATION: StagePlan(
+            RunConfiguration.V2_SIMULATION,
             (
-                Stage.STAGE12_SIMULATION_EXECUTION,
-                Stage.STAGE12_INPUT_WRITE,
-                Stage.STAGE12_SEGMENT_DISPATCH,
-                Stage.STAGE12_SEGMENT_WAIT,
-                Stage.STAGE12_SEGMENT_MERGE,
+                Stage.V2_SIMULATION_EXECUTION,
+                Stage.V2_INPUT_WRITE,
+                Stage.V2_SEGMENT_DISPATCH,
+                Stage.V2_SEGMENT_WAIT,
+                Stage.V2_SEGMENT_MERGE,
                 Stage.CREDENTIAL_SETUP,
                 Stage.COUNTRY_MODULE_LOAD,
                 Stage.REGION_RESOLUTION,
@@ -260,15 +260,15 @@ RUN_STAGE_REGISTRY: Mapping[RunConfiguration, StagePlan] = MappingProxyType(
                 Stage.DATASET_LOAD,
                 Stage.POLICY_NORMALIZATION,
                 Stage.SIMULATION_BUILD,
-                Stage.STAGE12_CACHE_LOOKUP,
-                Stage.STAGE12_CALCULATION,
-                Stage.STAGE12_SIMULATION_ARTIFACT_WRITE,
+                Stage.V2_CACHE_LOOKUP,
+                Stage.V2_CALCULATION,
+                Stage.V2_SIMULATION_ARTIFACT_WRITE,
             ),
         ),
-        RunConfiguration.STAGE12_SEGMENT: StagePlan(
-            RunConfiguration.STAGE12_SEGMENT,
+        RunConfiguration.V2_SEGMENT: StagePlan(
+            RunConfiguration.V2_SEGMENT,
             (
-                Stage.STAGE12_SEGMENT_EXECUTION,
+                Stage.V2_SEGMENT_EXECUTION,
                 Stage.CREDENTIAL_SETUP,
                 Stage.COUNTRY_MODULE_LOAD,
                 Stage.REGION_RESOLUTION,
@@ -276,8 +276,8 @@ RUN_STAGE_REGISTRY: Mapping[RunConfiguration, StagePlan] = MappingProxyType(
                 Stage.DATASET_LOAD,
                 Stage.POLICY_NORMALIZATION,
                 Stage.SIMULATION_BUILD,
-                Stage.STAGE12_CACHE_LOOKUP,
-                Stage.STAGE12_CALCULATION,
+                Stage.V2_CACHE_LOOKUP,
+                Stage.V2_CALCULATION,
             ),
         ),
         # One v2 household function call: loading the country model,
@@ -306,10 +306,8 @@ SEGMENTED_NATIONAL_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.SEGMENTED_NATION
 STAGE12_SHADOW_REPORT_STAGES = RUN_STAGE_REGISTRY[
     RunConfiguration.STAGE12_SHADOW_REPORT
 ]
-STAGE12_CANONICAL_REPORT_STAGES = RUN_STAGE_REGISTRY[
-    RunConfiguration.STAGE12_CANONICAL_REPORT
-]
-STAGE12_SIMULATION_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.STAGE12_SIMULATION]
-STAGE12_SEGMENT_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.STAGE12_SEGMENT]
+V2_CANONICAL_REPORT_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.V2_CANONICAL_REPORT]
+V2_SIMULATION_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.V2_SIMULATION]
+V2_SEGMENT_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.V2_SEGMENT]
 V2_HOUSEHOLD_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.V2_HOUSEHOLD]
 RUNTIME_ESTIMATES_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.RUNTIME_ESTIMATES]

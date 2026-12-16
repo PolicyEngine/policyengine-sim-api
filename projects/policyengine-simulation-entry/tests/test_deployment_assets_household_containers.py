@@ -24,7 +24,7 @@ from test_deployment_assets_support import (
 MIN_CONTAINERS_INPUT = "household_function_min_containers"
 SCALEDOWN_WINDOW_INPUT = "household_function_scaledown_window_seconds"
 V2_DEPLOY_STEP = "Deploy the additional versioned v2 Modal application"
-DEFAULT_JOB = "publish_stage12_v2_default"
+DEFAULT_JOB = "publish_v2_default"
 LOWERING_JOB = "lower_replaced_household_containers"
 LOWERING_STEP = "Keep household containers running only in two versions' v2 apps"
 LOWERING_MODULE = "src.modal.utils.lower_replaced_household_containers"
@@ -104,7 +104,7 @@ def test_every_call_of_the_reusable_deploy_is_covered():
 
 
 def test_the_v2_deploy_passes_the_settings_to_modal_deploy():
-    deploy = _step(_jobs()["deploy_stage12_v2"], V2_DEPLOY_STEP)
+    deploy = _step(_jobs()["deploy_v2_workers"], V2_DEPLOY_STEP)
 
     assert "modal deploy" in deploy["run"]
     assert "src/modal/v2_app.py" in deploy["run"]
@@ -140,7 +140,7 @@ def test_the_lowering_job_waits_for_the_default_move():
 
 def _context(*, default_result="success", deploy_stage12=True, cancelled=False):
     return {
-        "inputs": {"deploy_stage12_v2": deploy_stage12},
+        "inputs": {"deploy_v2_workers": deploy_stage12},
         "needs": {DEFAULT_JOB: {"result": default_result}},
         "cancelled": cancelled,
     }

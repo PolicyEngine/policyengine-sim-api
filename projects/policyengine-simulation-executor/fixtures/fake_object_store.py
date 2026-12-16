@@ -1,7 +1,7 @@
 """Shared in-memory stand-in for ``ArtifactStore``'s byte interface.
 
-The Stage 12 artifact tests and the Stage 12 runtime tests both drive the real
-``Stage12ArtifactStore`` over this fake, so its write-once behaviour has one
+The API v2 artifact tests and the API v2 runtime tests both drive the real
+``RunFileStore`` over this fake, so its write-once behaviour has one
 definition instead of a per-file copy.
 """
 

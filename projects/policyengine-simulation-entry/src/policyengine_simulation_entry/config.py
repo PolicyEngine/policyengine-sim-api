@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     V1_ROUTING_STATE_NAME,
     V2_VERSION_MANIFEST_NAME,
     assert_separate_manifest_names,
@@ -15,7 +15,7 @@ from policyengine_simulation_persistence import normalized_database_url
 
 PRODUCTION_ENVIRONMENTS = frozenset({"main", "prod", "production"})
 MODAL_GATEWAY_HOST_SUFFIX = ".modal.run"
-# Stage 12 comparison artifacts and rows are kept for exactly this many days.
+# API v2 comparison artifacts and rows are kept for exactly this many days.
 REQUIRED_STAGE12_RETENTION_DAYS = 30
 
 
@@ -95,9 +95,9 @@ class Settings:
     stage12_retention_days: int = REQUIRED_STAGE12_RETENTION_DAYS
     # The simulation service role's URL for the database that holds the Public
     # API's tables. Empty outside deployed environments; nothing on the
-    # old-gateway or Stage 12 paths reads it.
+    # old-gateway or API v2 paths reads it.
     simulation_database_url: str = ""
-    # The household routes' own v2 manifest settings, apart from the Stage 12
+    # The household routes' own v2 manifest settings, apart from the API v2
     # ones: the Modal environment that holds the v2 workers and their
     # manifest, and the manifest's name. Empty outside deployed environments.
     v2_modal_environment: str = ""
@@ -166,7 +166,7 @@ class Settings:
 
     @property
     def stage12_resources_configured(self) -> bool:
-        """Whether the Stage 12 manifest environment, database and bucket are set."""
+        """Whether the API v2 manifest environment, database and bucket are set."""
         return all(
             (
                 self.stage12_v2_manifest_environment,
@@ -189,7 +189,7 @@ class Settings:
         """Raise ConfigurationError unless the service can start safely.
 
         Called from the app lifespan, so a misconfigured revision fails at
-        startup rather than on its first request. Stage 12 resources must be
+        startup rather than on its first request. API v2 resources must be
         configured all together or not at all.
         """
         self._validate_caller_auth()
@@ -256,7 +256,7 @@ class Settings:
             raise ConfigurationError(msg)
 
     def _validate_stage12(self) -> None:
-        """Require separate manifest storage and all-or-nothing Stage 12 resources."""
+        """Require separate manifest storage and all-or-nothing API v2 resources."""
         try:
             assert_separate_manifest_names(
                 v1_name=V1_ROUTING_STATE_NAME,
@@ -281,11 +281,11 @@ class Settings:
                 name for name, value in required_stage12.items() if not value
             ]
             raise ConfigurationError(
-                "Stage 12 resources require: " + ", ".join(missing_stage12) + "."
+                "API v2 resources require: " + ", ".join(missing_stage12) + "."
             )
         if self.stage12_enabled and not self.stage12_resources_configured:
             msg = (
-                "STAGE12_ENABLED=1 requires the Stage 12 manifest, database, "
+                "STAGE12_ENABLED=1 requires the API v2 manifest, database, "
                 "and artifact resources."
             )
             raise ConfigurationError(msg)

@@ -1,4 +1,4 @@
-"""Tests for promotion order, Stage 12-only runs, the sentinel and staging promotion."""
+"""Tests for promotion order, API v2-only runs, the sentinel and staging promotion."""
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ def test_full_stack_promotion_order_is_explicit():
         "\n  integration:"
     )
     assert (
-        "stage12_v2_ready"
+        "v2_workers_ready"
         in reusable_workflow[
             reusable_workflow.index("\n  integration:") : reusable_workflow.index(
                 "\n  authenticated_test:"
@@ -91,7 +91,7 @@ def test_full_stack_promotion_order_is_explicit():
     assert "skip_beta" not in deploy_workflow
 
 
-def test_stage12_only_deployment_runs_candidate_tests_and_requested_promotion():
+def test_v2_only_deployment_runs_candidate_tests_and_requested_promotion():
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
     authenticated_test = re.search(
@@ -171,14 +171,14 @@ def test_complete_integration_suite_is_configured_for_beta_only():
     assert "run_full_integration:" in reusable_workflow
 
 
-def test_stage12_only_deployment_skips_existing_stack_integration_suite():
+def test_v2_only_deployment_skips_existing_stack_integration_suite():
     stage12_workflow = STAGE12_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
     assert stage12_workflow.count("run_full_integration: false") == 2
     assert "run_full_integration: true" not in stage12_workflow
 
 
-def test_main_deployment_automatically_deploys_stage12_in_both_environments():
+def test_main_deployment_automatically_deploys_v2_workers_in_both_environments():
     deploy_workflow = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
@@ -189,19 +189,19 @@ def test_main_deployment_automatically_deploys_stage12_in_both_environments():
         deploy_workflow.index("  prod:") : deploy_workflow.index("  summary:")
     ]
 
-    assert "deploy_stage12_v2: true" in beta_workflow
-    assert "deploy_stage12_v2: true" in prod_workflow
-    assert deploy_workflow.count("deploy_stage12_v2: true") == 2
-    assert "deploy_stage12_v2: false" not in deploy_workflow
+    assert "deploy_v2_workers: true" in beta_workflow
+    assert "deploy_v2_workers: true" in prod_workflow
+    assert deploy_workflow.count("deploy_v2_workers: true") == 2
+    assert "deploy_v2_workers: false" not in deploy_workflow
 
     assert "src.modal.utils.set_stage12_dual_execution" not in reusable_workflow
     assert "STAGE12_ENABLED_VALUE: ${{ vars.STAGE12_ENABLED }}" in reusable_workflow
 
 
-def test_stage12_worker_deployment_can_request_a_google_oidc_token():
+def test_v2_worker_deployment_can_request_a_google_oidc_token():
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     match = re.search(
-        r"^  deploy_stage12_v2:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
+        r"^  deploy_v2_workers:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
         reusable_workflow,
         flags=re.MULTILINE | re.DOTALL,
     )
@@ -212,7 +212,7 @@ def test_stage12_worker_deployment_can_request_a_google_oidc_token():
     assert "google-github-actions/auth@v2" in section
 
 
-def test_stage12_only_deployment_cannot_redeploy_existing_modal_resources():
+def test_v2_only_deployment_cannot_redeploy_existing_modal_resources():
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
     for job_name in ("deploy_gateway", "deploy_executor", "update_routing"):
@@ -225,15 +225,15 @@ def test_stage12_only_deployment_cannot_redeploy_existing_modal_resources():
         section = match.group("body")
         assert "if: ${{ inputs.deploy_existing_stack }}" in section
 
-    stage12_section = reusable_workflow[
-        reusable_workflow.index("\n  deploy_stage12_v2:") : reusable_workflow.index(
+    v2_section = reusable_workflow[
+        reusable_workflow.index("\n  deploy_v2_workers:") : reusable_workflow.index(
             "\n  integration:"
         )
     ]
-    # The Stage 12 jobs, and the repository scripts they run, never touch v1
+    # The API v2 jobs, and the repository scripts they run, never touch v1
     # routing.
     assert "src.modal.utils.update_version_registry" not in with_called_scripts(
-        stage12_section
+        v2_section
     )
     for job_name in ("finalize_routing", "publish_latest"):
         assert "inputs.deploy_existing_stack &&" in job_section(

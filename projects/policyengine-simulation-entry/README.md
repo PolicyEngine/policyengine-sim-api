@@ -208,7 +208,7 @@ law names one simulation and run on both sides. A report stores only the
 request's SPM selection in `inputs`; `include_cliffs` is never stored,
 keyed or passed to the coordinator. Only for a run its own transaction
 created does the service start a Modal call by name: the report run's
-coordinator, given the report and its run IDs and no Stage 12 evaluation
+coordinator, given the report and its run IDs and no API v2 evaluation
 record, or a standalone run's simulation function, given its run's ID. It
 records the call's ID, and answers 201 with the record's ID, the run's ID
 and status (as read, for a run it joined), and, for a report, each side's
@@ -281,7 +281,7 @@ The worker's UK entry in the v2 version manifest decides the rest
 (`local_area_reports`): the input version its coordinator accepts for a
 local-area report run, and the dataset the .py release routes constituency
 and local-authority regions to, which the publisher computes by the rule
-Stage 12's national aggregation uses to leave the areas out. Before anything
+API v2's national aggregation uses to leave the areas out. Before anything
 is read:
 
 - without that declaration, or with another input version, the request is

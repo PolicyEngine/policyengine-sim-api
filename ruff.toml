@@ -64,7 +64,7 @@ ignore = [
 # date.
 "**/scripts/**" = ["DTZ011", "S603", "S607", "T201"]
 # Programs under src: the Modal deployment utilities, and the OpenAPI and
-# Stage 12 infrastructure commands. They report on stdout, and the release
+# API v2 infrastructure commands. They report on stdout, and the release
 # sentinel opens URLs from its arguments. The Modal utilities run with
 # python -m from a directory that isn't a package.
 "projects/*/src/{modal/utils/*,policyengine_simulation_entry/generate_openapi,policyengine_simulation_entry/stage12_infrastructure,policyengine_simulation_gateway/generate_openapi}.py" = ["INP001", "S310", "T201"]
@@ -114,10 +114,10 @@ runtime-evaluated-base-classes = [
     "policyengine_simulation_contract.macro_output.MacroOutputModel",
     "policyengine_simulation_contract.macro_output.MacroRootModel",
     "policyengine_simulation_contract.macro_output.SingleYearMacroOutput",
-    "policyengine_simulation_contract.stage12_bundle.StrictBundleModel",
-    "policyengine_simulation_contract.stage12_execution.SimulationExecutionInput",
-    "policyengine_simulation_contract.stage12_execution.StrictContractModel",
-    "policyengine_simulation_contract.stage12_manifest_models.StrictManifestModel",
+    "policyengine_simulation_contract.installed_bundle.StrictBundleModel",
+    "policyengine_simulation_contract.run_contracts.SimulationExecutionInput",
+    "policyengine_simulation_contract.run_contracts.StrictContractModel",
+    "policyengine_simulation_contract.worker_manifest_models.StrictManifestModel",
     "policyengine_simulation_entry.requested_versions.VersionedRequest",
     "policyengine_simulation_executor.precompute_models._StrictModel",
     "policyengine_simulation_executor.stage_reporting_simulation.StageReportingSimulation",

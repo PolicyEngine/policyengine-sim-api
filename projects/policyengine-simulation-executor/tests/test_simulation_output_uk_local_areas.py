@@ -545,7 +545,7 @@ def _run_routed_uk_with_image_lookup(monkeypatch, *, params, prebuilt):
     was given.
     """
     from policyengine_simulation_executor import simulation_runtime
-    from policyengine_simulation_executor.stage12_cache import levels
+    from policyengine_simulation_executor.prebuilt_cache import levels
 
     run = _install_routed_uk_fakes(
         monkeypatch, local_area_dataset=_routed_area_dataset()
@@ -593,7 +593,7 @@ _LOCAL_AREA_RUNS = [
 def test_a_local_area_run_reads_the_prebuilt_dense_file_and_reports_it(
     monkeypatch, params
 ):
-    from policyengine_simulation_executor.stage12_cache.levels import PrebuiltFolder
+    from policyengine_simulation_executor.prebuilt_cache.levels import PrebuiltFolder
 
     loaded = _run_routed_uk_with_image_lookup(
         monkeypatch,

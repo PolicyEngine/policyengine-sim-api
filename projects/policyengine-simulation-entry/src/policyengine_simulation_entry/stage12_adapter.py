@@ -1,4 +1,4 @@
-"""Reviewed annual-comparison adapter for Stage 12 comparison runs."""
+"""Reviewed annual-comparison adapter for API v2 comparison runs."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID, uuid5
 
-from policyengine_simulation_contract.stage12_bundle import region_type_of
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.installed_bundle import region_type_of
+from policyengine_simulation_contract.run_contracts import (
     BundleProvenance,
     DatasetArtifactMediaType,
     DatasetArtifactReference,
@@ -22,16 +22,16 @@ from policyengine_simulation_contract.stage12_execution import (
 )
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_bundle import (
+    from policyengine_simulation_contract.installed_bundle import (
+        BundleDataset,
+        CountryBundle,
         CountryId,
-        Stage12CountryBundle,
-        Stage12Dataset,
     )
-    from policyengine_simulation_contract.stage12_manifest import V2WorkerVersion
+    from policyengine_simulation_contract.worker_manifest import V2WorkerVersion
 
 
 class ComparisonSkipReason(StrEnum):
-    """Why a request gets no Stage 12 comparison run.
+    """Why a request gets no API v2 comparison run.
 
     The value is reported as the skip event's ``reason`` attribute and in the
     422 body of the temporary direct-submission route.
@@ -79,7 +79,7 @@ _ALLOWED_FIELDS = frozenset(
         "segmented",
         # The public API submits ``_telemetry`` on every society-wide
         # calculation. ``SimulationRequest`` normalizes that internal alias to
-        # this field before the Stage 12 adapter sees the payload. It is
+        # this field before the API v2 adapter sees the payload. It is
         # correlation metadata, not a calculation option, so eligibility must
         # accept and then ignore it.
         "telemetry",
@@ -115,7 +115,7 @@ def _options_skip_reason(payload: dict[str, Any]) -> ComparisonSkipReason | None
 def _bundle_version_skip_reason(
     payload: dict[str, Any],
     worker: V2WorkerVersion,
-    bundle_country: Stage12CountryBundle,
+    bundle_country: CountryBundle,
 ) -> ComparisonSkipReason | None:
     """Return a skip reason if a requested package version is not the bundle's."""
     requested_policyengine_version = payload.get("policyengine_version")
@@ -152,7 +152,7 @@ def _request_shape_skip_reason(payload: dict[str, Any]) -> ComparisonSkipReason 
     return None
 
 
-def _accepted_dataset_values(selected_dataset: Stage12Dataset) -> set[str | None]:
+def _accepted_dataset_values(selected_dataset: BundleDataset) -> set[str | None]:
     """Return the ``data`` values that name the bundle's default dataset."""
     return {
         None,
@@ -163,9 +163,7 @@ def _accepted_dataset_values(selected_dataset: Stage12Dataset) -> set[str | None
     }
 
 
-def _region_dataset(
-    bundle_country: Stage12CountryBundle, region: str
-) -> Stage12Dataset | None:
+def _region_dataset(bundle_country: CountryBundle, region: str) -> BundleDataset | None:
     """Return the dataset the bundle says this region loads, if it names one.
 
     Workers published before region datasets name none, and their regions
@@ -238,7 +236,7 @@ def adapt_automatic_comparison(
 
     A US state request gets none (``EXCLUDED_US_STATE_REGION``). The app will
     run every state for a nationwide report's district view, so shadowing them
-    would start two simulations per state, and Stage 12 is being replaced, so
+    would start two simulations per state, and API v2 is being replaced, so
     state results are no longer compared with production. The check follows
     the adapter's own, so the reason counts only state requests that would
     otherwise have been compared. Operator direct submissions use
@@ -261,8 +259,8 @@ def _report_input(
     *,
     evaluation_id: UUID,
     worker: V2WorkerVersion,
-    bundle_country: Stage12CountryBundle,
-    selected_dataset: Stage12Dataset,
+    bundle_country: CountryBundle,
+    selected_dataset: BundleDataset,
 ) -> ReportExecutionInput:
     """Build the baseline and reform inputs for an eligible request."""
     dataset = DatasetProvenance(

@@ -111,7 +111,7 @@ def _label_mismatches(
 
 
 def test_the_contract_names_the_executors_uk_area_region_types():
-    # The gateway reads the contract's set; the worker and Stage 12 read the
+    # The gateway reads the contract's set; the worker and API v2 read the
     # executor's.
     assert frozenset(UK_AREA_REGION_TYPES) == CONTRACT_UK_AREA_REGION_TYPES
 

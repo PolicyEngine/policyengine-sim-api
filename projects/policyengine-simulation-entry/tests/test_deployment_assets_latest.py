@@ -70,7 +70,7 @@ def test_latest_moves_only_after_every_check_and_the_promotion():
         ),
         # Promotion was requested, so a skipped promotion is not a pass.
         ({"needs__promote_entrypoint__result": "skipped"}, False),
-        # A Stage 12-only deployment publishes no routing at all.
+        # An API v2-only deployment publishes no routing at all.
         (
             {
                 "inputs__deploy_existing_stack": False,

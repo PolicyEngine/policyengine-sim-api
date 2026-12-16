@@ -41,7 +41,7 @@ from fixtures.v2_cache_uk_inputs import (
     install_v2_cache_uk_inputs,
     outcome_of,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     BundleProvenance,
     DatasetArtifactMediaType,
     DatasetArtifactReference,
@@ -54,45 +54,45 @@ from policyengine_simulation_contract.stage12_execution import (
     SimulationRole,
 )
 from policyengine_simulation_executor import simulation_runtime
-from policyengine_simulation_executor.spm import normalize_runtime_spm
-from policyengine_simulation_executor.stage12_cache import (
+from policyengine_simulation_executor.prebuilt_cache import (
     levels_uk,
     precompute,
     precompute_baselines,
     precompute_planning,
 )
-from policyengine_simulation_executor.stage12_cache.cache_levels import (
+from policyengine_simulation_executor.prebuilt_cache.cache_levels import (
     cache_baseline_levels,
     cache_year_file_levels,
 )
-from policyengine_simulation_executor.stage12_cache.keys import canonical_digest
-from policyengine_simulation_executor.stage12_cache.levels import (
+from policyengine_simulation_executor.prebuilt_cache.keys import canonical_digest
+from policyengine_simulation_executor.prebuilt_cache.levels import (
     DatasetLevel,
     RunScope,
 )
-from policyengine_simulation_executor.stage12_cache.models import PrecomputePlan
-from policyengine_simulation_executor.stage12_cache.store import Stage12CacheStore
-from policyengine_simulation_executor.stage12_runtime import (
-    simulation as stage12_simulation,
+from policyengine_simulation_executor.prebuilt_cache.models import PrecomputePlan
+from policyengine_simulation_executor.prebuilt_cache.store import PrebuiltCacheStore
+from policyengine_simulation_executor.run_execution import (
+    simulation as worker_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime.cached_simulation import (
+from policyengine_simulation_executor.run_execution.cached_simulation import (
     qualifying_cache_identity,
 )
-from policyengine_simulation_executor.stage12_runtime.local_area_datasets import (
+from policyengine_simulation_executor.run_execution.local_area_datasets import (
     dataset_region,
     local_area_dataset_name,
 )
-from policyengine_simulation_executor.stage12_runtime.output_planning import (
+from policyengine_simulation_executor.run_execution.output_planning import (
     plan_simulation_input,
     resolve_report_output_plan,
     resolve_simulation_output_plan,
 )
-from policyengine_simulation_executor.stage12_runtime.report_coordination import (
+from policyengine_simulation_executor.run_execution.report_coordination import (
     ReportCoordination,
 )
-from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
+from policyengine_simulation_executor.run_execution.worker_inputs import (
     simulation_runtime_params,
 )
+from policyengine_simulation_executor.spm import normalize_runtime_spm
 
 BUCKET = "bucket-uk"
 YEARS = (2026, 2027, 2028)
@@ -197,7 +197,7 @@ def _worker_identity(simulation):
     return qualifying_cache_identity(
         simulation,
         # The bundle the worker's build reads (fixed by the UK inputs).
-        resolved=stage12_simulation.load_stage12_bundle(),
+        resolved=worker_simulation.load_installed_bundle(),
         run=_worker_run_scope(simulation),
         spm=normalize_runtime_spm(simulation_runtime_params(simulation)),
     )
@@ -285,7 +285,7 @@ class TestUkPlan:
 
     def test_the_uk_manifest_names_its_country(self, uk_inputs, uk_plan):
         plan = _planned(uk_plan)
-        store = Stage12CacheStore(BUCKET)
+        store = PrebuiltCacheStore(BUCKET)
         for entry in (*plan.datasets, *plan.baselines):
             uk_inputs.cache_bucket.store(entry.path, entry.path.encode())
 
@@ -395,14 +395,14 @@ class TestUkKeys:
 
 
 class _RecordedCachedSimulation:
-    """Stands in for ``Stage12CachedSimulation``: records what it was built with."""
+    """Stands in for ``CachedSimulation``: records what it was built with."""
 
     kind = "cached"
 
     def __init__(self, **keyword_arguments):
         self.arguments = keyword_arguments
 
-    def configure_stage12_cache(self, output_plan):
+    def configure_prebuilt_cache(self, output_plan):
         self.output_plan = output_plan
 
 
@@ -419,19 +419,19 @@ class TestUkLookup:
     ):
         planned = _entry(_planned(uk_plan), "baseline", 2026, folder)
         monkeypatch.setattr(
-            stage12_simulation, "Stage12CachedSimulation", _RecordedCachedSimulation
+            worker_simulation, "CachedSimulation", _RecordedCachedSimulation
         )
         monkeypatch.setattr(
-            stage12_simulation,
+            worker_simulation,
             "Simulation",
             lambda **arguments: SimpleNamespace(kind="random", arguments=arguments),
         )
         simulation = _planned_uk_simulation(dataset=dataset)
         run = _worker_run_scope(simulation)
 
-        built = stage12_simulation.build_stage12_simulation(
+        built = worker_simulation.build_cached_simulation(
             simulation_runtime_params(simulation),
-            resolved=stage12_simulation.ResolvedSimulationInputs(
+            resolved=worker_simulation.ResolvedSimulationInputs(
                 country_module=simulation_runtime._country_module(UK),
                 region=run.region,
                 dataset_selection=run.dataset,
@@ -492,9 +492,7 @@ class TestUkPrecompute:
             _write_file(folder / entry.filename, b"dense baseline")
             return SimpleNamespace(cache_outcome="miss", frames={})
 
-        monkeypatch.setattr(
-            stage12_simulation, "calculate_simulation_frames", calculate
-        )
+        monkeypatch.setattr(worker_simulation, "calculate_simulation_frames", calculate)
 
         result = outcome_of(lambda: precompute.compute_baseline_impl(BUCKET, entry))
 
@@ -521,9 +519,7 @@ class TestUkPrecompute:
             outcome = "hit" if simulation.role is SimulationRole.BASELINE else None
             return SimpleNamespace(cache_outcome=outcome, frames={})
 
-        monkeypatch.setattr(
-            stage12_simulation, "calculate_simulation_frames", calculate
-        )
+        monkeypatch.setattr(worker_simulation, "calculate_simulation_frames", calculate)
 
         verdict = outcome_of(
             lambda: precompute.verify_determinism_impl(BUCKET, plan, entry)
@@ -548,13 +544,13 @@ class TestUkImage:
         plan = _planned(uk_plan)
         for entry in (*plan.datasets, *plan.baselines):
             uk_inputs.cache_bucket.store(entry.path, entry.path.encode())
-        store = Stage12CacheStore(BUCKET)
+        store = PrebuiltCacheStore(BUCKET)
         payload = precompute.build_manifest(plan, store).canonical_payload()
         digest = store.write_manifest(payload)
         install_fake_modal(monkeypatch)
         sys.modules.pop("src.modal.v2_images", None)
         v2_images = importlib.import_module("src.modal.v2_images")
-        monkeypatch.setattr(v2_images, "RESOLVED_BUNDLE", uk_inputs.stage12_bundle)
+        monkeypatch.setattr(v2_images, "RESOLVED_BUNDLE", uk_inputs.installed_bundle)
         monkeypatch.setenv("STAGE12_CACHE_BUCKET", BUCKET)
         monkeypatch.setenv(UK_DIGEST_VARIABLE, digest)
         monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", "0" * 64)

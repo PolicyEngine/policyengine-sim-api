@@ -83,7 +83,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from policyengine_observability import ObservabilityRuntime
-    from policyengine_simulation_executor.stage12_cache.levels import BaselineTarget
+    from policyengine_simulation_executor.prebuilt_cache.levels import BaselineTarget
 
 logger = logging.getLogger(__name__)
 
@@ -139,11 +139,11 @@ def warm_up_target() -> BaselineTarget:
     precompute bakes a current-law baseline for. Group 1 is the group the
     measurements on Modal ``testing`` warmed up with.
     """
+    from policyengine_simulation_executor.prebuilt_cache.levels import (  # noqa: PLC0415  # as above
+        DatasetLevel,
+    )
     from policyengine_simulation_executor.precompute_planning import (  # noqa: PLC0415  # imported here so a move of the precompute code costs only the warm-up, never the app's import
         country_prebuilt,
-    )
-    from policyengine_simulation_executor.stage12_cache.levels import (  # noqa: PLC0415  # as above
-        DatasetLevel,
     )
 
     prebuilt = country_prebuilt(WARM_UP_COUNTRY)

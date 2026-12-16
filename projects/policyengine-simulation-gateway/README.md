@@ -27,7 +27,7 @@ and for a `breakdown: "local_areas"` request. `data_version` is the one the
 run's result reports: the revision the release records for the dataset, for
 a US state or district and a UK local-area breakdown, and the release's data
 version for a single UK constituency or local authority, as the worker and
-Stage 12 report it (#1161). Every other request (no region, the
+API v2 report it (#1161). Every other request (no region, the
 country, a UK nation or a `region_group`) reports the default dataset at the
 release's data version, and so does every request to an app published before
 the routing publisher recorded region datasets.
@@ -198,7 +198,7 @@ Rules:
   Constituency and local-authority requests are unchanged.
 - The job reports the usual monolithic stages: `loading_data` while the
   local-area dataset loads, then `baseline`, `reform` and `outputs`.
-- The entry starts no Stage 12 comparison for a breakdown request (skip
+- The entry starts no API v2 comparison for a breakdown request (skip
   reason `unsupported_options`).
 
 ## Budget-window batches

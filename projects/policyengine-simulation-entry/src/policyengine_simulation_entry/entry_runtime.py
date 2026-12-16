@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 
     from fastapi import Request
     from policyengine_observability import ObservabilityRuntime
-    from policyengine_simulation_contract.stage12_execution import (
+    from policyengine_simulation_contract.run_contracts import (
         ComparisonReportRecord,
         ComparisonSimulationRecord,
     )
@@ -56,7 +56,7 @@ STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS = 5.0
 
 
 class ComparisonBackend(Protocol):
-    """Stage 12 comparison dispatch and polling seam used by the entry routes.
+    """API v2 comparison dispatch and polling seam used by the entry routes.
 
     The real implementation is ``Stage12ComparisonBackend``; tests inject fakes.
     The routes bound every call with a timeout and never let a failure here
@@ -461,7 +461,7 @@ class EntryRuntime:
         response: Response,
         observability_id: str,
     ) -> None:
-        """Start a Stage 12 comparison of an accepted submission, if enabled.
+        """Start an API v2 comparison of an accepted submission, if enabled.
 
         Waits only for Modal to acknowledge the already-deployed report
         coordinator; a timeout or failure is logged with no request data and
@@ -492,10 +492,10 @@ class EntryRuntime:
                     timeout_seconds=STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS,
                 ),
             )
-        # Automatic Stage 12 work must never change the production v1
+        # Automatic API v2 work must never change the production v1
         # response, including for unexpected integration failures.
-        except Exception as error:  # noqa: BLE001  # Stage 12 dispatch must never change the v1 response
-            logger.error(  # noqa: TRY400  # Stage 12 failure logs carry only the error type; a traceback could expose request or calculation data
+        except Exception as error:  # noqa: BLE001  # API v2 dispatch must never change the v1 response
+            logger.error(  # noqa: TRY400  # API v2 failure logs carry only the error type; a traceback could expose request or calculation data
                 "stage12_comparison_dispatch_failed",
                 extra=log_extra(
                     request_id=request.state.request_id,

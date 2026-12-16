@@ -15,7 +15,7 @@ from policyengine_simulation_entry import app as app_module
 from policyengine_simulation_entry.app import create_app
 from policyengine_simulation_entry.backend import BackendResponse
 from policyengine_simulation_observability.identifiers import OBSERVABILITY_ID_HEADER
-from stage12_fixtures import EVALUATION_ID, eligible_payload
+from worker_fixtures import EVALUATION_ID, eligible_payload
 
 STAGE12_SETTINGS = {
     "stage12_enabled": True,
@@ -322,7 +322,7 @@ def test_configured_stage12_backend_is_built_from_settings(monkeypatch):
     assert built[0][1] is client.app.state.policyengine_observability
     for result in (submission, status):
         assert result.status_code == 503
-        assert result.json() == {"detail": "Stage 12 direct execution is unavailable."}
+        assert result.json() == {"detail": "API v2 direct execution is unavailable."}
         assert result.headers["retry-after"] == "10"
 
 
@@ -337,7 +337,7 @@ def test_unconfigured_stage12_status_is_unavailable():
         result = client.get(f"/internal/stage12/reports/{EVALUATION_ID}")
 
     assert result.status_code == 503
-    assert result.json() == {"detail": "Stage 12 direct execution is unavailable."}
+    assert result.json() == {"detail": "API v2 direct execution is unavailable."}
     assert result.headers["retry-after"] == "10"
 
 
@@ -367,7 +367,7 @@ def test_unexpected_stage12_submission_failure_logs_only_the_error_type(caplog):
         )
 
     assert result.status_code == 503
-    assert result.json() == {"detail": "Stage 12 direct execution is unavailable."}
+    assert result.json() == {"detail": "API v2 direct execution is unavailable."}
     assert result.headers["retry-after"] == "10"
     [record] = [
         item
@@ -393,7 +393,7 @@ def test_unexpected_stage12_status_failure_logs_only_the_error_type(caplog):
         )
 
     assert result.status_code == 503
-    assert result.json() == {"detail": "Stage 12 report status is unavailable."}
+    assert result.json() == {"detail": "API v2 report status is unavailable."}
     assert result.headers["retry-after"] == "10"
     [record] = [
         item

@@ -1,4 +1,4 @@
-"""Run one controlled Stage 12 parity qualification from canonical JSON files."""
+"""Run one controlled API v2 parity qualification from canonical JSON files."""
 
 from __future__ import annotations
 
@@ -46,7 +46,7 @@ def main() -> None:
     """Qualify one report against the existing executor and print the receipt JSON."""
     parser = argparse.ArgumentParser(
         description=(
-            "Compare the existing combined executor with the Stage 12 independent "
+            "Compare the existing combined executor with the API v2 independent "
             "simulation and aggregation path."
         )
     )

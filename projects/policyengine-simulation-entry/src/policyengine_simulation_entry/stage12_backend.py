@@ -1,4 +1,4 @@
-"""Acknowledgement-only Stage 12 dispatch from the Simulation Entrypoint."""
+"""Acknowledgement-only API v2 dispatch from the Simulation Entrypoint."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, Protocol
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
 import modal
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ComparisonReportRecord,
     ComparisonRunAggregationStatus,
     ComparisonRunLifecycleStatus,
@@ -19,7 +19,7 @@ from policyengine_simulation_contract.stage12_execution import (
     ReportExecutionInput,
     ResultComparisonStatus,
 )
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     V2ManifestLoader,
     V2WorkerVersion,
 )
@@ -27,11 +27,11 @@ from policyengine_simulation_observability.identifiers import (
     normalize_observability_id,
 )
 from policyengine_simulation_observability.stages import (
-    STAGE12_CANONICAL_REPORT_STAGES,
     STAGE12_SHADOW_REPORT_STAGES,
+    V2_CANONICAL_REPORT_STAGES,
     Stage,
 )
-from policyengine_stage12_persistence import Stage12PersistenceStore
+from policyengine_simulation_persistence.worker_stores import Stage12PersistenceStore
 
 from policyengine_simulation_entry.stage12_adapter import (
     adapt_annual_comparison,
@@ -118,16 +118,16 @@ class TemporaryStage12UnsupportedRequestError(ValueError):
 
     def __init__(self, reason: str) -> None:
         """Keep the adapter's skip reason, which the route returns to the caller."""
-        super().__init__("Stage 12 does not support this request")
+        super().__init__("API v2 does not support this request")
         self.reason = reason
 
 
 class TemporaryStage12DispatchFailed(RuntimeError):  # noqa: N818  # app logs its name as error_type in stage12_comparison_dispatch_failed
-    """Modal did not acknowledge a Stage 12 coordinator submission."""
+    """Modal did not acknowledge an API v2 coordinator submission."""
 
     def __init__(self, report: ComparisonReportRecord) -> None:
         """Keep the report record, already marked failed, for the 502 response."""
-        super().__init__("Stage 12 comparison-run dispatch failed")
+        super().__init__("API v2 comparison-run dispatch failed")
         self.report = report
 
 
@@ -157,7 +157,7 @@ class ModalReportInvoker:
             environment_name=self._environment,
         )
         # Await only Modal's acknowledgement. The coordinator creates all
-        # durable Stage 12 state after this Cloud Run request is released.
+        # durable API v2 state after this Cloud Run request is released.
         call = await function.spawn.aio(
             report_payload,
             context_payload,
@@ -172,7 +172,7 @@ class ModalReportInvoker:
 
 
 class Stage12ComparisonBackend:
-    """Backend that prepares Stage 12 comparison runs for Modal coordinators.
+    """Backend that prepares API v2 comparison runs for Modal coordinators.
 
     It writes no database rows: the spawned coordinator owns all durable
     state, and this class only reads it back for polling.
@@ -201,7 +201,7 @@ class Stage12ComparisonBackend:
         *,
         runtime: ObservabilityRuntime,
     ) -> Stage12ComparisonBackend:
-        """Build the production backend from the Modal manifest and Stage 12 database.
+        """Build the production backend from the Modal manifest and API v2 database.
 
         The manifest Dict must already exist; it is never created here.
         """
@@ -250,7 +250,7 @@ class Stage12ComparisonBackend:
             observability_id=observability_id,
         )
 
-    # TEMPORARY(Stage 12): Remove this operator submission seam when Stage 14
+    # TEMPORARY(API v2 comparison): Remove this operator submission seam when Stage 14
     # makes the production report submission and polling records authoritative.
     async def submit_temporary_report(
         self,
@@ -478,7 +478,7 @@ class Stage12ComparisonBackend:
         stage_plan = (
             STAGE12_SHADOW_REPORT_STAGES
             if production_function_call_id is not None
-            else STAGE12_CANONICAL_REPORT_STAGES
+            else V2_CANONICAL_REPORT_STAGES
         )
         try:
             with self._runtime.span(

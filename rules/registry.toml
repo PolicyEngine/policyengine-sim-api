@@ -18,10 +18,6 @@ id = "boundaries"
 title = "Service and package boundaries"
 
 [[category]]
-id = "stage12"
-title = "Stage 12 persistence"
-
-[[category]]
 id = "persistence"
 title = "Simulation service database"
 
@@ -61,7 +57,7 @@ title = "Process and repository hygiene"
 workflows = [".github/workflows/pr.yml", ".github/workflows/pr-image-smoke.yml", ".github/workflows/pr-description.yml", ".github/workflows/changelog-fragment.yml"]
 guard_test_globs = [
   "projects/*/tests/test_*boundar*.py",
-  "libs/*/tests/test_*boundar*.py",
+  "libs/*/tests/**/test_*boundar*.py",
   "projects/*/tests/test_*schema_authority*.py",
   "projects/policyengine-simulation-entry/tests/test_deployment_assets*.py",
   "projects/policyengine-simulation-gateway/tests/test_openapi_golden.py",
@@ -244,36 +240,36 @@ good_fixture = "rules/fixtures/sim.persistence.models-match-public-api/good_mode
 project = "libs/policyengine-simulation-persistence"
 test = "tests/test_public_api_schema.py::test_rule_proof_models_match_public_api"
 
-# --- Stage 12 persistence --------------------------------------------------
+# --- API v2's worker stores ----------------------------------------------
 
 [[rule]]
-id = "sim.stage12.no-schema-ddl"
-category = "stage12"
-statement = "Simulation runtimes and the Stage 12 persistence library contain no schema DDL (CREATE, ALTER, DROP or TRUNCATE of tables, types, schemas or databases, or create_all); policyengine-api owns the schema."
-rationale = "libs/policyengine-stage12-persistence/README.md"
-scope = ["libs/policyengine-stage12-persistence/src/**/*.py", "projects/policyengine-simulation-entry/src/**/*.py", "projects/policyengine-simulation-executor/src/**/*.py"]
+id = "sim.persistence.no-schema-ddl"
+category = "persistence"
+statement = "Simulation runtimes and the worker stores contain no schema DDL (CREATE, ALTER, DROP or TRUNCATE of tables, types, schemas or databases, or create_all); policyengine-api owns the schema."
+rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
+scope = ["libs/policyengine-simulation-persistence/src/policyengine_simulation_persistence/worker_stores/**/*.py", "projects/policyengine-simulation-entry/src/**/*.py", "projects/policyengine-simulation-executor/src/**/*.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
 [rule.enforcer]
 kind = "pytest"
 project = "projects/policyengine-simulation-entry"
-nodes = ["tests/test_stage12_schema_authority.py::test_simulation_runtimes_contain_no_schema_ddl"]
+nodes = ["tests/test_schema_authority.py::test_simulation_runtimes_contain_no_schema_ddl"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
 job = "test"
 invocation = "uv run --frozen pytest tests/"
 [rule.proof]
-bad_fixture = "rules/fixtures/sim.stage12.no-schema-ddl/bad_stage12_runtime.py"
-good_fixture = "rules/fixtures/sim.stage12.no-schema-ddl/good_stage12_runtime.py"
+bad_fixture = "rules/fixtures/sim.persistence.no-schema-ddl/bad_runtime.py"
+good_fixture = "rules/fixtures/sim.persistence.no-schema-ddl/good_runtime.py"
 project = "projects/policyengine-simulation-entry"
-test = "tests/test_stage12_schema_authority.py::test_rule_proof_stage12_no_schema_ddl"
+test = "tests/test_schema_authority.py::test_rule_proof_no_schema_ddl"
 
 [[rule]]
-id = "sim.stage12.no-migration-chain"
-category = "stage12"
-statement = "This repository has no schema migration chain (no Alembic); Stage 12 tables are migrated by policyengine-api."
-rationale = "libs/policyengine-stage12-persistence/README.md"
+id = "sim.persistence.no-migration-chain"
+category = "persistence"
+statement = "This repository has no schema migration chain (no Alembic); comparison tables are migrated by policyengine-api."
+rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
 scope = ["projects/*/src/**/*.py", "libs/*/src/**/*.py"]
 tier = "mechanical"
 status = "enforced"
@@ -281,53 +277,53 @@ autofix = false
 [rule.enforcer]
 kind = "pytest"
 project = "projects/policyengine-simulation-entry"
-nodes = ["tests/test_stage12_schema_authority.py::test_simulation_repository_has_no_schema_migration_chain"]
+nodes = ["tests/test_schema_authority.py::test_simulation_repository_has_no_schema_migration_chain"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
 job = "test"
 invocation = "uv run --frozen pytest tests/"
 
 [[rule]]
-id = "sim.stage12.no-production-user-associations"
-category = "stage12"
-statement = "Stage 12 runtime modules never create production user associations (user_simulations or user_reports)."
-rationale = "libs/policyengine-stage12-persistence/README.md"
-scope = ["projects/*/src/**/stage12_*.py", "libs/policyengine-stage12-persistence/src/**/*.py"]
+id = "sim.persistence.no-production-user-associations"
+category = "persistence"
+statement = "API v2 runtime modules never create production user associations (user_simulations or user_reports)."
+rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
+scope = ["projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_execution/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/prebuilt_cache/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/installed_bundle/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_files.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_timeouts.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_validation.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_image.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_app.py", "libs/policyengine-simulation-persistence/src/policyengine_simulation_persistence/worker_stores/**/*.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
 [rule.enforcer]
 kind = "pytest"
 project = "projects/policyengine-simulation-entry"
-nodes = ["tests/test_stage12_schema_authority.py::test_stage12_runtime_cannot_create_production_user_associations"]
+nodes = ["tests/test_schema_authority.py::test_worker_code_cannot_create_production_user_associations"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
 job = "test"
 invocation = "uv run --frozen pytest tests/"
 
 [[rule]]
-id = "sim.stage12.persistence-typed-dml-only"
-category = "stage12"
-statement = "The Stage 12 persistence library and runtime use typed SQLAlchemy statements only: no raw SQL text, driver-level SQL or schema operations."
-rationale = "libs/policyengine-stage12-persistence/README.md"
-scope = ["libs/policyengine-stage12-persistence/src/**/*.py"]
+id = "sim.persistence.typed-dml-only"
+category = "persistence"
+statement = "The worker stores and runtime use typed SQLAlchemy statements only: no raw SQL text, driver-level SQL or schema operations."
+rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
+scope = ["libs/policyengine-simulation-persistence/src/policyengine_simulation_persistence/worker_stores/**/*.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
 [rule.enforcer]
 kind = "pytest"
-project = "libs/policyengine-stage12-persistence"
-nodes = ["tests/test_source_boundaries.py::test_persistence_package_contains_no_raw_sql_or_schema_operations"]
+project = "libs/policyengine-simulation-persistence"
+nodes = ["tests/worker_stores/test_source_boundaries.py::test_persistence_package_contains_no_raw_sql_or_schema_operations"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
 job = "test"
 invocation = "uv run --frozen pytest tests/"
 
 [[rule]]
-id = "sim.stage12.deployment-uses-api-schema"
-category = "stage12"
-statement = "Stage 12 deployment uses the API-owned schema directly, and the Stage 12 runtime it deploys uses typed DML without raw SQL or schema changes."
-rationale = "libs/policyengine-stage12-persistence/README.md"
+id = "sim.persistence.deployment-uses-api-schema"
+category = "persistence"
+statement = "API v2 deployment uses the API-owned schema directly, and the API v2 runtime it deploys uses typed DML without raw SQL or schema changes."
+rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
 scope = ["projects/policyengine-simulation-entry/src/**/*.py"]
 tier = "mechanical"
 status = "enforced"
@@ -337,7 +333,7 @@ kind = "pytest"
 project = "projects/policyengine-simulation-entry"
 nodes = [
   "tests/test_deployment_assets.py::test_stage12_deployment_uses_the_api_owned_schema_directly",
-  "tests/test_deployment_assets.py::test_stage12_runtime_uses_typed_dml_without_raw_sql_or_schema_changes",
+  "tests/test_deployment_assets.py::test_worker_stores_use_typed_dml_without_raw_sql_or_schema_changes",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
@@ -345,9 +341,9 @@ job = "test"
 invocation = "uv run --frozen pytest tests/"
 
 [[rule]]
-id = "sim.stage12.deployment-scope"
-category = "stage12"
-statement = "Main-branch deploys roll out Stage 12 in both environments; a Stage 12-only deploy runs candidate tests and the requested promotion but never redeploys existing Modal resources or runs the existing stack's complete integration suite; the Stage 12 worker can request a Google OIDC token."
+id = "sim.persistence.deployment-scope"
+category = "persistence"
+statement = "Main-branch deploys roll out API v2 in both environments; an API v2-only deploy runs candidate tests and the requested promotion but never redeploys existing Modal resources or runs the existing stack's complete integration suite; the API v2 worker can request a Google OIDC token."
 rationale = "docs/operations"
 scope = [".github/workflows/*.yml"]
 tier = "mechanical"
@@ -357,12 +353,12 @@ autofix = false
 kind = "pytest"
 project = "projects/policyengine-simulation-entry"
 nodes = [
-  "tests/test_deployment_assets_promotion.py::test_main_deployment_automatically_deploys_stage12_in_both_environments",
-  "tests/test_deployment_assets_promotion.py::test_stage12_only_deployment_runs_candidate_tests_and_requested_promotion",
-  "tests/test_deployment_assets_promotion.py::test_stage12_only_deployment_cannot_redeploy_existing_modal_resources",
-  "tests/test_deployment_assets_promotion.py::test_stage12_only_deployment_skips_existing_stack_integration_suite",
-  "tests/test_deployment_assets_promotion.py::test_stage12_worker_deployment_can_request_a_google_oidc_token",
-  "tests/test_deployment_assets_release_gates.py::test_stage12_only_promotion_runs_whatever_the_skipped_stack_jobs",
+  "tests/test_deployment_assets_promotion.py::test_main_deployment_automatically_deploys_v2_workers_in_both_environments",
+  "tests/test_deployment_assets_promotion.py::test_v2_only_deployment_runs_candidate_tests_and_requested_promotion",
+  "tests/test_deployment_assets_promotion.py::test_v2_only_deployment_cannot_redeploy_existing_modal_resources",
+  "tests/test_deployment_assets_promotion.py::test_v2_only_deployment_skips_existing_stack_integration_suite",
+  "tests/test_deployment_assets_promotion.py::test_v2_worker_deployment_can_request_a_google_oidc_token",
+  "tests/test_deployment_assets_release_gates.py::test_v2_only_promotion_runs_whatever_the_skipped_stack_jobs",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
@@ -370,10 +366,10 @@ job = "test"
 invocation = "uv run --frozen pytest tests/"
 
 [[rule]]
-id = "sim.stage12.production-lock-has-db-runtime"
-category = "stage12"
-statement = "The production lock file includes the direct Stage 12 database runtime dependencies."
-rationale = "libs/policyengine-stage12-persistence/README.md"
+id = "sim.persistence.production-lock-has-db-runtime"
+category = "persistence"
+statement = "The production lock file includes the direct API v2 database runtime dependencies."
+rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
 scope = ["projects/policyengine-simulation-entry/uv.lock"]
 tier = "mechanical"
 status = "enforced"
@@ -381,7 +377,7 @@ autofix = false
 [rule.enforcer]
 kind = "pytest"
 project = "projects/policyengine-simulation-entry"
-nodes = ["tests/test_deployment_assets_traffic.py::test_production_lock_contains_the_direct_stage12_database_runtime"]
+nodes = ["tests/test_deployment_assets_traffic.py::test_production_lock_contains_the_direct_worker_database_runtime"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
 job = "test"
@@ -428,7 +424,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.workflow-shell-safety"
 category = "deployment"
-statement = "Cloud Run deployment never interpolates GitHub expressions into shell, escapes environment values, pins secret versions, stops before deploying when any runtime secret cannot be resolved, and resolves the Stage 12 secrets through the Stage 12 block's own wrapper."
+statement = "Cloud Run deployment never interpolates GitHub expressions into shell, escapes environment values, pins secret versions, stops before deploying when any runtime secret cannot be resolved, and resolves the API v2 secrets through the API v2 block's own wrapper."
 rationale = "docs/operations"
 scope = [".github/workflows/*.yml", ".github/scripts/deploy-cloud-run-simulation-entry.sh"]
 tier = "mechanical"
@@ -714,36 +710,36 @@ job = "test"
 invocation = "uv run --frozen pytest tests/"
 
 [[rule]]
-id = "sim.deploy.stage12-default-moves-after-checks"
+id = "sim.deploy.v2-default-moves-after-checks"
 category = "deployment"
-statement = "A deployment that publishes Stage 12 adds its v2 worker before its checks without moving the v2 manifest's default version, and moves the default only after every check and the Cloud Run promotion pass, then checks that a reader resolves it and writes back the manifest it replaced if a later step fails or the run is cancelled; this mechanism shares no code with the v1 routing jobs."
-rationale = "projects/policyengine-simulation-executor/README.md#stage-12-v2-default-version"
-scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/scripts/stage12-v2-default-*.sh", "projects/policyengine-simulation-executor/src/modal/utils/update_v2_version_manifest.py", "libs/policyengine-simulation-contract/src/policyengine_simulation_contract/stage12_manifest.py"]
+statement = "A deployment that publishes API v2 adds its v2 worker before its checks without moving the v2 manifest's default version, and moves the default only after every check and the Cloud Run promotion pass, then checks that a reader resolves it and writes back the manifest it replaced if a later step fails or the run is cancelled; this mechanism shares no code with the v1 routing jobs."
+rationale = "projects/policyengine-simulation-executor/README.md#v2-default-version"
+scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/scripts/v2-default-*.sh", "projects/policyengine-simulation-executor/src/modal/utils/update_v2_version_manifest.py", "libs/policyengine-simulation-contract/src/policyengine_simulation_contract/worker_manifest.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
 [rule.enforcer]
 kind = "pytest"
 nodes = [
-  "libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py::test_adding_a_newer_worker_keeps_the_default",
-  "libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py::test_the_first_worker_becomes_the_default",
-  "libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py::test_moving_the_default_to_a_newer_added_worker",
-  "libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py::test_the_default_moves_to_an_older_worker_only_when_forced",
-  "libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py::test_the_default_cannot_move_to_a_worker_that_was_not_added",
-  "libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py::test_writing_a_manifest_writes_each_readers_key_and_reads_back",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py::test_the_worker_is_published_before_the_checks_without_moving_the_default",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py::test_the_default_moves_only_after_every_check_and_the_promotion",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py::test_the_default_job_runs_only_when_everything_before_it_passed",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py::test_the_default_job_moves_keeps_checks_and_restores_in_order",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py::test_the_stage12_default_shares_nothing_with_v1_routing",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py::test_the_deployment_reports_success_only_after_the_stage12_default_moved",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py::test_each_default_step_gets_the_modal_access_its_script_reads",
-  "projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py::test_move_plans_the_release_and_summarises_it",
-  "projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py::test_move_fails_without_a_completed_move",
-  "projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py::test_verify_and_restore_pass_the_kept_plan_to_the_publisher",
-  "projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py::test_verify_and_restore_fail_when_the_publisher_fails",
-  "projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py::test_restore_without_a_plan_has_nothing_to_restore",
-  "projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py::test_ready_requires_the_default_job_exactly_when_stage12_was_requested",
+  "libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py::test_adding_a_newer_worker_keeps_the_default",
+  "libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py::test_the_first_worker_becomes_the_default",
+  "libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py::test_moving_the_default_to_a_newer_added_worker",
+  "libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py::test_the_default_moves_to_an_older_worker_only_when_forced",
+  "libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py::test_the_default_cannot_move_to_a_worker_that_was_not_added",
+  "libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py::test_writing_a_manifest_writes_each_readers_key_and_reads_back",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py::test_the_worker_is_published_before_the_checks_without_moving_the_default",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py::test_the_default_moves_only_after_every_check_and_the_promotion",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py::test_the_default_job_runs_only_when_everything_before_it_passed",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py::test_the_default_job_moves_keeps_checks_and_restores_in_order",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py::test_the_v2_default_shares_nothing_with_v1_routing",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py::test_the_deployment_reports_success_only_after_the_v2_default_moved",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py::test_each_default_step_gets_the_modal_access_its_script_reads",
+  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_move_plans_the_release_and_summarises_it",
+  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_move_fails_without_a_completed_move",
+  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_verify_and_restore_pass_the_kept_plan_to_the_publisher",
+  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_verify_and_restore_fail_when_the_publisher_fails",
+  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_restore_without_a_plan_has_nothing_to_restore",
+  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_ready_requires_the_default_job_exactly_when_v2_workers_were_requested",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py::test_keep_default_adds_the_worker_and_leaves_the_default",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py::test_move_default_plans_moves_and_reports_it",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py::test_move_default_keeps_a_newer_default",
@@ -770,23 +766,23 @@ job = "test"
 invocation = "uv run --frozen pytest tests/"
 
 [[rule]]
-id = "sim.deploy.stage12-manifest-read-daily"
+id = "sim.deploy.v2-manifest-read-daily"
 category = "deployment"
-statement = "A scheduled workflow, separate from the v1 routing jobs, reads every key of the Stage 12 v2 manifest once a day in each Modal environment a deployment publishes it to, so Modal's expiry of a Dict entry after 7 days without a read or write never removes it, and fails when the manifest is missing; a deployment's worker publication refuses a missing manifest instead of treating it as empty."
-rationale = "projects/policyengine-simulation-executor/README.md#stage-12-v2-default-version"
-scope = [".github/workflows/stage12-v2-manifest-refresh.yml", ".github/scripts/stage12-v2-manifest-refresh.sh", "projects/policyengine-simulation-executor/src/modal/utils/update_v2_version_manifest.py"]
+statement = "A scheduled workflow, separate from the v1 routing jobs, reads every key of the v2 manifest once a day in each Modal environment a deployment publishes it to, so Modal's expiry of a Dict entry after 7 days without a read or write never removes it, and fails when the manifest is missing; a deployment's worker publication refuses a missing manifest instead of treating it as empty."
+rationale = "projects/policyengine-simulation-executor/README.md#v2-default-version"
+scope = [".github/workflows/v2-manifest-refresh.yml", ".github/scripts/v2-manifest-refresh.sh", "projects/policyengine-simulation-executor/src/modal/utils/update_v2_version_manifest.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
 [rule.enforcer]
 kind = "pytest"
 nodes = [
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py::test_the_manifest_is_read_daily_and_on_request",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py::test_each_modal_environment_a_deployment_publishes_to_is_read",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py::test_the_read_never_waits_on_or_cancels_a_deployment",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py::test_the_read_step_runs_the_refresh_with_modal_access_only",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py::test_the_refresh_shares_nothing_with_v1_routing",
-  "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py::test_the_refresh_script_reads_the_manifest_and_fails_when_the_read_fails",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py::test_the_manifest_is_read_daily_and_on_request",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py::test_each_modal_environment_a_deployment_publishes_to_is_read",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py::test_the_read_never_waits_on_or_cancels_a_deployment",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py::test_the_read_step_runs_the_refresh_with_modal_access_only",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py::test_the_refresh_shares_nothing_with_v1_routing",
+  "projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py::test_the_refresh_script_reads_the_manifest_and_fails_when_the_read_fails",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py::test_a_deployment_refuses_to_publish_into_a_missing_manifest",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py::test_an_operator_starts_a_missing_manifest_with_its_first_worker",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py::test_a_first_publication_refuses_an_existing_manifest",
@@ -798,7 +794,7 @@ nodes = [
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py::test_a_missing_dict_is_reported_as_a_missing_manifest",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py::test_another_modal_error_is_not_reported_as_a_missing_manifest",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py::test_an_invalid_stored_manifest_is_not_reported_as_a_missing_manifest",
-  "libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py::test_the_manifest_keys_are_the_keys_a_write_writes_in_order",
+  "libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py::test_the_manifest_keys_are_the_keys_a_write_writes_in_order",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py::test_a_deployment_publishes_into_the_existing_dict_without_creating_one",
 ]
 [[rule.ci]]
@@ -809,7 +805,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.household-containers-follow-the-default"
 category = "deployment"
-statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is normally on that version until it is upgraded, so a failure there never puts the previous default back."
+statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is normally on that version until it is upgraded, so a failure there never puts the previous default back."
 rationale = "projects/policyengine-simulation-executor/README.md#household-containers"
 scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/workflows/simulation-deploy.yml", ".github/workflows/stage12-deploy.yml", "projects/policyengine-simulation-executor/src/modal/v2_app.py", "projects/policyengine-simulation-executor/src/modal/v2_household_scaling.py", "projects/policyengine-simulation-executor/src/modal/utils/lower_replaced_household_containers.py"]
 tier = "mechanical"
@@ -1122,9 +1118,9 @@ kind = "none"
 [[rule]]
 id = "sim.observability.log-fields-through-log-extra"
 category = "observability"
-statement = "Every Simulation Entrypoint and Stage 12 (the executor's stage12_* modules and the Stage 12 and v2 Modal applications) log call that passes fields passes them through log_extra, so they reach the emitted record, and no field name written as a keyword in that call contains a word the observability package drops (household, reform, payload, person and others)."
+statement = "Every Simulation Entrypoint and API v2 worker (the executor's run_execution, prebuilt_cache and installed_bundle packages, its run_files, worker_timeouts and worker_validation modules, and the Modal applications that build the prebuilt cache, sweep runs and run the workers) log call that passes fields passes them through log_extra, so they reach the emitted record, and no field name written as a keyword in that call contains a word the observability package drops (household, reform, payload, person and others)."
 rationale = "docs/engineering/skills/observability.md#standard-library-log-fields"
-scope = ["projects/policyengine-simulation-entry/src/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/stage12_*", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/stage12_*/**/*.py", "projects/policyengine-simulation-executor/src/modal/stage12_*.py", "projects/policyengine-simulation-executor/src/modal/v2_*.py", "projects/policyengine-simulation-executor/src/modal/run_sweep_app.py"]
+scope = ["projects/policyengine-simulation-entry/src/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_execution/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/prebuilt_cache/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/installed_bundle/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_files.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_timeouts.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_validation.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_image.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_app.py", "projects/policyengine-simulation-executor/src/modal/v2_*.py", "projects/policyengine-simulation-executor/src/modal/run_sweep_app.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
@@ -1417,7 +1413,7 @@ invocation = "ruff check ."
 [[rule]]
 id = "sim.quality.src-programs-ruff-exemptions"
 category = "quality"
-statement = "Programs under src (the Modal deployment utilities, and the OpenAPI and Stage 12 infrastructure commands) may print their output (T201), open URLs from their arguments (S310) and, for the Modal utilities run with python -m, live in a directory that isn't a package (INP001); every other ruff rule applies to them."
+statement = "Programs under src (the Modal deployment utilities, and the OpenAPI and API v2 infrastructure commands) may print their output (T201), open URLs from their arguments (S310) and, for the Modal utilities run with python -m, live in a directory that isn't a package (INP001); every other ruff rule applies to them."
 rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
 scope = ["projects/policyengine-simulation-executor/src/modal/utils/*.py", "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/generate_openapi.py", "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/stage12_infrastructure.py", "projects/policyengine-simulation-gateway/src/policyengine_simulation_gateway/generate_openapi.py"]
 tier = "mechanical"
@@ -1519,13 +1515,12 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "sim.quality.pyright-libraries-and-entry"
 category = "quality"
-statement = "The contract, observability, simulation persistence, Stage 12 persistence and fastapi libraries and the simulation entry have no Pyright errors, checked with the pinned Pyright version in each package's own locked environment."
+statement = "The contract, observability, simulation persistence and fastapi libraries and the simulation entry have no Pyright errors, checked with the pinned Pyright version in each package's own locked environment."
 rationale = "docs/engineering/skills/type-checking.md#rules"
 scope = [
   "libs/policyengine-simulation-contract/src/**/*.py",
   "libs/policyengine-simulation-observability/src/**/*.py",
   "libs/policyengine-simulation-persistence/src/**/*.py",
-  "libs/policyengine-stage12-persistence/src/**/*.py",
   "libs/policyengine-fastapi/src/**/*.py",
   "projects/policyengine-simulation-entry/src/**/*.py",
 ]
@@ -1538,7 +1533,6 @@ projects = [
   "libs/policyengine-simulation-contract",
   "libs/policyengine-simulation-observability",
   "libs/policyengine-simulation-persistence",
-  "libs/policyengine-stage12-persistence",
   "libs/policyengine-fastapi",
   "projects/policyengine-simulation-entry",
 ]

@@ -133,8 +133,8 @@ class TestCongressionalDistrictRegions:
         assert should_build_districts("congressional_district/CA-01") is False
         assert should_build_districts("place/CA-12345") is False
 
-    def test__rejects_a_bare_state_code_as_stage12_aggregation_passes_it(self):
+    def test__rejects_a_bare_state_code_as_v2_aggregation_passes_it(self):
         # The main runtime spells a state region state/xx before it gets here;
-        # Stage 12 aggregation passes the region as the request sent it.
+        # API v2 aggregation passes the region as the request sent it.
         assert should_build_districts("ut") is False
         assert should_build_districts("UT") is False
