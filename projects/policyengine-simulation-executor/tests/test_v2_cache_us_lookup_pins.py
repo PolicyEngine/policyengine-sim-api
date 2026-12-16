@@ -1,8 +1,8 @@
 """Pins of how the v2 report app's US worker looks its cache files up at run time.
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
-6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``. Two
-lookups are pinned, each through the worker function that uses it, so the
+6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, apart from
+the dated changes listed below. Two lookups are pinned, each through the worker function that uses it, so the
 pins hold however the lookup is implemented:
 
 * which runs ``build_stage12_simulation`` gives a fixed cache identity (a

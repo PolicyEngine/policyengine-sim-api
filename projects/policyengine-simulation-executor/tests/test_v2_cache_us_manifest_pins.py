@@ -2,9 +2,9 @@
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
 6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, with each
-planned file stored in a fake bucket as the bytes ``v2-cache-pin:<path>``.
-Moving the v2 cache onto the level handlers keeps its manifest (schema
-``manifest-1``), so each value must stay unchanged.
+planned file stored in a fake bucket as the bytes ``v2-cache-pin:<path>``,
+apart from the dated changes listed below. Moving the v2 cache onto the level
+handlers keeps its manifest, so each value must stay unchanged.
 
 The manifest records each file's image folder. On 2026-11-27 the folders
 moved to the handlers' ``prebuilt/…`` folders, and year files and baselines

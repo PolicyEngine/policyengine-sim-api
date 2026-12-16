@@ -1,11 +1,11 @@
 """Pins of the v2 report app's US cache plan, and of the keys and store paths it uses.
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
-6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``. Moving the
-v2 cache (``stage12_cache``) onto the level handlers must leave each value
-unchanged: the same years, year files, state files and region-group
-baselines in the same order, with the same ``dataset-1``, ``state-dataset-1``
-and ``baseline-1`` keys and store paths.
+6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, apart from
+the dated changes listed below. Moving the v2 cache (``stage12_cache``) onto
+the level handlers must leave each value unchanged: the same years, year
+files, state files and region-group baselines in the same order, with the
+same keys and store paths.
 
 The image folders a plan entry names are pinned apart, in ``TestImageFolders``:
 they moved to the handlers' ``prebuilt/…`` folders on 2026-11-27, in a commit
