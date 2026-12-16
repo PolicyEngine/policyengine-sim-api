@@ -10,6 +10,17 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.45.0] - 2026-12-16
+
+### Added
+
+- Each deployment of API v2's workers now calls the new `describe_container_start` method six times on each of `SimulationWorkerUS`, `SimulationWorkerUK` and `SimulationSegmentWorkerUS`, all at once, so Modal starts their containers and takes their memory snapshots before the first report. The deployment fails when a call fails, doesn't answer within 3,000 seconds, answers in another form or names a .py version other than the bundle's.
+
+### Changed
+
+- An API v2 budget-window report now runs up to 10 years at once, where it ran 4: the request starts up to the first 10 years, and each year's coordinator starts any years still waiting when it begins, as well as when its year ends. API v2's report coordinator may run 118 calls at once, where it ran 100, and each of API v2's simulation workers 236, where it ran 200.
+
+
 ## [0.44.1] - 2026-12-15
 
 ### Changed
