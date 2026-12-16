@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import re
 
+import yaml
 from test_deployment_assets_support import (
     DEPLOY_WORKFLOW,
     DEPLOYMENT_READY_SCRIPT,
@@ -210,6 +211,33 @@ def test_stage12_worker_deployment_can_request_a_google_oidc_token():
     section = match.group("body")
     assert "permissions:\n      contents: read\n      id-token: write" in section
     assert "google-github-actions/auth@v2" in section
+
+
+# The inputs that let a deployment leave out API v1's stack or API v2's
+# workers. Every deployment includes both.
+DEPLOYMENT_SCOPE_INPUTS = ("deploy_existing_stack", "deploy_stage12_v2")
+
+
+def test_every_deployment_includes_the_api_v2_workers():
+    reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
+    # PyYAML reads the ``on`` key as True.
+    reusable_inputs = yaml.safe_load(reusable_workflow)[True]["workflow_call"]["inputs"]
+    callers = {
+        (workflow.name, job_id): job.get("with") or {}
+        for workflow in sorted(WORKFLOWS_DIRECTORY.glob("*.yml"))
+        for job_id, job in workflow_jobs(workflow).items()
+        if job.get("uses") == REUSABLE_DEPLOY_WORKFLOW_REFERENCE
+    }
+
+    assert set(callers) == {
+        ("simulation-deploy.yml", "beta"),
+        ("simulation-deploy.yml", "prod"),
+    }
+    for input_name in DEPLOYMENT_SCOPE_INPUTS:
+        assert input_name not in reusable_inputs
+        assert f"inputs.{input_name}" not in reusable_workflow
+        for caller, settings in callers.items():
+            assert input_name not in settings, caller
 
 
 def test_stage12_only_deployment_cannot_redeploy_existing_modal_resources():

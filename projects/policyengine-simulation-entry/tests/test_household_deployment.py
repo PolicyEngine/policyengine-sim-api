@@ -47,6 +47,28 @@ def _runtime_environment(environment) -> dict[str, str]:
     )
 
 
+# What the deleted Stage 12 comparison gave the service, as environment
+# variables and as the mounted database login.
+COMPARISON_SETTINGS = frozenset(
+    {
+        "STAGE12_ENABLED",
+        "STAGE12_V2_MANIFEST_NAME",
+        "STAGE12_V2_MANIFEST_ENVIRONMENT",
+        "STAGE12_ARTIFACT_BUCKET",
+        "STAGE12_DATABASE_URL",
+    }
+)
+# The deployment step's inputs that existed only for the comparison.
+COMPARISON_DEPLOY_INPUTS = frozenset(
+    {
+        "DEPLOY_STAGE12_V2",
+        "STAGE12_ENABLED_VALUE",
+        "STAGE12_ARTIFACT_BUCKET_VALUE",
+        "STAGE12_DATABASE_URL_SECRET_NAME",
+    }
+)
+
+
 @pytest.mark.parametrize("deploy_stage12", ["true", "false"])
 def test_every_deploy_mounts_the_modal_token_once(tmp_path, deploy_stage12):
     result, environment = _run_deploy(tmp_path, DEPLOY_STAGE12_V2=deploy_stage12)
@@ -105,6 +127,28 @@ def test_without_stage12_no_stage12_setting_is_deployed(tmp_path):
     )
 
 
+def test_a_deploy_gives_the_service_no_comparison_setting(tmp_path):
+    environment = {
+        name: value
+        for name, value in cloud_run_deploy_environment(tmp_path).items()
+        if name not in COMPARISON_DEPLOY_INPUTS
+    }
+
+    result = subprocess.run(
+        [CLOUD_RUN_DEPLOY_SCRIPT],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+
+    assert result.returncode == 0, result.stderr
+    deployed_names = set(_runtime_environment(environment)) | {
+        secret.partition("=")[0] for secret in _secrets(environment)
+    }
+    assert not deployed_names & COMPARISON_SETTINGS
+
+
 @pytest.mark.parametrize(
     "secret_name_variable",
     ["MODAL_TOKEN_ID_SECRET_NAME", "MODAL_TOKEN_SECRET_SECRET_NAME"],
@@ -137,3 +181,14 @@ def test_the_deploy_step_passes_the_modal_token_secret_names():
         "${{ vars.MODAL_TOKEN_SECRET_SECRET_NAME }}"
     )
     assert deploy_step["env"]["MODAL_ENVIRONMENT"] == "${{ inputs.modal_environment }}"
+
+
+def test_the_deploy_step_passes_no_comparison_input():
+    deploy_entrypoint = workflow_jobs(REUSABLE_DEPLOY_WORKFLOW)["deploy_entrypoint"]
+    deploy_step = next(
+        step
+        for step in deploy_entrypoint["steps"]
+        if step.get("name") == "Deploy Cloud Run entrypoint candidate"
+    )
+
+    assert not set(deploy_step["env"]) & COMPARISON_DEPLOY_INPUTS

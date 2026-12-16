@@ -641,6 +641,18 @@ def test_public_routes_stay_public_when_permissions_are_enforced(monkeypatch):
         assert client.post("/ping", json={"value": 1}).status_code == 200
 
 
+def test_no_route_requires_the_comparison_permission():
+    """The permission named only the deleted comparison's routes (E7 · 1)."""
+    from typing import get_args
+
+    from policyengine_simulation_entry.auth import CallerPermission
+
+    assert get_args(CallerPermission.__value__) == (
+        "simulation:submit",
+        "simulation:read",
+    )
+
+
 def test_enforced_stage12_routes_reject_simulation_permissions():
     app = _app_for(
         _identity(

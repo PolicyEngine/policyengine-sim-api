@@ -244,6 +244,21 @@ def test_permission_enforcement_reaches_candidate_and_authenticated_tests():
     )
 
 
+def test_permission_enforcement_reaches_candidate():
+    reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
+
+    # The deployment script gives the candidate revision the setting.
+    assert (
+        reusable_workflow.count(
+            "SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS_VALUE: "
+            "${{ vars.SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS }}"
+        )
+        == 1
+    )
+    # No deployed authentication run checks enforcement any more.
+    assert "SIMULATION_ENTRYPOINT_TEST_ENFORCE_PERMISSIONS" not in reusable_workflow
+
+
 def test_cloud_run_revision_tags_are_valid_on_the_first_workflow_run():
     deploy_workflow = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")

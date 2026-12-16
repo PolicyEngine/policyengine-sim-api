@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import atexit
 import importlib
+import inspect
 import re
 import sys
 import tomllib
@@ -452,19 +453,7 @@ def test_simulation_workers_pass_their_own_modal_call_id(
     assert received["modal_call_id"] == "fc-simulation-worker"
 
 
-@pytest.mark.parametrize(
-    ("arguments", "expected_parent"),
-    [
-        # A detailed-save call names its report run and passes no record.
-        (({"report": 1}, {"context": 1}), None),
-        # A comparison-path call passes its evaluation record.
-        (({"report": 1}, {"context": 1}, {"parent": 1}), {"parent": 1}),
-    ],
-    ids=["report-run", "comparison"],
-)
-def test_the_coordinator_takes_an_evaluation_record_only_on_the_comparison_path(
-    monkeypatch, arguments, expected_parent
-) -> None:
+def test_the_coordinator_takes_only_the_report_and_its_context(monkeypatch) -> None:
     from policyengine_simulation_executor import stage12_runtime
 
     module = _load(monkeypatch)
@@ -473,15 +462,21 @@ def test_the_coordinator_takes_an_evaluation_record_only_on_the_comparison_path(
     )
     received = []
 
-    def implementation(payload, context, parent, **_kwargs):
-        received.append((payload, context, parent))
+    def implementation(*arguments, **_keywords):
+        received.append(arguments)
         return {"report_run_id": "run", "status": "succeeded"}
 
     monkeypatch.setattr(stage12_runtime, "coordinate_report", implementation)
 
-    module.coordinate_report(*arguments, observability_context=None)
+    module.coordinate_report({"report": 1}, {"context": 1}, observability_context=None)
 
-    assert received == [({"report": 1}, {"context": 1}, expected_parent)]
+    assert received == [({"report": 1}, {"context": 1})]
+    # API v2 passes the report, its context and its log context, nothing else.
+    assert list(inspect.signature(module.coordinate_report).parameters) == [
+        "payload",
+        "context",
+        "observability_context",
+    ]
 
 
 @pytest.mark.parametrize(

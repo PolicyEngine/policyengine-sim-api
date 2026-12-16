@@ -15,7 +15,9 @@ import pytest
 from test_deployment_assets_support import (
     CLOUD_RUN_DEPLOY_SCRIPT,
     REUSABLE_DEPLOY_WORKFLOW,
+    SCRIPTS_DIRECTORY,
     SMOKE_SCRIPT,
+    WORKFLOWS_DIRECTORY,
     cloud_run_deploy_environment,
     smoke_test_env,
     workflow_jobs,
@@ -90,6 +92,25 @@ def test_the_deploy_step_passes_the_database_url_secret_name():
     assert deploy_step["env"]["SIMULATION_SERVICE_DATABASE_URL_SECRET_NAME"] == (
         "${{ vars.SIMULATION_SERVICE_DATABASE_URL_SECRET_NAME }}"
     )
+
+
+def test_no_deployment_workflow_or_script_names_the_comparison_database_login():
+    """The simulation service's database URL is the only one a deploy handles.
+
+    The Stage 12 comparison's own database login, and the variable naming its
+    secret, reach no workflow job, deployment script or Modal secret.
+    """
+    deployment_files = [
+        *WORKFLOWS_DIRECTORY.glob("*.yml"),
+        *SCRIPTS_DIRECTORY.glob("*.sh"),
+    ]
+
+    naming_files = [
+        deployment_file.name
+        for deployment_file in deployment_files
+        if "STAGE12_DATABASE_URL" in deployment_file.read_text(encoding="utf-8")
+    ]
+    assert naming_files == []
 
 
 # --- The candidate smoke --------------------------------------------------

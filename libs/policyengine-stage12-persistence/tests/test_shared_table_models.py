@@ -64,9 +64,7 @@ def test_the_run_stores_write_the_shared_run_table_models() -> None:
     assert RUN_MODELS[RunKind.SIMULATION_RUN] is shared_tables.SimulationRun
     assert RUN_MODELS[RunKind.HOUSEHOLD_JOB] is shared_tables.HouseholdJob
     assert RUN_MODELS[RunKind.CLIFF_RESULT] is shared_tables.CliffImpact
-    assert (
-        RUN_MODELS[RunKind.HOUSEHOLD_RUN_CALCULATION] is HouseholdRunCalculation
-    )
+    assert RUN_MODELS[RunKind.HOUSEHOLD_RUN_CALCULATION] is HouseholdRunCalculation
     assert cliff_result_store.CliffImpact is shared_tables.CliffImpact
     assert report_run_store.BudgetWindowRun is shared_tables.BudgetWindowRun
 
@@ -106,6 +104,30 @@ def test_every_table_the_library_names_is_shared_or_a_comparison_table() -> None
             assert _is_one_of(table, shared_models) or _is_one_of(
                 table, comparison_tables
             ), f"{module_info.name}.{name} models {table.name} itself"
+
+
+# The comparison's store, its two tables and its database checks: nothing
+# writes or reads them once the comparison is deleted (E7 · 1).
+COMPARISON_MODULES = ("orm_base", "store", "tables", "validation", "validators")
+COMPARISON_EXPORTS = (
+    "Stage12PersistenceStore",
+    "Stage12RuntimeAccessError",
+    "create_stage12_check_session_factory",
+    "validate_runtime_database",
+)
+
+
+def test_the_library_has_no_comparison_store_tables_or_checks() -> None:
+    modules = {
+        module_info.name
+        for module_info in pkgutil.iter_modules(
+            policyengine_stage12_persistence.__path__
+        )
+    }
+
+    assert modules.isdisjoint(COMPARISON_MODULES)
+    assert set(COMPARISON_EXPORTS).isdisjoint(policyengine_stage12_persistence.__all__)
+    assert not hasattr(stage12_engine, "inspect_live_schema")
 
 
 def test_every_result_row_goes_in_a_shared_result_table_model() -> None:

@@ -11,6 +11,7 @@ on any use.
 
 from __future__ import annotations
 
+import inspect
 from hashlib import sha256
 
 import pytest
@@ -22,6 +23,9 @@ from policyengine_simulation_executor.stage12_artifacts import (
     SimulationOutputBucket,
     Stage12ArtifactStore,
     serialize_simulation_frames,
+)
+from policyengine_simulation_executor.stage12_runtime import (
+    coordinate_report as coordinate_report_impl,
 )
 from policyengine_simulation_executor.stage12_runtime import (
     report_run_coordination as report_run_coordination_module,
@@ -541,24 +545,27 @@ def test_a_call_naming_a_report_run_and_a_parent_is_refused_unwritten() -> None:
     assert invoker.call_ids == []
 
 
-def test_a_comparison_call_needs_its_evaluation_record() -> None:
-    store = FakeStore()
-    report_runs = FakeReportRuns()
+def test_a_coordinator_call_naming_no_report_run_is_refused_unwritten() -> None:
+    report_runs, artifacts, invoker = _run_through_workers()
+    context = invocation_context().model_copy(
+        update={"artifact_prefix": REPORT_RUN_PREFIX}
+    )
 
-    with pytest.raises(ValueError, match="evaluation record"):
-        coordinate_report(
-            report_execution_input().model_dump(mode="json"),
-            invocation_context().model_dump(mode="json"),
-            application_name=invocation_context().modal_application,
-            coordinator_invocation_id=COORDINATOR_CALL_ID,
-            store=store,
-            artifacts=FakeArtifacts(),
-            invoker=ConcurrentInvoker(FakeArtifacts()),
-            report_runs=report_runs,
-        )
+    with pytest.raises(ValueError, match="a coordinator's call names its report run"):
+        _coordinate(report_runs, invoker, artifacts, context=context)
 
-    assert store.parent is None
     assert report_runs.events == []
+    assert invoker.call_ids == []
+
+
+def test_the_coordinator_takes_only_the_report_and_its_context() -> None:
+    parameters = inspect.signature(coordinate_report_impl).parameters
+
+    assert [
+        name
+        for name, parameter in parameters.items()
+        if parameter.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    ] == ["payload", "context_payload"]
 
 
 def test_a_comparison_call_records_no_run_and_gives_its_children_the_same_context() -> (

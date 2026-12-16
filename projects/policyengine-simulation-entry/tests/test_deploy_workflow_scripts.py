@@ -544,8 +544,8 @@ def test_deploy_workflow_checks_stage12_results_with_the_tested_script():
     workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     step = _step(workflow, "Check Stage 12 deployment result")
 
+    assert "REQUESTED:" not in step
     for declaration in (
-        "REQUESTED: ${{ inputs.deploy_stage12_v2 }}",
         "CONFIGURATION_RESULT: ${{ needs.configure_stage12_v2.result }}",
         "DEPLOYMENT_RESULT: ${{ needs.deploy_stage12_v2.result }}",
         "PUBLICATION_RESULT: ${{ needs.publish_stage12_v2_manifest.result }}",
@@ -584,6 +584,31 @@ def test_stage12_ready_requires_all_or_none_of_the_v2_jobs(
     assert result.returncode == (0 if passes else 1)
 
 
+@pytest.mark.parametrize(
+    ("results", "passes"),
+    [
+        (("success", "success", "success"), True),
+        (("success", "success", "failure"), False),
+        (("success", "skipped", "skipped"), False),
+        (("skipped", "skipped", "skipped"), False),
+        (("success", "cancelled", "success"), False),
+    ],
+)
+def test_stage12_ready_requires_every_v2_job_to_have_succeeded(fakes, results, passes):
+    configuration, deployment, publication = results
+
+    result = run_script(
+        STAGE12_READY,
+        env=fakes.env(
+            CONFIGURATION_RESULT=configuration,
+            DEPLOYMENT_RESULT=deployment,
+            PUBLICATION_RESULT=publication,
+        ),
+    )
+
+    assert result.returncode == (0 if passes else 1)
+
+
 # --- deployment_ready -------------------------------------------------------
 
 DEPLOYMENT_READY = "simulation-deployment-ready.sh"
@@ -593,13 +618,13 @@ def test_deploy_workflow_checks_deployment_results_with_the_tested_script():
     workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     step = _step(workflow, "Check deployment result")
 
+    assert "EXISTING_STACK_REQUESTED" not in step
     for declaration in (
         "PROMOTION_REQUESTED: ${{ inputs.promote_entrypoint }}",
         "ENTRYPOINT_RESULT: ${{ needs.deploy_entrypoint.result }}",
         "INTEGRATION_RESULT: ${{ needs.integration.result }}",
         "AUTHENTICATED_TEST_RESULT: ${{ needs.authenticated_test.result }}",
         "PROMOTION_RESULT: ${{ needs.promote_entrypoint.result }}",
-        "EXISTING_STACK_REQUESTED: ${{ inputs.deploy_existing_stack }}",
         "ROUTING_RESULT: ${{ needs.update_routing.result }}",
         "LATEST_RESULT: ${{ needs.publish_latest.result }}",
         "FINALIZE_RESULT: ${{ needs.finalize_routing.result }}",
@@ -634,11 +659,10 @@ def test_deployment_ready_rejects_unexpected_skipped_phases(
             INTEGRATION_RESULT=integration,
             AUTHENTICATED_TEST_RESULT=authenticated_test,
             PROMOTION_RESULT=promotion,
-            EXISTING_STACK_REQUESTED="false",
-            ROUTING_RESULT="skipped",
-            LATEST_RESULT="skipped",
-            FINALIZE_RESULT="skipped",
-            FINALIZE_OUTCOME="",
+            ROUTING_RESULT="success",
+            LATEST_RESULT="success",
+            FINALIZE_RESULT="success",
+            FINALIZE_OUTCOME="completed",
         ),
     )
 
@@ -673,7 +697,6 @@ def test_deployment_ready_requires_a_completed_routing_publication(
             INTEGRATION_RESULT="success",
             AUTHENTICATED_TEST_RESULT="success",
             PROMOTION_RESULT="success",
-            EXISTING_STACK_REQUESTED="true",
             ROUTING_RESULT=routing,
             LATEST_RESULT=latest,
             FINALIZE_RESULT=finalize,

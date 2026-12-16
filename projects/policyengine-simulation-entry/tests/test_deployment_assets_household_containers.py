@@ -98,8 +98,6 @@ def test_every_call_of_the_reusable_deploy_is_covered():
     assert set(_reusable_deploy_calls()) == {
         ("simulation-deploy.yml", "beta"),
         ("simulation-deploy.yml", "prod"),
-        ("stage12-deploy.yml", "deploy-stage12-staging"),
-        ("stage12-deploy.yml", "deploy-stage12-production"),
     }
 
 

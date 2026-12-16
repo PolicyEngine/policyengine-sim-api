@@ -326,17 +326,27 @@ def test_a_standalone_simulation_run_is_planned_and_calculated_on_its_own() -> N
     assert run.output_uri == result["artifact"]["uri"]
 
 
-def test_a_comparison_worker_records_no_simulation_run() -> None:
-    simulation = planned_simulation(SimulationRole.BASELINE)
-    store = FakeStore()
-    store.children[simulation.simulation_execution_id] = child_record(simulation)
+def test_a_worker_context_naming_no_run_or_cliff_result_is_refused_unwritten() -> (
+    None
+):
     report_runs = FakeReportRuns()
+    artifacts = FakeArtifacts()
+    calculated = []
 
-    _run_worker(
-        report_runs, simulation=simulation, context=invocation_context(), store=store
-    )
+    with pytest.raises(
+        ValueError, match="names its simulation run or its cliff result"
+    ):
+        _run_worker(
+            report_runs,
+            simulation=planned_simulation(SimulationRole.BASELINE),
+            context=invocation_context(),
+            artifacts=artifacts,
+            calculator=lambda simulation: calculated.append(simulation),
+        )
 
     assert report_runs.events == []
+    assert artifacts.input_writes == []
+    assert calculated == []
 
 
 def test_report_run_worker_names_its_artifacts_by_digest(monkeypatch) -> None:

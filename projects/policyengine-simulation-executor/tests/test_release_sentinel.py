@@ -84,10 +84,8 @@ def test_expected_defaults_to_the_worker_implementation_and_local_runtime(monkey
         runs.append((payload, runtime))
         return RESULT
 
-    monkeypatch.setitem(
-        sys.modules,
-        "policyengine_simulation_executor.stage12_qualification",
-        SimpleNamespace(_local_qualification_runtime=local_runtime),
+    monkeypatch.setattr(
+        sentinel, "_local_observability_runtime", local_runtime, raising=False
     )
     monkeypatch.setitem(
         sys.modules,

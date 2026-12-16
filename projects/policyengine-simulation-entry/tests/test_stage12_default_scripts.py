@@ -173,3 +173,18 @@ def test_ready_requires_the_default_job_exactly_when_stage12_was_requested(
     )
 
     assert (completed.returncode == 0) is passes
+
+
+@pytest.mark.parametrize(
+    ("result", "passes"),
+    [
+        ("success", True),
+        ("failure", False),
+        ("skipped", False),
+        ("cancelled", False),
+    ],
+)
+def test_ready_requires_the_default_job_to_have_succeeded(fakes, result, passes):
+    completed = run_script(READY, env=fakes.env(DEFAULT_RESULT=result))
+
+    assert (completed.returncode == 0) is passes

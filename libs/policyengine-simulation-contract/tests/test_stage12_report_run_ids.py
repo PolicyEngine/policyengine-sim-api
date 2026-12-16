@@ -187,6 +187,32 @@ def test_a_context_naming_no_cliff_result_keeps_its_json(named_run) -> None:
     [
         {"report_run": _run_ids().model_dump(mode="json")},
         {"simulation_run_id": str(BASELINE_RUN_ID)},
+        {"cliff_result_id": str(CLIFF_RESULT_ID)},
+    ],
+    ids=["report-run", "simulation-run", "cliff-result"],
+)
+def test_a_context_naming_no_production_call_leaves_it_out_of_its_json(
+    named_run,
+) -> None:
+    """Nothing reads the field any more, and E7 · 4 deletes it.
+
+    The workers E7 · 4 deploys refuse a field they don't know, even as null,
+    so the service leaves it out of every call before then. Every worker
+    already deployed accepts a call without it.
+    """
+    context = Stage12InvocationContext(**_context_fields(**named_run))
+
+    serialized = context.model_dump(mode="json")
+
+    assert "production_function_call_id" not in serialized
+    assert Stage12InvocationContext.model_validate(serialized) == context
+
+
+@pytest.mark.parametrize(
+    "named_run",
+    [
+        {"report_run": _run_ids().model_dump(mode="json")},
+        {"simulation_run_id": str(BASELINE_RUN_ID)},
     ],
     ids=["report-run", "simulation-run"],
 )

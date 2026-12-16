@@ -127,6 +127,53 @@ def test_readiness_tracks_backend(client, backend):
     assert result.json() == {"status": "not_ready"}
 
 
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("post", "/internal/stage12/reports"),
+        ("get", "/internal/stage12/reports/00000000-0000-0000-0000-000000000001"),
+    ],
+    ids=["start", "read"],
+)
+def test_no_route_starts_or_reads_a_comparison(client, backend, method, path):
+    """The routes of the deleted comparison of API v1 results answer 404."""
+    body = {"json": {"country": "us", "scope": "macro", "reform": {}}}
+    result = getattr(client, method)(path, **(body if method == "post" else {}))
+
+    assert result.status_code == 404
+    assert backend.requests == []
+
+
+def test_the_app_and_its_runtime_take_no_comparison_backend():
+    import inspect
+
+    from policyengine_simulation_entry.entry_runtime import EntryRuntime
+
+    assert "comparison_backend" not in inspect.signature(create_app).parameters
+    assert "comparison" not in inspect.signature(EntryRuntime).parameters
+    assert not hasattr(EntryRuntime, "dispatch_comparison_run")
+
+
+def test_a_requests_log_fields_name_only_its_job_or_batch():
+    from starlette.requests import Request
+
+    request = Request(
+        {
+            "type": "http",
+            "path_params": {
+                "job_id": "job-1",
+                "batch_job_id": "batch-1",
+                "evaluation_id": "00000000-0000-0000-0000-000000000001",
+            },
+        }
+    )
+
+    assert entry_runtime.request_identifiers(request) == {
+        "job_id": "job-1",
+        "batch_job_id": "batch-1",
+    }
+
+
 def test_comparison_submission_preserves_upstream_response(client, backend):
     payload = {
         "job_id": "fc-123",

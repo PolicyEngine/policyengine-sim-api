@@ -213,7 +213,6 @@ def test_the_deployment_reports_success_only_after_the_stage12_default_moved():
     assert DEFAULT_JOB in ready["needs"]
     assert check["run"] == ".github/scripts/stage12-v2-default-ready.sh"
     assert check["env"] == {
-        "REQUESTED": "${{ inputs.deploy_stage12_v2 }}",
         "DEFAULT_RESULT": f"${{{{ needs.{DEFAULT_JOB}.result }}}}",
     }
 

@@ -76,6 +76,32 @@ def test_stage12_enabled_rejects_every_value_other_than_zero_or_one(monkeypatch,
         Settings.from_env()
 
 
+# The variables the deleted comparison read. A revision still deployed with
+# them starts, since the service no longer reads them (E7 · 1).
+COMPARISON_VARIABLES = {
+    "STAGE12_ENABLED": "2",
+    "STAGE12_V2_MANIFEST_NAME": "simulation-api-routing-state",
+    "STAGE12_V2_MANIFEST_ENVIRONMENT": "staging",
+    "STAGE12_V2_WORKER_VERSION": "not-a-version",
+    "STAGE12_DATABASE_URL": "mysql://db.example/stage12",
+    "STAGE12_ARTIFACT_BUCKET": "bucket",
+    "STAGE12_RETENTION_DAYS": "31",
+}
+
+
+def test_the_settings_read_no_comparison_variable(monkeypatch):
+    from dataclasses import fields
+
+    from policyengine_simulation_entry.config import Settings
+
+    assert not [field.name for field in fields(Settings) if "stage12" in field.name]
+    assert not hasattr(Settings, "stage12_resources_configured")
+    for name, value in COMPARISON_VARIABLES.items():
+        monkeypatch.setenv(name, value)
+
+    Settings.from_env().validate()
+
+
 def test_permission_enforcement_defaults_to_log_only(monkeypatch):
     from policyengine_simulation_entry.config import Settings
 
