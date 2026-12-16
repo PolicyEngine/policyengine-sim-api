@@ -270,7 +270,11 @@ def test_starts_twenty_segments_and_merges_them_in_partition_order() -> None:
     assert all(context is not None for _, context in function.spawns)
     assert all(call.get_timeouts == [0] for call in function.calls)
     assert result.frames["household"]["household_id"].tolist() == list(range(20))
+    # The same names the older workers log a segmented national run under.
+    assert runtime.context["national_execution"] == "segmented"
     assert runtime.context["segmented_group_count"] == 20
+    # Every call was ready the first time it was checked.
+    assert runtime.context["segment_poll_count"] == 20
     assert sleeps == []
 
 
