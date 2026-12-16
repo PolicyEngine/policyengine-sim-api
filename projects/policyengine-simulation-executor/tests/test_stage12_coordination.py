@@ -42,11 +42,11 @@ CLAIMED_AT = datetime(2026, 9, 15, 1, 0, tzinfo=UTC)
 PLACEHOLDER_ID = UUID("00000000-0000-4000-8000-0000000000ff")
 # The redacted causes the report and its children record for these failures.
 DISPATCH_FAILURE_SUMMARY = (
-    "ConnectionError in stage12_child_dispatch (baseline): "
+    "ConnectionError in v2_economy_child_dispatch (baseline): "
     "dispatch rejected with sensitive detail"
 )
 RETAINED_DIGEST_FAILURE_SUMMARY = (
-    "ValueError after stage12_child_state_create: "
+    "ValueError after v2_economy_child_state_create: "
     "retained child artifact digest mismatch"
 )
 # report_failure ends every recorded summary with the failure's correlation ID.
@@ -449,7 +449,7 @@ def test_default_output_plan_resolver_measures_its_own_stages(monkeypatch):
     )
 
     assert resolved == [EVALUATION_ID]
-    assert ("operation", "stage12_output_planning", {"probe": 1}) in runtime.events
+    assert ("operation", "v2_economy_output_planning", {"probe": 1}) in runtime.events
 
 
 @pytest.mark.usefixtures("fixed_clock")
@@ -475,20 +475,24 @@ def test_successful_coordination_records_every_stage_and_state():
         ["baseline", "reform", "report", "uk_local_authority_metadata"]
     ]
     assert runtime.events == [
-        ("span", "stage12_coordinator_claim", {}),
-        ("operation", "stage12_coordinator_preparation", {}),
-        ("operation", "stage12_output_planning", {"country": "us"}),
-        ("operation", "stage12_child_input_planning", {"simulation_role": "baseline"}),
-        ("operation", "stage12_child_input_planning", {"simulation_role": "reform"}),
-        ("span", "stage12_child_state_create", {}),
-        ("span", "stage12_child_dispatch", {"simulation_role": "baseline"}),
+        ("span", "v2_economy_coordinator_claim", {}),
+        ("operation", "v2_economy_coordinator_preparation", {}),
+        ("operation", "v2_economy_output_planning", {"country": "us"}),
+        (
+            "operation",
+            "v2_economy_child_input_planning",
+            {"simulation_role": "baseline"},
+        ),
+        ("operation", "v2_economy_child_input_planning", {"simulation_role": "reform"}),
+        ("span", "v2_economy_child_state_create", {}),
+        ("span", "v2_economy_child_dispatch", {"simulation_role": "baseline"}),
         ("capture_context", "", {}),
-        ("span", "stage12_child_dispatch", {"simulation_role": "reform"}),
+        ("span", "v2_economy_child_dispatch", {"simulation_role": "reform"}),
         ("capture_context", "", {}),
-        ("span", "stage12_child_wait", {}),
-        ("span", "stage12_artifact_read", {}),
-        ("span", "stage12_aggregation", {}),
-        ("span", "stage12_aggregate_artifact_write", {}),
+        ("span", "v2_economy_child_wait", {}),
+        ("span", "v2_economy_artifact_read", {}),
+        ("span", "v2_economy_aggregation", {}),
+        ("span", "v2_economy_aggregate_artifact_write", {}),
     ]
     aggregate_artifact = result["artifact"]
     assert result == {
@@ -701,7 +705,7 @@ def test_shadow_comparison_logs_its_outcome_and_times_its_stage(caplog):
     with caplog.at_level(logging.INFO):
         _shadow_run(store, artifacts, invoker, runtime)
 
-    assert runtime.events[-1] == ("span", "stage12_result_comparison", {})
+    assert runtime.events[-1] == ("span", "v2_economy_result_comparison", {})
     assert all(name.startswith("stage12_") for _kind, name, _ in runtime.events if name)
     [record] = [
         item

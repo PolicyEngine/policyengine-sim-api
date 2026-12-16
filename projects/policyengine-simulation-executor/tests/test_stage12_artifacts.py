@@ -188,9 +188,7 @@ def test_private_layout_is_environment_and_date_scoped() -> None:
         created_at=datetime(2026, 9, 14, tzinfo=UTC),
         evaluation_id=UUID("00000000-0000-0000-0000-000000000001"),
     )
-    assert prefix == (
-        "stage-12-runs/staging/2026/09/00000000-0000-0000-0000-000000000001"
-    )
+    assert prefix == ("run-inputs/staging/2026/09/00000000-0000-0000-0000-000000000001")
 
 
 def test_immutable_retry_accepts_identical_bytes_and_rejects_other_bytes() -> None:
@@ -210,6 +208,6 @@ def test_aggregate_write_rejects_an_undeclared_payload_shape() -> None:
 
     with pytest.raises(ValueError, match="evaluation_id"):
         store.write_aggregate(
-            prefix="stage-12-runs/staging/2026/09/comparison-run-1",
+            prefix="run-inputs/staging/2026/09/comparison-run-1",
             payload={"result": {}},
         )

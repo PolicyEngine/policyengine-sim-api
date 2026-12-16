@@ -71,10 +71,10 @@ def _plan(*, exists: bool = False, verified: bool | None = None) -> PrecomputePl
             segment_index=index,
             region_codes=group,
             digest=f"baseline-{year}-{index}",
-            path=f"baselines/us/baseline-{year}-{index}/stage12-bl1-{index}.h5",
-            filename=f"stage12-bl1-{index}.h5",
+            path=f"baselines/us/baseline-{year}-{index}/baseline-1-{index}.h5",
+            filename=f"baseline-1-{index}.h5",
             folder=NATIONAL_FOLDER,
-            simulation_id=f"stage12-bl1-{index}",
+            simulation_id=f"baseline-1-{index}",
             output_plan_sha256="b" * 64,
             exists=exists,
         )
@@ -134,10 +134,10 @@ def _state_baseline_entry(
         region_codes=(f"state/{state_code.lower()}",),
         state_code=state_code,
         digest=digest,
-        path=f"baselines/us/{digest}/stage12-bl1-{state_code}.h5",
-        filename=f"stage12-bl1-{state_code}.h5",
+        path=f"baselines/us/{digest}/baseline-1-{state_code}.h5",
+        filename=f"baseline-1-{state_code}.h5",
         folder=f"prebuilt/us/{REGIONAL_DATASET}/{state_code}",
-        simulation_id=f"stage12-bl1-{state_code}",
+        simulation_id=f"baseline-1-{state_code}",
         output_plan_sha256="b" * 64,
         exists=exists,
     )
@@ -379,7 +379,7 @@ def test_precompute_finishes_dataset_wave_before_baseline_wave() -> None:
         ("cache-bucket", plan.model_dump(), [plan.baselines[0].model_dump()])
     ]
     assert digest == "manifest-digest"
-    assert lines[-1] == "STAGE12_CACHE_MANIFEST_DIGEST=manifest-digest"
+    assert lines[-1] == "PREBUILT_US_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
 def _state_run_handles(events, plan):
@@ -487,7 +487,7 @@ def test_precompute_reports_each_builds_uploads_bytes_and_time() -> None:
             f"State datasets {year} {REGIONAL_DATASET}: 2 built, 1 uploaded "
             "(100 bytes) in 12.5 s"
         ) in lines
-    assert lines[-1] == "STAGE12_CACHE_MANIFEST_DIGEST=manifest-digest"
+    assert lines[-1] == "PREBUILT_US_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
 def test_run_precompute_plans_the_given_country() -> None:
@@ -507,7 +507,7 @@ def test_run_precompute_plans_the_given_country() -> None:
     assert handles["plan_artifacts"].remote_calls == [("cache-bucket", "uk")], outcome
     # Both countries' runs print the digest on the same kind of line; the
     # deploy job's step for each country reads its own run's output.
-    assert lines[-1] == "STAGE12_CACHE_MANIFEST_DIGEST=manifest-digest"
+    assert lines[-1] == "PREBUILT_US_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
 def test_precompute_builds_each_year_and_dataset_in_its_own_call() -> None:
@@ -955,7 +955,7 @@ def test_planned_baseline_file_is_the_one_the_worker_saves_and_loads(
     region = simulation_runtime.resolve_region(
         country_module=country_module, country="us", params=params
     )
-    dataset_path = "/opt/policyengine/stage12-data/populace_year_2026.h5"
+    dataset_path = "/opt/policyengine/v2-data/populace_year_2026.h5"
 
     worker_model = simulation_module.build_stage12_simulation(
         params,

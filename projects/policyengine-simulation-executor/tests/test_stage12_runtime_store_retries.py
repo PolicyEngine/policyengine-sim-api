@@ -142,8 +142,8 @@ def test_runtime_store_retries_a_refused_connection_for_child_state_creation(
     [(event_kind, (message, attributes, error))] = ordered_events
     assert event_kind == "telemetry"
     assert message == "Stage 12 database connection unavailable; retrying"
-    assert attributes["stage12_database_operation"] == "create_or_resolve_simulation"
-    assert attributes["stage12_database_failed_attempt"] == 1
+    assert attributes["database_operation"] == "create_or_resolve_simulation"
+    assert attributes["database_failed_attempt"] == 1
     assert isinstance(error, OperationalError)
 
 

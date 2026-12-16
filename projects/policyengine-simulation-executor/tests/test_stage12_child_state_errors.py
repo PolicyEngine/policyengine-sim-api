@@ -395,7 +395,7 @@ def test_a_segment_failure_is_reported_exactly_once(caplog) -> None:
     assert (kind, message) == ("log", "Stage 12 execution failed")
     assert reported_error is segment_error
     assert attributes == {
-        "stage12_failure_scope": "segment_call",
+        "failure_scope": "segment_call",
         "simulation_role": "baseline",
         "evaluation_id": str(EVALUATION_ID),
         "simulation_execution_id": str(BASELINE_ID),

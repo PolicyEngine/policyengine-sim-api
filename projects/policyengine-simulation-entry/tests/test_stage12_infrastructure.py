@@ -48,9 +48,9 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
     sync_result = _run_bash("-n", str(SYNC_SCRIPT))
     assert sync_result.returncode == 0, sync_result.stderr
     source = SCRIPT.read_text(encoding="utf-8")
-    assert "STAGE12_ENVIRONMENT" in source
-    assert "STAGE12_ARTIFACT_BUCKET" in source
-    assert "STAGE12_CACHE_BUCKET" in source
+    assert "DEPLOYMENT_ENVIRONMENT" in source
+    assert "V2_RUN_INPUT_BUCKET" in source
+    assert "V2_PREBUILT_CACHE_BUCKET" in source
     assert "V2_SIMULATION_OUTPUT_BUCKET" in source
     assert (
         "Pre-provisioned Stage 12 database, secret, report storage, simulation "
@@ -71,7 +71,7 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
     assert "add-iam-policy-binding" not in source
     assert "storage cp" in source
     assert "storage rm" in source
-    assert "stage-12-runs/_deployment-validation" in source
+    assert "run-inputs/_deployment-validation" in source
     assert "get-iam-policy" in source
     assert "STAGE12_DATABASE_ADMIN_URL" not in source
     assert "psql" not in source
@@ -80,10 +80,10 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
 
     modal_sync = SYNC_SCRIPT.read_text(encoding="utf-8")
     assert "--from-json" in modal_sync
-    assert "stage12-evaluation-runtime" in modal_sync
-    assert "stage12-evaluation-gcp-credentials" in modal_sync
+    assert "policyengine-v2-worker-buckets" in modal_sync
+    assert "policyengine-v2-worker-gcp-credentials" in modal_sync
     assert "STAGE12_DATABASE_URL:" in modal_sync
-    assert "STAGE12_CACHE_BUCKET:" in modal_sync
+    assert "V2_PREBUILT_CACHE_BUCKET:" in modal_sync
     assert "V2_SIMULATION_OUTPUT_BUCKET:" in modal_sync
     assert "GOOGLE_APPLICATION_CREDENTIALS_JSON:" in modal_sync
 
@@ -91,7 +91,7 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
 def test_infrastructure_validation_rejects_missing_configuration() -> None:
     result = _run_bash(str(SCRIPT), env={})
     assert result.returncode != 0
-    assert "STAGE12_ENVIRONMENT is required" in result.stderr
+    assert "DEPLOYMENT_ENVIRONMENT is required" in result.stderr
 
 
 def test_storage_validation_checks_runtime_and_deployment_credentials() -> None:
@@ -108,14 +108,14 @@ def test_storage_validation_checks_runtime_and_deployment_credentials() -> None:
         assert f"-u {inherited_variable}" in helper
 
     assert "runtime_gcloud auth activate-service-account" in source
-    modal_account = '--account="${STAGE12_MODAL_SERVICE_ACCOUNT}"'
+    modal_account = '--account="${V2_WORKER_SERVICE_ACCOUNT}"'
     assert source.count(f"runtime_gcloud {modal_account} storage cp") == 7
     assert source.count(f"runtime_gcloud {modal_account} storage rm") == 6
     assert (
         'gcloud storage cp \\\n  "${cache_canary_object}" '
         '"${canary_download_file}" --quiet'
     ) in source
-    assert "gs://${STAGE12_CACHE_BUCKET}/_deployment-validation" in source
+    assert "gs://${V2_PREBUILT_CACHE_BUCKET}/_deployment-validation" in source
     assert (
         "gs://${V2_SIMULATION_OUTPUT_BUCKET}/simulation-runs/_deployment-validation"
         in source
@@ -128,7 +128,7 @@ def test_storage_validation_checks_runtime_and_deployment_credentials() -> None:
 def test_modal_secret_sync_rejects_missing_configuration() -> None:
     result = _run_bash(str(SYNC_SCRIPT), "staging", env={})
     assert result.returncode != 0
-    assert "STAGE12_GCP_PROJECT_ID is required" in result.stderr
+    assert "GCP_PROJECT_ID is required" in result.stderr
 
 
 def test_infrastructure_validation_installs_its_locked_dependencies() -> None:
@@ -161,10 +161,10 @@ CREDENTIALS = json.dumps(
     {"type": "service_account", "client_email": MODAL_SERVICE_ACCOUNT}
 )
 SECRET_NAMES = {
-    "STAGE12_MODAL_TOKEN_ID_SECRET_NAME": "modal-token-id",
-    "STAGE12_MODAL_TOKEN_SECRET_SECRET_NAME": "modal-token-secret",
+    "MODAL_TOKEN_ID_SECRET_NAME": "modal-token-id",
+    "MODAL_TOKEN_SECRET_SECRET_NAME": "modal-token-secret",
     "STAGE12_DATABASE_URL_SECRET_NAME": "stage12-staging-database-url",
-    "STAGE12_GCP_CREDENTIALS_SECRET_NAME": "stage12-staging-modal-gcp-credentials",
+    "V2_WORKER_GCP_CREDENTIALS_SECRET_NAME": "stage12-staging-modal-gcp-credentials",
 }
 
 # Stands in for gcloud: Secret Manager values come from a JSON file, and
@@ -249,7 +249,7 @@ def _fake_command_environment(tmp_path: Path) -> dict[str, str]:
         json.dumps(
             {
                 SECRET_NAMES["STAGE12_DATABASE_URL_SECRET_NAME"]: f"{DATABASE_URL}\n",
-                SECRET_NAMES["STAGE12_GCP_CREDENTIALS_SECRET_NAME"]: CREDENTIALS,
+                SECRET_NAMES["V2_WORKER_GCP_CREDENTIALS_SECRET_NAME"]: CREDENTIALS,
             }
         ),
         encoding="utf-8",
@@ -266,9 +266,9 @@ def _fake_command_environment(tmp_path: Path) -> dict[str, str]:
         "FAKE_SECRET_ACCESSORS": (
             f"{ENTRYPOINT_SERVICE_ACCOUNT} {DEPLOY_SERVICE_ACCOUNT}"
         ),
-        "STAGE12_GCP_PROJECT_ID": PROJECT_ID,
-        "STAGE12_ARTIFACT_BUCKET": ARTIFACT_BUCKET,
-        "STAGE12_CACHE_BUCKET": CACHE_BUCKET,
+        "GCP_PROJECT_ID": PROJECT_ID,
+        "V2_RUN_INPUT_BUCKET": ARTIFACT_BUCKET,
+        "V2_PREBUILT_CACHE_BUCKET": CACHE_BUCKET,
         "V2_SIMULATION_OUTPUT_BUCKET": OUTPUT_BUCKET,
         **SECRET_NAMES,
     }
@@ -277,10 +277,10 @@ def _fake_command_environment(tmp_path: Path) -> dict[str, str]:
 def _validation_environment(tmp_path: Path) -> dict[str, str]:
     return {
         **_fake_command_environment(tmp_path),
-        "STAGE12_ENVIRONMENT": "staging",
-        "STAGE12_ENTRYPOINT_SERVICE_ACCOUNT": ENTRYPOINT_SERVICE_ACCOUNT,
-        "STAGE12_DEPLOY_SERVICE_ACCOUNT": DEPLOY_SERVICE_ACCOUNT,
-        "STAGE12_MODAL_SERVICE_ACCOUNT": MODAL_SERVICE_ACCOUNT,
+        "DEPLOYMENT_ENVIRONMENT": "staging",
+        "ENTRYPOINT_SERVICE_ACCOUNT": ENTRYPOINT_SERVICE_ACCOUNT,
+        "DEPLOY_SERVICE_ACCOUNT": DEPLOY_SERVICE_ACCOUNT,
+        "V2_WORKER_SERVICE_ACCOUNT": MODAL_SERVICE_ACCOUNT,
     }
 
 
@@ -335,7 +335,7 @@ def test_infrastructure_validation_writes_a_canary_to_the_output_bucket(
         ),
         (
             ARTIFACT_BUCKET,
-            "V2_SIMULATION_OUTPUT_BUCKET must differ from STAGE12_ARTIFACT_BUCKET",
+            "V2_SIMULATION_OUTPUT_BUCKET must differ from V2_RUN_INPUT_BUCKET",
         ),
     ],
 )
@@ -375,16 +375,16 @@ def test_modal_secret_sync_gives_workers_the_simulation_output_bucket(
     assert result.returncode == 0, result.stderr
     secrets = tmp_path / "modal-secrets"
     runtime = json.loads(
-        (secrets / "stage12-evaluation-runtime.json").read_text(encoding="utf-8")
+        (secrets / "policyengine-v2-worker-buckets.json").read_text(encoding="utf-8")
     )
     assert runtime == {
         "STAGE12_DATABASE_URL": DATABASE_URL,
-        "STAGE12_ARTIFACT_BUCKET": ARTIFACT_BUCKET,
-        "STAGE12_CACHE_BUCKET": CACHE_BUCKET,
+        "V2_RUN_INPUT_BUCKET": ARTIFACT_BUCKET,
+        "V2_PREBUILT_CACHE_BUCKET": CACHE_BUCKET,
         "V2_SIMULATION_OUTPUT_BUCKET": OUTPUT_BUCKET,
     }
     credentials = json.loads(
-        (secrets / "stage12-evaluation-gcp-credentials.json").read_text(
+        (secrets / "policyengine-v2-worker-gcp-credentials.json").read_text(
             encoding="utf-8"
         )
     )

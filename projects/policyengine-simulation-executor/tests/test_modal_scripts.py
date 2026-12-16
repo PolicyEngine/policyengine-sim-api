@@ -935,7 +935,7 @@ class TestStage12CachePrecompute:
             "UV_FAKE_LOG": str(log_path),
             "UV_FAKE_OUTPUT": output,
             "GITHUB_OUTPUT": str(github_output),
-            "STAGE12_CACHE_BUCKET": "policyengine-stage12-cache-staging",
+            "V2_PREBUILT_CACHE_BUCKET": "policyengine-stage12-cache-staging",
         }
         result = subprocess.run(
             ["bash", str(self.script), "staging", *args],
@@ -976,7 +976,7 @@ class TestStage12CachePrecompute:
     def test_rejects_an_invalid_digest(self, tmp_path):
         result, calls, emitted = self._run_with_fake_uv(
             tmp_path,
-            "STAGE12_CACHE_MANIFEST_DIGEST=not-a-digest",
+            "PREBUILT_US_CACHE_MANIFEST_DIGEST=not-a-digest",
         )
 
         assert result.returncode != 0
@@ -1009,7 +1009,7 @@ class TestStage12CachePrecompute:
         digest = "b" * 64
 
         result, calls, emitted = self._run_with_fake_uv(
-            tmp_path, f"STAGE12_CACHE_MANIFEST_DIGEST={digest}", "uk"
+            tmp_path, f"PREBUILT_US_CACHE_MANIFEST_DIGEST={digest}", "uk"
         )
 
         assert result.returncode == 0, result.stderr
@@ -1021,7 +1021,7 @@ class TestStage12CachePrecompute:
 
     def test_stage12_cache_precompute_refuses_an_unknown_country(self, tmp_path):
         result, calls, emitted = self._run_with_fake_uv(
-            tmp_path, "STAGE12_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
+            tmp_path, "PREBUILT_US_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
         )
 
         assert result.returncode != 0
@@ -1055,10 +1055,10 @@ class TestStage12CachePrecompute:
         for variable in (
             "MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}",
             "MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}",
-            "STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}",
+            "V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}",
         ):
             assert variable in uk_cache
-        assert f"STAGE12_UK_CACHE_MANIFEST_DIGEST: {uk_digest}" in step("modal deploy")
+        assert f"PREBUILT_UK_CACHE_MANIFEST_DIGEST: {uk_digest}" in step("modal deploy")
         assert (
             step("id: validation")
             .rstrip()
@@ -1102,7 +1102,7 @@ class TestStage12CachePrecompute:
             "run --frozen python -m src.modal.utils.validate_v2_worker_release "
             f"--environment staging --cache-manifest-sha256 {'c' * 64} "
             f"--uk-cache-manifest-sha256 {'d' * 64} "
-            f"--output {tmp_path}/stage12-worker-validation.json"
+            f"--output {tmp_path}/v2-worker-validation.json"
         )
 
 

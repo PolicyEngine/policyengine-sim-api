@@ -409,8 +409,8 @@ def test_the_v2_client_check_comes_before_the_cache_manifest_is_read(
 ) -> None:
     install_fake_modal(monkeypatch)
     monkeypatch.setattr(sys.modules["modal"], "__version__", "1.6.3")
-    monkeypatch.setenv("STAGE12_CACHE_BUCKET", "cache-bucket")
-    monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", "a" * 64)
+    monkeypatch.setenv("V2_PREBUILT_CACHE_BUCKET", "cache-bucket")
+    monkeypatch.setenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", "a" * 64)
     manifest_reads: list[str] = []
 
     class RecordingCacheStore:

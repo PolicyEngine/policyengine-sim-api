@@ -96,8 +96,8 @@ from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
 
 BUCKET = "bucket-uk"
 YEARS = (2026, 2027, 2028)
-BASELINE_FILENAME = re.compile(r"^stage12-bl1-[0-9a-f]{16}\.h5$")
-UK_DIGEST_VARIABLE = "STAGE12_UK_CACHE_MANIFEST_DIGEST"
+BASELINE_FILENAME = re.compile(r"^baseline-1-[0-9a-f]{16}\.h5$")
+UK_DIGEST_VARIABLE = "PREBUILT_UK_CACHE_MANIFEST_DIGEST"
 NATIONS_GROUP = ["country/england", "country/wales"]
 
 
@@ -291,7 +291,7 @@ class TestUkPlan:
 
         payload = precompute.build_manifest(plan, store).canonical_payload()
 
-        assert payload["schema"] == "stage12-mf1"
+        assert payload["schema"] == "manifest-1"
         assert payload["country"] == UK
         assert payload["years"] == list(YEARS)
         assert len(payload["artifacts"]) == 12
@@ -555,9 +555,9 @@ class TestUkImage:
         sys.modules.pop("src.modal.v2_images", None)
         v2_images = importlib.import_module("src.modal.v2_images")
         monkeypatch.setattr(v2_images, "RESOLVED_BUNDLE", uk_inputs.stage12_bundle)
-        monkeypatch.setenv("STAGE12_CACHE_BUCKET", BUCKET)
+        monkeypatch.setenv("V2_PREBUILT_CACHE_BUCKET", BUCKET)
         monkeypatch.setenv(UK_DIGEST_VARIABLE, digest)
-        monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", "0" * 64)
+        monkeypatch.setenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", "0" * 64)
 
         try:
             inputs = outcome_of(lambda: v2_images._deploy_time_cache_inputs(UK))

@@ -128,7 +128,7 @@ def test_cache_writer_and_reader_share_full_identity() -> None:
 
     assert reader == writer
     assert reader is not None
-    assert reader.simulation_id.startswith("stage12-bl1-")
+    assert reader.simulation_id.startswith("baseline-1-")
     # Named as .py's Simulation.storage_id names the file it saves and loads.
     assert reader.filename == (
         f"{reader.simulation_id}-spm-{canonical_digest(SPM_SELECTION)}.h5"
@@ -295,7 +295,7 @@ def test_only_a_state_region_group_with_a_scope_cache_key_qualifies(
 
 def _cached_model() -> Stage12CachedSimulation:
     model = Stage12CachedSimulation.model_construct(
-        id="stage12-bl1-test",
+        id="baseline-1-test",
         output_dataset=None,
         dataset=SimpleNamespace(year=2026),
         tax_benefit_model_version=None,

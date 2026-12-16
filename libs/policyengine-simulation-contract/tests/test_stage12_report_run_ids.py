@@ -31,7 +31,7 @@ def _context_fields(**overrides: Any) -> dict[str, Any]:
         "simulation_callable": "run_single_simulation_us",
         "version_manifest_sha256": "a" * 64,
         "bundle_manifest_sha256": "b" * 64,
-        "artifact_prefix": "stage-12-runs/staging/2026/11/report",
+        "artifact_prefix": "run-inputs/staging/2026/11/report",
         "created_at": NOW,
         "retention_expires_at": NOW + timedelta(days=30),
         **overrides,
@@ -104,13 +104,12 @@ def test_one_simulation_run_may_be_both_the_baseline_and_the_reform() -> None:
     assert not _run_ids().names_one_simulation_run
 
 
-def test_a_shadow_comparison_run_cannot_record_report_runs() -> None:
-    with pytest.raises(ValidationError, match="production function call"):
+def test_a_context_naming_a_production_function_call_is_refused() -> None:
+    # The comparison with production calls is gone, so nothing sends the
+    # field, and a context that names one is refused like any unknown field.
+    with pytest.raises(ValidationError, match="production_function_call_id"):
         Stage12InvocationContext(
-            **_context_fields(
-                production_function_call_id="fc-production",
-                report_run=_run_ids().model_dump(mode="json"),
-            )
+            **_context_fields(production_function_call_id="fc-production")
         )
 
 
@@ -194,24 +193,4 @@ def test_a_context_naming_a_cliff_result_names_no_run(named_run) -> None:
     with pytest.raises(ValidationError, match="one of a report run, a simulation run"):
         Stage12InvocationContext(
             **_context_fields(cliff_result_id=str(CLIFF_RESULT_ID), **named_run)
-        )
-
-
-def test_a_shadow_comparison_run_cannot_record_a_cliff_result() -> None:
-    with pytest.raises(ValidationError, match="production function call"):
-        Stage12InvocationContext(
-            **_context_fields(
-                production_function_call_id="fc-production",
-                cliff_result_id=str(CLIFF_RESULT_ID),
-            )
-        )
-
-
-def test_a_shadow_comparison_run_cannot_record_a_simulation_run() -> None:
-    with pytest.raises(ValidationError, match="production function call"):
-        Stage12InvocationContext(
-            **_context_fields(
-                production_function_call_id="fc-production",
-                simulation_run_id=str(BASELINE_RUN_ID),
-            )
         )

@@ -542,7 +542,7 @@ def _expected_context(evaluation_id, **overrides) -> dict:
         "simulation_callable": "run_single_simulation_us",
         "version_manifest_sha256": "c" * 64,
         "bundle_manifest_sha256": "b" * 64,
-        "artifact_prefix": f"stage-12-runs/staging/2026/09/{evaluation_id}",
+        "artifact_prefix": f"run-inputs/staging/2026/09/{evaluation_id}",
         "production_function_call_id": "job-1",
         "created_at": "2026-09-22T12:30:00+00:00",
         "retention_expires_at": "2026-10-22T12:30:00+00:00",
@@ -594,11 +594,11 @@ def test_automatic_dispatch_sends_the_complete_coordinator_call() -> None:
     }
     assert backend._manifest_loader.resolved_versions == [None]
     backend._runtime.span.assert_called_once_with(
-        "stage12_entry_dispatch",
+        "v2_economy_entry_dispatch",
         attributes={
             "evaluation_id": evaluation_id,
             "execution_mode": "shadow",
-            "runner_name": "stage12",
+            "runner_name": "v2",
         },
     )
     backend._runtime.event.assert_called_once_with(
@@ -648,11 +648,11 @@ def test_temporary_submission_returns_the_complete_acknowledged_parent() -> None
         started_at="2026-09-22T12:30:00Z",
     )
     backend._runtime.span.assert_called_once_with(
-        "stage12_entry_dispatch",
+        "v2_economy_entry_dispatch",
         attributes={
             "evaluation_id": str(TEMPORARY_EVALUATION_ID),
             "execution_mode": "authoritative",
-            "runner_name": "stage12",
+            "runner_name": "v2",
         },
     )
 

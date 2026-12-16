@@ -665,9 +665,7 @@ def test_a_report_run_reads_its_workers_outputs_from_the_simulation_output_bucke
 def test_a_report_run_coordinator_without_an_output_bucket_fails_before_its_claim(
     monkeypatch,
 ) -> None:
-    monkeypatch.setenv(
-        "STAGE12_ARTIFACT_BUCKET", "policyengine-stage12-staging-artifacts"
-    )
+    monkeypatch.setenv("V2_RUN_INPUT_BUCKET", "policyengine-stage12-staging-artifacts")
     monkeypatch.delenv("V2_SIMULATION_OUTPUT_BUCKET", raising=False)
     # Every bucket the coordinator opens is in memory, so it never reaches GCP.
     monkeypatch.setattr(

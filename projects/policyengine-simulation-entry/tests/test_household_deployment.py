@@ -98,7 +98,7 @@ def test_without_stage12_no_stage12_setting_is_deployed(tmp_path):
     assert not {
         "STAGE12_V2_MANIFEST_NAME",
         "STAGE12_V2_MANIFEST_ENVIRONMENT",
-        "STAGE12_ARTIFACT_BUCKET",
+        "V2_RUN_INPUT_BUCKET",
     } & set(runtime_environment)
     assert not any(
         secret.startswith("STAGE12_DATABASE_URL=") for secret in _secrets(environment)

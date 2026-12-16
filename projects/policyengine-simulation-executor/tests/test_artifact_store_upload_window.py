@@ -41,7 +41,7 @@ from policyengine_simulation_executor.stage12_timeouts import (
 from requests.structures import CaseInsensitiveDict
 
 BUCKET_NAME = "stage12-artifacts"
-OUTPUT_PATH = "stage-12-runs/production/2026/11/evaluation/simulations/reform.parquet"
+OUTPUT_PATH = "run-inputs/production/2026/11/evaluation/simulations/reform.parquet"
 PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 RESUMABLE_SESSION_URL = "https://storage.simulated/upload/session?upload_id=1"
 

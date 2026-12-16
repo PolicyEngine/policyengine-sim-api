@@ -235,13 +235,13 @@ def test_stage12_state_and_district_runs_read_their_states_baked_folder(
         monkeypatch,
         region=RegionResolution(code=region_code, state_code="UT"),
         selection=_regional_selection(),
-        baked_folder="/opt/policyengine/stage12-data/state-datasets/acs/UT",
+        baked_folder="/opt/policyengine/v2-data/state-datasets/acs/UT",
     )
 
     assert loaded.loads == [
         {
             "selection": _regional_selection(),
-            "data_folder": "/opt/policyengine/stage12-data/state-datasets/acs/UT",
+            "data_folder": "/opt/policyengine/v2-data/state-datasets/acs/UT",
         }
     ]
     assert loaded.lookups == [

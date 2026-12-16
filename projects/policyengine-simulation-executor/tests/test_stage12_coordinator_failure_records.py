@@ -68,14 +68,14 @@ def test_coordinator_reports_failure_before_an_unwritable_failure_record() -> No
     assert error.value.__cause__ is None
     original_report, failure_write, persistence_report = ordered_events
     assert original_report[1][1] == {
-        "stage12_failure_scope": "report_coordination",
+        "failure_scope": "report_coordination",
         "evaluation_id": str(EVALUATION_ID),
         "correlation_id": summary_correlation_id(failure_write[1]),
     }
     assert original_report[1][2] is aggregation_error
     assert failure_write[0] == "failure_write"
     assert summary_failure_cause(failure_write[1]) == (
-        "ValueError in stage12_aggregation: aggregate failed validation"
+        "ValueError in v2_economy_aggregation: aggregate failed validation"
     )
     assert isinstance(persistence_report[1][2], OperationalError)
     assert store.parent.status is ComparisonRunLifecycleStatus.RUNNING
@@ -117,7 +117,7 @@ def test_coordinator_reports_a_child_failure_once_when_its_record_is_unwritable(
     ]
     assert [report[1] for report in failure_reports] == [
         {
-            "stage12_failure_scope": "child_wait",
+            "failure_scope": "child_wait",
             "simulation_role": "baseline",
             "evaluation_id": str(EVALUATION_ID),
             "simulation_execution_id": str(BASELINE_ID),
@@ -130,7 +130,7 @@ def test_coordinator_reports_a_child_failure_once_when_its_record_is_unwritable(
     assert store.parent.status is ComparisonRunLifecycleStatus.FAILED
     assert store.parent.error_code == "simulation_invocation_failed"
     assert summary_failure_cause(store.parent.error_summary) == (
-        "RuntimeError in stage12_child_wait (baseline): child calculation failed"
+        "RuntimeError in v2_economy_child_wait (baseline): child calculation failed"
     )
 
 
@@ -163,7 +163,7 @@ def test_coordinator_reports_a_child_dispatch_failure_once() -> None:
     assert [(attributes, error) for _message, attributes, error in failure_reports] == [
         (
             {
-                "stage12_failure_scope": "child_dispatch",
+                "failure_scope": "child_dispatch",
                 "simulation_role": "baseline",
                 "evaluation_id": str(EVALUATION_ID),
                 "simulation_execution_id": str(BASELINE_ID),
@@ -176,7 +176,7 @@ def test_coordinator_reports_a_child_dispatch_failure_once() -> None:
     assert baseline_child.status is ComparisonRunLifecycleStatus.FAILED
     assert baseline_child.error_code == "simulation_dispatch_failed"
     assert summary_failure_cause(baseline_child.error_summary) == (
-        "ConnectionError in stage12_child_dispatch (baseline): "
+        "ConnectionError in v2_economy_child_dispatch (baseline): "
         "Modal refused the dispatch"
     )
     assert store.parent.status is ComparisonRunLifecycleStatus.FAILED
@@ -211,7 +211,7 @@ def test_coordinator_records_a_redacted_dispatch_failure_cause() -> None:
     assert failed_child.status is ComparisonRunLifecycleStatus.FAILED
     assert failed_child.error_code == "simulation_dispatch_failed"
     assert summary_failure_cause(failed_child.error_summary) == (
-        "ConnectionError in stage12_child_dispatch (baseline): "
+        "ConnectionError in v2_economy_child_dispatch (baseline): "
         "Modal rejected the call with token=[REDACTED]"
     )
     assert store.parent.error_code == "simulation_dispatch_failed"
@@ -387,7 +387,7 @@ def test_closed_wait_window_is_reported_before_its_failure_records() -> None:
     event_kind, (message, attributes, reported_error) = original_report
     assert event_kind == "telemetry"
     assert message == "Stage 12 execution failed"
-    assert attributes == {"stage12_failure_scope": "child_wait_timeout"}
+    assert attributes == {"failure_scope": "child_wait_timeout"}
     assert reported_error.detail.error_code == "simulation_wait_timeout"
     # Both cancellation records and the report record were attempted after
     # the closed window had already been reported.

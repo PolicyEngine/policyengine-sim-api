@@ -64,7 +64,7 @@ def test_coordinator_never_writes_partial_aggregate_when_a_child_fails() -> None
     assert artifacts.aggregate_writes == []
     assert store.parent.status is ComparisonRunLifecycleStatus.FAILED
     assert summary_failure_cause(store.parent.error_summary) == (
-        "RuntimeError in stage12_child_wait (reform): child calculation failed"
+        "RuntimeError in v2_economy_child_wait (reform): child calculation failed"
     )
     failed_child = store.children[REFORM_ID]
     assert failed_child.status is ComparisonRunLifecycleStatus.FAILED
@@ -329,7 +329,8 @@ def test_coordinator_records_failure_when_child_persistence_fails() -> None:
     assert store.parent.status is ComparisonRunLifecycleStatus.FAILED
     assert store.parent.error_code == "report_coordination_failed"
     assert summary_failure_cause(store.parent.error_summary) == (
-        "RuntimeError in stage12_child_state_create: database rejected the child record"
+        "RuntimeError in v2_economy_child_state_create: "
+        "database rejected the child record"
     )
 
 
@@ -392,7 +393,7 @@ class WorkerRecordedFailureInvoker:
 def test_coordinator_keeps_the_cause_recorded_by_a_failed_worker() -> None:
     store = FakeStore()
     worker_summary = (
-        "ValueError in stage12_calculation (baseline): "
+        "ValueError in v2_economy_calculation (baseline): "
         "Variable 'country' not found in household data "
         "(correlation_id=0123456789abcdef0123456789abcdef)"
     )
@@ -443,7 +444,7 @@ def test_coordinator_names_the_stage_that_rejected_the_aggregate() -> None:
         )
 
     assert summary_failure_cause(store.parent.error_summary) == (
-        "ValidationError in stage12_aggregate_artifact_write: "
+        "ValidationError in v2_economy_aggregate_artifact_write: "
         "1 validation error for SPMComparisonProvenance: "
         "Input should be a valid dictionary or instance "
         "of SPMComparisonProvenance [model_type]"

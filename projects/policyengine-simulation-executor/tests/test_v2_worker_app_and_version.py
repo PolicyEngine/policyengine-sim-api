@@ -26,9 +26,9 @@ WORKER_RESULT = {"ok": True}
 # Each worker with the service name its records carry today; existing queries
 # select the workers' records by these names.
 WORKER_SERVICE_NAMES = {
-    "run_single_simulation_us": "policyengine-stage12-us-worker",
-    "run_single_simulation_uk": "policyengine-stage12-uk-worker",
-    "run_single_simulation_segment_us": "policyengine-stage12-us-segment-worker",
+    "run_single_simulation_us": "policyengine-v2-economy-us-worker",
+    "run_single_simulation_uk": "policyengine-v2-economy-uk-worker",
+    "run_single_simulation_segment_us": "policyengine-v2-economy-us-segment-worker",
 }
 
 

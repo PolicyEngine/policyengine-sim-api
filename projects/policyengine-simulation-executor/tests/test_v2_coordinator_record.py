@@ -179,7 +179,7 @@ def test_the_coordinator_call_names_its_app_and_py_version(v2_app, monkeypatch):
     # The .py version installed in the coordinator's image, as the workers'.
     assert identity.get("service_version") == importlib.metadata.version("policyengine")
     # The service name stays the coordinator's, as existing queries expect.
-    assert identity["service_name"] == "policyengine-stage12-coordinator"
+    assert identity["service_name"] == "policyengine-v2-economy-coordinator"
     assert attributes.get("modal_app_name") == v2_app.APP_NAME
 
 
@@ -200,7 +200,7 @@ def test_the_coordinator_record_names_the_reports_country_region_year_and_scope(
     # A report on a region's own dataset names no breakdown, as API v1's do.
     assert "breakdown" not in attributes
     # The attributes the record named before stay as they were.
-    assert attributes["runner_name"] == "stage12"
+    assert attributes["runner_name"] == "v2"
     assert attributes["execution_mode"] == "authoritative"
     assert attributes["database_row_id"] == str(REPORT_RUN_ID)
 
@@ -260,7 +260,7 @@ def test_a_request_that_cannot_be_read_still_runs_naming_none_of_them(
 
     assert result == COORDINATOR_RESULT
     assert not set(REPORT_ATTRIBUTE_NAMES) & set(attributes)
-    assert attributes["runner_name"] == "stage12"
+    assert attributes["runner_name"] == "v2"
 
 
 def test_a_local_area_check_that_fails_still_runs_naming_no_breakdown(

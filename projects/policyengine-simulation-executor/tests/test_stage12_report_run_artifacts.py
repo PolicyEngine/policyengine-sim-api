@@ -11,7 +11,7 @@ from policyengine_simulation_executor.stage12_artifacts import Stage12ArtifactSt
 from stage12_fake_stores import simulation_frames
 from stage12_runtime_support import aggregate_payload, planned_simulation
 
-PREFIX = "stage-12-runs/staging/2026/11/report-run"
+PREFIX = "run-inputs/staging/2026/11/report-run"
 
 
 def _store(*, content_addressed: bool = True) -> Stage12ArtifactStore:

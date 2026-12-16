@@ -172,7 +172,7 @@ def test_v2_app_name_and_images_are_separate_and_bundle_derived(monkeypatch) -> 
     assert "--no-packages" in us_command
     assert "uvx" not in us_command
     assert "--venv" not in us_command
-    assert module.gcp_secret["args"] == ("stage12-evaluation-gcp-credentials",)
+    assert module.gcp_secret["args"] == ("policyengine-v2-worker-gcp-credentials",)
     assert module.hf_secret == {
         "args": ("pe-uk-private-hf-read-token",),
         "kwargs": {"required_keys": ["HUGGING_FACE_TOKEN"]},
@@ -304,8 +304,8 @@ def test_v2_static_runtime_file_smoke_checks_the_routed_area_dataset(
     _load(monkeypatch)
     sys.modules.pop("src.modal.v2_static_runtime_files_smoke", None)
     smoke = importlib.import_module("src.modal.v2_static_runtime_files_smoke")
-    installed = "/opt/policyengine/stage12-data/microcosm_uk_2024_25.h5"
-    routed = "/opt/policyengine/stage12-data/microcosm_uk_2024_25_dense.h5"
+    installed = "/opt/policyengine/v2-data/microcosm_uk_2024_25.h5"
+    routed = "/opt/policyengine/v2-data/microcosm_uk_2024_25_dense.h5"
     checked: list[str] = []
     monkeypatch.setattr(
         smoke, "resolve_local_bundle_dataset_path", lambda _country, _data: installed
@@ -640,7 +640,7 @@ def test_household_functions_run_without_datasets_with_only_the_database_secret(
         for name, value in call[1].items()
     }
     assert "POLICYENGINE_DATA_FOLDER" not in environment
-    assert "STAGE12_CACHE_MANIFEST_DIGEST" not in environment
+    assert "PREBUILT_US_CACHE_MANIFEST_DIGEST" not in environment
     assert "OTEL_TRACES_EXPORTER" in environment
     local_source = next(
         call for call in image_calls if call[0] == "add_local_python_source"
@@ -1130,7 +1130,7 @@ def test_stage12_functions_record_a_preemption_at_warning(
 
 def test_external_package_values_are_assertions_only(monkeypatch) -> None:
     install_fake_modal(monkeypatch)
-    monkeypatch.setenv("STAGE12_EXPECT_US_VERSION", "not-the-bundled-version")
+    monkeypatch.setenv("EXPECTED_US_VERSION", "not-the-bundled-version")
     # src/modal/v2_images.py checks them, next to the bundle it resolves.
     sys.modules.pop("src.modal.v2_images", None)
     sys.modules.pop("src.modal.v2_app", None)

@@ -62,7 +62,7 @@ def test_single_worker_exposes_only_a_bounded_failure() -> None:
     assert child.status is ComparisonRunLifecycleStatus.FAILED
     assert child.error_code == "simulation_execution_failed"
     assert summary_failure_cause(child.error_summary) == (
-        "RuntimeError in stage12_calculation (baseline): "
+        "RuntimeError in v2_economy_calculation (baseline): "
         "country package calculation failed"
     )
 
@@ -92,7 +92,7 @@ def test_single_worker_persists_and_records_a_redacted_cause() -> None:
 
     child = store.children[simulation.simulation_execution_id]
     assert summary_failure_cause(child.error_summary) == (
-        "RuntimeError in stage12_calculation (baseline): "
+        "RuntimeError in v2_economy_calculation (baseline): "
         "could not reach postgresql://[REDACTED]@db.example/postgres"
     )
     assert "database-secret" not in child.error_summary
@@ -125,7 +125,8 @@ def test_single_worker_names_the_failing_artifact_write_stage() -> None:
     assert summary_failure_cause(
         store.children[simulation.simulation_execution_id].error_summary
     ) == (
-        "OSError in stage12_simulation_artifact_write (baseline): bucket write rejected"
+        "OSError in v2_economy_simulation_artifact_write (baseline): "
+        "bucket write rejected"
     )
 
 
@@ -251,7 +252,7 @@ def test_single_worker_reports_failure_before_an_unwritable_failure_record() -> 
     _message, attributes, reported_error = original_report[1]
     assert reported_error is calculation_error
     assert attributes == {
-        "stage12_failure_scope": "simulation_execution",
+        "failure_scope": "simulation_execution",
         "simulation_role": "baseline",
         "evaluation_id": str(EVALUATION_ID),
         "simulation_execution_id": str(BASELINE_ID),
@@ -259,7 +260,7 @@ def test_single_worker_reports_failure_before_an_unwritable_failure_record() -> 
     }
     assert failure_write[0] == "failure_write"
     assert summary_failure_cause(failure_write[1]) == (
-        "ValueError in stage12_calculation (baseline): "
+        "ValueError in v2_economy_calculation (baseline): "
         "country column missing from household data"
     )
     assert persistence_report[0] == "telemetry"

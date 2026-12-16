@@ -859,9 +859,7 @@ def test_two_report_runs_reusing_one_succeeded_run_at_once_leave_it_unchanged() 
                 baseline_simulation_run_id=BASELINE_RUN_ID,
                 reform_simulation_run_id=SECOND_REFORM_RUN_ID,
             ),
-            "artifact_prefix": (
-                f"stage-12-runs/staging/2026/09/{SECOND_REPORT_RUN_ID}"
-            ),
+            "artifact_prefix": (f"run-inputs/staging/2026/09/{SECOND_REPORT_RUN_ID}"),
         }
     )
     first_report = report_run_input()

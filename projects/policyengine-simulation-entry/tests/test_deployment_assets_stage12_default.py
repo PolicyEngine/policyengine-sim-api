@@ -168,8 +168,7 @@ def test_the_default_job_moves_keeps_checks_and_restores_in_order():
     keep = _step(default, "Keep the v2 default plan")
     assert keep["uses"].startswith("actions/upload-artifact@")
     assert keep["with"]["name"] == (
-        "stage12-v2-default-plan-${{ inputs.release_environment }}-"
-        "${{ github.run_attempt }}"
+        "v2-default-plan-${{ inputs.release_environment }}-${{ github.run_attempt }}"
     )
     # Kept whenever the move ran, including a move that stopped part-way, so
     # an operator still has the plan if the restore step fails too. A move
@@ -177,9 +176,9 @@ def test_the_default_job_moves_keeps_checks_and_restores_in_order():
     assert keep["if"] == "${{ always() && steps.move.outcome != 'skipped' }}"
     assert keep["with"]["if-no-files-found"] == "ignore"
     # The file the move script writes and the verify and restore scripts read.
-    assert keep["with"]["path"] == "${{ runner.temp }}/stage12-v2-default/plan.json"
+    assert keep["with"]["path"] == "${{ runner.temp }}/v2-default/plan.json"
     for script in ("move", "verify", "restore"):
-        assert '"${RUNNER_TEMP}/stage12-v2-default' in (
+        assert '"${RUNNER_TEMP}/v2-default' in (
             REPOSITORY_ROOT / ".github" / "scripts" / f"stage12-v2-default-{script}.sh"
         ).read_text(encoding="utf-8")
     # A failed step fails the job, which runs the restore and fails the

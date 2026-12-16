@@ -11,10 +11,10 @@ import pandas as pd
 import pytest
 from policyengine_simulation_contract.stage12_execution import SimulationRole
 from policyengine_simulation_executor.stage12_runtime import (
+    RunCancelledError,
+    RunExecutionError,
     SegmentRunnerSeams,
     SimulationCalculation,
-    Stage12CancellationError,
-    Stage12ExecutionError,
     Stage12SegmentRunner,
     build_segment_inputs,
     calculate_segment,
@@ -270,7 +270,7 @@ def test_starts_twenty_segments_and_merges_them_in_partition_order() -> None:
     assert all(context is not None for _, context in function.spawns)
     assert all(call.get_timeouts == [0] for call in function.calls)
     assert result.frames["household"]["household_id"].tolist() == list(range(20))
-    assert runtime.context["stage12_segment_count"] == 20
+    assert runtime.context["segmented_group_count"] == 20
     assert sleeps == []
 
 
@@ -300,7 +300,7 @@ def test_second_poll_error_cancels_all_started_segments() -> None:
         errors={0: [ConnectionError("first"), RuntimeError("second")]}
     )
 
-    with pytest.raises(Stage12ExecutionError) as error:
+    with pytest.raises(RunExecutionError) as error:
         runner.run()
 
     assert len(function.calls) == 20
@@ -367,7 +367,7 @@ def test_persisted_parent_cancellation_cancels_all_segments() -> None:
     checks = iter([False, False, True])
     runner.cancellation_requested = lambda: next(checks, True)
 
-    with pytest.raises(Stage12CancellationError):
+    with pytest.raises(RunCancelledError):
         runner.run()
 
     assert sleeps == [0.5]
@@ -419,7 +419,7 @@ def test_poll_error_is_raised_from_the_real_wait_span(
         runtime=real_observability_runtime,
     )
 
-    with pytest.raises(Stage12ExecutionError) as error:
+    with pytest.raises(RunExecutionError) as error:
         runner.run()
 
     assert error.value.detail.error_code == "segment_execution_failed"

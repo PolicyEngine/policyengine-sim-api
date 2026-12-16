@@ -57,7 +57,7 @@ def test_coordinator_starts_both_children_before_waiting_and_aggregates() -> Non
             "environment": "production",
             "modal_environment": "main",
             "artifact_prefix": (
-                "stage-12-runs/production/2026/09/00000000-0000-0000-0000-000000000001"
+                "run-inputs/production/2026/09/00000000-0000-0000-0000-000000000001"
             ),
         }
     )
@@ -171,16 +171,16 @@ def test_coordinator_measures_output_and_child_input_planning() -> None:
         for operation in runtime.operations
         if operation[0]
         in {
-            "stage12_coordinator_preparation",
-            "stage12_output_planning",
-            "stage12_child_input_planning",
+            "v2_economy_coordinator_preparation",
+            "v2_economy_output_planning",
+            "v2_economy_child_input_planning",
         }
     ]
     assert planning_operations == [
-        ("stage12_coordinator_preparation", {}),
-        ("stage12_output_planning", {"country": "us"}),
-        ("stage12_child_input_planning", {"simulation_role": "baseline"}),
-        ("stage12_child_input_planning", {"simulation_role": "reform"}),
+        ("v2_economy_coordinator_preparation", {}),
+        ("v2_economy_output_planning", {"country": "us"}),
+        ("v2_economy_child_input_planning", {"simulation_role": "baseline"}),
+        ("v2_economy_child_input_planning", {"simulation_role": "reform"}),
     ]
 
 
@@ -236,9 +236,9 @@ def test_coordinator_planning_operations_preserve_observability_id() -> None:
 
     records = [json.loads(line) for line in output.getvalue().splitlines()]
     planning_names = {
-        "stage12_coordinator_preparation",
-        "stage12_output_planning",
-        "stage12_child_input_planning",
+        "v2_economy_coordinator_preparation",
+        "v2_economy_output_planning",
+        "v2_economy_child_input_planning",
     }
     planning_records = [
         record for record in records if record.get("operation.name") in planning_names

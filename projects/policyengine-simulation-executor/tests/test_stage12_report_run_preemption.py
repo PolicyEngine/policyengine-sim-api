@@ -205,7 +205,7 @@ def test_an_earlier_workers_finished_run_is_not_written_when_the_report_fails() 
         )
 
     # The report failed in its aggregation, after reading the stored output.
-    assert "in stage12_aggregation" in (
+    assert "in v2_economy_aggregation" in (
         report_runs.report_runs[REPORT_RUN_ID].error_message
     )
     reform = report_runs.simulation_runs[REFORM_RUN_ID]

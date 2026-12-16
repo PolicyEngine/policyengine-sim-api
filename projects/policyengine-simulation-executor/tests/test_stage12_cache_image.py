@@ -64,7 +64,7 @@ def _manifest() -> tuple[dict, dict[str, bytes]]:
             )
     return (
         {
-            "schema": "stage12-mf1",
+            "schema": "manifest-1",
             "country": "us",
             "years": [2026, 2027, 2025],
             "partition_sha256": "p" * 64,
@@ -98,28 +98,28 @@ def _digest(manifest: dict) -> str:
 def test_fetches_and_verifies_all_cache_files(monkeypatch, tmp_path) -> None:
     manifest, payloads = _manifest()
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", "b" * 64)
-    monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", _digest(manifest))
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", "b" * 64)
+    monkeypatch.setenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", _digest(manifest))
 
     fetch_stage12_cache(
         "cache-bucket", manifest, EXPECTED_CONTENTS, client=_Client(payloads)
     )
 
     assert len(list((tmp_path / NATIONAL_FOLDER).glob("*.h5"))) == 63
-    assert (tmp_path / ".stage12-cache-manifest.json").exists()
+    assert (tmp_path / ".prebuilt-cache-manifest.json").exists()
 
 
 def test_rejects_foreign_or_corrupt_cache(monkeypatch, tmp_path) -> None:
     manifest, payloads = _manifest()
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", "different")
-    monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", _digest(manifest))
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", "different")
+    monkeypatch.setenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", _digest(manifest))
     with pytest.raises(RuntimeError, match="another installed bundle"):
         fetch_stage12_cache(
             "cache-bucket", manifest, EXPECTED_CONTENTS, client=_Client(payloads)
         )
 
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", "b" * 64)
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", "b" * 64)
     corrupt_path = manifest["artifacts"][0]["path"]
     payloads[corrupt_path] = b"corrupt"
     with pytest.raises(RuntimeError, match=r"size differs|digest differs"):
@@ -130,8 +130,8 @@ def test_rejects_foreign_or_corrupt_cache(monkeypatch, tmp_path) -> None:
 
 def _use_deployment(monkeypatch, tmp_path, manifest: dict) -> None:
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", "b" * 64)
-    monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", _digest(manifest))
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", "b" * 64)
+    monkeypatch.setenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", _digest(manifest))
 
 
 def _without_one_baseline(manifest: dict) -> None:
@@ -142,7 +142,7 @@ def _without_one_baseline(manifest: dict) -> None:
     ("change", "error", "message"),
     [
         pytest.param(
-            lambda manifest: manifest.update(schema="stage12-mf0"),
+            lambda manifest: manifest.update(schema="manifest-0"),
             RuntimeError,
             "^Stage 12 cache manifest schema is unsupported$",
             id="schema",
@@ -215,7 +215,7 @@ def test_rejects_a_manifest_whose_digest_differs_from_the_deployment(
 ) -> None:
     manifest, payloads = _manifest()
     _use_deployment(monkeypatch, tmp_path, manifest)
-    monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", "0" * 64)
+    monkeypatch.setenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", "0" * 64)
 
     with pytest.raises(
         RuntimeError, match=r"^Stage 12 cache manifest digest differs from deployment$"
@@ -237,7 +237,7 @@ def test_rejects_an_artifact_entry_that_is_not_an_object(monkeypatch, tmp_path) 
             "cache-bucket", manifest, EXPECTED_CONTENTS, client=_Client(payloads)
         )
 
-    assert not (tmp_path / ".stage12-cache-manifest.json").exists()
+    assert not (tmp_path / ".prebuilt-cache-manifest.json").exists()
 
 
 def _with_artifact(manifest: dict, index: int, **changes) -> None:
@@ -393,7 +393,7 @@ def test_places_each_state_file_in_its_state_folder(monkeypatch, tmp_path) -> No
 
 
 def _state_baseline_artifact(year: int, state_code: str) -> tuple[dict, bytes]:
-    filename = f"stage12-bl1-{year}-{state_code}.h5"
+    filename = f"baseline-1-{year}-{state_code}.h5"
     payload = f"state-baseline-{year}-{state_code}".encode()
     artifact = {
         "type": "state_baseline",
@@ -434,7 +434,7 @@ def test_places_each_state_baseline_beside_its_state_file(
     for year in (2026, 2027, 2025):
         for state_code in ("UT", "WY"):
             folder = state_folder / state_code
-            assert (folder / f"stage12-bl1-{year}-{state_code}.h5").read_bytes() == (
+            assert (folder / f"baseline-1-{year}-{state_code}.h5").read_bytes() == (
                 f"state-baseline-{year}-{state_code}".encode()
             )
             assert (folder / f"{REGIONAL_DATASET}_year_{year}.h5").is_file()
@@ -654,9 +654,9 @@ def _uk_manifest() -> tuple[dict, dict[str, bytes]]:
 def test_a_uk_manifest_is_checked_against_the_uk_digest(monkeypatch, tmp_path) -> None:
     manifest, payloads = _uk_manifest()
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", "b" * 64)
-    monkeypatch.delenv("STAGE12_CACHE_MANIFEST_DIGEST", raising=False)
-    monkeypatch.setenv("STAGE12_UK_CACHE_MANIFEST_DIGEST", _digest(manifest))
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", "b" * 64)
+    monkeypatch.delenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", raising=False)
+    monkeypatch.setenv("PREBUILT_UK_CACHE_MANIFEST_DIGEST", _digest(manifest))
 
     installed = outcome_of(
         lambda: fetch_stage12_cache(
@@ -667,13 +667,13 @@ def test_a_uk_manifest_is_checked_against_the_uk_digest(monkeypatch, tmp_path) -
     assert installed is None
     for folder in UK_FOLDERS:
         assert len(list((tmp_path / folder).glob("*.h5"))) == 6
-    assert (tmp_path / ".stage12-cache-manifest.json").read_bytes() == json.dumps(
+    assert (tmp_path / ".prebuilt-cache-manifest.json").read_bytes() == json.dumps(
         manifest, sort_keys=True, separators=(",", ":")
     ).encode()
 
     # The US digest's variable never admits a UK manifest.
-    monkeypatch.delenv("STAGE12_UK_CACHE_MANIFEST_DIGEST")
-    monkeypatch.setenv("STAGE12_CACHE_MANIFEST_DIGEST", _digest(manifest))
+    monkeypatch.delenv("PREBUILT_UK_CACHE_MANIFEST_DIGEST")
+    monkeypatch.setenv("PREBUILT_US_CACHE_MANIFEST_DIGEST", _digest(manifest))
     with pytest.raises(RuntimeError, match="digest differs from deployment"):
         fetch_stage12_cache(
             "cache-bucket", manifest, UK_EXPECTED_CONTENTS, client=_Client(payloads)

@@ -226,7 +226,8 @@ def _assert_deployment_environment_settings(reusable_workflow: str) -> None:
     assert "STAGE12_DISPATCH_QUEUE_CAPACITY" not in reusable_workflow
     assert "STAGE12_DISPATCH_TIMEOUT_SECONDS" not in reusable_workflow
     assert (
-        "STAGE12_ENVIRONMENT: ${{ inputs.deployment_environment }}" in reusable_workflow
+        "DEPLOYMENT_ENVIRONMENT: ${{ inputs.deployment_environment }}"
+        in reusable_workflow
     )
     assert "MODAL_ENVIRONMENT: ${{ inputs.modal_environment }}" in reusable_workflow
     assert "id-token: write" in reusable_workflow
