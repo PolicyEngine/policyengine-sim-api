@@ -962,7 +962,7 @@ class TestStage12CachePrecompute:
 
         result, calls, emitted = self._run_with_fake_uv(
             tmp_path,
-            f"progress\nPREBUILT_US_CACHE_MANIFEST_DIGEST={digest}",
+            f"progress\nPREBUILT_CACHE_MANIFEST_DIGEST={digest}",
         )
 
         assert result.returncode == 0, result.stderr
@@ -976,7 +976,7 @@ class TestStage12CachePrecompute:
     def test_rejects_an_invalid_digest(self, tmp_path):
         result, calls, emitted = self._run_with_fake_uv(
             tmp_path,
-            "PREBUILT_US_CACHE_MANIFEST_DIGEST=not-a-digest",
+            "PREBUILT_CACHE_MANIFEST_DIGEST=not-a-digest",
         )
 
         assert result.returncode != 0
@@ -1009,7 +1009,7 @@ class TestStage12CachePrecompute:
         digest = "b" * 64
 
         result, calls, emitted = self._run_with_fake_uv(
-            tmp_path, f"PREBUILT_US_CACHE_MANIFEST_DIGEST={digest}", "uk"
+            tmp_path, f"PREBUILT_CACHE_MANIFEST_DIGEST={digest}", "uk"
         )
 
         assert result.returncode == 0, result.stderr
@@ -1021,7 +1021,7 @@ class TestStage12CachePrecompute:
 
     def test_stage12_cache_precompute_refuses_an_unknown_country(self, tmp_path):
         result, calls, emitted = self._run_with_fake_uv(
-            tmp_path, "PREBUILT_US_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
+            tmp_path, "PREBUILT_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
         )
 
         assert result.returncode != 0

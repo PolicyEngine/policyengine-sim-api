@@ -274,9 +274,9 @@ def test_publishing_writes_the_canonical_bytes_once_under_their_digest(stored_pl
 
 
 def test_the_line_the_precompute_prints_for_the_deploy_job():
-    assert precompute.MANIFEST_DIGEST_PREFIX == "PREBUILT_US_CACHE_MANIFEST_DIGEST="
+    assert precompute.MANIFEST_DIGEST_PREFIX == "PREBUILT_CACHE_MANIFEST_DIGEST="
     assert precompute.manifest_digest_line("d" * 64) == (
-        "PREBUILT_US_CACHE_MANIFEST_DIGEST=" + "d" * 64
+        "PREBUILT_CACHE_MANIFEST_DIGEST=" + "d" * 64
     )
 
 

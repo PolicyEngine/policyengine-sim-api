@@ -379,7 +379,7 @@ def test_precompute_finishes_dataset_wave_before_baseline_wave() -> None:
         ("cache-bucket", plan.model_dump(), [plan.baselines[0].model_dump()])
     ]
     assert digest == "manifest-digest"
-    assert lines[-1] == "PREBUILT_US_CACHE_MANIFEST_DIGEST=manifest-digest"
+    assert lines[-1] == "PREBUILT_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
 def _state_run_handles(events, plan):
@@ -487,7 +487,7 @@ def test_precompute_reports_each_builds_uploads_bytes_and_time() -> None:
             f"State datasets {year} {REGIONAL_DATASET}: 2 built, 1 uploaded "
             "(100 bytes) in 12.5 s"
         ) in lines
-    assert lines[-1] == "PREBUILT_US_CACHE_MANIFEST_DIGEST=manifest-digest"
+    assert lines[-1] == "PREBUILT_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
 def test_run_precompute_plans_the_given_country() -> None:
@@ -507,7 +507,7 @@ def test_run_precompute_plans_the_given_country() -> None:
     assert handles["plan_artifacts"].remote_calls == [("cache-bucket", "uk")], outcome
     # Both countries' runs print the digest on the same kind of line; the
     # deploy job's step for each country reads its own run's output.
-    assert lines[-1] == "PREBUILT_US_CACHE_MANIFEST_DIGEST=manifest-digest"
+    assert lines[-1] == "PREBUILT_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
 def test_precompute_builds_each_year_and_dataset_in_its_own_call() -> None:
