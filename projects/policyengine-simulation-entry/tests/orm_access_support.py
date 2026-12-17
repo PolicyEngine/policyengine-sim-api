@@ -70,9 +70,13 @@ TABLE_TYPES = frozenset({"Table", "TableClause"})
 MAPPED_TABLE_ATTRIBUTE = "__table__"
 METADATA_CONSTRUCTOR = "MetaData"
 DECLARATIVE_BASE_MODULE_NAME = "orm_base.py"
-# The one module per library that may create and hold an engine, to hand out
-# a sessionmaker. It may not open a Connection either.
-SESSION_FACTORY_PATTERN = "libs/*/src/*/engine.py"
+# The modules that may create and hold an engine, to hand out a sessionmaker:
+# one per library, and the worker stores' in the merged persistence library.
+# They may not open a Connection either.
+SESSION_FACTORY_PATTERNS = (
+    "libs/*/src/*/engine.py",
+    "libs/*/src/*/worker_stores/engine.py",
+)
 ENGINE_NAMES = frozenset(
     {
         "AsyncEngine",
@@ -246,7 +250,10 @@ class _Module:
 
     @property
     def is_session_factory(self) -> bool:
-        return PurePosixPath(self.file).match(SESSION_FACTORY_PATTERN)
+        return any(
+            PurePosixPath(self.file).match(pattern)
+            for pattern in SESSION_FACTORY_PATTERNS
+        )
 
     @property
     def is_declarative_base(self) -> bool:

@@ -1572,3 +1572,38 @@ def test_the_worker_stores_engine_module_may_read_its_factorys_engine() -> None:
         for finding in orm_access_findings({f"{package}/worker_stores/store.py": source})
     ] == [(CORE_CONNECTION, "session_factory.kw['bind']")]
 """
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/orm_access_support.py"
+old = """# The one module per library that may create and hold an engine, to hand out
+# a sessionmaker. It may not open a Connection either.
+SESSION_FACTORY_PATTERN = "libs/*/src/*/engine.py"
+"""
+new = """# The modules that may create and hold an engine, to hand out a sessionmaker:
+# one per library, and the worker stores' in the merged persistence library.
+# They may not open a Connection either.
+SESSION_FACTORY_PATTERNS = (
+    "libs/*/src/*/engine.py",
+    "libs/*/src/*/worker_stores/engine.py",
+)
+"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/orm_access_support.py"
+old = """        return PurePosixPath(self.file).match(SESSION_FACTORY_PATTERN)
+"""
+new = """        return any(
+            PurePosixPath(self.file).match(pattern)
+            for pattern in SESSION_FACTORY_PATTERNS
+        )
+"""
+[[edits]]
+file = "docs/engineering/skills/database-access.md"
+old = """- **Sessions:** only a library's `engine.py` creates or holds an `Engine`, and"""
+new = """- **Sessions:** only a library's `engine.py`, or the worker stores'
+  `worker_stores/engine.py`, creates or holds an `Engine`, and"""
+[[edits]]
+file = "docs/engineering/skills/database-access.md"
+old = """  SQLAlchemy in any module; `Engine`, `create_engine` and the like outside a
+  library's `engine.py`, imported or referenced as `sa.Engine`; any"""
+new = """  SQLAlchemy in any module; `Engine`, `create_engine` and the like outside a
+  library's `engine.py` (or `worker_stores/engine.py`), imported or referenced
+  as `sa.Engine`; any"""

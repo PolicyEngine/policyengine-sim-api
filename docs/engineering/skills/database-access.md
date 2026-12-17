@@ -48,7 +48,8 @@ What the ORM means here:
   Its worker stores have `ComparisonBase`. Constraints and
   indexes go in `__table_args__` under API v1's names. Use SQLAlchemy's own
   ORM, not SQLModel.
-- **Sessions:** only a library's `engine.py` creates or holds an `Engine`, and
+- **Sessions:** only a library's `engine.py`, or the worker stores'
+  `worker_stores/engine.py`, creates or holds an `Engine`, and
   no public function there returns one or a `Connection`. It hands out a
   `sessionmaker` with `expire_on_commit=False`:
   `create_simulation_session_factory` for the simulation service's connection
@@ -122,7 +123,8 @@ Each finding is one of:
   a read.
 - **Core engine or connection:** `Connection` or `AsyncConnection` from
   SQLAlchemy in any module; `Engine`, `create_engine` and the like outside a
-  library's `engine.py`, imported or referenced as `sa.Engine`; any
+  library's `engine.py` (or `worker_stores/engine.py`), imported or referenced
+  as `sa.Engine`; any
   `.connect()`, `.connection()`, `.raw_connection()` or `.get_bind()` call;
   `.begin()` on an engine (a name annotated as `Engine`, bound to
   `create_engine(...)`, or named `engine` or ending in `_engine`); `.execute`
