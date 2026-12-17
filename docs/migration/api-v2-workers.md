@@ -49,7 +49,7 @@ simulation submission or polling contracts.
   associations.
 
 The existing Modal routing service, its versioned executor applications, and
-its v1 routing manifest remain deployed and unchanged throughout API v2.
+its v1 routing manifest remain deployed and unchanged throughout this change.
 
 ## Cross-repository ownership
 
@@ -98,8 +98,8 @@ with the live API-owned schema.
   create or require a separate PostgreSQL role. The stored URL uses the
   canonical `postgresql://` scheme, and the persistence package selects the
   psycopg 3 driver internally.
-- `STAGE12_ENABLED` is the only API v2 execution setting. Missing or `0`
-  disables automatic runs and rejects new direct API v2 submissions. `1`
+- `STAGE12_ENABLED` is the only setting of the comparison's runs. Missing or
+  `0` disables automatic runs and rejects new direct comparison submissions. `1`
   enables every supported newly accepted annual society-wide report, except
   US state requests (see "Initial flow" below), and the authenticated direct
   submission route. Any other value prevents service
@@ -180,7 +180,7 @@ US state requests (a `state/*` region, in any case, or a bare two-letter code,
 which the runtime reads as a state) get no shadow comparison, even when the
 adapter supports them. The app will run every state for a nationwide report's
 congressional district view, so comparing them would start two simulations per
-state, and API v2 is being replaced, so state results are no longer compared
+state, and the comparison is being replaced, so state results are no longer compared
 with production. The entry logs
 `stage12_comparison_run_skipped` with reason `excluded_us_state_region`, and
 only for state requests the adapter would otherwise have compared. Knowing

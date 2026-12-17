@@ -1,10 +1,10 @@
 name: Read the v2 manifest
 
 # Modal expires a Dict entry after 7 days without a read or write. The
-# entrypoint reads the v2 manifest only for an API v2 request, and
-# API v2 is off in beta, so without this a week with no deployment would
-# lose the manifest. Reading every key once a day keeps each entry. API v2's
-# own mechanism, separate from the v1 routing jobs.
+# entrypoint reads the v2 manifest only when a request needs an API v2
+# worker, and beta can go a week without one, so without this a week with no
+# deployment would lose the manifest. Reading every key once a day keeps each
+# entry. API v2's own mechanism, separate from the v1 routing jobs.
 on:
   schedule:
     - cron: "41 7 * * *"

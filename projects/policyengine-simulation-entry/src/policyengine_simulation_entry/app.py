@@ -161,7 +161,7 @@ def _temporary_submission_payload(
 
 
 def _stage12_unavailable_response(detail: str) -> JSONResponse:
-    """Return the 503 the temporary API v2 routes send when they cannot run."""
+    """Return the 503 the temporary comparison routes send when they cannot run."""
     return JSONResponse(
         status_code=503,
         content={"detail": detail},

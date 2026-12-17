@@ -65,7 +65,7 @@ that reached the database answers every request for 30 seconds, so repeated
 requests don't each take a database connection; a failed check isn't reused,
 so the next request checks again. The
 database does not change the readiness status, because no old-gateway or
-API v2 route uses it. The candidate smoke check
+comparison route uses it. The candidate smoke check
 (`REQUIRE_SIMULATION_DATABASE_ACCESS=true`) requires the database reached with
 every privilege held, which shows that the role's URL reached the revision and
 that the role holds its grants, and points to the revision's Cloud Run logs

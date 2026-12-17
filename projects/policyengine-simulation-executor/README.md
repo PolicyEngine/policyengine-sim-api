@@ -221,7 +221,7 @@ deployment, and publishing into it would make the release's worker the default
 before the checks and leave out every earlier worker. So the deployment's
 worker publication refuses it, before the checks, and opens the Dict without
 creating it. The integration tests need that publication, so the refusal holds
-up the whole beta deployment, and prod after it, even where API v2 is off,
+up the whole beta deployment, and prod after it, even where `STAGE12_ENABLED` is off,
 until the manifest is recovered. To recover, an operator, with Modal credentials for the workspace
 (their own token; the deployment uses the repository secrets `MODAL_TOKEN_ID`
 and `MODAL_TOKEN_SECRET`), from `projects/policyengine-simulation-executor`,

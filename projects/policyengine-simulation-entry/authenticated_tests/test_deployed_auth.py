@@ -121,7 +121,7 @@ def test_enforced_permissions_reject_token_without_route_permission(
     base_url: str,
     access_token: str,
 ) -> None:
-    """Check a valid token without stage12:operate gets 403 on an API v2 route."""
+    """Check a valid token without stage12:operate gets 403 on a comparison route."""
     response = httpx.get(
         f"{base_url}{PERMISSION_PROBE_PATH}",
         headers={"Authorization": f"Bearer {access_token}"},

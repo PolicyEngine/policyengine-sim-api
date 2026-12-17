@@ -550,13 +550,14 @@ Transactional DML for two sets of tables, both owned by `policyengine-api`,
 which keeps the SQLModel definitions, Alembic revisions and live schema. This
 package never changes a schema.
 
-The models of the Public API's run and result tables are the simulation
-service library's (`libs/policyengine-simulation-persistence`: `tables.py`
-and `result_tables.py`), which CI compares with the tables the Public API's
-chain builds; this package's stores import them, and its sessions come from
-that library's `create_unpooled_session_factory`. Its only models of its own are the
+The models of the Public API's run and result tables are this library's
+(`policyengine_simulation_persistence.tables` and `.result_tables`), which CI
+compares with the tables the Public API's chain builds; the worker stores
+import them, and their sessions come from this library's
+`create_unpooled_session_factory`. Their only models of their own are the
 comparison path's tables, the mapped classes `ComparisonReport` and
-`ComparisonSimulation` in `tables.py`, on `ComparisonBase` in `orm_base.py`.
+`ComparisonSimulation` in `worker_stores/tables.py`, on `ComparisonBase` in
+`worker_stores/orm_base.py`.
 
 Every store runs each operation on one ORM `Session` from the factory it is
 given, or that `create_worker_session_factory` builds from its URL (`engine.py`).

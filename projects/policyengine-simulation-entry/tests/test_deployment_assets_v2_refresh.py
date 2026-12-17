@@ -1,11 +1,11 @@
 """Tests for the daily read that keeps the v2 manifest from expiring.
 
 Modal expires a Dict entry after 7 days without a read or write. The
-entrypoint reads the v2 manifest only for an API v2 request, and
-API v2 is off in beta, so without a deployment for 7 days the manifest
-would expire. A scheduled workflow, API v2's own and separate from the v1
-routing jobs, reads every key of it once a day in each Modal environment a
-deployment publishes it to.
+entrypoint reads the v2 manifest only when a request needs an API v2
+worker, and beta can go a week without one, so without a deployment for 7
+days the manifest would expire. A scheduled workflow, API v2's own and
+separate from the v1 routing jobs, reads every key of it once a day in each
+Modal environment a deployment publishes it to.
 """
 
 from __future__ import annotations
