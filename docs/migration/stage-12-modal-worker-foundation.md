@@ -764,13 +764,13 @@ record changes, so a simulation that already succeeded or failed keeps its
 outcome, and atomic status replacement prevents a late calculation result from
 replacing the cancellation record.
 
-Both simulations share one 4,800-second wait window, the longest simulation
+Both simulations share one 5,880-second wait window, the longest simulation
 worker timeout. It opens when the coordinator starts, so the coordinator's own
 setup, including loading the country model and dispatching both simulations,
 comes out of that window and not out of the time it needs afterwards. When the
 window closes, the report fails with `simulation_wait_timeout`, and each
 unfinished simulation is cancelled in the same way. The coordinator's
-6,900-second Modal timeout is that window plus up to 900 seconds for the
+7,980-second Modal timeout is that window plus up to 900 seconds for the
 production-result wait plus 1,200 seconds to aggregate, write artifacts, and
 record the outcome. The 1,200 seconds hold two artifact writes whose requests
 all stall (540 seconds each; see `stage12_timeouts`) and 120 seconds of other

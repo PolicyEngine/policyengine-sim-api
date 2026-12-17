@@ -10,8 +10,9 @@ runtime.
 # How long a Stage 12 artifact write (``artifact_store.ArtifactStore.
 # upload_bytes``) gives each HTTP request, and how long it keeps starting new
 # ones (issue #1145, which has the production evidence). Simulation output
-# files are about 6.5 MB for a US national run, 8.3 MB for a UK national run
-# and 17.9 MB for US local areas. With the storage library's defaults, 60 s
+# files were about 6.5 MB for a US national run on the national build of
+# 57,240 households, 8.3 MB for a UK national run and 17.9 MB for US local
+# areas. With the storage library's defaults, 60 s
 # per request and no new request after 120 s, a write survived one request
 # that stopped making progress but not two, and two reform workers failed
 # that way.
@@ -28,12 +29,17 @@ UPLOAD_RETRY_DEADLINE_SECONDS = 420
 # The longest a write of up to 8 MiB, sent in one request, takes when every
 # request stalls while sending its file, as in both production failures: the
 # last request starts by the deadline and runs its whole timeout (420 s +
-# 120 s; the library's defaults gave 120 s + 60 s). A larger file, a resumable
-# upload, takes twice this, since its opening request and its file request
-# each get the deadline; only unsegmented US workers write one (US local
-# areas). A request can also take longer when it stalls while connecting or
-# waiting for its response, which urllib3 gives the timeout again.
+# 120 s; the library's defaults gave 120 s + 60 s). A request can also take
+# longer when it stalls while connecting or waiting for its response, which
+# urllib3 gives the timeout again.
 ARTIFACT_WRITE_SECONDS = UPLOAD_RETRY_DEADLINE_SECONDS + UPLOAD_REQUEST_TIMEOUT_SECONDS
+
+# A larger file, a resumable upload, takes twice that, since its opening
+# request and its file request each get the deadline: 2 x 540 s = 1,080 s.
+# US workers write one: unsegmented US workers for US local areas, and the
+# segmented US workers for US national runs, whose files are over 8 MiB (about
+# 11 MB) with the national build of about 100,000 households.
+RESUMABLE_ARTIFACT_WRITE_SECONDS = 2 * ARTIFACT_WRITE_SECONDS
 
 # Modal timeout of one region-group call of a segmented US simulation.
 US_SEGMENT_TIMEOUT_SECONDS = 3_600
@@ -46,22 +52,22 @@ US_SEGMENTED_WORKER_OWN_WORK_SECONDS = 120
 
 # Modal timeouts of the simulation workers that the report coordinator starts.
 # A segmented US worker (US national) writes its input file, starts 20
-# region-group calls, merges their results and writes its output file:
-# 3,600 s + 120 s + 2 x 540 s = 4,800 s. That holds the worker's own worst
-# case when its region-group calls start at once, as they do while at most
-# 50 split US simulation calls run together, from reports, direct runs and
-# cliff calculations alike (`SEGMENT_WORKER_RESOURCES`); beyond that a
-# region-group call waits for a free container, and the wait comes out of
-# this time. In a report the coordinator's child-wait window (below)
-# opens before the worker starts, so the coordinator's setup and the
-# worker's time queued in Modal also come out of it: about 61 s are left for
-# them when the region-group calls and both writes take their longest. A UK
-# worker's longest call from 2026-10-29 to 2026-11-27 took 421 s, so 3,000 s
-# holds it and two writes.
+# region-group calls, merges their results and writes its output file, both
+# files as resumable uploads: 3,600 s + 120 s + 2 x 1,080 s = 5,880 s. That
+# holds the worker's own worst case when its region-group calls start at
+# once, as they do while at most 50 split US simulation calls run together,
+# from reports, direct runs and cliff calculations alike
+# (`SEGMENT_WORKER_RESOURCES`); beyond that a region-group call waits for a
+# free container, and the wait comes out of this time. In a report the
+# coordinator's child-wait window (below) opens before the worker starts, so
+# the coordinator's setup and the worker's time queued in Modal also come out
+# of it: about 61 s are left for them when the region-group calls and both
+# writes take their longest. A UK worker's longest call from 2026-10-29 to
+# 2026-11-27 took 421 s, so 3,000 s holds it and two writes.
 US_SIMULATION_TIMEOUT_SECONDS = (
     US_SEGMENT_TIMEOUT_SECONDS
     + US_SEGMENTED_WORKER_OWN_WORK_SECONDS
-    + 2 * ARTIFACT_WRITE_SECONDS
+    + 2 * RESUMABLE_ARTIFACT_WRITE_SECONDS
 )
 UK_SIMULATION_TIMEOUT_SECONDS = 3_000
 
@@ -99,7 +105,7 @@ REPORT_FINISHING_SECONDS = (
     REPORT_FINISHING_OWN_WORK_SECONDS + 2 * ARTIFACT_WRITE_SECONDS
 )
 
-# 4,800 s + 900 s + 1,200 s = 6,900 s.
+# 5,880 s + 900 s + 1,200 s = 7,980 s.
 COORDINATOR_TIMEOUT_SECONDS = (
     SIMULATION_WAIT_TIMEOUT_SECONDS
     + PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS

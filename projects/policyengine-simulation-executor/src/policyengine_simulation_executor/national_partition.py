@@ -6,11 +6,10 @@ reduces the groups' microdata back into the national output. Partitioning
 by whole states with row-filter scoping preserves national weights, so the
 reduce is exact — see the segmented-national plan.
 
-Provenance: household-balanced 20-way partition computed from the actual
-dataset household counts (LPT greedy over per-state rows; no state needed
-splitting into districts). Groups hold 2,440-3,042 of the 57,240 sample
-households each. Rebalance only with a measured partition; group count and
-membership changes alter per-child runtimes, not correctness.
+The groups are household-balanced; ``stage12_cache.partition``'s docstring
+gives the national build they were computed from and their household
+counts. Rebalance only with a measured partition; group count and membership
+changes alter per-child runtimes, not correctness.
 """
 
 from policyengine_simulation_executor.stage12_cache.partition import (
