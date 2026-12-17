@@ -1,0 +1,1609 @@
+# The names and texts scripts/rename_v2_worker_code.py changes or keeps.
+#
+# A "name" is a word that holds stage12, Stage12, STAGE12, stage-12 or
+# stage_12, with the words joined to it by underscores or hyphens. The script
+# applies, to every tracked file but the excluded ones, in this order:
+#
+# 1. [[edits]]: exact changes to one file, for what a rename alone can't do;
+# 2. [[kept_text]]: texts hidden from every step after this one;
+# 3. [[replace]]: exact replacements in every file and path;
+# 4. [[prose]]: patterns for "Stage 12" in sentences;
+# 5. [names]: names renamed wherever they appear;
+#    [python_names]: names renamed only where Python code uses them as names;
+#    [kept]: names left everywhere, grouped by the reason;
+#    keyword_names: log fields left where a call passes them as keywords.
+#
+# Paths: [[moves]] first, otherwise [[replace]] and [names] as above. A name
+# the table doesn't list stops the script.
+
+readme_section = "API v2's worker stores"
+# The merged library's lock keeps this package's version from its own lock.
+pyyaml_from = "pyyaml"
+
+excluded = [
+    # Release history: it records what each release did, under its names.
+    "CHANGELOG.md",
+    # Shared byte-for-byte with API v1's repository; its tests read their own
+    # copies of both repositories' workflows.
+    "scripts/rules/**",
+    # Written again by uv and by `python3 -m scripts.rules render`.
+    "**/uv.lock",
+    "docs/generated/rules.md",
+]
+
+deleted = [
+    "libs/policyengine-stage12-persistence/pyproject.toml",
+    "libs/policyengine-stage12-persistence/uv.lock",
+    # Its text goes into the merged library's README.
+    "libs/policyengine-stage12-persistence/README.md",
+    # It compared the two libraries' database ranges: one library is left.
+    "libs/policyengine-stage12-persistence/tests/test_database_dependency_ranges.py",
+]
+
+keyword_names = [
+    "stage12_cache_outcome",
+    "stage12_execution",
+    "stage12_segment_count",
+    "stage12_segment_poll_count",
+]
+
+# Files the script adds: the worker stores' tests are a package, so their
+# conftest.py doesn't take the module name ``conftest`` that the library's
+# other tests import their helpers from.
+[[created]]
+path = "libs/policyengine-simulation-persistence/tests/worker_stores/__init__.py"
+text = """\"\"\"The worker stores' tests.\"\"\"
+"""
+
+# Paths moved as a whole, before any other renaming.
+[[moves]]
+old = "libs/policyengine-stage12-persistence/src/policyengine_stage12_persistence"
+new = "libs/policyengine-simulation-persistence/src/policyengine_simulation_persistence/worker_stores"
+
+[[moves]]
+old = "libs/policyengine-stage12-persistence/tests/test_household_job_store.py"
+new = "libs/policyengine-simulation-persistence/tests/worker_stores/test_inline_household_job_store.py"
+
+[[moves]]
+old = "libs/policyengine-stage12-persistence/tests"
+new = "libs/policyengine-simulation-persistence/tests/worker_stores"
+
+[[moves]]
+old = "libs/policyengine-simulation-contract/src/policyengine_simulation_contract/stage12_execution/comparison_runs.py"
+new = "libs/policyengine-simulation-contract/src/policyengine_simulation_contract/run_contracts/run_call_context.py"
+
+[[moves]]
+old = "docs/migration/stage-12-modal-worker-foundation.md"
+new = "docs/migration/api-v2-workers.md"
+
+# Texts no rename may change: what the programs send, read or store, where
+# the same name is also a module, file or code name.
+[[kept_text]]
+text = "/internal/stage12/"  # a route, which E7 · 1 deletes
+[[kept_text]]
+text = "stage12:operate"  # an Auth0 permission, which E7 · 1 deletes
+[[kept_text]]
+text = '"runner_name": "stage12"'  # a log attribute
+[[kept_text]]
+text = '["runner_name"] == "stage12"'  # a log attribute
+[[kept_text]]
+text = "policyengine.stage12."  # keys of the files' Parquet metadata
+[[kept_text]]
+text = "db.example/stage12"  # a database name in a test
+[[kept_text]]
+text = '"stage12_simulation"'  # a log name: a run's stage plan
+[[kept_text]]
+text = '"stage12_segment"'  # a log name: a run's stage plan
+[[kept_text]]
+text = '"stage12_result_comparison"'  # a log name: a stage
+[[kept_text]]
+text = '"STAGE12_"'  # the settings' prefix
+[[kept_text]]
+text = 'startswith("stage12_")'  # the log names' prefix
+[[kept_text]]
+text = "`STAGE12_V2_MANIFEST_*`"  # the settings' prefix
+[[kept_text]]
+text = "`stage12_evaluation_*`"  # API v1's tables
+[[kept_text]]
+text = "``stage12-*``"  # the prefix of the prepared files' keys
+[[kept_text]]
+# A quotation of the release history in CHANGELOG.md.
+text = "Gave Stage 12 baseline and reform simulations one shared wait window"
+
+# Exact replacements in every file and path, longest first.
+[[replace]]
+old = "libs/policyengine-stage12-persistence/src/policyengine_stage12_persistence"
+new = "libs/policyengine-simulation-persistence/src/policyengine_simulation_persistence/worker_stores"
+[[replace]]
+old = "libs/policyengine-stage12-persistence/src/**/*.py"
+new = "libs/policyengine-simulation-persistence/src/policyengine_simulation_persistence/worker_stores/**/*.py"
+[[replace]]
+old = "libs/policyengine-stage12-persistence/README.md"
+new = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
+[[replace]]
+old = "libs/policyengine-stage12-persistence/tests/"
+new = "libs/policyengine-simulation-persistence/tests/worker_stores/"
+[[replace]]
+old = "policyengine_stage12_persistence"
+new = "policyengine_simulation_persistence.worker_stores"
+[[replace]]
+old = "stage12_execution.comparison_runs"
+new = "run_contracts.run_call_context"
+[[replace]]
+old = "stage12_execution/comparison_runs.py"
+new = "run_contracts/run_call_context.py"
+[[replace]]
+old = ".github/scripts/stage12-v2-default-*.sh"
+new = ".github/scripts/v2-default-*.sh"
+[[replace]]
+old = "README.md#stage-12-v2-default-version"
+new = "README.md#v2-default-version"
+[[replace]]
+old = "sim.stage12.persistence-typed-dml-only"
+new = "sim.persistence.typed-dml-only"
+[[replace]]
+old = "sim.stage12."
+new = "sim.persistence."
+[[replace]]
+old = "sim.deploy.stage12-"
+new = "sim.deploy.v2-"
+
+# "Stage 12" in sentences, in order. A pattern sees the text as the steps
+# before it left it.
+[[prose]]
+pattern = '''\b([Tt])he(\s+)Stage 12 library's stores\b'''
+new = "\\1he\\2worker stores"
+[[prose]]
+pattern = '''\b([Tt])he(\s+)Stage 12 (?:persistence\s+)?library's\b'''
+new = "\\1he\\2worker stores'"
+[[prose]]
+pattern = '\b([Tt])he(\s+)Stage 12 (?:persistence\s+)?library\b'
+new = "\\1he\\2worker stores"
+[[prose]]
+pattern = '\bmigrates the Stage 12 tables\b'
+new = "migrates API v2's tables"
+[[prose]]
+pattern = '\bStage 12 tables are migrated\b'
+new = "API v2's tables are migrated"
+[[prose]]
+pattern = '\bStage 12 tables\b'
+new = "comparison tables"
+[[prose]]
+pattern = '\bStage 12 persistence library\b'
+new = "worker stores"
+[[prose]]
+pattern = '\bPolicyEngine Stage 12 persistence\b'
+new = "API v2's worker stores"
+[[prose]]
+pattern = '\b([Aa]) Stage 12 persistence\b'
+new = "\\1n API v2 persistence"
+[[prose]]
+pattern = '\bStage 12 persistence\b'
+new = "API v2 persistence"
+[[prose]]
+pattern = '([a-z,]\s+)Stage 12 ((?:UK |US )?cache)\b'
+new = "\\1prebuilt \\2"
+[[prose]]
+pattern = '\bStage 12 ((?:UK |US )?cache)\b'
+new = "Prebuilt \\1"
+[[prose]]
+pattern = '\binstalled Stage 12 bundle\b'
+new = "installed bundle"
+[[prose]]
+pattern = '(\{country\}) Stage 12 bundle\b'
+new = "\\1 bundle"
+[[prose]]
+pattern = '\b([Aa]) Stage 12 bundle\b'
+new = "\\1n installed bundle"
+[[prose]]
+pattern = '([a-z,]\s+)Stage 12 bundle\b'
+new = "\\1installed bundle"
+[[prose]]
+pattern = '\bStage 12 bundle\b'
+new = "Installed bundle"
+[[prose]]
+pattern = '\b([Aa])n? Stage 12[- ]only\b'
+new = "\\1n API v2-only"
+[[prose]]
+pattern = '\bStage 12[- ]only\b'
+new = "API v2-only"
+[[prose]]
+pattern = '\b([Aa])n? Stage 12 v2\b'
+new = "\\1 v2"
+[[prose]]
+pattern = '\bStage 12 v2\b'
+new = "v2"
+[[prose]]
+pattern = '\bnon-Stage-12\b'
+new = "non-API-v2"
+[[prose]]
+pattern = '\bTEMPORARY\(Stage 12\)'
+new = "TEMPORARY(API v2 comparison)"
+[[prose]]
+pattern = '\bA Stage(\s+)12\b'
+new = "An API\\1v2"
+[[prose]]
+pattern = '\ba Stage(\s+)12\b'
+new = "an API\\1v2"
+[[prose]]
+pattern = '\bStage(\s+)12\b'
+new = "API\\1v2"
+[[prose]]
+pattern = '\bstage 12\b'
+new = "API v2"
+
+# ---------------------------------------------------------------------------
+# Names renamed wherever they appear.
+[names]
+# Packages, modules and files.
+stage12_runtime = "run_execution"
+stage12_cache = "prebuilt_cache"
+stage12_cache_uk = "prebuilt_cache_uk"
+stage12_bundle = "installed_bundle"
+stage12_artifacts = "run_files"
+stage12_timeouts = "worker_timeouts"
+stage12_worker_validation = "worker_validation"
+stage12_cache_image = "prebuilt_cache_image"
+stage12_precompute_app = "prebuilt_cache_app"
+extract_stage12_bundle = "extract_installed_bundle"
+stage12_execution = "run_contracts"
+stage12_manifest = "worker_manifest"
+stage12_manifest_models = "worker_manifest_models"
+stage12_simulation_workers = "simulation_worker_classes"
+stage-12-modal-worker-foundation = "api-v2-workers"
+policyengine-stage12-persistence = "policyengine-simulation-persistence"
+stage12-bundle = "installed-bundle"
+# Test support modules.
+stage12_child_call_support = "child_call_support"
+stage12_fake_cliff_results = "fake_cliff_results"
+stage12_fake_report_runs = "fake_report_runs"
+stage12_fake_stores = "fake_stores"
+stage12_run_worker_support = "run_worker_support"
+stage12_runtime_support = "run_execution_support"
+stage12_shared_run_support = "shared_run_support"
+stage12_fixtures = "worker_fixtures"
+bad_stage12_runtime = "bad_runtime"
+good_stage12_runtime = "good_runtime"
+# Test modules: each takes the new name of what it tests.
+test_stage12_budget_window_years = "test_budget_window_years"
+test_stage12_execution = "test_run_contracts"
+test_stage12_manifest = "test_worker_manifest"
+test_stage12_manifest_default = "test_worker_manifest_default"
+test_stage12_one_simulation_report = "test_one_simulation_report"
+test_stage12_report_record = "test_report_record"
+test_stage12_report_run_ids = "test_report_run_ids"
+test_stage12_simulation_workers = "test_simulation_worker_classes"
+test_stage12_default_scripts = "test_v2_default_scripts"
+test_deployment_assets_stage12_default = "test_deployment_assets_v2_default"
+test_deployment_assets_stage12_refresh = "test_deployment_assets_v2_refresh"
+test_stage12_schema_authority = "test_schema_authority"
+test_stage12_aggregate_reports = "test_aggregate_reports"
+test_stage12_artifacts = "test_run_files"
+test_stage12_budget_window_scheduling = "test_budget_window_scheduling"
+test_stage12_budget_window_segments = "test_budget_window_segments"
+test_stage12_budget_window_year_start = "test_budget_window_year_start"
+test_stage12_bundle = "test_installed_bundle"
+test_stage12_cache_image = "test_prebuilt_cache_image"
+test_stage12_cache_precompute = "test_prebuilt_cache_precompute"
+test_stage12_cache_precompute_state_baselines = "test_prebuilt_cache_state_baselines"
+test_stage12_cache_runtime = "test_prebuilt_cache_runtime"
+test_stage12_child_cancellation = "test_child_cancellation"
+test_stage12_child_state_errors = "test_child_state_errors"
+test_stage12_cliff_dataset_inputs = "test_cliff_dataset_inputs"
+test_stage12_cliff_results = "test_cliff_results"
+test_stage12_coordination = "test_coordination"
+test_stage12_coordinator_failure_records = "test_coordinator_failure_records"
+test_stage12_coordinator_failures = "test_coordinator_failures"
+test_stage12_database_retry = "test_database_retry"
+test_stage12_dataset_download_retry = "test_v2_dataset_download_retry"
+test_stage12_dataset_provenance = "test_dataset_provenance"
+test_stage12_failure_causes = "test_failure_causes"
+test_stage12_failure_recording = "test_failure_recording"
+test_stage12_household_jobs = "test_household_jobs"
+test_stage12_household_reports = "test_household_reports"
+test_stage12_household_run_calculations = "test_household_run_calculations"
+test_stage12_inline_household_jobs = "test_inline_household_jobs"
+test_stage12_local_area_aggregation = "test_local_area_aggregation"
+test_stage12_local_area_dataset_load = "test_local_area_dataset_load"
+test_stage12_log_level = "test_worker_log_level"
+test_stage12_modal_app = "test_v2_app"
+test_stage12_modal_household_run_calculations = "test_modal_household_run_calculations"
+test_stage12_output_planning = "test_output_planning"
+test_stage12_precompute_app = "test_prebuilt_cache_app"
+test_stage12_precomputed_baseline_plan = "test_precomputed_baseline_plan"
+test_stage12_report_capacity = "test_report_capacity"
+test_stage12_report_run_artifacts = "test_report_run_files"
+test_stage12_report_run_cliffs = "test_report_run_cliffs"
+test_stage12_report_run_coordinator = "test_report_run_coordinator"
+test_stage12_report_run_one_simulation = "test_report_run_one_simulation"
+test_stage12_report_run_preemption = "test_report_run_preemption"
+test_stage12_report_run_reuse = "test_report_run_reuse"
+test_stage12_report_run_shared_runs = "test_report_run_shared_runs"
+test_stage12_report_run_stored_plans = "test_report_run_stored_plans"
+test_stage12_report_run_worker = "test_report_run_worker"
+test_stage12_run_sweep = "test_run_sweep"
+test_stage12_run_sweep_app = "test_run_sweep_app"
+test_stage12_run_sweep_windows = "test_run_sweep_windows"
+test_stage12_runtime = "test_run_execution"
+test_stage12_segment_calculation = "test_segment_calculation"
+test_stage12_segment_fanout = "test_segment_fanout"
+test_stage12_segmentation_foundation = "test_segmentation_foundation"
+test_stage12_simulation_output_bucket = "test_simulation_output_bucket"
+test_stage12_simulation_worker = "test_simulation_worker"
+test_stage12_single_worker = "test_single_worker"
+test_stage12_single_worker_failures = "test_single_worker_failures"
+test_stage12_state_datasets = "test_state_datasets"
+test_stage12_stored_output_plans = "test_stored_output_plans"
+test_stage12_timeout_budgets = "test_worker_timeouts"
+test_stage12_wait_window = "test_wait_window"
+test_stage12_waited_run_probes = "test_waited_run_probes"
+test_stage12_worker_validation = "test_worker_validation"
+
+# Classes.
+Stage12ArtifactStore = "RunFileStore"
+Stage12BaselineCacheIdentity = "BaselineCacheIdentity"
+Stage12BundleManifest = "BundleManifest"
+Stage12CacheRelease = "PrebuiltCacheRelease"
+Stage12CacheStore = "PrebuiltCacheStore"
+Stage12CachedSimulation = "CachedSimulation"
+Stage12CountryBundle = "CountryBundle"
+Stage12Dataset = "BundleDataset"
+Stage12DatasetCacheIdentity = "DatasetCacheIdentity"
+Stage12FailureDetail = "FailureDetail"
+Stage12InvocationContext = "RunCallContext"
+Stage12OutputPlan = "OutputPlan"
+Stage12RegionDataset = "BundleRegionDataset"
+Stage12SegmentInput = "SegmentInput"
+Stage12SegmentResult = "SegmentResult"
+Stage12SegmentRunner = "SegmentRunner"
+Stage12StateDatasetCacheIdentity = "StateDatasetCacheIdentity"
+ResolvedStage12Bundle = "ResolvedBundle"
+TestStage12CachePrecompute = "TestPrebuiltCachePrecompute"
+
+# Functions, methods and attributes.
+build_stage12_simulation = "build_cached_simulation"
+configure_stage12_cache = "configure_prebuilt_cache"
+fetch_stage12_cache = "fetch_prebuilt_cache"
+load_stage12_bundle = "load_installed_bundle"
+normalize_stage12_bundle = "normalize_installed_bundle"
+_normalize_stage12_bundle = "_normalize_installed_bundle"
+resolve_stage12_bundle = "resolve_installed_bundle"
+stage12_region_groups = "segment_region_groups"
+stage12_region_groups_for_model = "segment_region_groups_for_model"
+stage12_output_plan_sha256 = "compute_output_plan_sha256"
+smoke_stage12_static_runtime_files = "smoke_static_runtime_files"
+fixed_stage12_bundle = "fixed_installed_bundle"
+fixed_uk_stage12_bundle = "fixed_uk_installed_bundle"
+create_stage12_session_factory = "create_worker_session_factory"
+stage12_cache_outcome = "cache_outcome"
+_stage12_cache_outcome = "_cache_outcome"
+_stage12_output_plan = "_output_plan"
+_stage12_results = "_worker_results"
+
+# Constants.
+STAGE12_DATA_DIR = "V2_DATA_DIR"
+STAGE12_CACHE_MANIFEST = "US_CACHE_MANIFEST"
+STAGE12_CACHE_CONTENTS = "US_CACHE_CONTENTS"
+_STAGE12_COMMON = "_V2_REPORT_COMMON"
+STAGE12_CANONICAL_REPORT = "V2_CANONICAL_REPORT"
+STAGE12_CANONICAL_REPORT_STAGES = "V2_CANONICAL_REPORT_STAGES"
+STAGE12_SIMULATION = "V2_SIMULATION"
+STAGE12_SIMULATION_STAGES = "V2_SIMULATION_STAGES"
+STAGE12_SEGMENT = "V2_SEGMENT"
+STAGE12_SEGMENT_STAGES = "V2_SEGMENT_STAGES"
+STAGE12_COORDINATOR_EXECUTION = "V2_COORDINATOR_EXECUTION"
+STAGE12_COORDINATOR_CLAIM = "V2_COORDINATOR_CLAIM"
+STAGE12_COORDINATOR_PREPARATION = "V2_COORDINATOR_PREPARATION"
+STAGE12_OUTPUT_PLANNING = "V2_OUTPUT_PLANNING"
+STAGE12_COUNTRY_MODEL_LOAD = "V2_COUNTRY_MODEL_LOAD"
+STAGE12_OUTPUT_CONFIGURATION = "V2_OUTPUT_CONFIGURATION"
+STAGE12_OUTPUT_VARIABLE_RESOLUTION = "V2_OUTPUT_VARIABLE_RESOLUTION"
+STAGE12_CHILD_INPUT_PLANNING = "V2_CHILD_INPUT_PLANNING"
+STAGE12_CHILD_DISPATCH = "V2_CHILD_DISPATCH"
+STAGE12_CHILD_WAIT = "V2_CHILD_WAIT"
+STAGE12_INPUT_WRITE = "V2_INPUT_WRITE"
+STAGE12_SIMULATION_EXECUTION = "V2_SIMULATION_EXECUTION"
+STAGE12_SEGMENT_EXECUTION = "V2_SEGMENT_EXECUTION"
+STAGE12_SEGMENT_DISPATCH = "V2_SEGMENT_DISPATCH"
+STAGE12_SEGMENT_WAIT = "V2_SEGMENT_WAIT"
+STAGE12_SEGMENT_MERGE = "V2_SEGMENT_MERGE"
+STAGE12_CACHE_LOOKUP = "V2_CACHE_LOOKUP"
+STAGE12_CALCULATION = "V2_CALCULATION"
+STAGE12_SIMULATION_ARTIFACT_WRITE = "V2_SIMULATION_ARTIFACT_WRITE"
+STAGE12_ARTIFACT_READ = "V2_ARTIFACT_READ"
+STAGE12_AGGREGATION = "V2_AGGREGATION"
+STAGE12_READY = "V2_DEPLOYMENT_READY"
+STAGE12_SOURCES = "V2_WORKER_SOURCES"
+STAGE12_VALIDATION_SCRIPT = "V2_WORKER_RESOURCES_SCRIPT"
+
+# Local names.
+stage12_simulation = "worker_simulation"
+stage12_section = "v2_section"
+stage12_jobs = "v2_jobs"
+stage12_path = "v2_path"
+stage12_tests = "worker_store_tests"
+stage12_engine = "worker_engine"
+stage12_retry = "worker_retry"
+
+# Workflow jobs, step IDs and the deployment's scripts.
+deploy_stage12_v2 = "deploy_v2_workers"
+inputs__deploy_stage12_v2 = "inputs__deploy_v2_workers"
+configure_stage12_v2 = "configure_v2_workers"
+publish_stage12_v2_manifest = "publish_v2_manifest"
+publish_stage12_v2_default = "publish_v2_default"
+stage12_v2_ready = "v2_workers_ready"
+stage12-cache-precompute = "build-prebuilt-cache"
+stage12-deployment-ready = "v2-deployment-ready"
+stage12-sync-modal-secrets = "sync-v2-worker-secrets"
+stage12-take-v2-worker-snapshots = "take-v2-worker-snapshots"
+stage12-v2-application-name = "v2-application-name"
+stage12-v2-default-move = "v2-default-move"
+stage12-v2-default-ready = "v2-default-ready"
+stage12-v2-default-restore = "v2-default-restore"
+stage12-v2-default-verify = "v2-default-verify"
+stage12-v2-manifest-refresh = "v2-manifest-refresh"
+stage12-validate-infrastructure = "validate-v2-worker-resources"
+stage12-validate-v2-workers = "validate-v2-workers"
+# Rules.
+stage12-default-moves-after-checks = "v2-default-moves-after-checks"
+stage12-manifest-read-daily = "v2-manifest-read-daily"
+
+# Test names.
+test__rejects_a_bare_state_code_as_stage12_aggregation_passes_it = "test__rejects_a_bare_state_code_as_v2_aggregation_passes_it"
+test_deploy_workflow_checks_stage12_results_with_the_tested_script = "test_deploy_workflow_checks_v2_results_with_the_tested_script"
+test_deploy_workflow_runs_the_stage12_worker_scripts = "test_deploy_workflow_runs_the_v2_worker_scripts"
+test_each_worker_image_fetches_its_own_stage12_cache = "test_each_worker_image_fetches_its_own_prebuilt_cache"
+test_eligibility_matches_stage12_supported_national_shape = "test_eligibility_matches_the_supported_national_shape"
+test_main_deployment_automatically_deploys_stage12_in_both_environments = "test_main_deployment_automatically_deploys_v2_workers_in_both_environments"
+test_national_partition_is_stage12s = "test_national_partition_is_the_v2_workers"
+test_production_lock_contains_the_direct_stage12_database_runtime = "test_production_lock_contains_the_direct_worker_database_runtime"
+test_ready_requires_the_default_job_exactly_when_stage12_was_requested = "test_ready_requires_the_default_job_exactly_when_v2_workers_were_requested"
+test_rule_proof_stage12_no_schema_ddl = "test_rule_proof_no_schema_ddl"
+test_stage12_area_run_needs_every_column_its_outputs_read_before_simulating = "test_area_run_needs_every_column_its_outputs_read_before_simulating"
+test_stage12_cache_fetch_has_room_for_the_state_datasets = "test_prebuilt_cache_fetch_has_room_for_the_state_datasets"
+test_stage12_cache_precompute_refuses_an_unknown_country = "test_prebuilt_cache_build_refuses_an_unknown_country"
+test_stage12_cache_precompute_runs_the_given_country = "test_prebuilt_cache_build_runs_the_given_country"
+test_stage12_callers_propagate_distinct_modal_routing_environments = "test_v2_callers_propagate_distinct_modal_routing_environments"
+test_stage12_extractor_does_not_inspect_installed_distribution_versions = "test_extractor_does_not_inspect_installed_distribution_versions"
+test_stage12_feature_modules_do_not_import_v1_feature_implementations = "test_worker_feature_modules_do_not_import_v1_feature_implementations"
+test_stage12_functions_close_runtime_after_application_error = "test_v2_functions_close_runtime_after_application_error"
+test_stage12_functions_propagate_identifier_and_close_runtime = "test_v2_functions_propagate_identifier_and_close_runtime"
+test_stage12_functions_raise_the_application_error_from_the_real_operation_scope = "test_v2_functions_raise_the_application_error_from_the_real_operation_scope"
+test_stage12_functions_record_a_preemption_at_warning = "test_v2_functions_record_a_preemption_at_warning"
+test_stage12_functions_return_the_result_from_the_real_operation_scope = "test_v2_functions_return_the_result_from_the_real_operation_scope"
+test_stage12_labels_a_uk_local_area_report_as_api_v1s_breakdown_run_does = "test_v2_labels_a_uk_local_area_report_as_api_v1s_breakdown_run_does"
+test_stage12_never_retries_a_rejected_missing_or_corrupt_dataset = "test_worker_never_retries_a_rejected_missing_or_corrupt_dataset"
+test_stage12_ready_requires_all_or_none_of_the_v2_jobs = "test_v2_ready_requires_all_or_none_of_the_v2_jobs"
+test_stage12_report_plans_include_output_planning_breakdown = "test_v2_report_plans_include_output_planning_breakdown"
+test_stage12_reports_the_data_version_api_v1s_calculation_reports = "test_v2_reports_the_data_version_api_v1s_calculation_reports"
+test_stage12_retries_a_transient_download_failure = "test_worker_retries_a_transient_download_failure"
+test_stage12_retries_stop_after_the_attempt_limit = "test_worker_retries_stop_after_the_attempt_limit"
+test_stage12_runtime_cannot_create_production_user_associations = "test_worker_code_cannot_create_production_user_associations"
+test_stage12_runtime_info_records_are_not_discarded_by_the_root_level = "test_worker_info_records_are_not_discarded_by_the_root_level"
+test_stage12_runtime_uses_typed_dml_without_raw_sql_or_schema_changes = "test_worker_stores_use_typed_dml_without_raw_sql_or_schema_changes"
+test_stage12_state_and_district_runs_read_their_states_baked_folder = "test_state_and_district_runs_read_their_states_baked_folder"
+test_stage12_state_run_without_a_baked_file_loads_on_demand = "test_state_run_without_a_baked_file_loads_on_demand"
+test_stage12_static_runtime_file_image_smoke = "test_v2_static_runtime_file_image_smoke"
+test_stage12_worker_deployment_can_request_a_google_oidc_token = "test_v2_worker_deployment_can_request_a_google_oidc_token"
+test_stage12_worker_retries_a_dataset_download_that_timed_out = "test_worker_retries_a_dataset_download_that_timed_out"
+test_the_deployment_reports_success_only_after_the_stage12_default_moved = "test_the_deployment_reports_success_only_after_the_v2_default_moved"
+test_the_job_runs_the_stage12_tests_as_the_modal_worker_role = "test_the_job_runs_the_worker_store_tests_as_the_modal_worker_role"
+test_the_stage12_default_shares_nothing_with_v1_routing = "test_the_v2_default_shares_nothing_with_v1_routing"
+test_the_stage12_images_install_requests_for_the_retry = "test_the_v2_images_install_requests_for_the_retry"
+test_the_sweep_deploys_with_the_stage12_default_after_every_check = "test_the_sweep_deploys_with_the_v2_default_after_every_check"
+test_stage12_only_deployment_cannot_redeploy_existing_modal_resources = "test_v2_only_deployment_cannot_redeploy_existing_modal_resources"
+test_stage12_only_deployment_runs_candidate_tests_and_requested_promotion = "test_v2_only_deployment_runs_candidate_tests_and_requested_promotion"
+test_stage12_only_deployment_skips_existing_stack_integration_suite = "test_v2_only_deployment_skips_existing_stack_integration_suite"
+test_stage12_only_promotion_runs_whatever_the_skipped_stack_jobs = "test_v2_only_promotion_runs_whatever_the_skipped_stack_jobs"
+test_both_stage12_deploy_steps_receive_the_simulation_output_bucket = "test_both_v2_deploy_steps_receive_the_simulation_output_bucket"
+
+# A comment's word.
+Stage12 = "API v2"
+
+# ---------------------------------------------------------------------------
+# Names renamed only where Python code uses them as names. In strings and in
+# other files they are settings.
+[python_names]
+STAGE12_CACHE_BUCKET = "US_CACHE_BUCKET"
+
+# ---------------------------------------------------------------------------
+# Names left everywhere, grouped by the reason. E7 · 4 renames the settings,
+# secrets, buckets, Modal apps, prepared files, log names and exceptions.
+[kept]
+"an exception class: each failure's log record holds its name" = [
+    "Stage12ExecutionError",
+    "Stage12InputError",
+    "Stage12CancellationError",
+    "Stage12FailureCause",
+    "Stage12BundleError",
+]
+"a setting: an environment variable, GitHub Actions variable or Modal secret's key" = [
+    "STAGE12_ARTIFACT_BUCKET",
+    "STAGE12_ARTIFACT_BUCKET_VALUE",
+    "STAGE12_BUNDLE_MANIFEST_SHA256",
+    "STAGE12_BUNDLE_VALUES",
+    "STAGE12_CACHE_MANIFEST_DIGEST",
+    "nSTAGE12_CACHE_MANIFEST_DIGEST",
+    "STAGE12_UK_CACHE_MANIFEST_DIGEST",
+    "STAGE12_DATABASE_URL",
+    "STAGE12_DATABASE_ADMIN_URL",
+    "STAGE12_DATABASE_URL_SECRET_NAME",
+    "STAGE12_DEPLOY_SERVICE_ACCOUNT",
+    "STAGE12_ENTRYPOINT_SERVICE_ACCOUNT",
+    "STAGE12_MODAL_SERVICE_ACCOUNT",
+    "STAGE12_ENABLED",
+    "STAGE12_ENABLED_VALUE",
+    "STAGE12_ENVIRONMENT",
+    "STAGE12_EXPECT_",
+    "STAGE12_EXPECT_POLICYENGINE_VERSION",
+    "STAGE12_EXPECT_UK_DATASET",
+    "STAGE12_EXPECT_UK_VERSION",
+    "STAGE12_EXPECT_US_DATASET",
+    "STAGE12_EXPECT_US_VERSION",
+    "STAGE12_GCP_CREDENTIALS_SECRET_NAME",
+    "STAGE12_GCP_PROJECT_ID",
+    "STAGE12_MODAL_TOKEN_ID_SECRET_NAME",
+    "STAGE12_MODAL_TOKEN_SECRET_SECRET_NAME",
+    "STAGE12_RETENTION_DAYS",
+    "STAGE12_UK_GEOGRAPHY_BUCKET",
+    "STAGE12_V2_MANIFEST_ENVIRONMENT",
+    "STAGE12_V2_MANIFEST_NAME",
+    "STAGE12_V2_WORKER_VERSION",
+    "STAGE12_PERSISTENCE_API_URL",
+    "STAGE12_COMPARISON_BACKEND_CONFIGURED",
+    "STAGE12_CONTROL_NAME",
+    "STAGE12_DISPATCH_MAX_IN_FLIGHT",
+    "STAGE12_DISPATCH_QUEUE_CAPACITY",
+    "STAGE12_DISPATCH_TIMEOUT_SECONDS",
+    "DEPLOY_STAGE12_V2",
+    "stage12_enabled",
+    "stage12_v2_manifest_name",
+    "stage12_v2_manifest_environment",
+    "stage12_v2_worker_version",
+    "stage12_database_url",
+    "stage12_artifact_bucket",
+    "stage12_retention_days",
+]
+"a Modal secret, bucket, service account or Secret Manager secret" = [
+    "stage12-evaluation-runtime",
+    "stage12-evaluation-gcp-credentials",
+    "policyengine-stage12-staging",
+    "policyengine-stage12-staging-artifacts",
+    "policyengine-stage12-production-artifacts",
+    "policyengine-stage12-staging-cache",
+    "policyengine-stage12-cache-staging",
+    "stage12-modal-staging",
+    "stage12-modal-production",
+    "stage12-staging-database-url",
+    "stage12-staging-modal-gcp-credentials",
+]
+"a Modal app or service name, which log records also hold" = [
+    "policyengine-stage12-cache-precompute",
+    "policyengine-stage12-coordinator",
+    "policyengine-stage12-uk-worker",
+    "policyengine-stage12-us-segment-worker",
+    "policyengine-stage12-us-worker",
+    "policyengine-stage12-v2-static-runtime-files-smoke",
+    "stage12_report_coordinator",
+    "stage12_segment_worker",
+    "stage12_simulation_worker",
+]
+"the name or path of a prepared file, or a key or text its identity holds" = [
+    "stage12-bl1",
+    "stage12-ds1",
+    "stage12-sds1",
+    "stage12-dv1",
+    "stage12-mf0",
+    "stage12-mf1",
+    "stage12-cache",
+    "stage12-cache-manifest",
+    "stage12-data",
+    "stage12-output-plan",
+    "stage-12-runs",
+    "policyengine-stage12-datasets",
+    "policyengine-stage12-state-datasets",
+    "stage12-validation",
+    "stage12-storage-validation",
+]
+"a workflow artifact, or the file in it, that a later job or a person downloads" = [
+    "stage12-worker-validation",
+    "stage12-v2-default",
+    "stage12-v2-default-plan",
+]
+"a log name: an operation, stage, attribute or event" = [
+    "stage12_aggregate_artifact_write",
+    "stage12_aggregation",
+    "stage12_artifact_read",
+    "stage12_cache_lookup",
+    "stage12_calculation",
+    "stage12_canonical_report",
+    "stage12_child_dispatch",
+    "stage12_child_input_planning",
+    "stage12_child_state_create",
+    "stage12_child_wait",
+    "stage12_coordinator_claim",
+    "stage12_coordinator_execution",
+    "stage12_coordinator_preparation",
+    "stage12_country_model_load",
+    "stage12_credential_setup",
+    "stage12_dataset_load",
+    "stage12_entry_dispatch",
+    "stage12_input_write",
+    "stage12_output_configuration",
+    "stage12_output_planning",
+    "stage12_output_variable_resolution",
+    "stage12_segment_dispatch",
+    "stage12_segment_execution",
+    "stage12_segment_merge",
+    "stage12_segment_wait",
+    "stage12_shadow_report",
+    "stage12_simulation_artifact_write",
+    "stage12_simulation_execution",
+    "stage12_database_failed_attempt",
+    "stage12_database_operation",
+    "stage12_database_retry_delay_seconds",
+    "stage12_failure_scope",
+    "stage12_failure_cause_not_recorded",
+    "stage12_result_comparison_completed",
+    "stage12_result_comparison_failed",
+    "stage12_result_comparison_state_update_failed",
+    "stage12_comparison_dispatch_failed",
+    "stage12_comparison_dispatch_timed_out",
+    "stage12_comparison_run_dispatched",
+    "stage12_comparison_run_skipped",
+    "stage12_direct_status_failed",
+    "stage12_direct_submission_failed",
+    "stage12_segment_count",
+    "stage12_segment_poll_count",
+]
+"a table, column, constraint or enum of API v1's database" = [
+    "stage12_eval_reports",
+    "stage12_evaluation_reports",
+    "stage12_evaluation_simulations",
+    "ck_stage12_eval_reports_contract_version",
+    "ck_stage12_eval_reports_error_code",
+    "ck_stage12_eval_reports_output_fields",
+    "ck_stage12_eval_reports_retention",
+    "ck_stage12_eval_reports_success",
+    "ck_stage12_eval_simulations_contract_version",
+    "ck_stage12_eval_simulations_error_code",
+    "ck_stage12_eval_simulations_output_fields",
+    "ck_stage12_eval_simulations_retention",
+    "ck_stage12_eval_simulations_success",
+    "fk_stage12_evaluation_simulations_evaluation_id_stage12_evaluation_reports",
+    "ix_stage12_eval_reports_production_identity",
+    "ix_stage12_eval_reports_status_retention",
+    "ix_stage12_eval_simulations_parent_status",
+    "ix_stage12_eval_simulations_status_retention",
+    "pk_stage12_evaluation_reports",
+    "pk_stage12_evaluation_simulations",
+    "uq_stage12_eval_reports_identity",
+    "uq_stage12_eval_simulations_identity",
+    "v2_stage12_aggregation_status",
+    "v2_stage12_evaluation_status",
+    "v2_stage12_result_comparison_status",
+    "v2_stage12_simulation_role",
+]
+"a value in a test" = [
+    "stage12-app",
+    "stage12-test",
+    "stage12-private",
+    "private-stage12",
+    "stage12-artifacts",
+    "stage12-cliff-one-household",
+    "stage12-bl1-test",
+    "stage12-bl1-10b3e998a57c0266",
+    "stage12-bl1-12a85c87fcbc54fd",
+    "stage12-bl1-5418772c2bf6c0c1",
+    "stage12-bl1-88acdd57481da784",
+    "stage12-bl1-c0445de8790068d7",
+    "stage12-bl1-c0f2e30e818ff800",
+    "stage12-bl1-f4135fce4cc7e0c5",
+    "stage12-input-off",
+    "stage12-not-requested",
+    "stage12-only",
+    "stage12-segmentation-cache",
+]
+"a constant's earlier name, which a comment records" = [
+    "STAGE12_CACHE_ARTIFACT_COUNT",
+    "STAGE12_CACHE_PROBE_YEAR",
+]
+"the comparison of both systems, which E7 · 1 deletes" = [
+    "stage12",
+    "stage12_block",
+    "stage12_match",
+    "stage12_variables",
+    "deploy_stage12",
+    "test_stage12_secrets_are_resolved_by_the_stage12_block_alone",
+    "test_without_stage12_no_stage12_setting_is_deployed",
+    "stage12_backend",
+    "stage12_adapter",
+    "stage12_infrastructure",
+    "stage12_parity",
+    "stage12_qualification",
+    "stage12_result_comparison",
+    "qualify_stage12_parity",
+    "stage12_persistence",
+    "stage12-deploy",
+    "deploy-stage12-staging",
+    "deploy-stage12-production",
+    "DEPLOY_STAGE12_PRODUCTION",
+    "STAGE12_DEPLOY_WORKFLOW",
+    "STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS",
+    "STAGE12_REPORT_PATH",
+    "STAGE12_SETTINGS",
+    "STAGE12_SHADOW_REPORT",
+    "STAGE12_SHADOW_REPORT_STAGES",
+    "STAGE12_ENTRY_DISPATCH",
+    "STAGE12_RESULT_COMPARISON",
+    "STAGE12_AGGREGATE_ARTIFACT_WRITE",
+    "STAGE12_CHILD_STATE_CREATE",
+    "REQUIRED_STAGE12_RETENTION_DAYS",
+    "Stage12ComparisonBackend",
+    "Stage12ParityReceipt",
+    "Stage12PersistenceStore",
+    "Stage12RuntimeAccessError",
+    "TemporaryStage12DispatchFailed",
+    "TemporaryStage12ReportResponse",
+    "TemporaryStage12SubmissionResponse",
+    "TemporaryStage12UnsupportedRequestError",
+    "_Stage12SimulationsStartedError",
+    "create_stage12_check_session_factory",
+    "_assert_stage12_deploy_targets",
+    "_register_temporary_stage12_status",
+    "_register_temporary_stage12_submission",
+    "_run_stage12_simulation_for_qualification",
+    "_stage12_client",
+    "_stage12_summary",
+    "_stage12_unavailable_response",
+    "_validate_stage12",
+    "automatic_stage12_settings",
+    "get_temporary_stage12_report",
+    "submit_temporary_stage12_report",
+    "start_stage12_simulation",
+    "stage12_operator",
+    "stage12_resources_configured",
+    "required_stage12",
+    "missing_stage12",
+    "stage12_workflow",
+    "stage12_result",
+    "stage12_result_sha256",
+    "stage12_value",
+    "stage12_present",
+    "stage12_bytes",
+    "stage12_leaves",
+    "stage12_report",
+    "stage12-comparison",
+    "stage12-parity",
+    "policyengine-stage12-parity",
+    "policyengine-stage12-client",
+    "stage12-infrastructure-validation",
+    "stage12-manual-example",
+    "stage12-status",
+    "stage12-submit",
+    "stage12-enabled",
+    "stage12-configured-but-disabled",
+    "gateway-host-before-stage12",
+    "set_stage12_dual_execution",
+    "add_stage12_runtime_secret",
+    "test_stage12_adapter",
+    "test_stage12_backend",
+    "test_stage12_infrastructure",
+    "test_stage12_parity",
+    "test_stage12_qualification",
+    "test_stage12_result_comparison",
+    "test_stage12_runtime_store_retries",
+    "test_stage12_comparison_baseline_cache",
+    "test_stage12_comparison_one_execution_id",
+    "test_stage12_coordinator",
+    "test_comparison_failure_does_not_change_successful_stage12_report",
+    "test_configured_stage12_backend_is_built_from_settings",
+    "test_enabled_stage12_accepts_complete_independent_configuration",
+    "test_enabled_stage12_requires_independent_runtime_configuration",
+    "test_enforced_stage12_routes_reject_simulation_permissions",
+    "test_partial_stage12_resource_configuration_is_rejected",
+    "test_polling_and_budget_window_routes_never_dispatch_stage12_comparison",
+    "test_stage12_automatic_execution_defaults_to_disabled",
+    "test_stage12_database_url_requires_the_canonical_scheme",
+    "test_stage12_deployment_uses_the_api_owned_schema_directly",
+    "test_stage12_enabled_rejects_every_value_other_than_zero_or_one",
+    "test_stage12_manifest_must_not_reuse_v1_storage_name",
+    "test_stage12_retention_is_fixed_at_thirty_days",
+    "test_temporary_stage12_poll_not_found_has_short_retry_hint",
+    "test_temporary_stage12_poll_reads_durable_parent_and_children",
+    "test_temporary_stage12_poll_returns_404_for_unknown_report",
+    "test_temporary_stage12_poll_returns_propagated_failure_values",
+    "test_temporary_stage12_poll_returns_terminal_metadata_with_200",
+    "test_temporary_stage12_routes_are_excluded_from_openapi",
+    "test_temporary_stage12_routes_require_existing_authentication",
+    "test_temporary_stage12_submission_has_a_hard_acknowledgement_timeout",
+    "test_temporary_stage12_submission_is_disabled_when_flag_is_zero",
+    "test_temporary_stage12_submission_returns_bounded_failures",
+    "test_temporary_stage12_submission_returns_polling_identifier",
+    "test_the_v2_manifest_settings_configure_no_stage12_resource",
+    "test_unconfigured_stage12_status_is_unavailable",
+    "test_unexpected_stage12_status_failure_logs_only_the_error_type",
+    "test_unexpected_stage12_submission_failure_logs_only_the_error_type",
+]
+
+# ---------------------------------------------------------------------------
+# Exact changes to single files, made before everything else. "file" is the
+# file's path before the rename. An optional one names text that E7 · 1 may
+# delete first.
+
+# The library's entries in CI, the images, the build and the projects.
+[[edits]]
+file = ".github/workflows/pr.yml"
+old = """          - libs/policyengine-stage12-persistence
+"""
+new = ""
+count = 2
+[[edits]]
+file = ".github/workflows/pr.yml"
+old = """    # sim.persistence.models-match-public-api). It then runs the Stage 12
+    # library's tests there, as the Modal worker role."""
+new = """    # sim.persistence.models-match-public-api). It then runs the worker
+    # stores' tests there, as the Modal worker role."""
+[[edits]]
+file = ".github/workflows/pr.yml"
+old = """    # The Stage 12 library's stores write the same tables as the Modal worker
+    # role,"""
+new = """    # The worker stores write the same tables as the Modal worker role,
+    #"""
+[[edits]]
+file = ".github/workflows/pr.yml"
+old = """    - name: Install the Stage 12 library's dependencies
+      working-directory: libs/policyengine-stage12-persistence
+      run: uv sync --extra test --frozen
+
+    - name: Run the Stage 12 library's tests as the Modal worker role
+      working-directory: libs/policyengine-stage12-persistence
+"""
+new = """    - name: Run the worker stores' tests as the Modal worker role
+      working-directory: libs/policyengine-simulation-persistence
+"""
+[[edits]]
+file = ".github/workflows/pr.yml"
+old = """        REPORT_RUN_REQUIRE_DATABASE_TESTS: "1"
+      run: uv run --frozen pytest tests/ -v
+"""
+new = """        REPORT_RUN_REQUIRE_DATABASE_TESTS: "1"
+      run: uv run --frozen pytest tests/worker_stores/ -v
+"""
+[[edits]]
+file = ".github/workflows/pr-image-smoke.yml"
+old = """      - 'libs/policyengine-stage12-persistence/**'
+"""
+new = ""
+[[edits]]
+file = "Makefile"
+old = """\t\tlibs/policyengine-stage12-persistence \\
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-entry/Dockerfile.dockerignore"
+old = """!libs/policyengine-stage12-persistence/
+!libs/policyengine-stage12-persistence/**
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-entry/pyproject.toml"
+old = """    "policyengine-stage12-persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-entry/pyproject.toml"
+old = """policyengine-stage12-persistence = { path = "../../libs/policyengine-stage12-persistence", editable = true }
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/pyproject.toml"
+old = """    # The models of the Public API's tables the v2 Modal calls write; the
+    # v2 images copy it with the Stage 12 library, whose stores use them.
+    "policyengine-simulation-persistence",
+    "policyengine-stage12-persistence",
+"""
+new = """    # The models of the Public API's tables the v2 Modal calls write, and
+    # the worker stores that write them.
+    "policyengine-simulation-persistence",
+"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/pyproject.toml"
+old = """policyengine-stage12-persistence = { path = "../../libs/policyengine-stage12-persistence", editable = true }
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/src/modal/v2_images.py"
+old = """        "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/src/modal/run_sweep_app.py"
+old = """        "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/src/modal/stage12_precompute_app.py"
+old = """        "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/src/modal/v2_app.py"
+old = """    "STAGE12_CACHE_BUCKET",
+"""
+new = """    "US_CACHE_BUCKET",
+"""
+
+# Tests that list the library, or its place in CI and the images.
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_prebuilt_imports.py"
+old = """    "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_runtime_evaluated_annotations.py"
+old = """    "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_v1_code_imports_no_table_models.py"
+old = """    "policyengine_simulation_persistence",
+    "policyengine_stage12_persistence",
+)"""
+new = """    "policyengine_simulation_persistence",
+)"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_orm_only.py"
+old = """    "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/tests/test_public_api_schema_job.py"
+old = """STAGE12_LIBRARY = "libs/policyengine-stage12-persistence"
+"""
+new = """MERGED_LIBRARY = "libs/policyengine-simulation-persistence"
+"""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/tests/test_public_api_schema_job.py"
+old = '''    """The Stage 12 stores' tests run on the same tables, as the role they use.
+'''
+new = '''    """The worker stores' tests run on the same tables, as the role they use.
+'''
+[[edits]]
+file = "libs/policyengine-simulation-persistence/tests/test_public_api_schema_job.py"
+old = """    install = _step(job, "Install the Stage 12 library's dependencies")
+    stage12_tests = _step(
+        job, "Run the Stage 12 library's tests as the Modal worker role"
+    )
+"""
+new = """    stage12_tests = _step(
+        job, "Run the worker stores' tests as the Modal worker role"
+    )
+"""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/tests/test_public_api_schema_job.py"
+old = """    assert install["working-directory"] == STAGE12_LIBRARY
+    assert install["run"] == "uv sync --extra test --frozen"
+    assert stage12_tests["working-directory"] == STAGE12_LIBRARY
+    assert stage12_tests["run"] == "uv run --frozen pytest tests/ -v"
+"""
+new = """    assert stage12_tests["working-directory"] == MERGED_LIBRARY
+    assert stage12_tests["run"] == "uv run --frozen pytest tests/worker_stores/ -v"
+"""
+
+# The checks that find the workers' files by name or folder.
+[[edits]]
+file = "libs/policyengine-stage12-persistence/tests/test_source_boundaries.py"
+old = """PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "src"
+"""
+new = """PACKAGE_ROOT = (
+    Path(__file__).resolve().parents[2]
+    / "src"
+    / "policyengine_simulation_persistence"
+    / "worker_stores"
+)
+"""
+[[edits]]
+file = "docs/engineering/skills/observability.md"
+old = """Entrypoint and in Stage 12 (the executor's `stage12_*` modules and the
+Stage 12 and v2 Modal applications),"""
+new = """Entrypoint and in API v2's workers (the executor's `run_execution`,
+`prebuilt_cache` and `installed_bundle` packages, its `run_files`,
+`worker_timeouts` and `worker_validation` modules, and the Modal applications
+that build the prebuilt cache, sweep runs and run the workers),"""
+
+# The rules: their category, scopes, the moved test and the merged library.
+[[edits]]
+file = "rules/registry.toml"
+old = """[[category]]
+id = "stage12"
+title = "Stage 12 persistence"
+
+"""
+new = ""
+[[edits]]
+file = "rules/registry.toml"
+old = """category = "stage12"
+"""
+new = """category = "persistence"
+"""
+count = 7
+[[edits]]
+file = "rules/registry.toml"
+old = """scope = ["projects/*/src/**/stage12_*.py", "libs/policyengine-stage12-persistence/src/**/*.py"]"""
+new = """scope = ["projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_execution/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/prebuilt_cache/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/installed_bundle/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_files.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_timeouts.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_validation.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_image.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_app.py", "libs/policyengine-simulation-persistence/src/policyengine_simulation_persistence/worker_stores/**/*.py"]"""
+[[edits]]
+file = "rules/registry.toml"
+old = """project = "libs/policyengine-stage12-persistence"
+nodes = ["tests/test_source_boundaries.py::"""
+new = """project = "libs/policyengine-simulation-persistence"
+nodes = ["tests/worker_stores/test_source_boundaries.py::"""
+[[edits]]
+file = "rules/registry.toml"
+old = """statement = "Every Simulation Entrypoint and Stage 12 (the executor's stage12_* modules and the Stage 12 and v2 Modal applications) log call"""
+new = """statement = "Every Simulation Entrypoint and API v2 worker (the executor's run_execution, prebuilt_cache and installed_bundle packages, its run_files, worker_timeouts and worker_validation modules, and the Modal applications that build the prebuilt cache, sweep runs and run the workers) log call"""
+[[edits]]
+file = "rules/registry.toml"
+old = """"projects/policyengine-simulation-executor/src/policyengine_simulation_executor/stage12_*", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/stage12_*/**/*.py", "projects/policyengine-simulation-executor/src/modal/stage12_*.py","""
+new = """"projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_execution/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/prebuilt_cache/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/installed_bundle/**/*.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/run_files.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_timeouts.py", "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/worker_validation.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_image.py", "projects/policyengine-simulation-executor/src/modal/prebuilt_cache_app.py","""
+[[edits]]
+file = "rules/registry.toml"
+old = """statement = "The contract, observability, simulation persistence, Stage 12 persistence and fastapi libraries"""
+new = """statement = "The contract, observability, simulation persistence and fastapi libraries"""
+[[edits]]
+file = "rules/registry.toml"
+old = """  "libs/policyengine-stage12-persistence/src/**/*.py",
+"""
+new = ""
+[[edits]]
+file = "rules/registry.toml"
+old = """  "libs/policyengine-stage12-persistence",
+"""
+new = ""
+
+# Documents.
+[[edits]]
+file = "docs/engineering/skills/database-access.md"
+old = """  `policyengine-stage12-persistence` has `ComparisonBase`."""
+new = """  Its worker stores have `ComparisonBase`."""
+optional = true
+[[edits]]
+file = "docs/engineering/skills/database-access.md"
+old = """  through the stores in
+  `libs/policyengine-stage12-persistence`. The v1 `run_simulation` code
+  imports neither library."""
+new = """  through the stores in its package
+  `policyengine_simulation_persistence.worker_stores`. The v1
+  `run_simulation` code imports none of it."""
+[[edits]]
+file = "docs/engineering/skills/typing-only-imports.md"
+old = """  `policyengine_simulation_observability` and
+  `policyengine_stage12_persistence`);"""
+new = """  `policyengine_simulation_observability` and
+  `policyengine_simulation_persistence`);"""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/README.md"
+old = """the run tables and the result tables through
+`libs/policyengine-stage12-persistence`, whose stores import these models and
+connect as the Modal worker role (`policyengine_v2_modal_worker`). The v1
+`run_simulation` code (the old gateway and `src/modal/app.py` with its
+modules) imports neither library."""
+new = """the run tables and the result tables through the worker stores in
+`worker_stores/`, which import these models and connect as the Modal worker
+role (`policyengine_v2_modal_worker`). The v1 `run_simulation` code (the old
+gateway and `src/modal/app.py` with its modules) imports none of this
+library."""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/README.md"
+old = """The temporary Stage 12 comparison tables
+are not modelled here: the Stage 12 library keeps them until the comparison
+path is removed."""
+new = """The temporary comparison tables have
+their own models in the worker stores, until the comparison path is
+removed."""
+optional = true
+
+
+# Lists that would name the merged library twice.
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_database_access_boundaries.py"
+old = """    "libs/policyengine-stage12-persistence/src",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_modal_scripts.py"
+old = """        The Stage 12 library's stores use the simulation service library's
+        table models, so the images copy both.
+"""
+new = """        The worker stores and the table models they use are in one library.
+"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_modal_scripts.py"
+old = """            "policyengine-stage12-persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_stage12_modal_app.py"
+old = """        # The Stage 12 library's stores use the service library's table models.
+"""
+new = """        # The service library holds the worker stores and their table models.
+"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_stage12_modal_app.py"
+old = """            "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_stage12_run_sweep_app.py"
+old = """        "policyengine_stage12_persistence",
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_stage12_precompute_app.py"
+old = """    assert "policyengine_stage12_persistence" in local_source[1]
+"""
+new = ""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_v1_code_imports_no_table_models.py"
+old = """Public API's table models, ``policyengine-simulation-persistence``, which the
+Stage 12 library builds on. The v1 code"""
+new = """Public API's table models, ``policyengine-simulation-persistence``, with the
+worker stores that write them. The v1 code"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_prebuilt_imports.py"
+old = """smoke) install neither ``policyengine_stage12_persistence`` nor
+``policyengine_simulation_persistence``, but they load the handlers. Each
+check runs in a fresh interpreter with both packages blocked, so a module
+cached by an earlier test cannot hide an import that needs them."""
+new = """smoke) don't install ``policyengine_simulation_persistence``, which holds the
+worker stores, but they load the handlers. Each check runs in a fresh
+interpreter with that package blocked, so a module cached by an earlier test
+cannot hide an import that needs it."""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_deployment_assets.py"
+old = """    persistence_source = (
+        REPOSITORY_ROOT
+        / "libs"
+        / "policyengine-stage12-persistence"
+        / "src"
+        / "policyengine_stage12_persistence"
+    )"""
+new = """    persistence_source = (
+        REPOSITORY_ROOT
+        / "libs"
+        / "policyengine-simulation-persistence"
+        / "src"
+        / "policyengine_simulation_persistence"
+        / "worker_stores"
+    )"""
+
+# The checks that find API v2's worker code by its names, which share no
+# prefix after the rename: they list its packages and modules.
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_stage12_schema_authority.py"
+old = '''"""Keep Stage 12 database schema ownership outside simulation runtimes.
+'''
+new = '''"""Keep database schema ownership outside simulation runtimes.
+'''
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_stage12_schema_authority.py"
+old = """REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+RUNTIME_SOURCE_ROOTS = (
+    REPOSITORY_ROOT / "libs/policyengine-stage12-persistence/src",
+"""
+new = """REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
+WORKER_STORES = (
+    REPOSITORY_ROOT
+    / "libs/policyengine-simulation-persistence/src"
+    / "policyengine_simulation_persistence/worker_stores"
+)
+EXECUTOR_PACKAGE = (
+    REPOSITORY_ROOT
+    / "projects/policyengine-simulation-executor/src"
+    / "policyengine_simulation_executor"
+)
+EXECUTOR_MODAL = REPOSITORY_ROOT / "projects/policyengine-simulation-executor/src/modal"
+# API v2's worker code: the worker stores, the executor's worker packages and
+# modules, and the Modal applications that build the prebuilt cache.
+WORKER_SOURCES = (
+    WORKER_STORES,
+    EXECUTOR_PACKAGE / "run_execution",
+    EXECUTOR_PACKAGE / "prebuilt_cache",
+    EXECUTOR_PACKAGE / "installed_bundle",
+    EXECUTOR_PACKAGE / "run_files.py",
+    EXECUTOR_PACKAGE / "worker_timeouts.py",
+    EXECUTOR_PACKAGE / "worker_validation.py",
+    EXECUTOR_MODAL / "prebuilt_cache_image.py",
+    EXECUTOR_MODAL / "prebuilt_cache_app.py",
+)
+RUNTIME_SOURCE_ROOTS = (
+    WORKER_STORES,
+"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_stage12_schema_authority.py"
+old = """    for source_root in RUNTIME_SOURCE_ROOTS:
+        for path in source_root.rglob("stage12_*.py"):
+            source = path.read_text(encoding="utf-8").lower()
+            assert not any(name in source for name in forbidden), path
+"""
+new = """    assert all(source.exists() for source in WORKER_SOURCES)
+    for worker_source in WORKER_SOURCES:
+        paths = worker_source.rglob("*.py") if worker_source.is_dir() else [worker_source]
+        for path in paths:
+            source = path.read_text(encoding="utf-8").lower()
+            assert not any(name in source for name in forbidden), path
+"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_log_fields.py"
+old = '''"""Every Simulation Entrypoint and Stage 12 log call's fields reach the log record.
+
+Stage 12 here is every executor ``stage12_*`` module and package, and the
+Stage 12 and v2 Modal applications. The v1 code's logs are left as they are.
+'''
+new = '''"""Every Simulation Entrypoint and API v2 worker log call's fields reach the log.
+
+API v2's workers here are the executor's ``run_execution``,
+``prebuilt_cache`` and ``installed_bundle`` packages, its ``run_files``,
+``worker_timeouts`` and ``worker_validation`` modules, and the Modal
+applications that build the prebuilt cache, sweep runs and run the workers.
+The v1 code's logs are left as they are.
+'''
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_log_fields.py"
+old = """# Every Stage 12 module: the executor package's ``stage12_*`` modules and
+# packages, and the Stage 12 and v2 Modal applications.
+STAGE12_SOURCES = sorted(
+    {
+        *(
+            path
+            for stage12_path in EXECUTOR_PACKAGE.glob("stage12_*")
+            for path in (
+                stage12_path.rglob("*.py") if stage12_path.is_dir() else [stage12_path]
+            )
+        ),
+        *(EXECUTOR_SOURCE / "modal").glob("stage12_*.py"),
+        *(EXECUTOR_SOURCE / "modal").glob("v2_*.py"),
+"""
+new = """WORKER_PACKAGES = ("run_execution", "prebuilt_cache", "installed_bundle")
+WORKER_MODULES = ("run_files.py", "worker_timeouts.py", "worker_validation.py")
+# Every module of API v2's workers: the executor's worker packages and
+# modules, and the Modal applications that build the prebuilt cache, sweep
+# runs and run the workers.
+STAGE12_SOURCES = sorted(
+    {
+        *(
+            path
+            for package in WORKER_PACKAGES
+            for path in (EXECUTOR_PACKAGE / package).rglob("*.py")
+        ),
+        *(EXECUTOR_PACKAGE / module for module in WORKER_MODULES),
+        EXECUTOR_SOURCE / "modal" / "prebuilt_cache_image.py",
+        EXECUTOR_SOURCE / "modal" / "prebuilt_cache_app.py",
+        *(EXECUTOR_SOURCE / "modal").glob("v2_*.py"),
+"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_log_fields.py"
+old = """    # Entrypoint's 33 calls and the Stage 12 runtime's four, counted apart so
+    # a moved Stage 12 package is noticed.
+"""
+new = """    # Entrypoint's 33 calls and the workers' four, counted apart so a moved
+    # worker package is noticed.
+"""
+
+# Sentences a rename alone would leave ungrammatical.
+[[edits]]
+file = "docs/engineering/skills/database-access.md"
+old = """the Stage 12 persistence
+  library uses typed SQLAlchemy statements only"""
+new = """the worker stores
+  use typed SQLAlchemy statements only"""
+[[edits]]
+file = "docs/engineering/skills/type-checking.md"
+old = "simulation persistence, Stage 12 persistence and"
+new = "simulation persistence and"
+[[edits]]
+file = "libs/policyengine-simulation-persistence/README.md"
+old = """which the Stage 12 library models and
+checks before each deploy"""
+new = """which the worker stores model and
+check before each deploy"""
+optional = true
+[[edits]]
+file = "rules/registry.toml"
+old = "# --- Stage 12 persistence --------------------------------------------------"
+new = "# --- API v2's worker stores ----------------------------------------------"
+
+# Lines the longer names would make too long.
+[[edits]]
+file = "libs/policyengine-stage12-persistence/src/policyengine_stage12_persistence/__init__.py"
+old = "from policyengine_stage12_persistence."
+new = "from ."
+count = 9
+[[edits]]
+file = "libs/policyengine-stage12-persistence/tests/test_shared_table_models.py"
+old = """    for module_info in pkgutil.iter_modules(policyengine_stage12_persistence.__path__):
+        module = importlib.import_module(
+            f"{policyengine_stage12_persistence.__name__}.{module_info.name}"
+        )"""
+new = """    worker_stores = policyengine_stage12_persistence
+    for module_info in pkgutil.iter_modules(worker_stores.__path__):
+        module = importlib.import_module(f"{worker_stores.__name__}.{module_info.name}")"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/src/policyengine_simulation_executor/stage12_bundle/assertions.py"
+old = """                f"Stage 12 bundle assertion {name!r} does not match the packaged bundle"
+"""
+new = """                f"Installed bundle assertion {name!r} does not match "
+                "the packaged bundle"
+"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_v1_code_imports_no_table_models.py"
+old = """        "policyengine_simulation_executor.runtime: policyengine_stage12_persistence"
+"""
+new = """        "policyengine_simulation_executor.runtime: "
+        "policyengine_stage12_persistence"
+"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_v2_cache_runtime_handlers.py"
+old = """        from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+            baseline_identity,
+        )
+
+        _simulation, planned = baseline_identity(2026, FIRST_GROUP)"""
+new = """        from policyengine_simulation_executor.stage12_cache import precompute_planning
+
+        _simulation, planned = precompute_planning.baseline_identity(2026, FIRST_GROUP)"""
+[[edits]]
+file = "projects/policyengine-simulation-executor/tests/test_v2_cache_runtime_handlers.py"
+old = """        from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+            baseline_identity,
+        )
+
+        _simulation, group = baseline_identity(2026, FIRST_GROUP)"""
+new = """        from policyengine_simulation_executor.stage12_cache import precompute_planning
+
+        _simulation, group = precompute_planning.baseline_identity(2026, FIRST_GROUP)"""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/tests/test_public_api_schema_job.py"
+old = """        < names.index(install["name"])
+"""
+new = ""
+
+# The merged library: the worker stores read and write the run contracts.
+[[edits]]
+file = "libs/policyengine-simulation-persistence/pyproject.toml"
+old = """dependencies = [
+    "psycopg[binary]>=3.2,<4","""
+new = """dependencies = [
+    # The worker stores read and write the run contracts.
+    "policyengine-simulation-contract",
+    "psycopg[binary]>=3.2,<4","""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/pyproject.toml"
+old = """[tool.pytest.ini_options]"""
+new = """[tool.uv.sources]
+policyengine-simulation-contract = { path = "../policyengine-simulation-contract", editable = true }
+
+[tool.pytest.ini_options]"""
+# The guard finds the worker stores' boundary test in its new folder.
+[[edits]]
+file = "rules/registry.toml"
+old = """  "libs/*/tests/test_*boundar*.py","""
+new = """  "libs/*/tests/**/test_*boundar*.py","""
+
+[[edits]]
+file = "libs/policyengine-simulation-persistence/pyproject.toml"
+old = """pythonpath = ["src"]"""
+new = """# The worker stores' tests import their helpers by their module names.
+pythonpath = ["src", "tests/worker_stores"]"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py"
+old = """f"stage12-v2-default-{script}.sh""""
+new = """f"v2-default-{script}.sh""""
+
+# The test of the merged library's rules reads only rules whose jobs select
+# database tests by marker; the moved rule against raw SQL scans source files
+# in the plain Test job.
+[[edits]]
+file = "libs/policyengine-simulation-persistence/tests/test_public_api_schema_job.py"
+old = """EXCLUDED_MARKERS = {"sim.persistence.models-match-public-api": {"postgres"}}
+"""
+new = """EXCLUDED_MARKERS = {"sim.persistence.models-match-public-api": {"postgres"}}
+# Rules whose tests read source files only: the plain Test job runs them, with
+# no database and no marker.
+SOURCE_SCAN_RULES = {"sim.persistence.typed-dml-only"}
+"""
+[[edits]]
+file = "libs/policyengine-simulation-persistence/tests/test_public_api_schema_job.py"
+old = """        and entry["enforcer"]["kind"] == "pytest"
+    ]
+"""
+new = """        and entry["enforcer"]["kind"] == "pytest"
+        and entry["id"] not in SOURCE_SCAN_RULES
+    ]
+"""
+
+# Sentences where "Stage 12" meant the comparison of both systems, not API v2.
+[[edits]]
+file = ".github/workflows/stage12-v2-manifest-refresh.yml"
+old = """# entrypoint reads the Stage 12 v2 manifest only for a Stage 12 request, and
+# Stage 12 is off in beta, so without this a week with no deployment would
+# lose the manifest. Reading every key once a day keeps each entry. Stage 12's
+# own mechanism, separate from the v1 routing jobs."""
+new = """# entrypoint reads the v2 manifest only when a request needs an API v2
+# worker, and beta can go a week without one, so without this a week with no
+# deployment would lose the manifest. Reading every key once a day keeps each
+# entry. API v2's own mechanism, separate from the v1 routing jobs."""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py"
+old = """entrypoint reads the Stage 12 v2 manifest only for a Stage 12 request, and
+Stage 12 is off in beta, so without a deployment for 7 days the manifest
+would expire. A scheduled workflow, Stage 12's own and separate from the v1
+routing jobs, reads every key of it once a day in each Modal environment a
+deployment publishes it to."""
+new = """entrypoint reads the v2 manifest only when a request needs an API v2
+worker, and beta can go a week without one, so without a deployment for 7
+days the manifest would expire. A scheduled workflow, API v2's own and
+separate from the v1 routing jobs, reads every key of it once a day in each
+Modal environment a deployment publishes it to."""
+[[edits]]
+file = "projects/policyengine-simulation-entry/DEPLOYMENT.md"
+old = """database does not change the readiness status, because no old-gateway or
+Stage 12 route uses it."""
+new = """database does not change the readiness status."""
+[[edits]]
+file = "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/schemas.py"
+old = """    reused. Neither changes ``status``: no old-gateway or Stage 12 route uses
+    this database."""
+new = """    reused. Neither changes ``status``."""
+[[edits]]
+file = "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/app.py"
+old = """the temporary Stage 12 routes send"""
+new = """the temporary comparison routes send"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/authenticated_tests/test_deployed_auth.py"
+old = """gets 403 on a Stage 12 route."""
+new = """gets 403 on a comparison route."""
+[[edits]]
+file = "projects/policyengine-simulation-executor/README.md"
+old = """even where Stage 12 is off,"""
+new = """even where `STAGE12_ENABLED` is off,"""
+[[edits]]
+file = "docs/migration/stage-12-modal-worker-foundation.md"
+old = """remain deployed and unchanged throughout Stage 12."""
+new = """remain deployed and unchanged throughout this change."""
+[[edits]]
+file = "docs/migration/stage-12-modal-worker-foundation.md"
+old = """- `STAGE12_ENABLED` is the only Stage 12 execution setting. Missing or `0`
+  disables automatic runs and rejects new direct Stage 12 submissions."""
+new = """- `STAGE12_ENABLED` is the only setting that turns the comparison's runs on
+  or off. Missing or `0` disables automatic runs and rejects new direct
+  comparison submissions."""
+[[edits]]
+file = "docs/migration/stage-12-modal-worker-foundation.md"
+old = """state, and Stage 12 is being replaced, so state results are no longer compared"""
+new = """state, and the comparison is being replaced, so state results are no longer compared"""
+# The moved README's section speaks from inside the merged library.
+[[edits]]
+file = "libs/policyengine-stage12-persistence/README.md"
+old = """The models of the Public API's run and result tables are the simulation
+service library's (`libs/policyengine-simulation-persistence`: `tables.py`
+and `result_tables.py`), which CI compares with the tables the Public API's
+chain builds; this package's stores import them, and its sessions come from
+that library's `create_unpooled_session_factory`. Its only models of its own are the
+comparison path's tables, the mapped classes `ComparisonReport` and
+`ComparisonSimulation` in `tables.py`, on `ComparisonBase` in `orm_base.py`."""
+new = """The models of the Public API's run and result tables are this library's
+(`policyengine_simulation_persistence.tables` and `.result_tables`), which CI
+compares with the tables the Public API's chain builds; the worker stores
+import them, and their sessions come from this library's
+`create_unpooled_session_factory`. Their only models of their own are the
+comparison path's tables, the mapped classes `ComparisonReport` and
+`ComparisonSimulation` in `worker_stores/tables.py`, on `ComparisonBase` in
+`worker_stores/orm_base.py`."""
+
+# Round 3: more sentences where "Stage 12" meant the comparison, and the
+# worker stores' modules naming their own library from outside.
+[[edits]]
+file = "projects/policyengine-simulation-executor/README.md"
+old = """The entrypoint reads the manifest only for a Stage 12 request, and Stage 12 is
+off in beta, so without other reads a week with no deployment would let all
+three keys expire. The scheduled workflow `stage12-v2-manifest-refresh.yml`"""
+new = """The entrypoint reads the manifest only when a request needs an API v2 worker,
+and beta can go a week without one, so without other reads a week with no
+deployment would let all three keys expire. The scheduled workflow
+`stage12-v2-manifest-refresh.yml`"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/config.py"
+old = """    # old-gateway or Stage 12 paths reads it."""
+new = """    # old-gateway or comparison paths reads it."""
+[[edits]]
+file = "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/config.py"
+old = """    # The household routes' own v2 manifest settings, apart from the Stage 12
+    # ones: the Modal environment that holds the v2 workers and their
+    # manifest, and the manifest's name. Empty outside deployed environments."""
+new = """    # The household routes' own v2 manifest settings, apart from the
+    # comparison's `STAGE12_V2_MANIFEST_*` ones: the Modal environment that
+    # holds the v2 workers and their manifest, and the manifest's name. Empty
+    # outside deployed environments."""
+[[edits]]
+file = "docs/migration/stage-12-modal-worker-foundation.md"
+old = """executor resources when the authoritative v2 report architecture supersedes
+Stage 12."""
+new = """executor resources when the authoritative v2 report architecture supersedes
+the comparison."""
+[[edits]]
+file = "libs/policyengine-stage12-persistence/src/policyengine_stage12_persistence/engine.py"
+old = """# Every Stage 12 store connects through the simulation service library's
+# unpooled sessions, which check the URL with that library's one URL check."""
+new = """# Every worker store connects through this library's unpooled sessions,
+# which check the URL with its one URL check."""
+[[edits]]
+file = "libs/policyengine-stage12-persistence/src/policyengine_stage12_persistence/report_run_results.py"
+old = """The result tables' models are the simulation service library's
+(``policyengine_simulation_persistence.result_tables``), which the CI"""
+new = """The result tables' models are this library's
+(``policyengine_simulation_persistence.result_tables``), which the CI"""
+
+# The ORM check lets a library's engine module read its factory's engine; the
+# worker stores keep theirs in worker_stores/engine.py after the merge.
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/test_orm_only.py"
+old = """    ] == [(UNMAPPED_TABLE, "public.household_jobs")]
+    assert unmapped_table_findings([good_module], REPOSITORY_ROOT) == []
+"""
+new = """    ] == [(UNMAPPED_TABLE, "public.household_jobs")]
+    assert unmapped_table_findings([good_module], REPOSITORY_ROOT) == []
+
+
+def test_the_worker_stores_engine_module_may_read_its_factorys_engine() -> None:
+    \"\"\"The merged persistence library holds two engine modules.\"\"\"
+    source = (
+        "from sqlalchemy import inspect\\n"
+        "\\n"
+        "\\n"
+        "def inspect_live_schema(session_factory):\\n"
+        '    return inspect(session_factory.kw["bind"])\\n'
+    )
+    package = "libs/library/src/package"
+
+    assert orm_access_findings({f"{package}/worker_stores/engine.py": source}) == []
+    assert [
+        (finding.check, finding.source)
+        for finding in orm_access_findings({f"{package}/worker_stores/store.py": source})
+    ] == [(CORE_CONNECTION, "session_factory.kw['bind']")]
+"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/orm_access_support.py"
+old = """# The one module per library that may create and hold an engine, to hand out
+# a sessionmaker. It may not open a Connection either.
+SESSION_FACTORY_PATTERN = "libs/*/src/*/engine.py"
+"""
+new = """# The modules that may create and hold an engine, to hand out a sessionmaker:
+# one per library, and the worker stores' in the merged persistence library.
+# They may not open a Connection either.
+SESSION_FACTORY_PATTERNS = (
+    "libs/*/src/*/engine.py",
+    "libs/*/src/*/worker_stores/engine.py",
+)
+"""
+[[edits]]
+file = "projects/policyengine-simulation-entry/tests/orm_access_support.py"
+old = """        return PurePosixPath(self.file).match(SESSION_FACTORY_PATTERN)
+"""
+new = """        return any(
+            PurePosixPath(self.file).match(pattern)
+            for pattern in SESSION_FACTORY_PATTERNS
+        )
+"""
+[[edits]]
+file = "docs/engineering/skills/database-access.md"
+old = """- **Sessions:** only a library's `engine.py` creates or holds an `Engine`, and"""
+new = """- **Sessions:** only a library's `engine.py`, or the worker stores'
+  `worker_stores/engine.py`, creates or holds an `Engine`, and"""
+[[edits]]
+file = "docs/engineering/skills/database-access.md"
+old = """  behind a `sessionmaker`, outside a library's `engine.py`. A library's
+  `engine.py` opens sessions, not connections."""
+new = """  behind a `sessionmaker`, outside a library's `engine.py`. A library's
+  `engine.py` opens sessions, not connections. In this check the worker
+  stores' `worker_stores/engine.py` counts as a library's `engine.py`."""

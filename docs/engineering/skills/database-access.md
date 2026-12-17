@@ -123,8 +123,7 @@ Each finding is one of:
   a read.
 - **Core engine or connection:** `Connection` or `AsyncConnection` from
   SQLAlchemy in any module; `Engine`, `create_engine` and the like outside a
-  library's `engine.py` (or `worker_stores/engine.py`), imported or referenced
-  as `sa.Engine`; any
+  library's `engine.py`, imported or referenced as `sa.Engine`; any
   `.connect()`, `.connection()`, `.raw_connection()` or `.get_bind()` call;
   `.begin()` on an engine (a name annotated as `Engine`, bound to
   `create_engine(...)`, or named `engine` or ending in `_engine`); `.execute`
@@ -134,7 +133,8 @@ Each finding is one of:
   `.scalars` too); a public function of a library's `engine.py` whose return annotation
   names an `Engine` or `Connection`; and `factory.kw["bind"]`, the engine
   behind a `sessionmaker`, outside a library's `engine.py`. A library's
-  `engine.py` opens sessions, not connections.
+  `engine.py` opens sessions, not connections. In this check the worker
+  stores' `worker_stores/engine.py` counts as a library's `engine.py`.
 - **Raw SQL:** `text(...)`, `TextClause(...)` or `literal_column(...)`
   anywhere but a server default, an index's `postgresql_where` or a
   `CheckConstraint`'s condition, or `exec_driver_sql` or `.cursor()`.
