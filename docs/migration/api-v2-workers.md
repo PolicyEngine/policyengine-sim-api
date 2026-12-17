@@ -98,8 +98,9 @@ with the live API-owned schema.
   create or require a separate PostgreSQL role. The stored URL uses the
   canonical `postgresql://` scheme, and the persistence package selects the
   psycopg 3 driver internally.
-- `STAGE12_ENABLED` is the only setting of the comparison's runs. Missing or
-  `0` disables automatic runs and rejects new direct comparison submissions. `1`
+- `STAGE12_ENABLED` is the only setting that turns the comparison's runs on
+  or off. Missing or `0` disables automatic runs and rejects new direct
+  comparison submissions. `1`
   enables every supported newly accepted annual society-wide report, except
   US state requests (see "Initial flow" below), and the authenticated direct
   submission route. Any other value prevents service
@@ -704,7 +705,7 @@ codes to the common names file, add a distinct code file, and register a typed
 detector definition. Results carry no map positions, which the app draws from
 its own layout files, and Stage 14 or later work should remove these temporary
 executor resources when the authoritative v2 report architecture supersedes
-API v2.
+the comparison.
 
 ## US segmentation and baseline cache
 

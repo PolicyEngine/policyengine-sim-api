@@ -205,9 +205,10 @@ changes the digest twice, at the worker publication and at the move, so API
 v2 reports created between the two get identities with the intermediate
 digest.
 
-The entrypoint reads the manifest only for an API v2 request, and API v2 is
-off in beta, so without other reads a week with no deployment would let all
-three keys expire. The scheduled workflow `v2-manifest-refresh.yml`
+The entrypoint reads the manifest only when a request needs an API v2 worker,
+and beta can go a week without one, so without other reads a week with no
+deployment would let all three keys expire. The scheduled workflow
+`v2-manifest-refresh.yml`
 (rule `sim.deploy.v2-manifest-read-daily`) reads every key once a day in
 each Modal environment a deployment publishes the manifest to (`staging` and
 `main`), with `update_v2_version_manifest --refresh`, and fails when there is

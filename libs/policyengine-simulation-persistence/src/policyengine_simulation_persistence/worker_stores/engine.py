@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING, Any, Final, Protocol
 
 from sqlalchemy import inspect, select, true
 
-# Every API v2 store connects through the simulation service library's
-# unpooled sessions, which check the URL with that library's one URL check.
+# Every worker store connects through this library's unpooled sessions,
+# which check the URL with its one URL check.
 from policyengine_simulation_persistence.engine import (
     create_single_connection_session_factory,
     create_unpooled_session_factory,

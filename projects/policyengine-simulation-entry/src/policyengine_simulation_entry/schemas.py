@@ -127,8 +127,7 @@ class SimulationDatabaseReadiness(BaseModel):
     The route is public, so it names neither the failure nor the missing
     privileges; the service's log does. A check that reached the database
     answers for 30 seconds, so the answer may be that old; a failed check isn't
-    reused. Neither changes ``status``: no old-gateway or comparison route
-    uses this database.
+    reused. Neither changes ``status``.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)

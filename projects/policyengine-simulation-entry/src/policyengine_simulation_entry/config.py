@@ -95,11 +95,12 @@ class Settings:
     stage12_retention_days: int = REQUIRED_STAGE12_RETENTION_DAYS
     # The simulation service role's URL for the database that holds the Public
     # API's tables. Empty outside deployed environments; nothing on the
-    # old-gateway or API v2 paths reads it.
+    # old-gateway or comparison paths reads it.
     simulation_database_url: str = ""
-    # The household routes' own v2 manifest settings, apart from the API v2
-    # ones: the Modal environment that holds the v2 workers and their
-    # manifest, and the manifest's name. Empty outside deployed environments.
+    # The household routes' own v2 manifest settings, apart from the
+    # comparison's `STAGE12_V2_MANIFEST_*` ones: the Modal environment that
+    # holds the v2 workers and their manifest, and the manifest's name. Empty
+    # outside deployed environments.
     v2_modal_environment: str = ""
     v2_manifest_name: str = V2_VERSION_MANIFEST_NAME
 

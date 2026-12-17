@@ -10,7 +10,7 @@ stored here: each simulation run has its own cliff result, which the
 worker that calculates it writes. ``result_inserts`` inserts the rows in
 the transaction that completes the report run.
 
-The result tables' models are the simulation service library's
+The result tables' models are this library's
 (``policyengine_simulation_persistence.result_tables``), which the CI
 comparison checks against the Public API's tables.
 """
