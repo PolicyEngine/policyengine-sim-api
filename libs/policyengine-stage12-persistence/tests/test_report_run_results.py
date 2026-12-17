@@ -321,6 +321,40 @@ def test_a_report_runs_result_columns_never_name_its_cliff_columns() -> None:
     assert set(result.report_run_columns) == {"spm_provenance", "data_version"}
 
 
+def test_a_us_report_names_its_tax_row_for_federal_employer_payroll_tax() -> None:
+    """The US tax figure adds federal employer payroll tax to ``household_tax``.
+
+    So its row no longer names that variable: API v1 reads the new name
+    first, and ``household_tax`` for rows stored before.
+    """
+    run_ids = ReportRunIds(
+        report_run_id=uuid4(),
+        baseline_simulation_run_id=uuid4(),
+        reform_simulation_run_id=uuid4(),
+    )
+
+    result = report_run_result(
+        US_ECONOMY_OUTPUT,
+        run_ids=run_ids,
+        country="us",
+        district_codes=DISTRICT_CODES,
+    )
+
+    (budget_rows,) = (rows for rows in result.rows if rows.model is BudgetSummary)
+    rows_by_name = {row["variable_name"]: row for row in budget_rows.rows}
+    # The other rows keep their names.
+    assert set(rows_by_name) == {
+        "household_tax_and_federal_employer_payroll_tax",
+        "household_benefits",
+        "household_state_income_tax",
+        "household_net_income",
+        "household_weight",
+    }
+    tax_row = rows_by_name["household_tax_and_federal_employer_payroll_tax"]
+    assert tax_row["entity"] == "household"
+    assert tax_row["change"] == US_ECONOMY_OUTPUT["budget"]["tax_revenue_impact"]
+
+
 def _insert_pending_cliff_results(seeder, run_ids: ReportRunIds) -> None:
     """Insert a pending cliff result of each of the report run's simulation runs."""
     with seeder.engine.begin() as connection:
