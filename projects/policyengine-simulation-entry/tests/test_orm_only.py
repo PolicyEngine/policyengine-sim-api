@@ -131,3 +131,23 @@ def test_rule_proof_orm_only(monkeypatch: pytest.MonkeyPatch) -> None:
         for finding in unmapped_table_findings([bad_module], REPOSITORY_ROOT)
     ] == [(UNMAPPED_TABLE, "public.household_jobs")]
     assert unmapped_table_findings([good_module], REPOSITORY_ROOT) == []
+
+
+def test_the_worker_stores_engine_module_may_read_its_factorys_engine() -> None:
+    """The merged persistence library holds two engine modules."""
+    source = (
+        "from sqlalchemy import inspect\n"
+        "\n"
+        "\n"
+        "def inspect_live_schema(session_factory):\n"
+        '    return inspect(session_factory.kw["bind"])\n'
+    )
+    package = "libs/library/src/package"
+
+    assert orm_access_findings({f"{package}/worker_stores/engine.py": source}) == []
+    assert [
+        (finding.check, finding.source)
+        for finding in orm_access_findings(
+            {f"{package}/worker_stores/store.py": source}
+        )
+    ] == [(CORE_CONNECTION, "session_factory.kw['bind']")]
