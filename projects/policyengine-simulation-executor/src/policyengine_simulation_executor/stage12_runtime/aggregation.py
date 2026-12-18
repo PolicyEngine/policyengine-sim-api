@@ -202,6 +202,40 @@ def _dataset_from_frames(
     )
 
 
+def _with_country_income_deciles(
+    frames: Mapping[str, pd.DataFrame],
+) -> Mapping[str, pd.DataFrame]:
+    """Return one side's tables with income tenths ranked over all their households.
+
+    The country model ranks only the households it calculates, so a side
+    calculated in region groups stores tenths ranked inside each group. This is
+    the model's own rule for ``household_income_decile``, applied to every
+    household of the side: the person-weighted tenth of its net income, and -1
+    when that income is negative. ``frames`` itself is returned when it stores
+    no tenths.
+    """
+    from microdf import (  # noqa: PLC0415  # loaded lazily, as _dataset_from_frames loads it
+        MicroSeries,
+    )
+
+    household = frames["household"]
+    if "household_income_decile" not in household.columns:
+        return frames
+    income = MicroSeries(
+        household["household_net_income"],
+        weights=household["household_weight"] * household["household_count_people"],
+    )
+    deciles = income.decile_rank().mask(income < 0, -1)
+    return {
+        **frames,
+        "household": household.assign(
+            household_income_decile=deciles.astype(
+                household["household_income_decile"].dtype
+            )
+        ),
+    }
+
+
 @dataclass(frozen=True)
 class RetainedSimulationOutput:
     """One role's retained output frames and the artifact descriptor they came from."""
@@ -227,7 +261,9 @@ def build_aggregate_report(
     dataset (``is_local_area_report``): it then gets both levels and their
     withheld codes, from the same disclosure pass, and raises ``ValueError``
     when a level has neither published nor withheld areas, so a succeeded run
-    always has rows for each level.
+    always has rows for each level. A report for the whole US ranks both sides'
+    income tenths again (``_with_country_income_deciles``), since a side
+    calculated in region groups holds tenths ranked inside each group.
     """
     from policyengine_simulation_executor.simulation_output_builder import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_output_builder.SimulationOutputBuilder
         SimulationOutputBuilder,
@@ -239,14 +275,21 @@ def build_aggregate_report(
 
     country = report.baseline.geography.country
     country_module = _country_module(country)
+    baseline_frames, reform_frames = baseline.frames, reform.frames
+    if (
+        country == "us"
+        and region_type_of(country, report.baseline.geography.region) == "national"
+    ):
+        baseline_frames = _with_country_income_deciles(baseline_frames)
+        reform_frames = _with_country_income_deciles(reform_frames)
     datasets = {
         "baseline": _dataset_from_frames(
-            baseline.frames,
+            baseline_frames,
             country=country,
             year=report.baseline.year,
         ),
         "reform": _dataset_from_frames(
-            reform.frames,
+            reform_frames,
             country=country,
             year=report.reform.year,
         ),

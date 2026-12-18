@@ -63,17 +63,16 @@ def should_segment_cliff_calculation(
     """Return whether a cliff calculation of this simulation uses the US partition.
 
     It is split exactly when the simulation's own run is: a US national
-    simulation, not marked ``segmented: false``, whose policy turns no
-    labour-supply response on. Its cliff columns don't prevent it, since
-    each person's depend only on their own household's calculation and the
-    cliff share is taken once from the merged rows (``cliff_results``).
+    simulation, not marked ``segmented: false``. Neither its cliff columns nor
+    a labour-supply response prevents it, since each person's depend only on
+    their own household's calculation. The cliff share is taken once from the
+    merged rows (``cliff_results``), and a report ranks the income tenths
+    again over them (``aggregation``).
     """
     if simulation.geography.country != "us":
         return False
     if simulation.geography.region.strip().lower() != "us":
         return False
     if simulation.options.get("segmented") is False:
-        return False
-    if simulation.output_plan.requirements.labor_supply_response_active:
         return False
     return stage12_region_groups("us") is not None

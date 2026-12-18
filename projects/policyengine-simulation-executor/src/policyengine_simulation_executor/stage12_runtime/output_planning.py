@@ -398,8 +398,7 @@ def resolve_cliff_output_plan(
     labour-supply response, US budget or area columns: a policy's response
     changes its net incomes, and so its cliffs, whether or not its columns
     are stored. The requirements record whether the simulation's own policy
-    turns a response on, so ``should_segment_cliff_calculation`` splits the
-    calculation into region groups exactly when the run's own is split.
+    turns a response on.
     """
     country = simulation.geography.country
     stage_attributes = {"country": country}

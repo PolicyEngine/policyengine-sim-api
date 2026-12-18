@@ -220,7 +220,7 @@ def test_aggregate_stand_ins_keep_bounded_policy_end_dates(monkeypatch) -> None:
 def _reported_income_tenths(
     monkeypatch, *, region: str, households: dict[SimulationRole, pd.DataFrame]
 ) -> dict[SimulationRole, list[int]]:
-    """Return each side's ``household_income_decile`` as the report's builder reads it."""
+    """Return each side's ``household_income_decile`` as the report builder reads it."""
     from policyengine_simulation_executor import simulation_output_builder
 
     _install_release_bundle(monkeypatch)
@@ -333,7 +333,7 @@ def test_a_whole_us_report_ranks_income_tenths_over_the_country(monkeypatch) -> 
 
 
 def test_the_ranking_matches_the_country_models_income_tenths(monkeypatch) -> None:
-    """The installed US model and a whole-US report put households in the same tenths."""
+    """A whole-US report puts households in the installed US model's tenths."""
     from policyengine_us import Simulation
 
     year = report_execution_input().baseline.year

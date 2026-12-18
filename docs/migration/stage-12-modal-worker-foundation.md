@@ -344,7 +344,12 @@ columns; the labour-supply response columns only when the simulation's own
 policy turns a response on; in the US, the two inputs .py's labour-supply
 output reads from either side (`self_employment_income`,
 `weekly_hours_worked`); and never the cliff columns, so a US national run keeps
-its region-group split. Cliffs are a calculation of each simulation run of
+its region-group split. The `household_income_decile` column of a split run
+holds tenths ranked inside each region group, because the country model ranks
+only the households it calculates. A report for the whole US therefore ranks
+both sides' tenths again, over all the households of each side, before it reads
+them (`build_aggregate_report`), whether the file is new or reused. Cliffs are
+a calculation of each simulation run of
 their own (above), so the simulation service never asks a coordinator for
 them: a report run asking for them (`include_cliffs: true`) would fail before
 any worker starts, with `cliff_impacts_unavailable`, and touch none of its
@@ -609,15 +614,16 @@ Stage 12.
 
 Segmentation applies by default to each simulation that describes a US
 national society-wide calculation and whose own output plan does not require
-cliff analysis or labor-supply responses, so a report may split one side and
-calculate the other in one container. `segmented=false` selects the
-single-container calculation explicitly. UK calculations, subnational US
-calculations, a report's cliff analysis, and labor-supply-response
-calculations also use the single-container path. A simulation run's own cliff
+cliff analysis. A policy that turns a labor-supply response on is split too:
+each person's response depends only on their own household's income and
+marginal tax rates, before and after the policy, and on fixed elasticities.
+`segmented=false` selects the single-container calculation explicitly. UK
+calculations, subnational US calculations, and a report's cliff analysis also
+use the single-container path. A simulation run's own cliff
 calculation is the exception: it is split whenever its run's own calculation
 is (`should_segment_cliff_calculation`), and its cliff gap and share are taken
 from the merged rows. `segmented=true` is accepted, but it does not override
-those numerical eligibility conditions. A US national simulation run
+those eligibility conditions. A US national simulation run
 started on its own (role `standalone`) is segmented by the same rule. It never
 uses the precomputed baseline files, which serve only a report run's
 current-law baseline, so it calculates all 20 region groups.
