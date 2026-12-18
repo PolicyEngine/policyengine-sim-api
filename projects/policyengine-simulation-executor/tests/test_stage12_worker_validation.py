@@ -398,6 +398,16 @@ def test_validation_uses_the_process_environment_by_default(monkeypatch) -> None
         _validate(environment=None)
 
 
+def test_validation_needs_no_comparison_database_login() -> None:
+    environment = {
+        name: value
+        for name, value in _environment().items()
+        if name != "STAGE12_DATABASE_URL"
+    }
+
+    assert _validate(environment=environment)["validated"] is True
+
+
 def test_validation_requires_the_simulation_output_bucket(monkeypatch) -> None:
     # A report run's worker writes its output file there, so a worker
     # deployed without it would fail every report run.

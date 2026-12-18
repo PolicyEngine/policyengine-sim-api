@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import date
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from policyengine_simulation_contract.spm import spm_error_detail
 from policyengine_simulation_observability.errors import make_correlation_id
@@ -12,8 +12,17 @@ from pydantic import BaseModel, ConfigDict
 
 from .failure_causes import StageProgress, failure_summary
 
+if TYPE_CHECKING:
+    from policyengine_simulation_contract.stage12_execution import (
+        SimulationExecutionInput,
+    )
+
 ERROR_CODE_MAX_LENGTH = 64
 ERROR_SUMMARY_MAX_LENGTH = 512
+# The error code a coordinator's ``cancel_children`` is given for its unfinished
+# workers, after another worker failed or the wait window closed. A report
+# run's coordinator lets them finish and records nothing for them.
+SIMULATION_CANCELLED_ERROR_CODE = "simulation_cancelled"
 
 
 def _bounded(value: str, maximum: int) -> str:
@@ -69,6 +78,25 @@ def _safe_detail(
         correlation_id=correlation_id,
         segment_index=segment_index,
     )
+
+
+def cancellation(reason: str) -> Stage12FailureDetail:
+    """Describe why a report no longer needs a child; ``reason`` ends the summary."""
+    return Stage12FailureDetail(
+        error_code=SIMULATION_CANCELLED_ERROR_CODE,
+        error_summary=f"Cancelled after {reason}.",
+    )
+
+
+def simulation_failure_attributes(
+    simulation: SimulationExecutionInput,
+) -> dict[str, object]:
+    """Return the telemetry attributes that identify a failed simulation."""
+    return {
+        "simulation_role": simulation.role.value,
+        "evaluation_id": str(simulation.evaluation_id),
+        "simulation_execution_id": str(simulation.simulation_execution_id),
+    }
 
 
 def failure_detail_from_record(

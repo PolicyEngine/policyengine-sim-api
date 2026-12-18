@@ -14,7 +14,6 @@ set +x
 : "${V2_WORKER_SERVICE_ACCOUNT:?V2_WORKER_SERVICE_ACCOUNT is required}"
 : "${MODAL_TOKEN_ID_SECRET_NAME:?MODAL_TOKEN_ID_SECRET_NAME is required}"
 : "${MODAL_TOKEN_SECRET_SECRET_NAME:?MODAL_TOKEN_SECRET_SECRET_NAME is required}"
-: "${STAGE12_DATABASE_URL_SECRET_NAME:?STAGE12_DATABASE_URL_SECRET_NAME is required}"
 : "${V2_WORKER_GCP_CREDENTIALS_SECRET_NAME:?V2_WORKER_GCP_CREDENTIALS_SECRET_NAME is required}"
 
 if [[ ! "${DEPLOYMENT_ENVIRONMENT}" =~ ^(staging|production)$ ]]; then
@@ -61,7 +60,6 @@ uk_geography_lookup_objects=(
 for secret_name in \
   "${MODAL_TOKEN_ID_SECRET_NAME}" \
   "${MODAL_TOKEN_SECRET_SECRET_NAME}" \
-  "${STAGE12_DATABASE_URL_SECRET_NAME}" \
   "${V2_WORKER_GCP_CREDENTIALS_SECRET_NAME}"; do
   if [[ ! "${secret_name}" =~ ^[a-zA-Z0-9_-]{1,255}$ ]]; then
     echo "Invalid Stage 12 Secret Manager secret name" >&2
@@ -80,7 +78,6 @@ for secret_name in \
   fi
 done
 
-database_url_file="$(mktemp)"
 credentials_file="$(mktemp)"
 canary_source_file="$(mktemp)"
 canary_download_file="$(mktemp)"
@@ -112,7 +109,6 @@ cleanup() {
       "${cache_canary_object}" --quiet >/dev/null 2>&1 || true
   fi
   rm -f \
-    "${database_url_file}" \
     "${credentials_file}" \
     "${canary_source_file}" \
     "${canary_download_file}"
@@ -120,21 +116,9 @@ cleanup() {
 }
 trap cleanup EXIT
 gcloud secrets versions access latest \
-  --secret "${STAGE12_DATABASE_URL_SECRET_NAME}" \
-  --project "${GCP_PROJECT_ID}" >"${database_url_file}"
-gcloud secrets versions access latest \
   --secret "${V2_WORKER_GCP_CREDENTIALS_SECRET_NAME}" \
   --project "${GCP_PROJECT_ID}" >"${credentials_file}"
 
-expected_role="policyengine_v2_runtime"
-database_url="$(<"${database_url_file}")"
-# Supabase's session pooler appends the 20-character project reference to the
-# PostgreSQL role in the URL. PostgreSQL still authenticates the connection as
-# the exact role above; the live current_user check below verifies that fact.
-if [[ ! "${database_url}" =~ ^postgresql://${expected_role}\.[a-z0-9]{20}:[^@[:space:]]+@[^/:[:space:]]+\.pooler\.supabase\.com:5432/postgres\?sslmode=require$ ]]; then
-  echo "Shared API v2 runtime database URL identifies an unexpected target" >&2
-  exit 1
-fi
 jq -e --arg expected "${V2_WORKER_SERVICE_ACCOUNT}" \
   '.type == "service_account" and .client_email == $expected' \
   "${credentials_file}" >/dev/null
@@ -156,24 +140,14 @@ require_secret_accessor() {
 
 for entrypoint_secret in \
   "${MODAL_TOKEN_ID_SECRET_NAME}" \
-  "${MODAL_TOKEN_SECRET_SECRET_NAME}" \
-  "${STAGE12_DATABASE_URL_SECRET_NAME}"; do
+  "${MODAL_TOKEN_SECRET_SECRET_NAME}"; do
   require_secret_accessor \
     "${entrypoint_secret}" \
     "${ENTRYPOINT_SERVICE_ACCOUNT}"
 done
 require_secret_accessor \
-  "${STAGE12_DATABASE_URL_SECRET_NAME}" \
-  "${DEPLOY_SERVICE_ACCOUNT}"
-require_secret_accessor \
   "${V2_WORKER_GCP_CREDENTIALS_SECRET_NAME}" \
   "${DEPLOY_SERVICE_ACCOUNT}"
-
-uv run --frozen --project projects/policyengine-simulation-entry \
-  python -m policyengine_simulation_entry.stage12_infrastructure \
-  --database-url-file "${database_url_file}" \
-  --expected-role "${expected_role}" \
-  --environment "${DEPLOYMENT_ENVIRONMENT}"
 
 runtime_gcloud auth activate-service-account \
   "${V2_WORKER_SERVICE_ACCOUNT}" \
@@ -225,4 +199,4 @@ for lookup_object in "${uk_geography_lookup_objects[@]}"; do
   fi
 done
 
-echo "Pre-provisioned Stage 12 database, secret, report storage, simulation output storage, cache storage, and UK geography lookup access is verified."
+echo "Pre-provisioned Stage 12 secret, report storage, simulation output storage, cache storage, and UK geography lookup access is verified."

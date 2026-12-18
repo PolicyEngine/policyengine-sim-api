@@ -463,7 +463,7 @@ class FunctionRecordingSpawnKeywords(FakeFunction):
         ),
         (None, {}),
     ],
-    ids=["simulation-run", "comparison-path"],
+    ids=["simulation-run", "no-simulation-run"],
 )
 def test_segments_are_started_naming_the_simulation_run_of_their_worker(
     simulation_run_id, expected_keyword

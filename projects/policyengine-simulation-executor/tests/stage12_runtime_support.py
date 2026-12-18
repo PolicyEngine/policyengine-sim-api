@@ -18,9 +18,6 @@ from policyengine_simulation_contract.spm import (
 from policyengine_simulation_contract.stage12_execution import (
     AggregateReportArtifactPayload,
     BundleProvenance,
-    ComparisonReportRecord,
-    ComparisonRunAggregationStatus,
-    ComparisonRunLifecycleStatus,
     DatasetArtifactMediaType,
     DatasetArtifactReference,
     DatasetPopulationInput,
@@ -31,7 +28,6 @@ from policyengine_simulation_contract.stage12_execution import (
     ReportAggregate,
     ReportExecutionInput,
     ReportOutputRequirements,
-    ResultComparisonStatus,
     SimulationExecutionInput,
     SimulationRole,
     Stage12InvocationContext,
@@ -40,7 +36,6 @@ from policyengine_simulation_contract.stage12_execution import (
 from policyengine_simulation_executor.stage12_runtime import (
     CoordinatorDependencies,
     CoordinatorInvocation,
-    simulation_input_sha256,
 )
 from policyengine_simulation_executor.stage12_runtime import (
     coordinate_report as coordinate_report_impl,
@@ -240,66 +235,6 @@ def invocation_context() -> Stage12InvocationContext:
         ),
         created_at=NOW,
         retention_expires_at=NOW + timedelta(days=30),
-    )
-
-
-def parent_record() -> ComparisonReportRecord:
-    return ComparisonReportRecord(
-        evaluation_id=EVALUATION_ID,
-        status=ComparisonRunLifecycleStatus.PENDING,
-        aggregation_status=ComparisonRunAggregationStatus.NOT_STARTED,
-        environment="staging",
-        calculation_flow="economy",
-        originating_request_id="request-1",
-        production_identity=f"direct:{EVALUATION_ID}",
-        incumbent_execution_id=None,
-        worker_version="5.2.0",
-        modal_application="policyengine-simulation-v2-py5-2-0",
-        report_coordinator_callable="coordinate_report",
-        version_manifest_sha256="b" * 64,
-        policyengine_version="5.2.0",
-        country_package_name="policyengine-us",
-        country_package_version="1.764.6",
-        country="us",
-        dataset_identity="populace_us_2024",
-        dataset_uri=bundle_provenance().dataset.uri,
-        data_package_name="populace-data",
-        data_package_version="0.1.0",
-        data_artifact_revision="revision",
-        created_at=NOW,
-        updated_at=NOW,
-        retention_expires_at=NOW + timedelta(days=30),
-    )
-
-
-def child_record(simulation: SimulationExecutionInput):
-    from policyengine_simulation_contract.stage12_execution import (
-        ComparisonSimulationRecord,
-    )
-
-    return ComparisonSimulationRecord(
-        simulation_execution_id=simulation.simulation_execution_id,
-        evaluation_id=simulation.evaluation_id,
-        role=simulation.role,
-        input_sha256=simulation_input_sha256(simulation),
-        worker_version="5.2.0",
-        modal_application="policyengine-simulation-v2-py5-2-0",
-        simulation_callable="run_single_simulation_us",
-        version_manifest_sha256="b" * 64,
-        status=ComparisonRunLifecycleStatus.PENDING,
-        created_at=NOW,
-        updated_at=NOW,
-        retention_expires_at=NOW + timedelta(days=30),
-    )
-
-
-def automatic_parent_record() -> ComparisonReportRecord:
-    return parent_record().model_copy(
-        update={
-            "production_identity": "production-job-1",
-            "incumbent_execution_id": "production-job-1",
-            "comparison_status": ResultComparisonStatus.PENDING,
-        }
     )
 
 

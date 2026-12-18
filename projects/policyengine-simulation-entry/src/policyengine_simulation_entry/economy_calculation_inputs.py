@@ -4,7 +4,7 @@ A report run's coordinator takes a ``ReportExecutionInput`` naming the
 report run as its ``evaluation_id`` and each side's simulation run as that
 side's ``simulation_execution_id``, and a ``Stage12InvocationContext`` whose
 ``report_run`` names the three runs. It claims the report run and gives
-each simulation function the run it claims; no evaluation record is passed.
+each simulation function the run it claims.
 A standalone simulation run's function takes that run's
 ``SimulationExecutionInput`` and a context naming the run
 (``simulation_run_id``). A simulation run's cliff calculation is the same

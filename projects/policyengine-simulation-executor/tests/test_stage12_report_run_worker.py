@@ -1,7 +1,6 @@
 """A worker claims the simulation run its call names, under its own Modal call ID.
 
-The worker records that run's status and output file on the run tables
-alone: every test here hands it a comparison store that fails on any use. A
+The worker records that run's status and output file on the run tables. A
 report run's coordinator starts it with a planned simulation; the simulation
 service may start it on a simulation run of its own, which the worker plans
 by itself.
@@ -36,16 +35,14 @@ from policyengine_stage12_persistence import RunStatus
 from stage12_fake_report_runs import (
     BASELINE_RUN_ID,
     REFORM_RUN_ID,
-    ComparisonStoreNotUsed,
     FakeReportRuns,
     report_run_context,
     report_run_planned_simulation,
     report_run_simulation,
     simulation_run_context,
 )
-from stage12_fake_stores import FakeArtifacts, FakeStore, simulation_frames
+from stage12_fake_stores import FakeArtifacts, simulation_frames
 from stage12_runtime_support import (
-    child_record,
     invocation_context,
     planned_simulation,
     shared_output_plan,
@@ -71,7 +68,6 @@ class OutputFiles:
 
 def _run_worker(report_runs, *, simulation=None, context=None, **dependencies):
     simulation = simulation or report_run_planned_simulation(SimulationRole.BASELINE)
-    dependencies.setdefault("store", ComparisonStoreNotUsed())
     dependencies.setdefault("artifacts", FakeArtifacts())
     dependencies.setdefault("calculator", lambda _simulation: simulation_frames())
     return run_single_simulation(
@@ -326,25 +322,37 @@ def test_a_standalone_simulation_run_is_planned_and_calculated_on_its_own() -> N
     assert run.output_uri == result["artifact"]["uri"]
 
 
-def test_a_comparison_worker_records_no_simulation_run() -> None:
-    simulation = planned_simulation(SimulationRole.BASELINE)
-    store = FakeStore()
-    store.children[simulation.simulation_execution_id] = child_record(simulation)
+def test_a_worker_context_naming_no_run_or_cliff_result_is_refused_unwritten() -> None:
     report_runs = FakeReportRuns()
+    artifacts = FakeArtifacts()
+    calculated = []
 
-    _run_worker(
-        report_runs, simulation=simulation, context=invocation_context(), store=store
-    )
+    def recording_calculator(simulation):
+        calculated.append(simulation)
+        return simulation_frames()
+
+    with pytest.raises(
+        ValueError, match="names its simulation run or its cliff result"
+    ):
+        _run_worker(
+            report_runs,
+            simulation=planned_simulation(SimulationRole.BASELINE),
+            context=invocation_context(),
+            artifacts=artifacts,
+            calculator=recording_calculator,
+        )
 
     assert report_runs.events == []
+    assert artifacts.input_writes == []
+    assert calculated == []
 
 
-def test_report_run_worker_names_its_artifacts_by_digest(monkeypatch) -> None:
-    built = []
+def test_a_worker_given_no_artifact_store_opens_the_deployed_one(monkeypatch) -> None:
+    opened = []
     artifacts = FakeArtifacts()
 
-    def recording_artifact_store(*, report_run=False):
-        built.append(report_run)
+    def recording_artifact_store():
+        opened.append(artifacts)
         return artifacts
 
     monkeypatch.setattr(simulation_module, "artifact_store", recording_artifact_store)
@@ -357,13 +365,12 @@ def test_report_run_worker_names_its_artifacts_by_digest(monkeypatch) -> None:
         required_country="us",
         modal_call_id=WORKER_CALL_ID,
         dependencies=SimulationWorkerDependencies(
-            store=ComparisonStoreNotUsed(),
             calculator=lambda _: simulation_frames(),
             report_runs=report_runs,
         ),
     )
 
-    assert built == [True]
+    assert opened == [artifacts]
     # The output file went to the simulation output bucket, for its run.
     assert artifacts.simulation_run_outputs == [("staging", BASELINE_RUN_ID)]
 
@@ -375,7 +382,6 @@ def _two_bucket_artifacts():
     artifacts = Stage12ArtifactStore(
         ARTIFACT_BUCKET,
         store=artifact_objects,
-        content_addressed=True,
         simulation_outputs=SimulationOutputBucket(OUTPUT_BUCKET, store=output_objects),
     )
     return artifacts, artifact_objects, output_objects
@@ -420,7 +426,6 @@ def test_a_detailed_save_worker_without_an_output_bucket_fails_before_its_claim(
             required_country="us",
             modal_call_id=WORKER_CALL_ID,
             dependencies=SimulationWorkerDependencies(
-                store=ComparisonStoreNotUsed(),
                 calculator=lambda _: simulation_frames(),
                 report_runs=report_runs,
             ),

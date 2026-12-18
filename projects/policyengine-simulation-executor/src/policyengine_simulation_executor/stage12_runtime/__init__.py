@@ -54,7 +54,6 @@ from .simulation import (
     build_stage12_simulation,
     calculate_simulation_frames,
     run_single_simulation,
-    simulation_input_sha256,
 )
 
 # Retain the existing internal import used by the focused runtime tests while
@@ -99,7 +98,6 @@ __all__ = [
     "run_segmented_simulation",
     "run_single_simulation",
     "should_segment_simulation",
-    "simulation_input_sha256",
     "simulation_run_named_by",
     "simulation_worker_record_attributes",
     "stage12_region_groups",

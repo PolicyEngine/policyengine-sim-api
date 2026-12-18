@@ -128,7 +128,8 @@ def test_connection_string_password_assignment_is_redacted() -> None:
 
 
 def test_secret_environment_values_are_redacted(monkeypatch) -> None:
-    monkeypatch.setenv("STAGE12_DATABASE_URL", DATABASE_URL)
+    # The database login API v2's workers record their runs with.
+    monkeypatch.setenv("MODAL_WORKER_DATABASE_URL", DATABASE_URL)
     monkeypatch.setenv("HUGGING_FACE_TOKEN", "private-dataset-read-credential")
     error = RuntimeError(
         f"authentication failed for {DATABASE_PASSWORD} "

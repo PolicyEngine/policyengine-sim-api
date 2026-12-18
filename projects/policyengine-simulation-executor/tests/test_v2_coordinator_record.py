@@ -153,7 +153,7 @@ def _report_run_context() -> dict:
     return {"report_run": {"report_run_id": str(REPORT_RUN_ID)}}
 
 
-def _coordinator_call(v2_app, monkeypatch, payload: dict):
+def _coordinator_call(v2_app, monkeypatch, payload: dict, context: dict | None = None):
     """Call the coordinator; return its result, runtime identity and attributes."""
     runtime = _OperationRecordingRuntime()
     runtime_identities: list[dict] = []
@@ -166,7 +166,7 @@ def _coordinator_call(v2_app, monkeypatch, payload: dict):
         v2_app, "init_process_observability", configure_recording_runtime
     )
     result = v2_app.coordinate_report(
-        payload, _report_run_context(), observability_context=None
+        payload, context or _report_run_context(), observability_context=None
     )
     [identity] = runtime_identities
     [attributes] = runtime.operation_attributes

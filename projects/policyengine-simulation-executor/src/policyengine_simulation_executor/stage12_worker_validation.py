@@ -55,7 +55,6 @@ REQUIRED_SECRET_ALTERNATIVES = (
         "GCP_CREDENTIALS_JSON",
         "GOOGLE_APPLICATION_CREDENTIALS",
     ),
-    ("STAGE12_DATABASE_URL",),
     ("V2_RUN_INPUT_BUCKET",),
     # A report run's workers keep their simulation output files there.
     (SIMULATION_OUTPUT_BUCKET_ENV,),

@@ -1,13 +1,12 @@
-"""The entrypoint's backend calls, response telemetry and comparison dispatch."""
+"""The entrypoint's backend calls and response telemetry."""
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import logging
 import time
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol
+from typing import TYPE_CHECKING, Literal, NamedTuple, Protocol
 
 from fastapi.responses import JSONResponse, Response
 from policyengine_simulation_contract.json_types import JsonObject
@@ -16,7 +15,6 @@ from policyengine_simulation_observability.identifiers import (
     normalize_observability_id,
     resolve_observability_id,
 )
-from policyengine_simulation_observability.log_records import log_extra
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from policyengine_simulation_entry.backend import (
@@ -33,14 +31,8 @@ from policyengine_simulation_entry.schemas import (
 )
 
 if TYPE_CHECKING:
-    from uuid import UUID
-
     from fastapi import Request
     from policyengine_observability import ObservabilityRuntime
-    from policyengine_simulation_contract.stage12_execution import (
-        ComparisonReportRecord,
-        ComparisonSimulationRecord,
-    )
 
     from policyengine_simulation_entry.config import Settings
 
@@ -52,48 +44,6 @@ BACKEND_RESPONSE_HEADER = {
 }
 _json_object_adapter = TypeAdapter(JsonObject)
 type ResponseIdentifier = Literal["job_id", "batch_job_id"]
-STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS = 5.0
-
-
-class ComparisonBackend(Protocol):
-    """Stage 12 comparison dispatch and polling seam used by the entry routes.
-
-    The real implementation is ``Stage12ComparisonBackend``; tests inject fakes.
-    The routes bound every call with a timeout and never let a failure here
-    alter the production v1 response.
-    """
-
-    async def dispatch_after_production(
-        self,
-        *,
-        request_payload: dict[str, Any],
-        production_response: bytes,
-        request_id: str,
-        observability_id: str,
-    ) -> None:
-        """Start a shadow comparison run for a production job the gateway accepted.
-
-        ``production_response`` is the raw gateway response body; its ``job_id``
-        identifies the incumbent run being compared.
-        """
-        ...
-
-    async def submit_temporary_report(
-        self,
-        *,
-        request_payload: dict[str, Any],
-        request_id: str,
-        observability_id: str,
-    ) -> ComparisonReportRecord:
-        """Submit an operator-requested report and return its acknowledged record."""
-        ...
-
-    async def get_temporary_report(
-        self,
-        evaluation_id: UUID,
-    ) -> tuple[ComparisonReportRecord, tuple[ComparisonSimulationRecord, ...]]:
-        """Return a report and its simulations; raise LookupError if it is unknown."""
-        ...
 
 
 def model_json(model: BaseModel) -> JsonObject:
@@ -125,17 +75,14 @@ def route_template(request: Request) -> str:
 
 
 def request_identifiers(request: Request) -> dict[str, str]:
-    """Return the job, batch and evaluation IDs in the request's path, as log fields."""
+    """Return the job and batch IDs in the request's path, as log fields."""
     identifiers: dict[str, str] = {}
     job_id = request.path_params.get("job_id")
     batch_job_id = request.path_params.get("batch_job_id")
-    evaluation_id = request.path_params.get("evaluation_id")
     if isinstance(job_id, str):
         identifiers["job_id"] = job_id
     if isinstance(batch_job_id, str):
         identifiers["batch_job_id"] = batch_job_id
-    if isinstance(evaluation_id, str):
-        identifiers["evaluation_id"] = evaluation_id
     return identifiers
 
 
@@ -253,14 +200,12 @@ class EntryRuntime:
         settings: Settings,
         runtime: ObservabilityRuntime,
         backend: SimulationBackend,
-        comparison: ComparisonBackend | None,
         database: SimulationDatabaseConnection | None,
     ) -> None:
         """Keep the dependencies that ``create_app`` resolved."""
         self.settings = settings
         self.runtime = runtime
         self.backend = backend
-        self.comparison = comparison
         self.database = database
 
     def bind_observability_id(self, request: Request, value: object) -> str | None:
@@ -453,52 +398,3 @@ class EntryRuntime:
                 **BACKEND_RESPONSE_HEADER,
             },
         )
-
-    async def dispatch_comparison_run(
-        self,
-        request: Request,
-        request_payload: JsonObject,
-        response: Response,
-        observability_id: str,
-    ) -> None:
-        """Start a Stage 12 comparison of an accepted submission, if enabled.
-
-        Waits only for Modal to acknowledge the already-deployed report
-        coordinator; a timeout or failure is logged with no request data and
-        never changes the production response.
-        """
-        comparison = self.comparison
-        if not (
-            self.settings.stage12_enabled
-            and comparison is not None
-            and response.status_code in {200, 202}
-        ):
-            return
-        try:
-            await asyncio.wait_for(
-                comparison.dispatch_after_production(
-                    request_payload=request_payload,
-                    production_response=bytes(response.body),
-                    request_id=request.state.request_id,
-                    observability_id=observability_id,
-                ),
-                timeout=STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS,
-            )
-        except TimeoutError:
-            logger.error(  # noqa: TRY400  # an expected timeout, fully described by timeout_seconds; the traceback would show only asyncio cancellation
-                "stage12_comparison_dispatch_timed_out",
-                extra=log_extra(
-                    request_id=request.state.request_id,
-                    timeout_seconds=STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS,
-                ),
-            )
-        # Automatic Stage 12 work must never change the production v1
-        # response, including for unexpected integration failures.
-        except Exception as error:  # noqa: BLE001  # Stage 12 dispatch must never change the v1 response
-            logger.error(  # noqa: TRY400  # Stage 12 failure logs carry only the error type; a traceback could expose request or calculation data
-                "stage12_comparison_dispatch_failed",
-                extra=log_extra(
-                    request_id=request.state.request_id,
-                    error_type=type(error).__name__,
-                ),
-            )

@@ -6,7 +6,6 @@ set +x
 
 modal_environment="${1:?Modal environment is required}"
 : "${GCP_PROJECT_ID:?GCP_PROJECT_ID is required}"
-: "${STAGE12_DATABASE_URL_SECRET_NAME:?STAGE12_DATABASE_URL_SECRET_NAME is required}"
 : "${V2_WORKER_GCP_CREDENTIALS_SECRET_NAME:?V2_WORKER_GCP_CREDENTIALS_SECRET_NAME is required}"
 : "${V2_RUN_INPUT_BUCKET:?V2_RUN_INPUT_BUCKET is required}"
 # A report run's workers keep their simulation output files in this bucket.
@@ -19,25 +18,19 @@ if [[ ! "${modal_environment}" =~ ^(staging|main)$ ]]; then
   exit 1
 fi
 
-database_url_file="$(mktemp)"
 credentials_file="$(mktemp)"
 runtime_modal_file="$(mktemp)"
 credentials_modal_file="$(mktemp)"
-trap 'rm -f "${database_url_file}" "${credentials_file}" "${runtime_modal_file}" "${credentials_modal_file}"' EXIT
-
-gcloud secrets versions access latest \
-  --secret "${STAGE12_DATABASE_URL_SECRET_NAME}" \
-  --project "${GCP_PROJECT_ID}" >"${database_url_file}"
+trap 'rm -f "${credentials_file}" "${runtime_modal_file}" "${credentials_modal_file}"' EXIT
 
 gcloud secrets versions access latest \
   --secret "${V2_WORKER_GCP_CREDENTIALS_SECRET_NAME}" \
   --project "${GCP_PROJECT_ID}" >"${credentials_file}"
 
 jq -n \
-  --rawfile database_url "${database_url_file}" \
   --arg run_input_bucket "${V2_RUN_INPUT_BUCKET}" \
   --arg simulation_output_bucket "${V2_SIMULATION_OUTPUT_BUCKET}" \
-  '{STAGE12_DATABASE_URL: ($database_url | rtrimstr("\n")), V2_RUN_INPUT_BUCKET: $run_input_bucket, V2_SIMULATION_OUTPUT_BUCKET: $simulation_output_bucket}' \
+  '{V2_RUN_INPUT_BUCKET: $run_input_bucket, V2_SIMULATION_OUTPUT_BUCKET: $simulation_output_bucket}' \
   >"${runtime_modal_file}"
 jq -n \
   --rawfile credentials "${credentials_file}" \

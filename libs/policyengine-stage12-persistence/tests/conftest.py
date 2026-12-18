@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from policyengine_simulation_persistence.engine import (
-    create_session_factory,
     create_unpooled_session_factory,
     dispose_session_factory,
 )
@@ -18,9 +17,8 @@ from report_run_database import (
     SeededReportRun,
     worker_database_url,
 )
-from session_database import RUNTIME_ROLE, StatementLog, act_as_role
+from session_database import StatementLog
 from sqlalchemy import create_engine
-from sqlalchemy.pool import NullPool
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -75,15 +73,3 @@ def statements(worker_sessions: sessionmaker[Session]) -> Iterator[StatementLog]
     log = StatementLog(worker_sessions)
     yield log
     log.assert_every_statement_ran_on_a_session()
-
-
-@pytest.fixture
-def runtime_sessions() -> Iterator[sessionmaker[Session]]:
-    """Yield a session factory acting as the comparison path's runtime role."""
-    worker_database_url()
-    engine = create_engine(os.environ[SEED_URL_ENV], poolclass=NullPool)
-    act_as_role(engine, RUNTIME_ROLE)
-    try:
-        yield create_session_factory(engine)
-    finally:
-        engine.dispose()

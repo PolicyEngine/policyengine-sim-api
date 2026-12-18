@@ -7,7 +7,6 @@ from policyengine_simulation_observability.stages import (
 
 # The steps of a report's coordinator, in the order they run.
 REPORT_STAGE_NAMES = [
-    "v2_economy_entry_dispatch",
     "v2_economy_coordinator_execution",
     "v2_economy_coordinator_claim",
     "v2_economy_coordinator_preparation",
@@ -16,12 +15,10 @@ REPORT_STAGE_NAMES = [
     "v2_economy_output_configuration",
     "v2_economy_output_variable_resolution",
     "v2_economy_child_input_planning",
-    "v2_economy_child_state_create",
     "v2_economy_child_dispatch",
     "v2_economy_child_wait",
     "v2_economy_artifact_read",
     "v2_economy_aggregation",
-    "v2_economy_aggregate_artifact_write",
 ]
 
 

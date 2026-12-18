@@ -30,9 +30,7 @@ SIMULATION_RUN_ID = UUID("00000000-0000-0000-0000-0000000000b1")
 OTHER_SIMULATION_RUN_ID = UUID("00000000-0000-0000-0000-0000000000c1")
 DATASET_URI = "hf://policyengine/data/microcosm_uk_2024_25.h5@revision"
 REFORM_POLICY: dict[str, JsonValue] = {
-    "gov.hmrc.income_tax.allowances.personal_allowance.amount": {
-        "2026-01-01": 13_000
-    }
+    "gov.hmrc.income_tax.allowances.personal_allowance.amount": {"2026-01-01": 13_000}
 }
 
 

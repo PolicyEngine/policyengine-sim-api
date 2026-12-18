@@ -4,104 +4,15 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from functools import partial
 from importlib import import_module
-from typing import TYPE_CHECKING, Any, Protocol
-
-from policyengine_stage12_persistence import Stage12PersistenceStore
+from typing import Any, Protocol
 
 from policyengine_simulation_executor.stage12_artifacts import (
     SimulationOutputBucket,
     Stage12ArtifactStore,
 )
 
-from .database_retry import open_session_with_retry
 from .worker_lookup import deployed_worker
-
-if TYPE_CHECKING:
-    from datetime import datetime
-    from uuid import UUID
-
-    from policyengine_observability import ObservabilityRuntime
-    from policyengine_simulation_contract.stage12_execution import (
-        ComparisonReportPersistenceResult,
-        ComparisonReportRecord,
-        ComparisonRunLifecycleStatus,
-        ComparisonSimulationPersistenceResult,
-        ComparisonSimulationRecord,
-    )
-
-
-class ComparisonStore(Protocol):
-    """Report and simulation persistence; ``Stage12PersistenceStore`` implements it."""
-
-    def create_or_resolve_report(
-        self,
-        record: ComparisonReportRecord,
-    ) -> ComparisonReportPersistenceResult:
-        """Insert the report, or return the stored one with the same identity."""
-        ...
-
-    def get_report(self, evaluation_id: UUID) -> ComparisonReportRecord:
-        """Return the stored report; raise ``LookupError`` if there is none."""
-        ...
-
-    def replace_report(self, record: ComparisonReportRecord) -> ComparisonReportRecord:
-        """Write the report's lifecycle and aggregation fields over the stored one."""
-        ...
-
-    def replace_report_result_comparison(
-        self, record: ComparisonReportRecord
-    ) -> ComparisonReportRecord:
-        """Write the report's result-comparison fields over the stored one."""
-        ...
-
-    def create_or_resolve_simulation(
-        self,
-        record: ComparisonSimulationRecord,
-    ) -> ComparisonSimulationPersistenceResult:
-        """Insert the simulation, or return the stored one with the same identity."""
-        ...
-
-    def get_simulation(
-        self,
-        simulation_execution_id: UUID,
-    ) -> ComparisonSimulationRecord:
-        """Return the stored simulation; raise ``LookupError`` if there is none."""
-        ...
-
-    def replace_simulation(
-        self,
-        record: ComparisonSimulationRecord,
-    ) -> ComparisonSimulationRecord:
-        """Write the simulation's mutable fields over the stored one."""
-        ...
-
-    def replace_simulation_if_status(
-        self,
-        record: ComparisonSimulationRecord,
-        *,
-        expected_status: ComparisonRunLifecycleStatus,
-    ) -> tuple[ComparisonSimulationRecord, bool]:
-        """Replace the simulation only while it is in ``expected_status``.
-
-        Return the stored record and whether this call replaced it.
-        """
-        ...
-
-    def attach_simulation_invocation(
-        self,
-        simulation_execution_id: UUID,
-        *,
-        expected_placeholder: str,
-        modal_invocation_id: str,
-        updated_at: datetime,
-    ) -> ComparisonSimulationRecord:
-        """Replace ``expected_placeholder`` with the child's real Modal invocation id.
-
-        Repeating an attach that already succeeded returns the stored record.
-        """
-        ...
 
 
 class ChildCall(Protocol):
@@ -169,49 +80,25 @@ class ModalChildInvoker:
         return modal.FunctionCall.from_id(invocation_id)
 
 
-def runtime_store(
-    runtime: ObservabilityRuntime | None = None,
-) -> Stage12PersistenceStore:
-    """Build the persistence store from ``STAGE12_DATABASE_URL``.
-
-    Raises ``ValueError`` when the variable is unset or not a complete
-    ``postgresql://`` URL.
-    """
-    # Every operation opens its own pooler session, so each one retries a
-    # refused connection rather than failing the report during a burst.
-    return Stage12PersistenceStore(
-        os.environ.get("STAGE12_DATABASE_URL", ""),
-        open_session=partial(open_session_with_retry, runtime=runtime),
-    )
-
-
 # The bucket a report run's simulation output files are kept in: the
 # Stage 12 runtime Modal secret holds it, from the GitHub environment
 # variable of the same name.
 SIMULATION_OUTPUT_BUCKET_ENV = "V2_SIMULATION_OUTPUT_BUCKET"
 
 
-def artifact_store(*, report_run: bool = False) -> Stage12ArtifactStore:
+def artifact_store() -> Stage12ArtifactStore:
     """Build the store for ``V2_RUN_INPUT_BUCKET``; ValueError if it is unset.
 
-    A detailed-save call, which names a report run or a simulation run,
-    gets a store that names each artifact's digest in its key, and that
-    keeps simulation output files in
-    ``V2_SIMULATION_OUTPUT_BUCKET``, where nothing is deleted. Without that
-    variable it raises ValueError rather than keep them in the artifact
-    bucket, which deletes them after 30 days.
+    The store names each artifact's digest in its key, and keeps simulation
+    output files in ``V2_SIMULATION_OUTPUT_BUCKET``, where nothing is
+    deleted. Without that variable it raises ValueError rather than keep
+    them in the artifact bucket, which deletes them after 30 days.
     """
-    simulation_outputs = None
-    if report_run:
-        output_bucket = os.environ.get(SIMULATION_OUTPUT_BUCKET_ENV, "")
-        if not output_bucket:
-            msg = (
-                f"a detailed-save Stage 12 call requires {SIMULATION_OUTPUT_BUCKET_ENV}"
-            )
-            raise ValueError(msg)
-        simulation_outputs = SimulationOutputBucket(output_bucket)
+    output_bucket = os.environ.get(SIMULATION_OUTPUT_BUCKET_ENV, "")
+    if not output_bucket:
+        msg = f"a Stage 12 call requires {SIMULATION_OUTPUT_BUCKET_ENV}"
+        raise ValueError(msg)
     return Stage12ArtifactStore(
         os.environ.get("V2_RUN_INPUT_BUCKET", ""),
-        content_addressed=report_run,
-        simulation_outputs=simulation_outputs,
+        simulation_outputs=SimulationOutputBucket(output_bucket),
     )

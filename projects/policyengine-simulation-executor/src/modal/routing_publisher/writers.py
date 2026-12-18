@@ -6,7 +6,6 @@ CANONICAL_GITHUB_REPOSITORY = "PolicyEngine/policyengine-sim-api"
 SERIALIZED_ROUTING_WORKFLOW_FILES = frozenset(
     {
         ".github/workflows/simulation-deploy.yml",
-        ".github/workflows/stage12-deploy.yml",
         ".github/workflows/simulation-rollback.yml",
     }
 )

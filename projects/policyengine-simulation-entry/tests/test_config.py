@@ -58,22 +58,31 @@ def test_complete_configuration_is_valid():
     make_settings().validate()
 
 
-def test_stage12_automatic_execution_defaults_to_disabled(monkeypatch):
+# The variables the deleted comparison read. A revision still deployed with
+# them starts, since the service no longer reads them (E7 · 1).
+COMPARISON_VARIABLES = {
+    "STAGE12_ENABLED": "2",
+    "STAGE12_V2_MANIFEST_NAME": "simulation-api-routing-state",
+    "STAGE12_V2_MANIFEST_ENVIRONMENT": "staging",
+    "STAGE12_V2_WORKER_VERSION": "not-a-version",
+    "STAGE12_DATABASE_URL": "mysql://db.example/stage12",
+    "V2_RUN_INPUT_BUCKET": "bucket",
+    "STAGE12_RETENTION_DAYS": "31",
+}
+
+
+def test_the_settings_read_no_comparison_variable(monkeypatch):
+    from dataclasses import fields
+
     from policyengine_simulation_entry.config import Settings
 
-    monkeypatch.delenv("STAGE12_ENABLED", raising=False)
-    settings = Settings.from_env()
-    assert settings.stage12_enabled is False
-    assert settings.stage12_resources_configured is False
+    assert not [field.name for field in fields(Settings) if "stage12" in field.name]
+    assert not hasattr(Settings, "stage12_resources_configured")
+    for name, value in COMPARISON_VARIABLES.items():
+        monkeypatch.setenv(name, value)
 
-
-@pytest.mark.parametrize("value", ["", "true", "yes", "2", " 1"])
-def test_stage12_enabled_rejects_every_value_other_than_zero_or_one(monkeypatch, value):
-    from policyengine_simulation_entry.config import Settings
-
-    monkeypatch.setenv("STAGE12_ENABLED", value)
-    with pytest.raises(ConfigurationError, match="exactly 0 or 1"):
-        Settings.from_env()
+    # STAGE12_ENABLED=2 failed here while the service read it.
+    Settings.from_env()
 
 
 def test_permission_enforcement_defaults_to_log_only(monkeypatch):
@@ -104,70 +113,6 @@ def test_permission_enforcement_rejects_every_value_other_than_zero_or_one(
         match="SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS must be exactly 0 or 1",
     ):
         Settings.from_env()
-
-
-def test_enabled_stage12_requires_independent_runtime_configuration():
-    with pytest.raises(ConfigurationError, match="STAGE12_ENABLED=1 requires"):
-        make_settings(stage12_enabled=True).validate()
-
-
-def test_enabled_stage12_accepts_complete_independent_configuration():
-    settings = make_settings(
-        stage12_enabled=True,
-        stage12_v2_manifest_environment="staging",
-        stage12_database_url=(
-            "postgresql://policyengine_v2_runtime:secret@"
-            "test.pooler.supabase.com:5432/postgres?sslmode=require"
-        ),
-        stage12_artifact_bucket="policyengine-stage12-staging",
-    )
-    settings.validate()
-    assert settings.stage12_resources_configured is True
-
-
-def test_stage12_manifest_must_not_reuse_v1_storage_name():
-    with pytest.raises(ConfigurationError, match="different storage names"):
-        make_settings(
-            stage12_v2_manifest_name="simulation-api-routing-state"
-        ).validate()
-
-
-def test_partial_stage12_resource_configuration_is_rejected():
-    with pytest.raises(ConfigurationError, match="Stage 12 resources require"):
-        make_settings(
-            stage12_v2_manifest_environment="staging",
-            stage12_database_url=(
-                "postgresql://policyengine_v2_runtime:secret@"
-                "test.pooler.supabase.com:5432/postgres?sslmode=require"
-            ),
-        ).validate()
-
-
-@pytest.mark.parametrize(
-    "database_url",
-    [
-        "postgresql+psycopg://policyengine_v2_runtime:secret@db.example/postgres",
-        "https://db.example/postgres",
-    ],
-)
-def test_stage12_database_url_requires_the_canonical_scheme(database_url):
-    with pytest.raises(ConfigurationError, match="canonical postgresql"):
-        make_settings(
-            stage12_v2_manifest_environment="staging",
-            stage12_database_url=database_url,
-            stage12_artifact_bucket="policyengine-stage12-staging",
-        ).validate()
-
-
-def test_stage12_retention_is_fixed_at_thirty_days():
-    with pytest.raises(ConfigurationError, match="exactly 30"):
-        make_settings(stage12_retention_days=31).validate()
-
-
-STAGE12_DATABASE_URL = (
-    "postgresql://policyengine_v2_runtime:secret@"
-    "test.pooler.supabase.com:5432/postgres?sslmode=require"
-)
 
 
 @pytest.mark.parametrize(
@@ -231,33 +176,10 @@ STAGE12_DATABASE_URL = (
         pytest.param(
             {
                 "old_gateway_url": "https://gateway.example",
-                "stage12_v2_manifest_name": "simulation-api-routing-state",
+                "v2_manifest_name": "simulation-api-routing-state",
             },
             "OLD_GATEWAY_URL must point to the existing Modal gateway.",
-            id="gateway-host-before-stage12",
-        ),
-        pytest.param(
-            {
-                "stage12_retention_days": 29,
-                "stage12_v2_manifest_environment": "staging",
-            },
-            "STAGE12_RETENTION_DAYS must be exactly 30.",
-            id="retention-before-resources",
-        ),
-        pytest.param(
-            {"stage12_artifact_bucket": "bucket", "stage12_enabled": True},
-            "Stage 12 resources require: STAGE12_V2_MANIFEST_ENVIRONMENT, "
-            "STAGE12_DATABASE_URL.",
-            id="partial-resources-before-enabled",
-        ),
-        pytest.param(
-            {
-                "stage12_v2_manifest_environment": "staging",
-                "stage12_database_url": "mysql://db.example/stage12",
-                "stage12_artifact_bucket": "bucket",
-            },
-            "STAGE12_DATABASE_URL must use the canonical postgresql:// scheme.",
-            id="database-scheme",
+            id="gateway-host-before-v2-manifest",
         ),
     ],
 )
@@ -275,23 +197,6 @@ def test_validation_reports_the_first_failed_check(overrides, message):
         pytest.param(
             {"auth_required": False, "auth_issuer": "", "auth_audience": ""},
             id="local-without-caller-auth",
-        ),
-        pytest.param(
-            {
-                "stage12_enabled": True,
-                "stage12_v2_manifest_environment": "staging",
-                "stage12_database_url": STAGE12_DATABASE_URL,
-                "stage12_artifact_bucket": "bucket",
-            },
-            id="stage12-enabled",
-        ),
-        pytest.param(
-            {
-                "stage12_v2_manifest_environment": "staging",
-                "stage12_database_url": STAGE12_DATABASE_URL,
-                "stage12_artifact_bucket": "bucket",
-            },
-            id="stage12-configured-but-disabled",
         ),
     ],
 )
@@ -400,16 +305,6 @@ def test_household_calculations_need_the_database_and_the_v2_modal_environment()
 def test_the_v2_manifest_must_not_reuse_the_v1_storage_name():
     with pytest.raises(ConfigurationError, match="different storage names"):
         make_settings(v2_manifest_name="simulation-api-routing-state").validate()
-
-
-def test_the_v2_manifest_settings_configure_no_stage12_resource():
-    """The household path has settings of its own; Stage 12 stays all or nothing."""
-    settings = make_settings(
-        simulation_database_url=DATABASE_URL, v2_modal_environment="staging"
-    )
-
-    settings.validate()
-    assert not settings.stage12_resources_configured
 
 
 def test_economy_runs_need_the_database_and_the_v2_modal_environment():

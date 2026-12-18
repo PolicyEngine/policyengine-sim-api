@@ -3,9 +3,8 @@
 These tests run the real ``google.cloud.storage`` upload code against a
 simulated HTTP connection and a simulated clock, so they model slow and
 stalled networks without waiting. Every Stage 12 artifact is written through
-``upload_bytes``: the simulation workers' input and output files, for API v2
-simulation runs and for the comparison path alike, and the
-coordinators' aggregate and comparison files.
+``upload_bytes``: the simulation workers' input and output files, for API v2's
+simulation runs.
 
 The production failures they reproduce are in issue #1145: two reform
 workers whose output file write failed with ``RetryError ... Timeout of

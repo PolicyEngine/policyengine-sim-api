@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import sqlite3
 
+import policyengine_simulation_persistence
 import pytest
 from policyengine_simulation_persistence import (
     create_simulation_session_factory,
-    create_single_connection_session_factory,
     create_unpooled_session_factory,
     dispose_session_factory,
     normalized_database_url,
@@ -92,28 +92,14 @@ def test_the_unpooled_session_factory_keeps_no_connection(monkeypatch) -> None:
     assert captured_options["connect_args"] == {"connect_timeout": 10}
 
 
-def test_the_single_connection_session_factory_shares_one_connection(
-    monkeypatch,
-) -> None:
-    captured_options, built_engine = _capture_engine_options(monkeypatch)
-
-    session_factory = create_single_connection_session_factory(
-        "postgresql://runtime:secret@db.example/postgres"
+def test_the_library_has_no_single_connection_session_factory() -> None:
+    """Only the comparison's database checks used it (deleted in E7 · 1)."""
+    assert not hasattr(engine_module, "create_single_connection_session_factory")
+    assert not hasattr(engine_module, "_create_single_connection_engine")
+    assert not hasattr(engine_module, "SINGLE_CONNECTION_WAIT_SECONDS")
+    assert "create_single_connection_session_factory" not in (
+        policyengine_simulation_persistence.__all__
     )
-
-    assert session_factory.kw["bind"] is built_engine
-    assert session_factory.kw["expire_on_commit"] is False
-    assert captured_options["poolclass"] is QueuePool
-    assert captured_options["pool_size"] == 1
-    assert captured_options["max_overflow"] == 0
-    assert (
-        captured_options["pool_timeout"] == engine_module.SINGLE_CONNECTION_WAIT_SECONDS
-    )
-    assert captured_options["pool_pre_ping"] is True
-    assert captured_options["connect_args"] == {
-        "connect_timeout": engine_module.SINGLE_CONNECTION_CONNECT_TIMEOUT_SECONDS,
-        "prepare_threshold": None,
-    }
 
 
 def test_disposing_a_session_factory_closes_its_pooled_connections() -> None:

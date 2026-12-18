@@ -18,9 +18,6 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import ORMExecuteState, Session, sessionmaker
 
 CONNECTION_REFUSED_MESSAGE = "(EMAXCONNSESSION) max clients reached in session mode"
-# The role the comparison path's tables grant to, which a test connection
-# takes on with SET ROLE: it has no login in the disposable database.
-RUNTIME_ROLE = "policyengine_v2_runtime"
 
 
 class StatementLog:
@@ -133,27 +130,3 @@ def limit_open_connections(session_factory: sessionmaker[Session], limit: int) -
     event.listen(engine, "do_connect", refuse_over_the_limit)
     event.listen(engine, "connect", record_opened)
     event.listen(engine, "close", record_closed)
-
-
-def act_as_role(engine: Any, role: str) -> None:
-    """Make every connection of ``engine`` act as ``role``."""
-
-    def set_role(dbapi_connection, _connection_record) -> None:
-        with dbapi_connection.cursor() as cursor:
-            cursor.execute(f"SET ROLE {role}")
-        # A pooled connection outlives its first transaction, and rolling that
-        # back would undo the role.
-        dbapi_connection.commit()
-
-    event.listen(engine, "connect", set_role)
-
-
-def record_opened_connections(session_factory: sessionmaker[Session]) -> list[Any]:
-    """Return a list that gains each real connection the factory's engine opens."""
-    opened: list[Any] = []
-
-    def record_opened(dbapi_connection, _connection_record) -> None:
-        opened.append(dbapi_connection)
-
-    event.listen(session_factory.kw["bind"], "connect", record_opened)
-    return opened
