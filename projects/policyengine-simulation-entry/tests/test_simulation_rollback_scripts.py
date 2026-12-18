@@ -1,7 +1,7 @@
 """Tests for the scripts the manual rollback workflow runs.
 
-Each step of simulation-rollback.yml that restores routing, reads the restored
-release, resolves the stable service, restores entrypoint traffic or verifies
+Each step of simulation-rollback.yml that resolves the stable service, restores
+routing, reads the restored release, restores entrypoint traffic or verifies
 the result runs one of these scripts. Each test runs a script with fake uv,
 gcloud or sibling scripts (jq is real) and asserts on the exact calls,
 $GITHUB_OUTPUT and exit status. test_simulation_rollback.py covers the order of
