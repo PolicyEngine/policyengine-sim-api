@@ -148,7 +148,6 @@ class Stage12InvocationContext(StrictContractModel):
         )
 
 
-ErrorCode = Annotated[str, Field(min_length=1, max_length=64)]
 ErrorSummary = Annotated[str, Field(min_length=1, max_length=512)]
 MAX_COMPARISON_RUN_ARTIFACT_RETENTION = timedelta(days=30)
 

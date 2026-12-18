@@ -19,7 +19,6 @@ from policyengine_simulation_contract.stage12_execution.base import (
     DatasetProvenance,
     GeographySelection,
     HouseholdPopulationInput,
-    ObservabilityId,
     PopulationInput,
     Sha256Digest,
     SimulationExecutionInput,
@@ -35,7 +34,6 @@ from policyengine_simulation_contract.stage12_execution.budget_window_years impo
 )
 from policyengine_simulation_contract.stage12_execution.comparison_runs import (
     MAX_COMPARISON_RUN_ARTIFACT_RETENTION,
-    ErrorCode,
     ErrorSummary,
     ReportRunIds,
     Stage12InvocationContext,
@@ -74,11 +72,9 @@ __all__ = [
     "DatasetPopulationInput",
     "DatasetProvenance",
     "EntityOutputPlan",
-    "ErrorCode",
     "ErrorSummary",
     "GeographySelection",
     "HouseholdPopulationInput",
-    "ObservabilityId",
     "PlannedSimulationExecutionInput",
     "PopulationInput",
     "ReportAggregate",

@@ -9,7 +9,6 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 ContractText = Annotated[str, Field(min_length=1, max_length=255)]
-ObservabilityId = Annotated[str, Field(min_length=1, max_length=36)]
 # ``evaluation_id`` is the wire field of a report's or simulation's ID: on a
 # report run's call it is the report run's ID.
 Sha256Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]

@@ -84,8 +84,9 @@ SIMULATION_WAIT_TIMEOUT_SECONDS = max(
 # from 2026-11-18 to 2026-11-29 the reading, validating, aggregating and
 # recording took at most 13 s. The two output reads keep the storage
 # library's defaults (60 s per request, retries until 120 s), so a read whose
-# requests all stall can take about 180 s; this allowance holds one such
-# read, not two.
+# requests all stall can take about 180 s, longer than this allowance: Modal
+# then stops the coordinator, and the stuck-run sweep
+# (``stage12_runtime.run_sweep``) fails its report run.
 REPORT_FINISHING_OWN_WORK_SECONDS = 120
 
 # 4,800 s + 120 s = 4,920 s.

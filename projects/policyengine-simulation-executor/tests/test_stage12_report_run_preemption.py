@@ -26,7 +26,7 @@ from stage12_fake_report_runs import (
     report_run_input,
 )
 from stage12_fake_stores import FakeArtifacts
-from stage12_run_worker_support import EarlierCall, RunWorkerInvoker
+from stage12_run_worker_support import RunWorkerInvoker
 from stage12_runtime_support import (
     coordinate_report,
 )
@@ -325,23 +325,6 @@ def test_a_coordinator_stopped_while_preparing_its_report(
             "claim_simulation_run",
             "complete_simulation_run",
         ]
-
-
-class StartedWorkerCalls(TimeoutInvoker):
-    """Start workers that never finish; an earlier attempt's worker only cancels."""
-
-    def __init__(self, events):
-        super().__init__()
-        self.calls = []
-        self.run_events = events
-
-    def spawn(self, request):
-        call = super().spawn(request)
-        self.calls.append(call)
-        return call
-
-    def restore(self, invocation_id):
-        return EarlierCall(invocation_id, self.run_events)
 
 
 def test_a_cancellation_as_the_report_run_claim_commits_fails_the_run() -> None:

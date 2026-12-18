@@ -1352,8 +1352,8 @@ def test_v2_functions_name_their_database_row_and_modal_call_in_the_operation_re
 def test_v2_functions_naming_no_row_name_only_their_modal_call(
     monkeypatch, recorded_observability_runtime, call_name
 ) -> None:
-    # A comparison-path call, a standalone simulation, or a release
-    # validation's household calculation works on no detailed-save row.
+    # A call whose context names no run, or a release validation's household
+    # calculation, works on no database row.
     runtime, written_records = recorded_observability_runtime
     module = _load(monkeypatch)
     monkeypatch.setattr(module, "init_process_observability", lambda **_: runtime)

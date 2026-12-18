@@ -19,8 +19,9 @@ if TYPE_CHECKING:
 
 ERROR_CODE_MAX_LENGTH = 64
 ERROR_SUMMARY_MAX_LENGTH = 512
-# A worker the coordinator stopped, after another worker failed or the wait
-# window closed.
+# The error code a coordinator's ``cancel_children`` is given for its unfinished
+# workers, after another worker failed or the wait window closed. A report
+# run's coordinator lets them finish and records nothing for them.
 SIMULATION_CANCELLED_ERROR_CODE = "simulation_cancelled"
 
 
@@ -80,7 +81,7 @@ def _safe_detail(
 
 
 def cancellation(reason: str) -> Stage12FailureDetail:
-    """Describe a child the coordinator stopped; ``reason`` ends the summary."""
+    """Describe why a report no longer needs a child; ``reason`` ends the summary."""
     return Stage12FailureDetail(
         error_code=SIMULATION_CANCELLED_ERROR_CODE,
         error_summary=f"Cancelled after {reason}.",
