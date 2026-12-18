@@ -219,8 +219,9 @@ def test_the_guide_lists_every_workflow_that_signs_in_to_google_cloud():
         path.name
         for pattern in ("*.yml", "*.yaml")
         for path in ROLLBACK_WORKFLOW.parent.glob(pattern)
-        if "secrets.SIMULATION_ENTRYPOINT_GCP_WIF_PROVIDER"
-        in json.dumps(yaml.safe_load(path.read_text(encoding="utf-8")))
+        for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("uses", "").startswith("google-github-actions/auth@")
     }
     guide = DEPLOYMENT_GUIDE.read_text(encoding="utf-8")
     _, heading, after_heading = guide.partition("\n### Google Cloud login rule\n")
