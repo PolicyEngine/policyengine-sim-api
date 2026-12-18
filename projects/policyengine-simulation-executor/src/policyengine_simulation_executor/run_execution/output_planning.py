@@ -301,10 +301,14 @@ def with_zero_labor_supply_responses(
     read_plan: OutputPlan,
     stored_plan: OutputPlan,
 ) -> Mapping[str, pd.DataFrame]:
-    """Return a side's frames with the responses the report reads and it doesn't store.
+    """Return ``frames`` with the responses ``read_plan`` names and they don't hold.
 
-    Each such response column the report's plan names is added as zeros;
-    ``frames`` itself is returned when there is none to add.
+    Each such response column is added as zeros; ``frames`` itself is returned
+    when there is none to add. A report reads a side's file this way, whose
+    stored plan is ``stored_plan``. A worker that calculated current law for a
+    labour-supply-only baseline (``current_law_equivalent``) completes its
+    run's file this way: ``read_plan`` is the run's own plan, and
+    ``stored_plan`` is current law's.
     """
     if not _reads_unstored_responses(read_plan, stored_plan):
         return frames
@@ -328,7 +332,7 @@ def with_zero_labor_supply_responses(
 
 
 def _reads_unstored_responses(read_plan: OutputPlan, stored_plan: OutputPlan) -> bool:
-    """Whether the report reads labour-supply responses the side doesn't store."""
+    """Whether ``read_plan`` has labour-supply responses and ``stored_plan`` none."""
     return (
         read_plan.requirements.labor_supply_response_active
         and not stored_plan.requirements.labor_supply_response_active

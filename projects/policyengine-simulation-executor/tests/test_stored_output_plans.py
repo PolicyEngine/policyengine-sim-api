@@ -230,42 +230,66 @@ def test_a_us_national_simulation_of_a_cliff_report_keeps_its_region_split() -> 
 
 
 @pytest.mark.parametrize(
-    ("country", "role", "other_values"),
+    ("country", "role", "policy"),
     [
         (
             "us",
             SimulationRole.BASELINE,
-            {"gov.irs.credits.ctc.phase_out.amount": 65},
+            {
+                **LABOR_SUPPLY_POLICIES["us"],
+                "gov.irs.credits.ctc.phase_out.amount": 65,
+            },
         ),
         (
             "us",
             SimulationRole.BASELINE,
-            {"gov.simulation.capital_gains_responses.elasticity": -0.6},
+            {
+                **LABOR_SUPPLY_POLICIES["us"],
+                "gov.simulation.capital_gains_responses.elasticity": -0.6,
+            },
         ),
-        ("us", SimulationRole.REFORM, {}),
-        ("uk", SimulationRole.BASELINE, {}),
+        ("us", SimulationRole.REFORM, LABOR_SUPPLY_POLICIES["us"]),
+        ("us", SimulationRole.STANDALONE, LABOR_SUPPLY_POLICIES["us"]),
+        # .py accepts this spelling for the UK too.
+        (
+            "uk",
+            SimulationRole.BASELINE,
+            {"gov.simulation.labor_supply_responses.income_elasticity": 0.1},
+        ),
+        ("us", SimulationRole.BASELINE, {}),
     ],
-    ids=["another-reform", "capital-gains-response", "reform-side", "uk"],
+    ids=[
+        "another-reform",
+        "capital-gains-response",
+        "reform-side",
+        "started-on-its-own",
+        "uk",
+        "current-law-itself",
+    ],
 )
 def test_only_a_us_baseline_of_labour_supply_settings_alone_is_current_law(
-    country, role, other_values
+    country, role, policy
 ) -> None:
+    assert (
+        current_law_equivalent(
+            _simulation(country, role, policy=policy),
+            lambda _: pytest.fail("planned as current law"),
+        )
+        is None
+    )
+
+
+def test_the_current_law_equivalent_changes_only_the_policy() -> None:
     simulation = _simulation(
-        country, role, policy={**LABOR_SUPPLY_POLICIES[country], **other_values}
+        "us",
+        policy=LABOR_SUPPLY_POLICIES["us"],
+        options={"spm": {"geography_kind": "national"}},
     )
 
-    assert (
-        current_law_equivalent(
-            simulation, lambda _: pytest.fail("planned as current law")
-        )
-        is None
-    )
+    current_law = current_law_equivalent(simulation, resolve_simulation_output_plan)
 
-
-def test_a_current_law_baseline_needs_no_equivalent() -> None:
-    assert (
-        current_law_equivalent(
-            _simulation("us"), lambda _: pytest.fail("planned as current law")
-        )
-        is None
-    )
+    assert current_law is not None
+    assert current_law.model_dump(exclude={"output_plan"}) == {
+        **simulation.model_dump(),
+        "policy": {},
+    }
