@@ -21,7 +21,7 @@ from policyengine_simulation_contract.household_execution import (
     MAXIMUM_PEOPLE,
     HouseholdExecutionRequest,
 )
-from policyengine_simulation_contract.stage12_manifest import V2VersionManifest
+from policyengine_simulation_contract.worker_manifest import V2VersionManifest
 from policyengine_simulation_entry.household_api_models import (
     HouseholdCalculationAccepted,
     HouseholdCalculationRequest,

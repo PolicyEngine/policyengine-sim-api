@@ -3,7 +3,7 @@
 
 The coordinator and household images are the ones the v2 application
 deploys. The US and UK worker images are built without their last layer,
-their country's Stage 12 cache: only a deployment can add that layer, because
+their country's prebuilt cache: only a deployment can add that layer, because
 the deployment's precompute writes the cache and the image build reads it
 with the deployment's Cloud Storage credential. The layer adds data files,
 not Python packages.
@@ -36,8 +36,8 @@ uk_worker_image_without_cache = build_v2_image(("uk",))
 # import when they start or while they handle a request.
 REPORT_ENTRY_POINT_MODULES = (
     "src.modal.v2_app",
-    "policyengine_simulation_executor.stage12_runtime",
-    "policyengine_simulation_executor.stage12_worker_validation",
+    "policyengine_simulation_executor.run_execution",
+    "policyengine_simulation_executor.worker_validation",
     "policyengine_simulation_executor.simulation_runtime",
     "policyengine_simulation_executor.spm",
     "policyengine_simulation_executor.uk_local_authority_metadata",
@@ -64,13 +64,13 @@ def _import_modules(names: tuple[str, ...]) -> list[str]:
 
 def _report_image_smoke() -> dict[str, object]:
     """Import the report entry points; return them and the installed bundle version."""
-    from policyengine_simulation_executor.stage12_bundle import (  # noqa: PLC0415  # smoke check: imported inside the Modal image, which is what this verifies
-        load_stage12_bundle,
+    from policyengine_simulation_executor.installed_bundle import (  # noqa: PLC0415  # smoke check: imported inside the Modal image, which is what this verifies
+        load_installed_bundle,
     )
 
     return {
         "modules": _import_modules(REPORT_ENTRY_POINT_MODULES),
-        "policyengine_version": load_stage12_bundle().bundle.policyengine_version,
+        "policyengine_version": load_installed_bundle().bundle.policyengine_version,
     }
 
 
@@ -90,7 +90,7 @@ def smoke_v2_uk_worker_image() -> dict[str, object]:
 def smoke_v2_us_worker_image() -> dict[str, object]:
     """Import the v2 entry points inside the US simulation worker's image.
 
-    The image has every layer of the deployed image except the Stage 12 cache.
+    The image has every layer of the deployed image except the prebuilt cache.
     """
     return _report_image_smoke()
 
@@ -117,14 +117,14 @@ def smoke_v2_household_image() -> dict[str, object]:
         check_household_validation,
         household_validation_request,
     )
-    from policyengine_simulation_executor.stage12_bundle import (  # noqa: PLC0415  # smoke check: imported inside the Modal image, which is what this verifies
-        load_stage12_bundle,
+    from policyengine_simulation_executor.installed_bundle import (  # noqa: PLC0415  # smoke check: imported inside the Modal image, which is what this verifies
+        load_installed_bundle,
     )
 
     modules = _import_modules(HOUSEHOLD_ENTRY_POINT_MODULES)
     year = datetime.now(UTC).year
     net_incomes: dict[str, float] = {}
-    for country_bundle in load_stage12_bundle().bundle.countries:
+    for country_bundle in load_installed_bundle().bundle.countries:
         country = country_bundle.country
         request = household_validation_request(country, year=year)
         worker = HouseholdWorkerIdentity(

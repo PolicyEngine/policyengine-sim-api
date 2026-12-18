@@ -1,4 +1,4 @@
-"""Each API v2 worker image's last layer: its own country's Stage 12 cache.
+"""Each API v2 worker image's last layer: its own country's prebuilt cache.
 
 The images are built as ``v2_app`` declares them, with the installed release
 bundle, so the contents each download step checks are the release's own.
@@ -9,12 +9,12 @@ from __future__ import annotations
 import sys
 
 import pytest
-from policyengine_simulation_executor.stage12_cache import precompute_planning
-from test_stage12_modal_app import _load
+from policyengine_simulation_executor.prebuilt_cache import precompute_planning
+from test_v2_app import _load
 
 WORKER_IMAGE_CACHES = (
-    ("us_worker_image", "us", "STAGE12_CACHE_MANIFEST_DIGEST"),
-    ("uk_worker_image", "uk", "STAGE12_UK_CACHE_MANIFEST_DIGEST"),
+    ("us_worker_image", "us", "PREBUILT_US_CACHE_MANIFEST_DIGEST"),
+    ("uk_worker_image", "uk", "PREBUILT_UK_CACHE_MANIFEST_DIGEST"),
 )
 
 
@@ -23,7 +23,7 @@ WORKER_IMAGE_CACHES = (
     WORKER_IMAGE_CACHES,
     ids=[country for _image, country, _digest in WORKER_IMAGE_CACHES],
 )
-def test_each_worker_image_fetches_its_own_stage12_cache(
+def test_each_worker_image_fetches_its_own_prebuilt_cache(
     monkeypatch, image_name: str, country: str, digest_variable: str
 ) -> None:
     module = _load(monkeypatch)
@@ -52,7 +52,7 @@ def test_the_coordinator_image_fetches_no_cache(monkeypatch) -> None:
     assert not any(call[0] == "run_function" for call in module.coordinator_image.calls)
 
 
-def test_stage12_cache_fetch_has_room_for_the_state_datasets(monkeypatch) -> None:
+def test_prebuilt_cache_fetch_has_room_for_the_state_datasets(monkeypatch) -> None:
     module = _load(monkeypatch)
 
     (fetch,) = [

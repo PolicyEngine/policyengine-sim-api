@@ -207,7 +207,7 @@ def test_rule_proof_container_context_minimal():
     )
 
 
-def test_production_lock_contains_the_direct_stage12_database_runtime():
+def test_production_lock_contains_the_direct_worker_database_runtime():
     lockfile = tomllib.loads(
         (
             REPOSITORY_ROOT / "projects" / "policyengine-simulation-entry" / "uv.lock"
@@ -218,7 +218,7 @@ def test_production_lock_contains_the_direct_stage12_database_runtime():
     assert {
         "httpx",
         "modal",
-        "policyengine-stage12-persistence",
+        "policyengine-simulation-persistence",
         "psycopg",
         "sqlalchemy",
     } <= resolved_packages

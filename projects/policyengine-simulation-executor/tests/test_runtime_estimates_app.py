@@ -184,7 +184,7 @@ def test_the_scheduled_function_reads_as_the_estimates_account_and_writes_the_di
 def test_the_app_deploys_from_main_after_every_check_with_its_variables() -> None:
     """Both callers run this job: beta for Modal staging, prod for Modal main.
 
-    Its own job, so a failed estimates deploy puts back no routing or Stage 12
+    Its own job, so a failed estimates deploy puts back no routing or API v2
     default, though in the beta run it skips the production deployment. Only
     from main: a dispatch from another branch, which may be behind main,
     leaves the environment's schedule as it is.

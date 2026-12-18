@@ -6,8 +6,8 @@ dataset, so the bundle the submission returns, and the job records, names
 that dataset with its digest. API v1 stores this bundle as the result's
 provenance. Its data version is the one the run's result reports: the
 dataset's own revision, except for a single UK constituency or local
-authority, which reports the release's data version as the worker and Stage
-12 do (#1161). Every other request names the default dataset.
+authority, which reports the release's data version as the worker and API
+v2 do (#1161). Every other request names the default dataset.
 """
 
 from copy import deepcopy
@@ -155,7 +155,7 @@ def test_a_uk_area_region_names_the_local_area_dataset_at_the_release_version(
 
     # The dataset and digest are the local-area dataset's, but the data
     # version is the release's: the worker's result for one constituency or
-    # local authority reports it, and so does Stage 12 since #1161.
+    # local authority reports it, and so does API v2 since #1161.
     assert submitted["policyengine_bundle"] == {
         **UK_LOCAL_BUNDLE,
         "data_version": expected_bundle("uk", "2.66.0")["data_version"],

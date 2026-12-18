@@ -2,7 +2,7 @@
 
 These tests run the real ``google.cloud.storage`` upload code against a
 simulated HTTP connection and a simulated clock, so they model slow and
-stalled networks without waiting. Every Stage 12 artifact is written through
+stalled networks without waiting. Every API v2 artifact is written through
 ``upload_bytes``: the simulation workers' input and output files, for API v2's
 simulation runs.
 
@@ -33,14 +33,14 @@ from google.api_core.retry import retry_base, retry_unary
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import storage
 from policyengine_simulation_executor.artifact_store import ArtifactStore
-from policyengine_simulation_executor.stage12_timeouts import (
+from policyengine_simulation_executor.worker_timeouts import (
     ARTIFACT_WRITE_SECONDS,
     UPLOAD_REQUEST_TIMEOUT_SECONDS,
 )
 from requests.structures import CaseInsensitiveDict
 
-BUCKET_NAME = "stage12-artifacts"
-OUTPUT_PATH = "stage-12-runs/production/2026/11/evaluation/simulations/reform.parquet"
+BUCKET_NAME = "run-inputs-bucket"
+OUTPUT_PATH = "run-inputs/production/2026/11/evaluation/simulations/reform.parquet"
 PARQUET_MEDIA_TYPE = "application/vnd.apache.parquet"
 RESUMABLE_SESSION_URL = "https://storage.simulated/upload/session?upload_id=1"
 
@@ -353,7 +353,7 @@ def _every_request_has_the_upload_timeout(
 
 
 def test_upload_on_a_dead_connection_fails_within_the_longest_write_time(clock):
-    # stage12_timeouts budgets a write of up to 8 MiB whose requests all stall
+    # worker_timeouts budgets a write of up to 8 MiB whose requests all stall
     # while sending at ARTIFACT_WRITE_SECONDS; the Modal timeouts rest on it.
     connection = SimulatedStorageConnection(
         clock, bytes_per_second=5_000_000, stalled_until=math.inf

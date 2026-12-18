@@ -29,19 +29,19 @@ from policyengine_simulation_executor.baseline_artifacts import (
     BaselineIdentityRequest,
     deterministic_baseline_id,
 )
+from policyengine_simulation_executor.prebuilt_cache.levels import (
+    BaselineTarget,
+    DatasetLevel,
+    YearFileTarget,
+    prebuilt_for,
+)
 from policyengine_simulation_executor.precompute_models import (
     BaselinePlanEntry,
     BundleVersionIdentity,
     PrecomputePlan,
     YearFilePlanEntry,
 )
-from policyengine_simulation_executor.stage12_cache.levels import (
-    BaselineTarget,
-    DatasetLevel,
-    YearFileTarget,
-    prebuilt_for,
-)
-from policyengine_simulation_executor.stage12_runtime.partition import (
+from policyengine_simulation_executor.run_execution.partition import (
     US_REGION_GROUPS,
 )
 from test_simulation_output_fakes import TrackingRuntime
@@ -671,8 +671,8 @@ class TestManifest:
     def test_planned_source_files_are_keyed_by_their_sf1_identity(
         self, inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             SourceFileTarget,
         )
 

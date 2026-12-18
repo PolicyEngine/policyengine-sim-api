@@ -19,7 +19,7 @@ names, logging, or observability failure handling, read
 `docs/engineering/skills/observability.md`.
 
 When changing code that aggregates simulation microdata (the output builders,
-the national reduce, Stage 12 aggregation, or anything that reads
+the national reduce, API v2 aggregation, or anything that reads
 `output_dataset.data`), read `docs/engineering/skills/microdata-weights.md`.
 
 Before adding code that connects to a database, declares tables, or changes a
@@ -129,17 +129,13 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 - `sim.boundaries.gateway-executor-decoupled`: The gateway and executor never import each other; they communicate only through the models and state helpers in policyengine-simulation-contract. (doc-only, not checked: follow it yourself)
 - `sim.boundaries.unit-tests-need-no-services`: Unit tests never require real network credentials, Modal, Hugging Face, GCP or deployed services; those seams are mocked. (doc-only, not checked: follow it yourself)
 
-### Stage 12 persistence
-
-- Checked: `sim.stage12.deployment-scope`, `sim.stage12.deployment-uses-api-schema`, `sim.stage12.no-migration-chain`, `sim.stage12.no-production-user-associations`, `sim.stage12.no-schema-ddl`, `sim.stage12.persistence-typed-dml-only`, `sim.stage12.production-lock-has-db-runtime`
-
 ### Simulation service database
 
-- Checked: `sim.persistence.missing-privileges-reported`, `sim.persistence.models-match-public-api`
+- Checked: `sim.persistence.deployment-scope`, `sim.persistence.deployment-uses-api-schema`, `sim.persistence.missing-privileges-reported`, `sim.persistence.models-match-public-api`, `sim.persistence.no-migration-chain`, `sim.persistence.no-production-user-associations`, `sim.persistence.no-schema-ddl`, `sim.persistence.production-lock-has-db-runtime`, `sim.persistence.typed-dml-only`
 
 ### Deployment pipeline
 
-- Checked: `sim.deploy.container-context-minimal`, `sim.deploy.docker-images-build`, `sim.deploy.gcloud-without-terraform`, `sim.deploy.household-containers-follow-the-default`, `sim.deploy.latest-moves-after-checks`, `sim.deploy.modal-image-smoke`, `sim.deploy.numerical-sentinel-gate`, `sim.deploy.permission-enforcement-wired`, `sim.deploy.promotion-order-explicit`, `sim.deploy.release-commit-deploys-once`, `sim.deploy.release-identity-smoke`, `sim.deploy.revision-tags-valid`, `sim.deploy.routing-publication-journaled`, `sim.deploy.shell-scripts-valid`, `sim.deploy.smoke-tests-strict`, `sim.deploy.stage12-default-moves-after-checks`, `sim.deploy.stage12-manifest-read-daily`, `sim.deploy.staging-promotes-tested-revision`, `sim.deploy.traffic-changes-exact`, `sim.deploy.workflow-shell-safety`
+- Checked: `sim.deploy.container-context-minimal`, `sim.deploy.docker-images-build`, `sim.deploy.gcloud-without-terraform`, `sim.deploy.household-containers-follow-the-default`, `sim.deploy.latest-moves-after-checks`, `sim.deploy.modal-image-smoke`, `sim.deploy.numerical-sentinel-gate`, `sim.deploy.permission-enforcement-wired`, `sim.deploy.promotion-order-explicit`, `sim.deploy.release-commit-deploys-once`, `sim.deploy.release-identity-smoke`, `sim.deploy.revision-tags-valid`, `sim.deploy.routing-publication-journaled`, `sim.deploy.shell-scripts-valid`, `sim.deploy.smoke-tests-strict`, `sim.deploy.staging-promotes-tested-revision`, `sim.deploy.traffic-changes-exact`, `sim.deploy.v2-default-moves-after-checks`, `sim.deploy.v2-manifest-read-daily`, `sim.deploy.workflow-shell-safety`
 - `sim.deploy.image-smoke-covers-every-image-lib`: The image smoke path filter includes every library mounted into a Modal image, so a change to any of them runs the smoke. (doc-only, not checked: follow it yourself)
 
 ### API contracts and integration

@@ -23,14 +23,14 @@ from policyengine_simulation_contract.household_execution import (
     HouseholdBundleProvenance,
     household_worker_class_name,
 )
-from policyengine_simulation_contract.stage12_manifest import V2ManifestLoader
+from policyengine_simulation_contract.worker_manifest import V2ManifestLoader
 
 from policyengine_simulation_entry.requested_versions import requested_worker
 
 if TYPE_CHECKING:
     from uuid import UUID
 
-    from policyengine_simulation_contract.stage12_manifest import (
+    from policyengine_simulation_contract.worker_manifest import (
         V2ManifestStore,
         V2VersionManifest,
     )

@@ -6,14 +6,15 @@ certified data for their countries; each worker image also holds its
 country's published cache, read from the cache manifest whose digest the
 deploy names in that country's variable (``_deploy_time_cache_inputs``,
 ``cache_manifest_digest_env_name``). The household image holds packages and
-source only. The bundle values the deploy expects (``STAGE12_EXPECT_*``) are
-checked here too, before any image is declared. ``src/modal/v2_app.py``
-attaches the images to its functions and re-exports every name here.
+source only. The package versions the deploy expects
+(``EXPECTED_POLICYENGINE_VERSION``, ``EXPECTED_US_VERSION`` and
+``EXPECTED_UK_VERSION``) are checked here too, before any image is declared.
+``src/modal/v2_app.py`` attaches the images to its functions and re-exports
+every name here.
 """
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,14 +23,14 @@ from policyengine_simulation_executor.hf_access_validation import (
     HF_MODAL_SECRET_NAME,
     HF_RUNTIME_ENV_NAME,
 )
-from policyengine_simulation_executor.stage12_bundle import (
+from policyengine_simulation_executor.installed_bundle import (
     assert_expected_bundle_values,
     assertion_values,
-    load_stage12_bundle,
+    load_installed_bundle,
 )
-from policyengine_simulation_executor.stage12_cache.models import CacheManifest
-from policyengine_simulation_executor.stage12_cache.store import (
-    Stage12CacheStore,
+from policyengine_simulation_executor.prebuilt_cache.models import CacheManifest
+from policyengine_simulation_executor.prebuilt_cache.store import (
+    PrebuiltCacheStore,
     cache_manifest_digest_env_name,
 )
 from policyengine_simulation_observability.observability import (
@@ -38,16 +39,13 @@ from policyengine_simulation_observability.observability import (
 from src.modal.bundle_data import bundle_data_install_command
 from src.modal.ca_certificates import GRPC_CA_BUNDLE_ENV, OPERATING_SYSTEM_CA_PACKAGE
 from src.modal.modal_client_version import require_secret_reloading_modal_client
-from src.modal.stage12_cache_image import fetch_stage12_cache
+from src.modal.prebuilt_cache_image import fetch_prebuilt_cache
 from src.modal.static_runtime_files import add_static_runtime_files
 
 import modal
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_bundle import (
-        CountryId,
-        Stage12CountryBundle,
-    )
+    from policyengine_simulation_contract.installed_bundle import CountryId
 
 # The v2 simulation workers restore from memory snapshots, so a deploy from a
 # Modal client that keeps stale Secret values on restore is refused here,
@@ -57,9 +55,9 @@ if modal.is_local():
         modal.__version__, app_path="src/modal/v2_app.py"
     )
 
-STAGE12_DATA_DIR = "/opt/policyengine/stage12-data"
+V2_DATA_DIR = "/opt/policyengine/v2-data"
 _UV_PROJECT_DIR = str(Path(__file__).resolve().parents[2]) if modal.is_local() else "."
-RESOLVED_BUNDLE = load_stage12_bundle()
+RESOLVED_BUNDLE = load_installed_bundle()
 BUNDLE_VALUES = assertion_values(RESOLVED_BUNDLE.bundle)
 
 
@@ -69,33 +67,33 @@ def _deploy_time_cache_inputs(
     """Resolve ``country``'s cache manifest, and the contents it must hold, at deploy.
 
     The manifest is the one whose digest the deploy names in the country's
-    variable (``STAGE12_CACHE_MANIFEST_DIGEST`` for the US,
-    ``STAGE12_UK_CACHE_MANIFEST_DIGEST`` for the UK), and must name that
+    variable (``PREBUILT_US_CACHE_MANIFEST_DIGEST`` for the US,
+    ``PREBUILT_UK_CACHE_MANIFEST_DIGEST`` for the UK), and must name that
     country and the installed bundle. The contents (years and counts) come
     from the level handlers' settings, without loading the country model;
     the image download step checks the manifest against them.
     """
     if not modal.is_local():
         return "", None, None
-    from policyengine_simulation_executor.stage12_cache.precompute_planning import (  # noqa: PLC0415  # needed on the deploying machine only
+    from policyengine_simulation_executor.prebuilt_cache.precompute_planning import (  # noqa: PLC0415  # needed on the deploying machine only
         expected_cache_contents,
     )
 
     contents = expected_cache_contents(country)
-    bucket = os.environ.get("STAGE12_CACHE_BUCKET", "")
+    bucket = os.environ.get("V2_PREBUILT_CACHE_BUCKET", "")
     digest = os.environ.get(cache_manifest_digest_env_name(country))
     if not digest:
         return bucket, None, contents
-    payload = Stage12CacheStore(bucket).read_manifest(digest)
+    payload = PrebuiltCacheStore(bucket).read_manifest(digest)
     if payload is None:
-        msg = f"Stage 12 {country} cache manifest is unavailable"
+        msg = f"API v2 {country} cache manifest is unavailable"
         raise RuntimeError(msg)
     manifest = CacheManifest.model_validate(payload)
     if manifest.country != country:
-        msg = f"Stage 12 {country} cache manifest names {manifest.country}"
+        msg = f"API v2 {country} cache manifest names {manifest.country}"
         raise RuntimeError(msg)
     if manifest.bundle.bundle_manifest_sha256 != RESOLVED_BUNDLE.bundle_manifest_sha256:
-        msg = "Stage 12 cache manifest names another bundle"
+        msg = "Prebuilt cache manifest names another bundle"
         raise RuntimeError(msg)
     return bucket, manifest.canonical_payload(), contents
 
@@ -105,18 +103,14 @@ CACHE_INPUTS = {
     "us": _deploy_time_cache_inputs("us"),
     "uk": _deploy_time_cache_inputs("uk"),
 }
-STAGE12_CACHE_BUCKET, STAGE12_CACHE_MANIFEST, STAGE12_CACHE_CONTENTS = CACHE_INPUTS[
-    "us"
-]
+US_CACHE_BUCKET, US_CACHE_MANIFEST, US_CACHE_CONTENTS = CACHE_INPUTS["us"]
 
 
 def _external_assertions(environment: dict[str, str]) -> dict[str, str]:
     mapping = {
-        "STAGE12_EXPECT_POLICYENGINE_VERSION": "policyengine_version",
-        "STAGE12_EXPECT_US_VERSION": "countries.us.country_package_version",
-        "STAGE12_EXPECT_UK_VERSION": "countries.uk.country_package_version",
-        "STAGE12_EXPECT_US_DATASET": "countries.us.default_dataset",
-        "STAGE12_EXPECT_UK_DATASET": "countries.uk.default_dataset",
+        "EXPECTED_POLICYENGINE_VERSION": "policyengine_version",
+        "EXPECTED_US_VERSION": "countries.us.country_package_version",
+        "EXPECTED_UK_VERSION": "countries.uk.country_package_version",
     }
     return {
         assertion: environment[name]
@@ -131,17 +125,11 @@ assert_expected_bundle_values(
 )
 
 
-gcp_secret = modal.Secret.from_name("stage12-evaluation-gcp-credentials")
+gcp_secret = modal.Secret.from_name("policyengine-v2-worker-gcp-credentials")
 hf_secret = modal.Secret.from_name(
     HF_MODAL_SECRET_NAME,
     required_keys=[HF_RUNTIME_ENV_NAME],
 )
-
-
-def _country_bundle(country: CountryId) -> Stage12CountryBundle:
-    return next(
-        item for item in RESOLVED_BUNDLE.bundle.countries if item.country == country
-    )
 
 
 def _v2_package_image() -> modal.Image:
@@ -170,7 +158,6 @@ def _add_v2_sources(image: modal.Image) -> modal.Image:
         "policyengine_simulation_observability",
         "policyengine_simulation_contract",
         "policyengine_simulation_persistence",
-        "policyengine_stage12_persistence",
         copy=True,
     )
     return add_static_runtime_files(image, uv_project_dir=_UV_PROJECT_DIR)
@@ -179,10 +166,10 @@ def _add_v2_sources(image: modal.Image) -> modal.Image:
 def build_v2_image(
     countries: tuple[CountryId, ...], *, cache_country: CountryId | None = None
 ) -> modal.Image:
-    """Build a Stage 12 image with the bundle's certified data for ``countries``.
+    """Build an API v2 image with the bundle's certified data for ``countries``.
 
-    The bundle manifest digest and per-country bundle values are baked into
-    the image environment, which worker validation checks at run time. With
+    The bundle manifest digest is baked into the image environment, which
+    worker validation checks at run time. With
     ``cache_country``, the image also holds that country's published cache,
     and its environment names that cache manifest's digest in the country's
     variable, which the download step and the worker check compare with; it
@@ -192,39 +179,28 @@ def build_v2_image(
     """
     digest_name = cache_manifest_digest_env_name(cache_country or "us")
     cache_digests = {digest_name: os.environ.get(digest_name, "")}
-    country_values = {
-        country: _country_bundle(country).model_dump(mode="json")
-        for country in countries
-    }
     image = (
         _v2_package_image()
         .run_commands(
             bundle_data_install_command(
                 RESOLVED_BUNDLE.bundle.policyengine_version,
                 countries=countries,
-                data_dir=STAGE12_DATA_DIR,
+                data_dir=V2_DATA_DIR,
             ),
             secrets=[hf_secret],
         )
         .env(
             {
                 **modal_image_environment(),
-                "POLICYENGINE_DATA_FOLDER": STAGE12_DATA_DIR,
-                "STAGE12_BUNDLE_MANIFEST_SHA256": (
-                    RESOLVED_BUNDLE.bundle_manifest_sha256
-                ),
-                "STAGE12_BUNDLE_VALUES": json.dumps(
-                    country_values,
-                    sort_keys=True,
-                    separators=(",", ":"),
-                ),
+                "POLICYENGINE_DATA_FOLDER": V2_DATA_DIR,
+                "INSTALLED_BUNDLE_SHA256": RESOLVED_BUNDLE.bundle_manifest_sha256,
                 **cache_digests,
             }
         )
     )
     if cache_country is not None:
         image = image.run_function(
-            fetch_stage12_cache,
+            fetch_prebuilt_cache,
             args=CACHE_INPUTS[cache_country],
             secrets=[gcp_secret],
             cpu=2.0,

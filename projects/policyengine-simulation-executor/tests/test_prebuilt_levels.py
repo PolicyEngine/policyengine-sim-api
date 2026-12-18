@@ -17,25 +17,25 @@ import pytest
 from fixtures.us_prebuilt_inputs import US_STATE_FIPS, install_us_prebuilt_inputs
 from policyengine.core.scoping_strategy import RegionGroupStrategy, RowFilterStrategy
 from policyengine_simulation_executor import national_partition
-from policyengine_simulation_executor.region_resolution import RegionResolution
-from policyengine_simulation_executor.simulation_runtime import DatasetSelection
-from policyengine_simulation_executor.stage12_cache import (
+from policyengine_simulation_executor.prebuilt_cache import (
     levels,
     levels_uk,
     levels_us,
     partition,
 )
-from policyengine_simulation_executor.stage12_cache.levels import (
+from policyengine_simulation_executor.prebuilt_cache.levels import (
     BaselineScope,
     DatasetLevel,
     RunScope,
     SubsetFilter,
     YearFileTarget,
 )
-from policyengine_simulation_executor.stage12_runtime.partition import (
+from policyengine_simulation_executor.region_resolution import RegionResolution
+from policyengine_simulation_executor.run_execution.partition import (
     US_REGION_GROUPS,
 )
-from test_stage12_segmentation_foundation import FORBIDDEN_IMPORTS
+from policyengine_simulation_executor.simulation_runtime import DatasetSelection
+from test_segmentation_foundation import FORBIDDEN_IMPORTS
 
 US = "us"
 UK = "uk"
@@ -432,7 +432,7 @@ class TestTargets:
         ]
         assert handler.baseline_targets(2026) == []
 
-    def test_national_partition_is_stage12s(self):
+    def test_national_partition_is_the_v2_workers(self):
         assert national_partition.national_region_groups("us") == [
             list(group) for group in US_REGION_GROUPS
         ]
@@ -721,7 +721,7 @@ class TestPrebuiltDatasetFolder:
         self, prebuilt_data_folder, default_dataset, monkeypatch
     ):
         def failing_settings():
-            msg = "No module named 'policyengine_stage12_persistence'"
+            msg = "No module named 'policyengine_simulation_persistence.worker_stores'"
             raise ModuleNotFoundError(msg)
 
         monkeypatch.setattr(levels_us, "us_prebuilt", failing_settings)

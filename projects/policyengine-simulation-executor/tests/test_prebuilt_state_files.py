@@ -11,10 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 from policyengine.core.scoping_strategy import RowFilterStrategy
+from policyengine_simulation_executor.prebuilt_cache import levels
 from policyengine_simulation_executor.region_resolution import RegionResolution
 from policyengine_simulation_executor.release_bundle import get_country_release_bundle
 from policyengine_simulation_executor.simulation_runtime import DatasetSelection
-from policyengine_simulation_executor.stage12_cache import levels
 
 STATE_FIPS = {"UT": 49, "WY": 56}
 

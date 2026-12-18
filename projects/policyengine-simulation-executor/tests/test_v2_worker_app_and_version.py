@@ -16,19 +16,18 @@ from contextlib import contextmanager
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
-from policyengine_simulation_contract.stage12_simulation_workers import (
+from policyengine_simulation_contract.simulation_worker_classes import (
     SEGMENT_WORKER_METHOD,
     worker_class_name,
 )
-from policyengine_simulation_executor import stage12_runtime
+from policyengine_simulation_executor import run_execution
 
 WORKER_RESULT = {"ok": True}
-# Each worker with the service name its records carry today; existing queries
-# select the workers' records by these names.
+# Each worker with the service name its records carry.
 WORKER_SERVICE_NAMES = {
-    "run_single_simulation_us": "policyengine-stage12-us-worker",
-    "run_single_simulation_uk": "policyengine-stage12-uk-worker",
-    "run_single_simulation_segment_us": "policyengine-stage12-us-segment-worker",
+    "run_single_simulation_us": "policyengine-v2-economy-us-worker",
+    "run_single_simulation_uk": "policyengine-v2-economy-uk-worker",
+    "run_single_simulation_segment_us": "policyengine-v2-economy-us-segment-worker",
 }
 
 
@@ -71,12 +70,12 @@ def v2_app(monkeypatch):
     monkeypatch.setattr(app, "preload_country_models", lambda _countries: None)
     monkeypatch.setattr(app.modal, "current_function_call_id", lambda: "fc-call")
     monkeypatch.setattr(
-        stage12_runtime,
+        run_execution,
         "run_single_simulation",
         lambda _payload, _context, **_keywords: WORKER_RESULT,
     )
     monkeypatch.setattr(
-        stage12_runtime, "calculate_segment", lambda _payload, **_: _SegmentResult()
+        run_execution, "calculate_segment", lambda _payload, **_: _SegmentResult()
     )
     yield app
     sys.modules.pop("src.modal.v2_images", None)
@@ -119,7 +118,7 @@ def test_each_v2_worker_call_names_its_app_and_py_version(
     [identity] = runtime_identities
     # The .py version installed in the worker's image, which serves the call.
     assert identity["service_version"] == importlib.metadata.version("policyengine")
-    # The service name stays the worker's, as existing queries expect.
+    # The service name is the worker's own.
     assert identity["service_name"] == WORKER_SERVICE_NAMES[method_name]
     [attributes] = runtime.operation_attributes
     assert attributes["modal_app_name"] == v2_app.APP_NAME

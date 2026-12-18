@@ -39,8 +39,8 @@ from pydantic import (
     model_validator,
 )
 
+from policyengine_simulation_contract.installed_bundle import CountryId, NonEmptyText
 from policyengine_simulation_contract.job_progress import JobExecution, JobStage
-from policyengine_simulation_contract.stage12_bundle import CountryId, NonEmptyText
 
 RUNTIME_ESTIMATES_DICT_NAME = "simulation-api-runtime-estimates"
 RUNTIME_ESTIMATE_TABLE_KEY = "table"

@@ -45,9 +45,9 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from policyengine_simulation_contract.household_execution import ListedVariables
+from policyengine_simulation_contract.installed_bundle import CountryId
 from policyengine_simulation_contract.local_area_breakdown import UK_NATION_REGIONS
 from policyengine_simulation_contract.spm import SPMSelection
-from policyengine_simulation_contract.stage12_bundle import CountryId
 from policyengine_simulation_persistence import ReportRunStatus, SimulationStatus
 from pydantic import (
     AfterValidator,

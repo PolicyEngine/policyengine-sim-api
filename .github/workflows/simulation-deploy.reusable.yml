@@ -152,8 +152,8 @@ jobs:
 
   deploy_entrypoint:
     name: Deploy and unit test Cloud Run entrypoint
-    if: ${{ always() && needs.prepare.result == 'success' && needs.configure_stage12_v2.result == 'success' }}
-    needs: [prepare, configure_stage12_v2]
+    if: ${{ always() && needs.prepare.result == 'success' && needs.configure_v2_workers.result == 'success' }}
+    needs: [prepare, configure_v2_workers]
     runs-on: ubuntu-latest
     environment: ${{ inputs.release_environment }}
     permissions:
@@ -510,8 +510,8 @@ jobs:
           path: ${{ runner.temp }}/release-sentinel.json
           if-no-files-found: error
 
-  configure_stage12_v2:
-    name: Validate pre-provisioned Stage 12 runtime access
+  configure_v2_workers:
+    name: Validate pre-provisioned API v2 runtime access
     needs: prepare
     runs-on: ubuntu-latest
     environment: ${{ inputs.release_environment }}
@@ -528,24 +528,24 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v2
 
-      - name: Validate pre-provisioned Stage 12 deployment resources
+      - name: Validate pre-provisioned API v2 deployment resources
         env:
-          STAGE12_ENVIRONMENT: ${{ inputs.deployment_environment }}
-          STAGE12_GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
-          STAGE12_ARTIFACT_BUCKET: ${{ vars.STAGE12_ARTIFACT_BUCKET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
+          DEPLOYMENT_ENVIRONMENT: ${{ inputs.deployment_environment }}
+          GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
+          V2_RUN_INPUT_BUCKET: ${{ vars.V2_RUN_INPUT_BUCKET }}
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
           V2_SIMULATION_OUTPUT_BUCKET: ${{ vars.V2_SIMULATION_OUTPUT_BUCKET }}
-          STAGE12_ENTRYPOINT_SERVICE_ACCOUNT: ${{ vars.SIMULATION_ENTRYPOINT_RUNTIME_SERVICE_ACCOUNT }}
-          STAGE12_DEPLOY_SERVICE_ACCOUNT: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_DEPLOY_SERVICE_ACCOUNT }}
-          STAGE12_MODAL_SERVICE_ACCOUNT: ${{ vars.STAGE12_MODAL_SERVICE_ACCOUNT }}
-          STAGE12_MODAL_TOKEN_ID_SECRET_NAME: ${{ vars.MODAL_TOKEN_ID_SECRET_NAME }}
-          STAGE12_MODAL_TOKEN_SECRET_SECRET_NAME: ${{ vars.MODAL_TOKEN_SECRET_SECRET_NAME }}
-          STAGE12_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.STAGE12_GCP_CREDENTIALS_SECRET_NAME }}
-        run: bash .github/scripts/stage12-validate-infrastructure.sh
+          ENTRYPOINT_SERVICE_ACCOUNT: ${{ vars.SIMULATION_ENTRYPOINT_RUNTIME_SERVICE_ACCOUNT }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_DEPLOY_SERVICE_ACCOUNT }}
+          V2_WORKER_SERVICE_ACCOUNT: ${{ vars.V2_WORKER_SERVICE_ACCOUNT }}
+          MODAL_TOKEN_ID_SECRET_NAME: ${{ vars.MODAL_TOKEN_ID_SECRET_NAME }}
+          MODAL_TOKEN_SECRET_SECRET_NAME: ${{ vars.MODAL_TOKEN_SECRET_SECRET_NAME }}
+          V2_WORKER_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.V2_WORKER_GCP_CREDENTIALS_SECRET_NAME }}
+        run: bash .github/scripts/validate-v2-worker-resources.sh
 
-  deploy_stage12_v2:
-    name: Deploy and validate separate Stage 12 v2 workers
-    needs: [prepare, configure_stage12_v2]
+  deploy_v2_workers:
+    name: Deploy and validate separate v2 workers
+    needs: [prepare, configure_v2_workers]
     runs-on: ubuntu-latest
     environment: ${{ inputs.release_environment }}
     permissions:
@@ -554,8 +554,8 @@ jobs:
     outputs:
       application_name: ${{ steps.application.outputs.name }}
       validation_file: ${{ steps.validation.outputs.file }}
-      cache_manifest_digest: ${{ steps.stage12_cache.outputs.manifest_digest }}
-      uk_cache_manifest_digest: ${{ steps.stage12_cache_uk.outputs.manifest_digest }}
+      cache_manifest_digest: ${{ steps.prebuilt_cache.outputs.manifest_digest }}
+      uk_cache_manifest_digest: ${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}
     steps:
       - uses: actions/checkout@v6
 
@@ -574,50 +574,49 @@ jobs:
 
       - uses: google-github-actions/setup-gcloud@v2
 
-      - name: Install Stage 12 deployment dependencies
+      - name: Install API v2 deployment dependencies
         working-directory: projects/policyengine-simulation-executor
         run: uv sync --extra test --frozen
 
       - name: Validate the packaged PolicyEngine.py bundle
         working-directory: projects/policyengine-simulation-executor
-        run: uv run --frozen python -m src.modal.utils.extract_stage12_bundle --expect "policyengine_version=${{ needs.prepare.outputs.policyengine_version }}" --expect "countries.us.country_package_version=${{ needs.prepare.outputs.us_version }}" --expect "countries.uk.country_package_version=${{ needs.prepare.outputs.uk_version }}" --output stage12-bundle.json
+        run: uv run --frozen python -m src.modal.utils.extract_installed_bundle --expect "policyengine_version=${{ needs.prepare.outputs.policyengine_version }}" --expect "countries.us.country_package_version=${{ needs.prepare.outputs.us_version }}" --expect "countries.uk.country_package_version=${{ needs.prepare.outputs.uk_version }}" --output installed-bundle.json
 
       - name: Select the bundle-derived v2 application name
         id: application
         working-directory: projects/policyengine-simulation-executor
-        run: ../../.github/scripts/stage12-v2-application-name.sh
+        run: ../../.github/scripts/v2-application-name.sh
 
-      - name: Synchronize the separate Stage 12 runtime secret
+      - name: Synchronize the separate API v2 runtime secret
         working-directory: projects/policyengine-simulation-executor
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          STAGE12_ARTIFACT_BUCKET: ${{ vars.STAGE12_ARTIFACT_BUCKET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
+          V2_RUN_INPUT_BUCKET: ${{ vars.V2_RUN_INPUT_BUCKET }}
           V2_SIMULATION_OUTPUT_BUCKET: ${{ vars.V2_SIMULATION_OUTPUT_BUCKET }}
-          STAGE12_GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
-          STAGE12_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.STAGE12_GCP_CREDENTIALS_SECRET_NAME }}
-        run: ../../.github/scripts/stage12-sync-modal-secrets.sh "${{ inputs.modal_environment }}"
+          GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
+          V2_WORKER_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.V2_WORKER_GCP_CREDENTIALS_SECRET_NAME }}
+        run: ../../.github/scripts/sync-v2-worker-secrets.sh "${{ inputs.modal_environment }}"
 
-      - name: Build the independent Stage 12 cache
-        id: stage12_cache
+      - name: Build the independent prebuilt cache
+        id: prebuilt_cache
         working-directory: projects/policyengine-simulation-executor
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
-        run: ../../.github/scripts/stage12-cache-precompute.sh "${{ inputs.modal_environment }}"
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
+        run: ../../.github/scripts/build-prebuilt-cache.sh "${{ inputs.modal_environment }}"
 
       # The UK cache has its own manifest and digest, which the UK worker
-      # image downloads and checks (STAGE12_UK_CACHE_MANIFEST_DIGEST).
-      - name: Build the independent Stage 12 UK cache
-        id: stage12_cache_uk
+      # image downloads and checks (PREBUILT_UK_CACHE_MANIFEST_DIGEST).
+      - name: Build the independent prebuilt UK cache
+        id: prebuilt_cache_uk
         working-directory: projects/policyengine-simulation-executor
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
-        run: ../../.github/scripts/stage12-cache-precompute.sh "${{ inputs.modal_environment }}" uk
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
+        run: ../../.github/scripts/build-prebuilt-cache.sh "${{ inputs.modal_environment }}" uk
 
       - name: Deploy the additional versioned v2 Modal application
         working-directory: projects/policyengine-simulation-executor
@@ -625,13 +624,13 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           MODAL_APP_NAME: ${{ steps.application.outputs.name }}
-          STAGE12_EXPECT_POLICYENGINE_VERSION: ${{ needs.prepare.outputs.policyengine_version }}
-          STAGE12_EXPECT_US_VERSION: ${{ needs.prepare.outputs.us_version }}
-          STAGE12_EXPECT_UK_VERSION: ${{ needs.prepare.outputs.uk_version }}
-          STAGE12_ARTIFACT_BUCKET: ${{ vars.STAGE12_ARTIFACT_BUCKET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
-          STAGE12_CACHE_MANIFEST_DIGEST: ${{ steps.stage12_cache.outputs.manifest_digest }}
-          STAGE12_UK_CACHE_MANIFEST_DIGEST: ${{ steps.stage12_cache_uk.outputs.manifest_digest }}
+          EXPECTED_POLICYENGINE_VERSION: ${{ needs.prepare.outputs.policyengine_version }}
+          EXPECTED_US_VERSION: ${{ needs.prepare.outputs.us_version }}
+          EXPECTED_UK_VERSION: ${{ needs.prepare.outputs.uk_version }}
+          V2_RUN_INPUT_BUCKET: ${{ vars.V2_RUN_INPUT_BUCKET }}
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
+          PREBUILT_US_CACHE_MANIFEST_DIGEST: ${{ steps.prebuilt_cache.outputs.manifest_digest }}
+          PREBUILT_UK_CACHE_MANIFEST_DIGEST: ${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}
           OBSERVABILITY_SERVICE_NAMESPACE: ${{ vars.OBSERVABILITY_SERVICE_NAMESPACE }}
           OBSERVABILITY_TRACE_PROJECT_ID: ${{ vars.OBSERVABILITY_TRACE_PROJECT_ID }}
           OBSERVABILITY_LOGGING_PROJECT_ID: ${{ vars.OBSERVABILITY_LOGGING_PROJECT_ID }}
@@ -653,7 +652,7 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: ../../.github/scripts/stage12-validate-v2-workers.sh "${{ inputs.modal_environment }}" "${{ steps.stage12_cache.outputs.manifest_digest }}" "${{ steps.stage12_cache_uk.outputs.manifest_digest }}"
+        run: ../../.github/scripts/validate-v2-workers.sh "${{ inputs.modal_environment }}" "${{ steps.prebuilt_cache.outputs.manifest_digest }}" "${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}"
 
       - name: Take the worker classes' memory snapshots
         # Modal takes a worker class's memory snapshot only when it starts a
@@ -666,18 +665,18 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: ../../.github/scripts/stage12-take-v2-worker-snapshots.sh "${{ inputs.modal_environment }}" "${{ steps.application.outputs.name }}"
+        run: ../../.github/scripts/take-v2-worker-snapshots.sh "${{ inputs.modal_environment }}" "${{ steps.application.outputs.name }}"
 
       - name: Retain worker validation for manifest publication
         uses: actions/upload-artifact@v7
         with:
-          name: stage12-worker-validation-${{ inputs.release_environment }}
+          name: v2-worker-validation-${{ inputs.release_environment }}
           path: ${{ steps.validation.outputs.file }}
           if-no-files-found: error
 
-  publish_stage12_v2_manifest:
-    name: Publish separate Stage 12 v2 version manifest
-    needs: [prepare, deploy_stage12_v2]
+  publish_v2_manifest:
+    name: Publish separate v2 version manifest
+    needs: [prepare, deploy_v2_workers]
     runs-on: ubuntu-latest
     environment: ${{ inputs.release_environment }}
     steps:
@@ -691,19 +690,19 @@ jobs:
         with:
           version: "0.13.6"
 
-      - name: Install Stage 12 manifest publisher dependencies
+      - name: Install API v2 manifest publisher dependencies
         working-directory: projects/policyengine-simulation-executor
         run: uv sync --frozen
 
       - name: Download validated worker result
         uses: actions/download-artifact@v8
         with:
-          name: stage12-worker-validation-${{ inputs.release_environment }}
-          path: ${{ runner.temp }}/stage12-worker-validation
+          name: v2-worker-validation-${{ inputs.release_environment }}
+          path: ${{ runner.temp }}/v2-worker-validation
 
       # Adds the release's worker before the checks and leaves the manifest's
-      # default version alone, so Stage 12 reports keep reaching the previous
-      # worker: publish_stage12_v2_default moves the default after every
+      # default version alone, so API v2 reports keep reaching the previous
+      # worker: publish_v2_default moves the default after every
       # check. No check that runs after this publication is upstream of this
       # job, so rerunning jobs that failed after it never republishes the
       # worker. It refuses a missing manifest, which it can't tell apart from
@@ -713,27 +712,27 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: uv run --frozen python -m src.modal.utils.update_v2_version_manifest --environment "${{ inputs.modal_environment }}" --manifest-name simulation-api-v2-version-manifest --validation-file "${RUNNER_TEMP}/stage12-worker-validation/stage12-worker-validation.json" --keep-default
+        run: uv run --frozen python -m src.modal.utils.update_v2_version_manifest --environment "${{ inputs.modal_environment }}" --manifest-name simulation-api-v2-version-manifest --validation-file "${RUNNER_TEMP}/v2-worker-validation/v2-worker-validation.json" --keep-default
 
-  stage12_v2_ready:
-    name: Require the Stage 12 v2 deployment to succeed
+  v2_workers_ready:
+    name: Require the v2 deployment to succeed
     if: ${{ always() }}
     needs:
-      [configure_stage12_v2, deploy_stage12_v2, publish_stage12_v2_manifest]
+      [configure_v2_workers, deploy_v2_workers, publish_v2_manifest]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
 
-      - name: Check Stage 12 deployment result
+      - name: Check API v2 deployment result
         env:
-          CONFIGURATION_RESULT: ${{ needs.configure_stage12_v2.result }}
-          DEPLOYMENT_RESULT: ${{ needs.deploy_stage12_v2.result }}
-          PUBLICATION_RESULT: ${{ needs.publish_stage12_v2_manifest.result }}
-        run: .github/scripts/stage12-deployment-ready.sh
+          CONFIGURATION_RESULT: ${{ needs.configure_v2_workers.result }}
+          DEPLOYMENT_RESULT: ${{ needs.deploy_v2_workers.result }}
+          PUBLICATION_RESULT: ${{ needs.publish_v2_manifest.result }}
+        run: .github/scripts/v2-deployment-ready.sh
 
   integration:
     name: Verify deployed three-service stack
-    if: ${{ always() && needs.prepare.result == 'success' && needs.deploy_entrypoint.result == 'success' && needs.stage12_v2_ready.result == 'success' && needs.deploy_gateway.result == 'success' && needs.deploy_executor.result == 'success' && needs.update_routing.result == 'success' && needs.sentinel_expected.result == 'success' }}
+    if: ${{ always() && needs.prepare.result == 'success' && needs.deploy_entrypoint.result == 'success' && needs.v2_workers_ready.result == 'success' && needs.deploy_gateway.result == 'success' && needs.deploy_executor.result == 'success' && needs.update_routing.result == 'success' && needs.sentinel_expected.result == 'success' }}
     needs:
       [
         prepare,
@@ -742,7 +741,7 @@ jobs:
         deploy_executor,
         update_routing,
         sentinel_expected,
-        stage12_v2_ready,
+        v2_workers_ready,
       ]
     runs-on: ubuntu-latest
     environment: ${{ inputs.release_environment }}
@@ -1111,9 +1110,9 @@ jobs:
           MODAL_ENVIRONMENT: ${{ inputs.modal_environment }}
         run: ../../.github/scripts/routing-restore-plan.sh
 
-  publish_stage12_v2_default:
-    name: Move the Stage 12 v2 default to the release after every check
-    # Stage 12's own mechanism, separate from the v1 routing jobs. Runs after
+  publish_v2_default:
+    name: Move the v2 default to the release after every check
+    # API v2's own mechanism, separate from the v1 routing jobs. Runs after
     # every check and the Cloud Run promotion. Moves the v2 manifest's default
     # version to the release's worker when it is newer, checks that a reader
     # resolves it, and writes back the manifest it replaced if a later step
@@ -1121,7 +1120,7 @@ jobs:
     if: >-
       ${{
         !cancelled() &&
-        needs.publish_stage12_v2_manifest.result == 'success' &&
+        needs.publish_v2_manifest.result == 'success' &&
         needs.integration.result == 'success' &&
         needs.authenticated_test.result == 'success' &&
         (!inputs.promote_entrypoint || needs.promote_entrypoint.result == 'success')
@@ -1129,7 +1128,7 @@ jobs:
     needs:
       [
         prepare,
-        publish_stage12_v2_manifest,
+        publish_v2_manifest,
         integration,
         authenticated_test,
         promote_entrypoint,
@@ -1150,7 +1149,7 @@ jobs:
         with:
           version: "0.13.6"
 
-      - name: Install Stage 12 manifest publisher dependencies
+      - name: Install API v2 manifest publisher dependencies
         working-directory: projects/policyengine-simulation-executor
         run: uv sync --frozen
 
@@ -1162,7 +1161,7 @@ jobs:
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           MODAL_ENVIRONMENT: ${{ inputs.modal_environment }}
           POLICYENGINE_VERSION: ${{ needs.prepare.outputs.policyengine_version }}
-        run: ../../.github/scripts/stage12-v2-default-move.sh
+        run: ../../.github/scripts/v2-default-move.sh
 
       # Kept whenever the move ran, including a move that stopped part-way,
       # so an operator still has the plan if the restore step fails too. A
@@ -1171,8 +1170,8 @@ jobs:
         if: ${{ always() && steps.move.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
-          name: stage12-v2-default-plan-${{ inputs.release_environment }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/stage12-v2-default/plan.json
+          name: v2-default-plan-${{ inputs.release_environment }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/v2-default/plan.json
           if-no-files-found: ignore
           retention-days: 30
 
@@ -1182,19 +1181,19 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           MODAL_ENVIRONMENT: ${{ inputs.modal_environment }}
-        run: ../../.github/scripts/stage12-v2-default-verify.sh
+        run: ../../.github/scripts/v2-default-verify.sh
 
       # The scheduled sweep that fails report runs, simulation runs, household
       # jobs and cliff results nothing will finish. Its app is unversioned and its
       # schedule starts when it deploys, so it deploys here, after every
-      # check, with the release's Stage 12 default; if it fails, the next
+      # check, with the release's API v2 default; if it fails, the next
       # step puts the default back.
       # Only from main: a dispatch from another branch, which may be behind
       # main, leaves the environment's sweep as it is. With no status
       # function, the condition also requires every earlier step to pass.
       # Its database URL comes from the Modal secret
       # policyengine-modal-worker-database, which the v2 workers' deploy in
-      # deploy_stage12_v2 already requires.
+      # deploy_v2_workers already requires.
       - name: Deploy the stuck-run sweep
         if: ${{ github.ref == 'refs/heads/main' }}
         working-directory: projects/policyengine-simulation-executor
@@ -1232,7 +1231,7 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           MODAL_ENVIRONMENT: ${{ inputs.modal_environment }}
-        run: ../../.github/scripts/stage12-v2-default-restore.sh
+        run: ../../.github/scripts/v2-default-restore.sh
 
   lower_replaced_household_containers:
     name: Keep household containers running only in two versions' v2 apps
@@ -1250,7 +1249,7 @@ jobs:
     # deploying them), leaves the app of the version before the default as it
     # is, and sets every other deployed v2 app's household classes and
     # functions to 0. Its own job, after the default job succeeded, so a
-    # failed run puts back no Stage 12 default. A failure
+    # failed run puts back no API v2 default. A failure
     # fails this workflow call, so in the beta deployment it skips the
     # production deployment and the client publishing, as a failed runtime
     # estimates deploy does; in the production deployment it fails the run,
@@ -1258,9 +1257,9 @@ jobs:
     if: >-
       ${{
         !cancelled() &&
-        needs.publish_stage12_v2_default.result == 'success'
+        needs.publish_v2_default.result == 'success'
       }}
-    needs: [publish_stage12_v2_default]
+    needs: [publish_v2_default]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -1296,7 +1295,7 @@ jobs:
     name: Deploy the scheduled runtime estimates app after every check
     # An unversioned app, one per Modal environment, whose daily schedule
     # starts when it deploys; it reads production run records in both. Its
-    # own job, so a failed deploy puts back no routing or Stage 12 default,
+    # own job, so a failed deploy puts back no routing or API v2 default,
     # and only from main: a dispatch from another branch, which may be behind
     # main, leaves the environment's schedule as it is.
     # A failed deploy fails this workflow call, so in the beta deployment it
@@ -1404,7 +1403,7 @@ jobs:
     # The reporter only reads job results. Journal completion happens before
     # it, so a failure or cancellation here cannot strand a publication.
     if: ${{ !cancelled() }}
-    needs: [deploy_entrypoint, update_routing, integration, authenticated_test, promote_entrypoint, publish_latest, finalize_routing, publish_stage12_v2_default]
+    needs: [deploy_entrypoint, update_routing, integration, authenticated_test, promote_entrypoint, publish_latest, finalize_routing, publish_v2_default]
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -1426,10 +1425,10 @@ jobs:
           FINALIZE_OUTCOME: ${{ needs.finalize_routing.outputs.outcome }}
         run: .github/scripts/simulation-deployment-ready.sh
 
-      - name: Check the Stage 12 v2 default result
+      - name: Check the v2 default result
         env:
-          DEFAULT_RESULT: ${{ needs.publish_stage12_v2_default.result }}
-        run: .github/scripts/stage12-v2-default-ready.sh
+          DEFAULT_RESULT: ${{ needs.publish_v2_default.result }}
+        run: .github/scripts/v2-default-ready.sh
 
   cleanup_entrypoint_revisions:
     name: Remove superseded Cloud Run revisions

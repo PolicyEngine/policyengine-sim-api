@@ -13,7 +13,7 @@ from policyengine_simulation_entry.requested_versions import (
 )
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_manifest import (
+    from policyengine_simulation_contract.worker_manifest import (
         V2VersionManifest,
         V2WorkerVersion,
     )

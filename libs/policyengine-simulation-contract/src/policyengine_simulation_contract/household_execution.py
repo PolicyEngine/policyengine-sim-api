@@ -45,15 +45,15 @@ from pydantic import (
     model_validator,
 )
 
+from policyengine_simulation_contract.installed_bundle import (
+    BundleManifest,
+    CountryId,
+    Sha256Digest,
+)
 from policyengine_simulation_contract.spm import (
     SPMErrorDetail,
     SPMProvenance,
     SPMResolvedConfiguration,
-)
-from policyengine_simulation_contract.stage12_bundle import (
-    CountryId,
-    Sha256Digest,
-    Stage12BundleManifest,
 )
 
 if TYPE_CHECKING:
@@ -447,7 +447,7 @@ class HouseholdBundleProvenance(StrictHouseholdModel):
     @classmethod
     def from_bundle(
         cls,
-        bundle: Stage12BundleManifest,
+        bundle: BundleManifest,
         *,
         bundle_manifest_sha256: str,
         country: str,

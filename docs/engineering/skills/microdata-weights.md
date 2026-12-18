@@ -2,7 +2,7 @@
 
 Read this before changing code that aggregates simulation microdata: the
 `simulation_output_*.py` builders, `segmented_national_reduce` and
-`stage12_runtime/aggregation`, or anything else that reads
+`run_execution/aggregation`, or anything else that reads
 `output_dataset.data` or builds a `MicroDataFrame`.
 
 ## Weights aren't values
@@ -20,7 +20,7 @@ A microdata column is one of four kinds, and each allows different operations
 The executor's entity frames are microdf `MicroDataFrame`s weighted by
 `<entity>_weight`: policyengine builds them that way, and so do
 `segmented_national_reduce._us_dataset_from_frames` and
-`stage12_runtime/aggregation._dataset_from_frames` when they rebuild a dataset.
+`run_execution/aggregation._dataset_from_frames` when they rebuild a dataset.
 So `.sum()`, `.mean()` and `.count()` on any column are already weighted.
 
 In #766 (fixed by #767), `build_budgetary_impact` passed `"household_weight"`
@@ -70,7 +70,7 @@ The guards read the source, so they recognise names, not types:
 
 They don't follow data through function calls or containers. A weight passed
 through a helper escapes them, and so do whole-frame readers that iterate
-`output_dataset.data.entity_data` (`simulation_microdata`, the Stage 12
+`output_dataset.data.entity_data` (`simulation_microdata`, the API v2
 simulation worker and the precompute determinism check).
 
 ## Handling a finding

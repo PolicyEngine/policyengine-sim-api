@@ -31,7 +31,7 @@ by PolicyEngine Core. No other mounted Modal secret may define that key.
 
 Unit tests verify the rest of the configuration path: the workflow copies the
 validated value under the `HUGGING_FACE_TOKEN` key, and both the existing
-executor and Stage 12 image and function definitions mount the named
+executor and API v2 image and function definitions mount the named
 purpose-specific Modal secret and no other Hugging Face secret. Deployment also
 stops if the Modal secret update command fails.
 

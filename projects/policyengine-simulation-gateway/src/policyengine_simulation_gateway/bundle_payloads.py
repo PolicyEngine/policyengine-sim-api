@@ -7,12 +7,12 @@ from typing import Any
 from policyengine_simulation_contract.dataset_uri import runtime_dataset_uri
 from policyengine_simulation_contract.gateway_models import PolicyEngineBundle
 from policyengine_simulation_contract.hf_dataset import HuggingFaceDatasetReferenceError
+from policyengine_simulation_contract.installed_bundle import region_type_of
 from policyengine_simulation_contract.local_area_breakdown import (
     LOCAL_AREAS_BREAKDOWN,
     UK_AREA_REGION_TYPES,
 )
 from policyengine_simulation_contract.spm import SPMCapability, SPMInputError
-from policyengine_simulation_contract.stage12_bundle import region_type_of
 
 from policyengine_simulation_gateway.route_resolution import (
     RouteResolution,
@@ -215,8 +215,8 @@ def _reports_release_data_version(
     A single UK constituency or local-authority run loads the local-area
     dataset but reports the release's data version, as the worker's result
     does (``simulation_runtime._selected_dataset_revision`` gives a revision
-    only for a US state or district run) and as Stage 12 does
-    (``stage12_runtime.aggregation.reported_data_version``, #1161). A UK
+    only for a US state or district run) and as API v2 does
+    (``run_execution.aggregation.reported_data_version``, #1161). A UK
     local-area breakdown reports the local-area dataset's revision, as the
     worker's breakdown result does (``_run_local_area_breakdown_core``).
     """

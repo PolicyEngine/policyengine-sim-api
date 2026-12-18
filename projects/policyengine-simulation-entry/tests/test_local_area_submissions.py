@@ -35,8 +35,8 @@ from economy_service_fakes import (
     service,
 )
 from household_fixtures import NO_VERSIONS
-from policyengine_simulation_contract.stage12_execution import ReportExecutionInput
-from policyengine_simulation_contract.stage12_manifest import LocalAreaReports
+from policyengine_simulation_contract.run_contracts import ReportExecutionInput
+from policyengine_simulation_contract.worker_manifest import LocalAreaReports
 from policyengine_simulation_entry.economy_api_models import (
     EconomyReportRequest,
     ReportRerunRequest,

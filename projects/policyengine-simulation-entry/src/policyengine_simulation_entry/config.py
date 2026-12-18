@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     V1_ROUTING_STATE_NAME,
     V2_VERSION_MANIFEST_NAME,
     assert_separate_manifest_names,

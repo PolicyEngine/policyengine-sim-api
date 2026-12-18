@@ -293,11 +293,11 @@ def test_candidate_fails_when_the_tag_is_not_deployed(fakes, tmp_path):
     assert fakes.calls() == [_describe_service()]
 
 
-# --- deploy_stage12_v2 and stage12_v2_ready -------------------------------
+# --- deploy_v2_workers and v2_workers_ready -------------------------------
 
-V2_APPLICATION_NAME = "stage12-v2-application-name.sh"
-VALIDATE_V2_WORKERS = "stage12-validate-v2-workers.sh"
-TAKE_V2_WORKER_SNAPSHOTS = "stage12-take-v2-worker-snapshots.sh"
+V2_APPLICATION_NAME = "v2-application-name.sh"
+VALIDATE_V2_WORKERS = "validate-v2-workers.sh"
+TAKE_V2_WORKER_SNAPSHOTS = "take-v2-worker-snapshots.sh"
 V2_RELEASE_CHECK_STEP = (
     "Validate installed bundles, secrets, datasets, and calculations"
 )
@@ -305,16 +305,16 @@ V2_SNAPSHOT_STEP = "Take the worker classes' memory snapshots"
 V2_APPLICATION = "policyengine-simulation-v2-py6-25-2"
 CACHE_MANIFEST_SHA256 = "a" * 64
 UK_CACHE_MANIFEST_SHA256 = "b" * 64
-STAGE12_READY = "stage12-deployment-ready.sh"
+V2_DEPLOYMENT_READY = "v2-deployment-ready.sh"
 V2_APPLICATION_CODE = (
-    "from policyengine_simulation_contract.stage12_manifest import "
-    "v2_application_name; from policyengine_simulation_executor.stage12_bundle "
-    "import load_stage12_bundle; print(v2_application_name("
-    "load_stage12_bundle().bundle.policyengine_version))"
+    "from policyengine_simulation_contract.worker_manifest import "
+    "v2_application_name; from policyengine_simulation_executor.installed_bundle "
+    "import load_installed_bundle; print(v2_application_name("
+    "load_installed_bundle().bundle.policyengine_version))"
 )
 
 
-def test_deploy_workflow_runs_the_stage12_worker_scripts():
+def test_deploy_workflow_runs_the_v2_worker_scripts():
     workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
     application = _step(workflow, "Select the bundle-derived v2 application name")
@@ -334,8 +334,8 @@ def test_deploy_workflow_runs_the_stage12_worker_scripts():
     assert (
         f"run: ../../.github/scripts/{VALIDATE_V2_WORKERS} "
         '"${{ inputs.modal_environment }}" '
-        '"${{ steps.stage12_cache.outputs.manifest_digest }}" '
-        '"${{ steps.stage12_cache_uk.outputs.manifest_digest }}"\n' in validation
+        '"${{ steps.prebuilt_cache.outputs.manifest_digest }}" '
+        '"${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}"\n' in validation
     )
 
     assert "application_name: ${{ steps.application.outputs.name }}" in workflow
@@ -377,7 +377,7 @@ def _validate_v2_workers(fakes: FakeCommands, tmp_path: Path, *args: str):
         *args,
         env=fakes.env(GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(runner_temp)),
     )
-    return result, _output(output), runner_temp / "stage12-worker-validation.json"
+    return result, _output(output), runner_temp / "v2-worker-validation.json"
 
 
 def test_validate_v2_workers_records_the_validation_file(fakes, tmp_path):
@@ -439,7 +439,7 @@ def test_validate_v2_workers_requires_the_cache_manifest_digest(fakes, tmp_path)
     result, output, _ = _validate_v2_workers(fakes, tmp_path, "main")
 
     assert result.returncode != 0
-    assert "Stage 12 cache manifest digest required" in result.stderr
+    assert "Prebuilt cache manifest digest required" in result.stderr
     assert output == ""
     assert fakes.calls() == []
 
@@ -452,7 +452,7 @@ def test_validate_v2_workers_requires_the_uk_cache_manifest_digest(fakes, tmp_pa
     )
 
     assert result.returncode != 0
-    assert "Stage 12 UK cache manifest digest required" in result.stderr
+    assert "Prebuilt UK cache manifest digest required" in result.stderr
     assert output == ""
     assert fakes.calls() == []
 
@@ -461,7 +461,7 @@ def test_deploy_workflow_takes_the_worker_snapshots_after_the_release_check():
     import yaml
 
     jobs = yaml.safe_load(REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
-    steps = jobs["deploy_stage12_v2"]["steps"]
+    steps = jobs["deploy_v2_workers"]["steps"]
     step_names = [step.get("name") for step in steps]
     release_check = steps[step_names.index(V2_RELEASE_CHECK_STEP)]
 
@@ -540,16 +540,16 @@ def test_take_v2_worker_snapshots_requires_its_arguments(fakes, arguments, messa
     assert fakes.calls() == []
 
 
-def test_deploy_workflow_checks_stage12_results_with_the_tested_script():
+def test_deploy_workflow_checks_v2_results_with_the_tested_script():
     workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-    step = _step(workflow, "Check Stage 12 deployment result")
+    step = _step(workflow, "Check API v2 deployment result")
 
     assert "REQUESTED:" not in step
     for declaration in (
-        "CONFIGURATION_RESULT: ${{ needs.configure_stage12_v2.result }}",
-        "DEPLOYMENT_RESULT: ${{ needs.deploy_stage12_v2.result }}",
-        "PUBLICATION_RESULT: ${{ needs.publish_stage12_v2_manifest.result }}",
-        f"run: .github/scripts/{STAGE12_READY}\n",
+        "CONFIGURATION_RESULT: ${{ needs.configure_v2_workers.result }}",
+        "DEPLOYMENT_RESULT: ${{ needs.deploy_v2_workers.result }}",
+        "PUBLICATION_RESULT: ${{ needs.publish_v2_manifest.result }}",
+        f"run: .github/scripts/{V2_DEPLOYMENT_READY}\n",
     ):
         assert declaration in step
 
@@ -564,11 +564,11 @@ def test_deploy_workflow_checks_stage12_results_with_the_tested_script():
         (("success", "cancelled", "success"), False),
     ],
 )
-def test_stage12_ready_requires_every_v2_job_to_have_succeeded(fakes, results, passes):
+def test_v2_ready_requires_every_v2_job_to_have_succeeded(fakes, results, passes):
     configuration, deployment, publication = results
 
     result = run_script(
-        STAGE12_READY,
+        V2_DEPLOYMENT_READY,
         env=fakes.env(
             CONFIGURATION_RESULT=configuration,
             DEPLOYMENT_RESULT=deployment,

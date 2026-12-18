@@ -108,8 +108,8 @@ def test_the_first_release_holds_the_history_from_changelog_entry_yaml():
         "Recorded in the routing state when each policyengine.py route was first "
         "published"
     )
-    assert entries["Fixed"][-1].startswith(
-        "Gave Stage 12 baseline and reform simulations one shared wait window"
+    assert (
+        "baseline and reform simulations one shared wait window" in entries["Fixed"][-1]
     )
     for prefix in ENTRIES_YAML_READ_AS_MAPPINGS:
         assert sum(entry.startswith(prefix) for entry in history) == 1, prefix

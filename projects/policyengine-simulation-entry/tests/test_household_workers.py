@@ -15,7 +15,7 @@ from household_fixtures import (
     household_worker_version,
     manifest_store,
 )
-from policyengine_simulation_contract.stage12_manifest import v2_application_name
+from policyengine_simulation_contract.worker_manifest import v2_application_name
 from policyengine_simulation_entry import household_workers
 from policyengine_simulation_entry.household_workers import (
     HouseholdFunctionUnavailableError,

@@ -49,7 +49,7 @@ from policyengine_simulation_persistence import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from policyengine_simulation_contract.stage12_manifest import V2WorkerVersion
+    from policyengine_simulation_contract.worker_manifest import V2WorkerVersion
     from policyengine_simulation_entry.requested_versions import RequestedVersions
     from policyengine_simulation_persistence import (
         EconomyRequest,

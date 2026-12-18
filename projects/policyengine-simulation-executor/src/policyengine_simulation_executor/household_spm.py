@@ -286,7 +286,7 @@ def _requested_selection(selection: object) -> SPMSelection:
     As in the Public API, the area rule applies to the settings as sent, with
     an omitted geography kind read as county: a metro selection needs an area
     and any other kind accepts none. The contract's model checks that rule
-    only once both fields are set, because Stage 12 requests inherit omitted
+    only once both fields are set, because API v2 requests inherit omitted
     fields first.
     """
     try:

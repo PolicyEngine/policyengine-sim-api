@@ -24,10 +24,10 @@ from collections import defaultdict
 from time import monotonic
 
 import modal
-from policyengine_simulation_contract.stage12_simulation_workers import (
+from policyengine_simulation_contract.simulation_worker_classes import (
     SEGMENT_WORKER_CLASS,
 )
-from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
+from policyengine_simulation_executor.installed_bundle import load_installed_bundle
 from src.modal.container_calls import ContainerStart
 from src.modal.v2_worker_resources import (
     SEGMENT_WORKER_RESOURCES,
@@ -101,7 +101,7 @@ def take_worker_snapshots(environment: str, application_name: str) -> bool:
     without a snapshot and for each class that fewer than six containers
     answered.
     """
-    expected_version = load_stage12_bundle().bundle.policyengine_version
+    expected_version = load_installed_bundle().bundle.policyengine_version
     spawned = _spawn_calls(environment, application_name)
     deadline = monotonic() + DEADLINE_SECONDS
     task_ids_by_class: dict[str, set[str]] = defaultdict(set)

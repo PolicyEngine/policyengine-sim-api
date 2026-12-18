@@ -162,7 +162,7 @@ report joins its sides' simulation runs by version set (C1 · 24's answers 4
 and 5), not by their output files, so the service needs no simulation
 output bucket setting and no storage permission. The coordinator and workers
 get the bucket they write those files to, `V2_SIMULATION_OUTPUT_BUCKET`, from
-the Modal secret the Stage 12 secret sync writes.
+the Modal secret the API v2 secret sync writes.
 
 ### The staging economy check
 
@@ -202,10 +202,9 @@ The `prod` environment follows the same sequence automatically, but cannot
 begin until every `beta` deployment, routing, integration, authentication,
 promotion, and revision clean-up job has succeeded, so a failed staging
 clean-up also stops the production deployment. A run from a branch other than
-`main` skips `beta`'s promotion and clean-up, and the `prod` environment then
-refuses the run, since it accepts only `main`. Both environments' tests use
-the tagged candidate URL, so the currently serving revision remains unchanged
-during qualification.
+`main` can't qualify a candidate in either environment (see "Promotion and
+rollback"). Both environments' tests use the tagged candidate URL, so the
+currently serving revision remains unchanged during qualification.
 
 ## Promotion and rollback
 
@@ -231,26 +230,27 @@ After a successful promotion and deployment, the workflow deletes the
 service's older revisions. It keeps only the promoted revision and the one it
 replaced, which `simulation-rollback.yml` can route back to.
 
-Both workflows can also be started manually, and the `beta` environment does
-not restrict which branch a run may come from. Both therefore pass
-`promote_entrypoint: ${{ github.ref == 'refs/heads/main' }}`. A manual run from
-a branch other than `main` deploys and tests its candidate revision, but leaves
-the staging service's Cloud Run traffic where it was and deletes no revisions,
-so the last revision deployed from `main` stays available for rollback.
+The deployment workflow can also be started manually, but only a run from
+`main` can deploy staging. The `beta` environment doesn't restrict which branch
+a run may come from, but the Google Cloud login rule for this repository's
+GitHub runs accepts only `main`. A run from another branch fails in the job
+"Validate pre-provisioned API v2 runtime access", so it never deploys or tests
+an entrypoint candidate or the API v2 workers, and the `prod` environment
+accepts only `main` as well.
 
-Promotion covers only the Cloud Run entrypoint. A branch run still deploys the
-branch's Modal services to the staging Modal environment and publishes their
-routing there, so callers of the staging stable URL can reach them: the
-deployment workflow deploys the gateway, the executor and the Stage 12 workers.
-A later deployment from
-`main` replaces the apps it deploys, but routes and versions that it doesn't
-deploy can stay.
+Don't start a run from another branch. Its executor and gateway jobs sign in to
+Modal with a GitHub secret, not to Google Cloud, so they can still replace the
+staging Modal environment's gateway, and its executor of the same
+policyengine.py version, with the branch's. The next deployment from `main`
+replaces the apps it deploys.
 
-The check reads the branch's own copy of the workflow: it stops an accidental
-branch run from promoting, not a branch that edits it. Only a branch
-restriction on the `beta` environment would enforce it, and that would also
-refuse every branch run's candidate deployment and tests, since each of the
-reusable workflow's deployment jobs runs in that environment.
+As a second safeguard, the workflow passes
+`promote_entrypoint: ${{ github.ref == 'refs/heads/main' }}`, so a run from
+another branch wouldn't move the staging service's Cloud Run traffic or delete
+revisions, even if it could sign in. That check reads the branch's own copy of
+the workflow, so it doesn't stop a branch that edits it. A branch restriction
+on the `beta` environment would refuse such a run's deployment jobs, the
+executor's and the gateway's included.
 
 Deployment concurrency prevents two releases from changing the entrypoint
 service simultaneously. Promotion never targets `LATEST`.

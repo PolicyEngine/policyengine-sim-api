@@ -13,8 +13,8 @@ Use each identifier for its defined scope:
 | `observability_id` | One complete calculation or report | The first service that accepts the calculation submission | Yes |
 | `job_id` | One annual Modal invocation | Modal | Yes, as functional job state |
 | `batch_job_id` | One budget window Modal invocation | Modal | Yes, as functional batch state |
-| `evaluation_id` | One Stage 12 report | Stage 12 report construction | Yes, as functional report state |
-| `simulation_execution_id` | One Stage 12 baseline or reform simulation | Stage 12 coordinator | Yes, as functional simulation state |
+| `evaluation_id` | One API v2 report | API v2 report construction | Yes, as functional report state |
+| `simulation_execution_id` | One API v2 baseline or reform simulation | API v2 coordinator | Yes, as functional simulation state |
 | `submission_claim_id` | One API v1 attempt to acquire ownership of a simulation submission | API v1 | Only where the simulation request is stored |
 | `database_table` | The API v1 table holding the row a v2 Modal function call, or a Simulation Entrypoint log record, is about: `household_jobs`, `report_runs` (a report run or a household report run), `simulation_runs`, `cliff_impacts`, `household_run_calculations` (a household run's extra calculation), `reports` or `simulations` | The code writing the record, as a fixed name | No: telemetry only |
 | `database_row_id` | That row's UUID | The simulation service, which creates the row | Yes, as the row's ID |
@@ -38,9 +38,9 @@ US segment worker, each a class method) also says which
 deployment served it, as the versioned app's workers do: its operation's
 `modal_app_name` names the v2 app, and its records' `service.version` is the
 bundle's policyengine.py version. Its `service.name` stays the worker's, such
-as `policyengine-stage12-us-worker`. A v2 coordinator's call names its app and
+as `policyengine-v2-economy-us-worker`. A v2 coordinator's call names its app and
 .py version the same way, under the service name
-`policyengine-stage12-coordinator`, and its operation also names the report it
+`policyengine-v2-economy-coordinator`, and its operation also names the report it
 runs (see "API v2 coordinator report fields" below). The v2 household
 functions' records still carry the observability package's fallback version.
 
@@ -54,8 +54,10 @@ requests, missing jobs, or ordinary status requests.
 The observability runtime's standard-library log handler emits only a log
 record's `policyengine_attributes`: any other key passed in `extra=` stays on
 the Python `LogRecord` and never reaches Cloud Logging. In the Simulation
-Entrypoint and in Stage 12 (the executor's `stage12_*` modules and the
-Stage 12 and v2 Modal applications), pass every log call's fields through `log_extra(...)` from
+Entrypoint and in API v2's workers (the executor's `run_execution`,
+`prebuilt_cache` and `installed_bundle` packages, its `run_files`,
+`worker_timeouts` and `worker_validation` modules, and the Modal applications
+that build the prebuilt cache, sweep runs and run the workers), pass every log call's fields through `log_extra(...)` from
 `policyengine_simulation_observability.log_records`, which puts them in both
 places (a field named like a `LogRecord` attribute, such as `name`, goes only
 to `policyengine_attributes`, since `logging` refuses it), and name a row with `database_row_attributes(table, row_id)` (rule
@@ -63,7 +65,7 @@ to `policyengine_attributes`, since `logging` refuses it), and name a row with `
 field names written as keywords in the `log_extra(...)` call, not keys unpacked
 from a dictionary with `**`). Each field must be a
 string, a number or a boolean; the runtime drops a list. The Entrypoint's
-package logger and `stage12_runtime`'s are set to INFO: the root logger stays
+package logger and `run_execution`'s are set to INFO: the root logger stays
 at WARNING, which would discard INFO records before the handler sees them. The
 v1 code's logs are left as they are, so `log_and_redact_exception` (whose
 fields also reach telemetry as its `gateway_error_redacted` event) and the
@@ -142,29 +144,29 @@ When adding a run configuration or runtime stage:
 3. import the plan in runtime code;
 4. add focused tests for the new stage and identifier propagation.
 
-The Stage 12 coordinator measures output preparation with these nested
+The API v2 coordinator measures output preparation with these nested
 operations:
 
 | Stage | Work measured |
 |---|---|
-| `stage12_coordinator_preparation` | For a report run, planning and the check of reused outputs, after its workers start (below) |
-| `stage12_output_planning` | The complete coordinator interval that builds the shared output plan |
-| `stage12_country_model_load` | Loading the country model and its Python modules |
-| `stage12_output_configuration` | Creating planning simulations and configuring requested output groups |
-| `stage12_output_variable_resolution` | Resolving entity variables and constructing the output schema |
-| `stage12_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the coordinator's own copy of the child input, which checks the worker's output |
+| `v2_economy_coordinator_preparation` | For a report run, planning and the check of reused outputs, after its workers start (below) |
+| `v2_economy_output_planning` | The complete coordinator interval that builds the shared output plan |
+| `v2_economy_country_model_load` | Loading the country model and its Python modules |
+| `v2_economy_output_configuration` | Creating planning simulations and configuring requested output groups |
+| `v2_economy_output_variable_resolution` | Resolving entity variables and constructing the output schema |
+| `v2_economy_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the coordinator's own copy of the child input, which checks the worker's output |
 
-`stage12_child_input_planning` runs once for each simulation and includes a
+`v2_economy_child_input_planning` runs once for each simulation and includes a
 `simulation_role` attribute. A report run's coordinator resolves each
 child's stored plan, and that resolution records its own
-`stage12_country_model_load`, `stage12_output_configuration` and
-`stage12_output_variable_resolution` operations inside it. The other planning
+`v2_economy_country_model_load`, `v2_economy_output_configuration` and
+`v2_economy_output_variable_resolution` operations inside it. The other planning
 operations include the `country` attribute.
 
 A report run's coordinator starts its workers before these operations: it
-reads its simulation runs and records a `stage12_child_dispatch` span for
+reads its simulation runs and records a `v2_economy_child_dispatch` span for
 each worker it starts, and only then enters
-`stage12_coordinator_preparation`, which covers the planning operations and
+`v2_economy_coordinator_preparation`, which covers the planning operations and
 the check of each reused simulation run's output. Its workers are given
 their simulations without an output plan and plan them themselves.
 
@@ -257,7 +259,7 @@ report the job belongs to:
 A v2 coordinator's call (`coordinate_report`) records the report it runs, read
 from its own request (`ReportExecutionInput`), under the attribute names and
 values API v1's `run_simulation` records use
-(`report_record_attributes` in `stage12_runtime`):
+(`report_record_attributes` in `run_execution`):
 
 - **`country` and `region`:** the request's country, `us` or `uk`, and its
   region code, such as `us`, `state/ca` or `uk`.
@@ -283,9 +285,9 @@ values API v1's `run_simulation` records use
   times grouped by `breakdown` compare different work across the two APIs.
 - **Which calls are API v2 reports:** every coordinator call records
   `execution_mode: authoritative`, a value kept for log queries written while
-  the deleted Stage 12 comparison path also sent calls. Household report runs
+  the deleted comparison path also sent calls. Household report runs
   also name `database_table = report_runs`. Select API v2 report runs by the operation
-  name `stage12_coordinator_execution` together with
+  name `v2_economy_coordinator_execution` together with
   `database_table = report_runs`, not by `execution_mode`.
 - **More than one record per report run:** a call that finds its report run
   already held by another call, or already finished, returns `deduplicated`
@@ -303,7 +305,7 @@ values API v1's `run_simulation` records use
 ### Preemptions
 
 Modal delivers a preemption to a running synchronous function, which every
-executor and Stage 12 Modal function is, as `KeyboardInterrupt`, then runs
+executor and API v2 Modal function is, as `KeyboardInterrupt`, then runs
 the same input again. In an async app, such as the gateway's ASGI app, Modal
 cancels the running task instead, so a request there ends in
 `asyncio.CancelledError` and what follows doesn't apply to it.
@@ -319,8 +321,8 @@ attempt as a failure at ERROR. `except Exception` doesn't catch it.
 
 Modal ends a call it cancels with `InputCancellation` instead, which is a
 `BaseException` but not a `KeyboardInterrupt`, and policyengine-observability
-records that operation with the outcome `error` at ERROR. A preempted Stage 12
-segment runner cancels the segment calls it started, and a preempted Stage 12
+records that operation with the outcome `error` at ERROR. A preempted API v2
+segment runner cancels the segment calls it started, and a preempted API v2
 coordinator with a report run cancels its unfinished simulation calls; a
 segmented US simulation cancelled that way cancels its own started segment
 calls in turn. Each of those calls that was running writes an ERROR record,
@@ -339,8 +341,8 @@ Two attributes are set on the operation of each call of:
   `SimulationWorkerUK.run_single_simulation_uk` and
   `SimulationSegmentWorkerUS.run_single_simulation_segment_us` methods), in
   `src/modal/v2_app.py`. Their records come from the services
-  `policyengine-stage12-us-worker`, `policyengine-stage12-uk-worker` and
-  `policyengine-stage12-us-segment-worker`;
+  `policyengine-v2-economy-us-worker`, `policyengine-v2-economy-uk-worker` and
+  `policyengine-v2-economy-us-segment-worker`;
 - the v2 app's household calculations (the
   `HouseholdWorkerUS.calculate_household_us` and
   `HouseholdWorkerUK.calculate_household_uk` methods), in

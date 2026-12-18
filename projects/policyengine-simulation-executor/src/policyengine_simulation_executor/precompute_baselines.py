@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from policyengine_simulation_executor.output_frames import EntityFrames
+from policyengine_simulation_executor.prebuilt_cache.levels import (
+    RunScope,
+    prebuilt_dataset_folder,
+)
 from policyengine_simulation_executor.precompute_models import (
     BaselineComputeResult,
     BaselinePlanEntry,
@@ -14,10 +18,6 @@ from policyengine_simulation_executor.precompute_models import (
 )
 from policyengine_simulation_executor.precompute_planning import country_prebuilt
 from policyengine_simulation_executor.request_policy import parse_year
-from policyengine_simulation_executor.stage12_cache.levels import (
-    RunScope,
-    prebuilt_dataset_folder,
-)
 
 if TYPE_CHECKING:
     from policyengine.core import Simulation

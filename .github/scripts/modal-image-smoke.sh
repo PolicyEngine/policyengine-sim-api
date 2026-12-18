@@ -44,7 +44,7 @@ echo "=== Executor image smoke (env: $MODAL_ENV) ==="
     uv run --frozen modal run --env="$MODAL_ENV" src/modal/smoke_app.py
 )
 
-echo "=== Stage 12 static runtime file smoke (env: $MODAL_ENV) ==="
+echo "=== API v2 static runtime file smoke (env: $MODAL_ENV) ==="
 (
     cd "$REPO_ROOT/projects/policyengine-simulation-executor"
     uv run --frozen modal run --env="$MODAL_ENV" \

@@ -4,7 +4,7 @@ Every expected value below is what ``main`` produced on 2026-11-25 (commit
 6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, with each
 planned file stored in a fake bucket as the bytes ``v2-cache-pin:<path>``.
 The manifest is the one the precompute publishes for that plan, so these
-pins run the plan, the manifest, ``fetch_stage12_cache`` (the image build's
+pins run the plan, the manifest, ``fetch_prebuilt_cache`` (the image build's
 download step) and ``_check_installed_cache`` (the deployed worker's check)
 end to end.
 
@@ -39,10 +39,10 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.store import Stage12CacheStore
-from policyengine_simulation_executor.stage12_runtime.partition import US_REGION_GROUPS
-from src.modal.stage12_cache_image import fetch_stage12_cache
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.store import PrebuiltCacheStore
+from policyengine_simulation_executor.run_execution.partition import US_REGION_GROUPS
+from src.modal.prebuilt_cache_image import fetch_prebuilt_cache
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,7 +56,7 @@ EXPECTED_CONTENTS = {
     "artifact_counts": {"dataset": 3, "baseline": 60},
     "state_baselines": True,
 }
-MANIFEST_COPY = ".stage12-cache-manifest.json"
+MANIFEST_COPY = ".prebuilt-cache-manifest.json"
 NATIONAL_FOLDER = "prebuilt/us/populace_us_2024/all"
 
 
@@ -84,7 +84,7 @@ def published():
         for entry in (*plan.datasets, *plan.baselines, *plan.state_datasets):
             inputs.cache_bucket.store(entry.path, _stored_bytes(entry.path))
         manifest = precompute.build_manifest(
-            plan, Stage12CacheStore(BUCKET)
+            plan, PrebuiltCacheStore(BUCKET)
         ).canonical_payload()
         yield SimpleNamespace(plan=plan, inputs=inputs, manifest=manifest)
 
@@ -94,13 +94,13 @@ def image(published, monkeypatch, tmp_path):
     """Give a test an image data folder and a download into it, as deployed."""
     data_folder = tmp_path / "data"
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(data_folder))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", BUNDLE_MANIFEST_SHA256)
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", BUNDLE_MANIFEST_SHA256)
 
     def fetch(manifest: dict) -> None:
         monkeypatch.setenv(
-            "STAGE12_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
+            "PREBUILT_US_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
         )
-        fetch_stage12_cache(
+        fetch_prebuilt_cache(
             BUCKET,
             manifest,
             EXPECTED_CONTENTS,
@@ -149,32 +149,32 @@ def _without_the_first_artifact(manifest: dict, kind: str) -> dict:
     [
         pytest.param(
             lambda manifest: _with_years(manifest, [2025, 2026, 2027]),
-            "^Stage 12 cache manifest has an unexpected year set$",
+            "^Prebuilt cache manifest has an unexpected year set$",
             id="same-years-in-another-order",
         ),
         pytest.param(
             lambda manifest: _with_years(manifest, [2026, 2027, 2025, 2028]),
-            "^Stage 12 cache manifest has an unexpected year set$",
+            "^Prebuilt cache manifest has an unexpected year set$",
             id="a-fourth-year",
         ),
         pytest.param(
             lambda manifest: _with_an_extra_artifact(manifest, "dataset"),
-            "^Stage 12 cache manifest has an unexpected artifact count$",
+            "^Prebuilt cache manifest has an unexpected artifact count$",
             id="four-year-files",
         ),
         pytest.param(
             lambda manifest: _without_the_first_artifact(manifest, "dataset"),
-            "^Stage 12 cache manifest has an unexpected artifact count$",
+            "^Prebuilt cache manifest has an unexpected artifact count$",
             id="two-year-files",
         ),
         pytest.param(
             lambda manifest: _with_an_extra_artifact(manifest, "baseline"),
-            "^Stage 12 cache manifest has an unexpected artifact count$",
+            "^Prebuilt cache manifest has an unexpected artifact count$",
             id="sixty-one-baselines",
         ),
         pytest.param(
             lambda manifest: _without_the_first_artifact(manifest, "state_baseline"),
-            "^Stage 12 cache manifest's state baselines differ from its state "
+            "^Prebuilt cache manifest's state baselines differ from its state "
             "datasets$",
             id="a-state-without-its-baseline",
         ),
@@ -196,7 +196,7 @@ def test_refuses_a_file_of_another_size_and_leaves_none_of_it(published, image):
     bucket.objects[baseline.path] = original + b"-longer"
     try:
         with pytest.raises(
-            RuntimeError, match=r"^Stage 12 cache artifact size differs$"
+            RuntimeError, match=r"^Prebuilt cache artifact size differs$"
         ):
             image.fetch(published.manifest)
     finally:
@@ -214,21 +214,19 @@ class TestDeployTimeCheck:
     """``_check_installed_cache``: what a deployed US worker requires of its image."""
 
     def test_expects_the_planned_counts_and_years(self, published):
-        from policyengine_simulation_executor import stage12_worker_validation
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor import worker_validation
+        from policyengine_simulation_executor.prebuilt_cache import (
             precompute_planning,
         )
 
-        # main held these as STAGE12_CACHE_ARTIFACT_COUNT (63) and
-        # STAGE12_CACHE_PROBE_YEAR (2026).
         assert precompute_planning.expected_cache_contents("us") == (EXPECTED_CONTENTS)
-        assert stage12_worker_validation.expected_state_dataset_count() == 153
-        assert stage12_worker_validation.expected_state_baseline_count() == 153
+        assert worker_validation.expected_state_dataset_count() == 153
+        assert worker_validation.expected_state_baseline_count() == 153
 
     def test_accepts_the_downloaded_cache_and_reports_its_release(
         self, published, image, monkeypatch
     ):
-        from policyengine_simulation_executor import stage12_worker_validation
+        from policyengine_simulation_executor import worker_validation
 
         image.fetch(published.manifest)
         probes = []
@@ -237,12 +235,10 @@ class TestDeployTimeCheck:
             probes.append(simulation)
             return SimpleNamespace(cache_outcome="hit")
 
-        monkeypatch.setattr(
-            stage12_worker_validation, "calculate_simulation_frames", calculate
-        )
+        monkeypatch.setattr(worker_validation, "calculate_simulation_frames", calculate)
         digest = keys.canonical_digest(published.manifest)
 
-        summary = stage12_worker_validation._check_installed_cache(digest)
+        summary = worker_validation._check_installed_cache(digest)
 
         assert summary == {
             "manifest_sha256": digest,
@@ -314,26 +310,26 @@ class TestImageFolders:
     def test_the_deploy_check_reads_its_probe_baseline_from_the_national_folder(
         self, published, image, monkeypatch
     ):
-        from policyengine_simulation_executor import stage12_worker_validation
+        from policyengine_simulation_executor import worker_validation
 
         image.fetch(published.manifest)
         checked = []
-        original_check = stage12_worker_validation._check_dataset_access
+        original_check = worker_validation._check_dataset_access
 
         def check_dataset_access(path, expected_sha256):
             checked.append(path)
             original_check(path, expected_sha256)
 
         monkeypatch.setattr(
-            stage12_worker_validation, "_check_dataset_access", check_dataset_access
+            worker_validation, "_check_dataset_access", check_dataset_access
         )
         monkeypatch.setattr(
-            stage12_worker_validation,
+            worker_validation,
             "calculate_simulation_frames",
             lambda _simulation: SimpleNamespace(cache_outcome="hit"),
         )
 
-        stage12_worker_validation._check_installed_cache(
+        worker_validation._check_installed_cache(
             keys.canonical_digest(published.manifest)
         )
 

@@ -25,11 +25,11 @@ from economy_service_fakes import (
     simulation_request,
 )
 from household_fixtures import POLICYENGINE_VERSION
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ReportExecutionInput,
     ReportRunIds,
+    RunCallContext,
     SimulationExecutionInput,
-    Stage12InvocationContext,
 )
 from policyengine_simulation_entry.economy_api_models import (
     CliffCalculationState,
@@ -149,7 +149,7 @@ def test_a_report_is_created_by_key_and_its_coordinator_started() -> None:
     ((_, payload, context, observed),) = caller.report_runs
     assert observed == OBSERVED
     assert ReportExecutionInput.model_validate(payload).reform.policy == REFORM
-    assert Stage12InvocationContext.model_validate(context).report_run == ReportRunIds(
+    assert RunCallContext.model_validate(context).report_run == ReportRunIds(
         report_run_id=UUID(int=2),
         baseline_simulation_run_id=UUID(int=4),
         reform_simulation_run_id=UUID(int=6),
@@ -311,9 +311,7 @@ def _started_cliff_calculations(caller: FakeCaller) -> dict[UUID, UUID]:
     started: dict[UUID, UUID] = {}
     for _, payload, context, _ in caller.cliff_calculations:
         simulation = SimulationExecutionInput.model_validate(payload)
-        cliff_result_id = Stage12InvocationContext.model_validate(
-            context
-        ).cliff_result_id
+        cliff_result_id = RunCallContext.model_validate(context).cliff_result_id
         assert cliff_result_id is not None
         started[simulation.simulation_execution_id] = cliff_result_id
     return started
@@ -944,7 +942,7 @@ def test_the_calls_context_records_when_and_where_it_was_made() -> None:
 
     _submit_report(service(FakeStore(), caller=caller))
 
-    context = Stage12InvocationContext.model_validate(caller.report_runs[0][2])
+    context = RunCallContext.model_validate(caller.report_runs[0][2])
     assert (context.created_at, context.request_id, context.environment) == (
         CREATED_AT,
         "observed",
