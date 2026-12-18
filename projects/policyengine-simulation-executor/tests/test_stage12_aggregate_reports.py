@@ -217,16 +217,11 @@ def test_aggregate_stand_ins_keep_bounded_policy_end_dates(monkeypatch) -> None:
         assert value.end_date == datetime.strptime(stop, "%Y-%m-%d"), role
 
 
-def _reported_income_tenths(
-    monkeypatch, *, region: str, households: dict[SimulationRole, pd.DataFrame]
-) -> dict[SimulationRole, list[int]]:
-    """Return each side's ``household_income_decile`` as the report builder reads it."""
-    from policyengine_simulation_executor import simulation_output_builder
-
-    _install_release_bundle(monkeypatch)
+def _us_report(*, region: str) -> ReportExecutionInput:
+    """Return a US report on ``region`` whose two sides are both current law."""
     report = report_execution_input()
     geography = report.baseline.geography.model_copy(update={"region": region})
-    report = report.model_copy(
+    return report.model_copy(
         update={
             "baseline": report.baseline.model_copy(update={"geography": geography}),
             "reform": report.reform.model_copy(
@@ -234,9 +229,25 @@ def _reported_income_tenths(
             ),
         }
     )
+
+
+def _reported_income_tenths(
+    monkeypatch,
+    *,
+    report: ReportExecutionInput,
+    households: dict[SimulationRole, pd.DataFrame],
+) -> dict[SimulationRole, list[int]]:
+    """Return each side's ``household_income_decile`` as the report builder reads it."""
+    from policyengine_simulation_executor import simulation_output_builder
+
+    _install_release_bundle(monkeypatch)
+    group_entities = {
+        "us": ("marital_unit", "family", "spm_unit", "tax_unit"),
+        "uk": ("benunit",),
+    }[report.baseline.geography.country]
     other_entities = {
         entity: pd.DataFrame({f"{entity}_id": [1]})
-        for entity in ("person", "marital_unit", "family", "spm_unit", "tax_unit")
+        for entity in ("person", *group_entities)
     }
     observed = {}
 
@@ -314,9 +325,11 @@ def test_a_whole_us_report_ranks_income_tenths_over_the_country(monkeypatch) -> 
         ),
     }
 
-    whole_us = _reported_income_tenths(monkeypatch, region="us", households=households)
+    whole_us = _reported_income_tenths(
+        monkeypatch, report=_us_report(region="us"), households=households
+    )
     one_state = _reported_income_tenths(
-        monkeypatch, region="state/ca", households=households
+        monkeypatch, report=_us_report(region="state/ca"), households=households
     )
 
     # The people in households with the same or a lower income, of 100, put a
@@ -385,7 +398,7 @@ def test_the_ranking_matches_the_country_models_income_tenths(monkeypatch) -> No
 
     reported = _reported_income_tenths(
         monkeypatch,
-        region="us",
+        report=_us_report(region="us"),
         households={
             SimulationRole.BASELINE: household,
             SimulationRole.REFORM: household,
@@ -425,6 +438,28 @@ def _uk_report() -> ReportExecutionInput:
             }
         )
     return ReportExecutionInput.model_validate(report_payload)
+
+
+def test_a_uk_wide_report_keeps_its_stored_income_tenths(monkeypatch) -> None:
+    # A UK simulation isn't split, so the UK model has ranked every household.
+    household = _two_part_households(
+        [-500.0, 10_000.0, 20_000.0, 30_000.0, 15_000.0, 40_000.0, 50_000.0],
+        tenths_within_parts=[-1, 5, 8, 10, 1, 5, 10],
+    )
+
+    reported = _reported_income_tenths(
+        monkeypatch,
+        report=_uk_report(),
+        households={
+            SimulationRole.BASELINE: household,
+            SimulationRole.REFORM: household,
+        },
+    )
+
+    assert reported == {
+        SimulationRole.BASELINE: [-1, 5, 8, 10, 1, 5, 10],
+        SimulationRole.REFORM: [-1, 5, 8, 10, 1, 5, 10],
+    }
 
 
 def test_uk_aggregate_without_spm_provenance_is_accepted(monkeypatch) -> None:

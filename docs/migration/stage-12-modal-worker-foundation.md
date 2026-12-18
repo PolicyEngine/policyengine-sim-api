@@ -346,9 +346,10 @@ output reads from either side (`self_employment_income`,
 `weekly_hours_worked`); and never the cliff columns, so a US national run keeps
 its region-group split. The `household_income_decile` column of a split run
 holds tenths ranked inside each region group, because the country model ranks
-only the households it calculates. A report for the whole US therefore ranks
-both sides' tenths again, over all the households of each side, before it reads
-them (`build_aggregate_report`), whether the file is new or reused. Cliffs are
+only the households it calculates. Only the labour-supply figures by income
+tenth read that column. A report for the whole US therefore ranks both sides'
+tenths again, over all the households of each side, before it reads them
+(`build_aggregate_report`), whether the file is new or reused. Cliffs are
 a calculation of each simulation run of
 their own (above), so the simulation service never asks a coordinator for
 them: a report run asking for them (`include_cliffs: true`) would fail before
@@ -614,9 +615,10 @@ Stage 12.
 
 Segmentation applies by default to each simulation that describes a US
 national society-wide calculation and whose own output plan does not require
-cliff analysis. A policy that turns a labor-supply response on is split too:
-each person's response depends only on their own household's income and
-marginal tax rates, before and after the policy, and on fixed elasticities.
+cliff analysis. A simulation whose policy turns a labor-supply response on is
+split too: each person's response depends only on their own household, through
+its income and marginal tax rates before and after the policy, and on
+elasticities that don't depend on other households.
 `segmented=false` selects the single-container calculation explicitly. UK
 calculations, subnational US calculations, and a report's cliff analysis also
 use the single-container path. A simulation run's own cliff
