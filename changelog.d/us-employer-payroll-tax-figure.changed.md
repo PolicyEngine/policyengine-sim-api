@@ -3,3 +3,5 @@ A US report's tax revenue figure, and so its budgetary impact, now counts the ch
 API v2's US simulation worker calls may now take 5,880 seconds instead of 4,800, because with the national build of about 100,000 households a US nationwide output file is over 8 MiB and is sent as a resumable upload; the report coordinator's wait for its workers rises to 5,880 seconds too, and its own time limit to 6,000. API v2's cache build prints each current-law baseline's calculating time.
 
 The 20 groups of states that a US nationwide run is split into were divided again from the household counts of the new national build (103,899 households), and are listed in ascending household count.
+
+The US simulation workers now request 72 GiB of memory instead of 32 GiB: the worker of both countries' API v1 runs (`SimulationWorker`) and API v2's US simulation worker. A state or congressional district run for a year without prebuilt files prepares that year for the whole US local-area dataset, which is larger in this release.

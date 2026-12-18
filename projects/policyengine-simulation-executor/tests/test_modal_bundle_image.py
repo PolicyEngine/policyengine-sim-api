@@ -138,7 +138,9 @@ def test_simulation_workers_are_classes_restored_from_memory_snapshots(monkeypat
         "secrets": [app.gcp_secret, app.hf_secret],
         "enable_memory_snapshot": True,
     }
-    simulation_worker_resources = {"cpu": 8.0, "memory": 32768, "max_containers": 100}
+    # 72 GiB: a state or district run for a year without prebuilt files
+    # prepares that year for the whole US local-area dataset.
+    simulation_worker_resources = {"cpu": 8.0, "memory": 73728, "max_containers": 100}
     # A segment child calculates one region group in one process, so it
     # keeps one CPU busy. With both countries' models loaded it peaks at about
     # 3.4 GiB for a year whose dataset and baseline are baked into the image,
