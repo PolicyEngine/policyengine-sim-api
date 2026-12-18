@@ -8,11 +8,11 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 68 | 0 | 0 | 14 | 82 |
+| mechanical | 68 | 0 | 0 | 13 | 81 |
 | metric | 1 | 0 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 69 of 83 rules.
+**Blocking:** 69 of 82 rules.
 
 ## Gaps
 
@@ -27,7 +27,6 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 - `sim.observability.header-transport-only`: observability_id travels only in the X-PolicyEngine-Observability-Id header, never in a simulation JSON body, and polling never invents one.
 - `sim.observability.id-is-diagnostic-only`: observability_id has diagnostic meaning only: never use it for idempotency, authorization, database identity, routing or business logic.
 - `sim.observability.registered-stages-only`: Span names come from the stage plans in policyengine_simulation_observability.stages; runtime code never adds span-name string literals.
-- `sim.process.agents-never-bypass`: Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a human.
 - `sim.process.rule-machinery-code-owned`: Changes to the rule machinery (rules/, scripts/rules/, scripts/run_quality_guards.py and CODEOWNERS) need approval from a core developer other than the author.
 - `sim.process.same-repo-draft-prs`: PRs are opened as drafts from branches in PolicyEngine/policyengine-sim-api, never from forks.
 - `sim.quality.every-project-tested`: Every project and library with unit tests runs them in the PR test matrix.
@@ -534,7 +533,6 @@ flowchart LR
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `sim.agents.adapters-point-to-agents-md` | CLAUDE.md and .github/copilot-instructions.md only point to AGENTS.md; skills and rules are listed in AGENTS.md alone. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yml:quality-guards` | yes |
-| `sim.process.agents-never-bypass` | Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a human. | mechanical | doc-only | no | nothing | — | — |
 | `sim.process.changelog-fragment` | Every pull request adds at least one changelog fragment: a non-empty file directly in changelog.d/, named <name>.<type>.md with a type towncrier.toml lists. Every file in changelog.d/ other than .gitkeep is such a fragment, and the release's version bump reads fragments by the same definition, so the check accepts exactly what the release builds. The check runs in its own workflow on every pull request, with no branches or paths filter and no condition, so it is never skipped, and compares each pull request with its own base branch, so each pull request in a stack adds its own fragment. | mechanical | enforced | yes | CI job `check-changelog` | `changelog-fragment.yml:check-changelog` | yes |
 | `sim.process.pr-tracking-issue` | The first line of every PR's description is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; automated PRs open or reuse such an issue. | mechanical | enforced | yes | CI job `pr-description` | `pr-description.yml:pr-description` | yes |
 | `sim.process.rule-machinery-code-owned` | Changes to the rule machinery (rules/, scripts/rules/, scripts/run_quality_guards.py and CODEOWNERS) need approval from a core developer other than the author. | mechanical | doc-only | no | nothing | — | — |
@@ -547,8 +545,6 @@ flowchart LR
   r_sim_agents_adapters_point_to_agents_md("sim.agents.adapters-point-to-agents-md (enforced)")
   e_quality_guard_rules_registry["quality guard rules-registry"]
   j_CI_pr_yml_quality_guards["CI pr.yml:quality-guards"]
-  r_sim_process_agents_never_bypass("sim.process.agents-never-bypass (doc-only)")
-  gap_unenforced>"not enforced"]
   r_sim_process_changelog_fragment("sim.process.changelog-fragment (enforced)")
   e_CI_job_check_changelog["CI job check-changelog"]
   j_CI_changelog_fragment_yml_check_changelog["CI changelog-fragment.yml:check-changelog"]
@@ -556,6 +552,7 @@ flowchart LR
   e_CI_job_pr_description["CI job pr-description"]
   j_CI_pr_description_yml_pr_description["CI pr-description.yml:pr-description"]
   r_sim_process_rule_machinery_code_owned("sim.process.rule-machinery-code-owned (doc-only)")
+  gap_unenforced>"not enforced"]
   r_sim_process_rules_registry("sim.process.rules-registry (enforced)")
   r_sim_process_same_repo_draft_prs("sim.process.same-repo-draft-prs (doc-only)")
   r_sim_process_stacked_prs_full_ci_at_bottom("sim.process.stacked-prs-full-ci-at-bottom (enforced)")
@@ -564,7 +561,6 @@ flowchart LR
   j_CI_pr_yml_ci_complete["CI pr.yml:ci-complete"]
   r_sim_agents_adapters_point_to_agents_md --> e_quality_guard_rules_registry
   e_quality_guard_rules_registry --> j_CI_pr_yml_quality_guards
-  r_sim_process_agents_never_bypass -.-> gap_unenforced
   r_sim_process_changelog_fragment --> e_CI_job_check_changelog
   e_CI_job_check_changelog --> j_CI_changelog_fragment_yml_check_changelog
   r_sim_process_pr_tracking_issue --> e_CI_job_pr_description

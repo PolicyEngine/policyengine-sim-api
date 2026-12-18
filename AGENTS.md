@@ -60,8 +60,7 @@ Pyright version, when the Pyright check fails, or when adding a package, read
 ## GitHub PRs
 
 Never open `policyengine-sim-api` PRs from forks. CI and deployment checks are
-designed for same-repository branches. Agents must never bypass branch rules
-(for example with `gh pr merge --admin`), even with admin credentials.
+designed for same-repository branches.
 
 Before creating or sharing any PR, all developers and agents must:
 
@@ -178,7 +177,6 @@ To add or change a rule, read `docs/engineering/skills/rules-registry.md`.
 ### Process and repository hygiene
 
 - Checked: `sim.agents.adapters-point-to-agents-md`, `sim.process.changelog-fragment`, `sim.process.pr-tracking-issue`, `sim.process.rules-registry`, `sim.process.stacked-prs-full-ci-at-bottom`
-- `sim.process.agents-never-bypass`: Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a human. (doc-only, not checked: follow it yourself)
 - `sim.process.rule-machinery-code-owned`: Changes to the rule machinery (rules/, scripts/rules/, scripts/run_quality_guards.py and CODEOWNERS) need approval from a core developer other than the author. (doc-only, not checked: follow it yourself)
 - `sim.process.same-repo-draft-prs`: PRs are opened as drafts from branches in PolicyEngine/policyengine-sim-api, never from forks. (doc-only, not checked: follow it yourself)
 
