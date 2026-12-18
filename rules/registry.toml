@@ -1938,18 +1938,6 @@ autofix = false
 kind = "none"
 
 [[rule]]
-id = "sim.process.agents-never-bypass"
-category = "process"
-statement = "Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a human."
-rationale = "docs/engineering/skills/github-prs.md#branch-rules"
-scope = ["AGENTS.md"]
-tier = "mechanical"
-status = "doc-only"
-autofix = false
-[rule.enforcer]
-kind = "none"
-
-[[rule]]
 id = "sim.agents.adapters-point-to-agents-md"
 category = "process"
 statement = "CLAUDE.md and .github/copilot-instructions.md only point to AGENTS.md; skills and rules are listed in AGENTS.md alone."
