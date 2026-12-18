@@ -247,7 +247,7 @@ class TestDeployTimeCheck:
         assert summary == {
             "manifest_sha256": digest,
             "partition_sha256": (
-                "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
+                "c0a5ae07eddfd39a4d2a850616d4972db78021e9a31b10d9b5c361e7a7728941"
             ),
             "years": [2026, 2027, 2025],
             "segment_count": 20,

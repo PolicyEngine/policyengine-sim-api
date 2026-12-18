@@ -19,6 +19,11 @@ baseline per state file, after the state files, as ``state_baseline``
 entries. The entries listed before are unchanged, so the digests above are
 pinned over them alone, and the full digest is pinned with the state
 baselines too.
+
+On 2026-12-18 (task 4.1 · 3) the 20 region groups were divided again from a
+larger national build (``stage12_cache.partition``), so the first group's
+baseline, the partition's digest and every manifest digest changed. The year
+files, state files and state baselines did not.
 """
 
 from __future__ import annotations
@@ -39,7 +44,7 @@ from policyengine_simulation_executor.stage12_cache.store import Stage12CacheSto
 BUCKET = "bucket-pins"
 SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39"
 YEAR_FILE_2026 = "e4a6dacf5954ccac03abfbcba50c44a3a156d351ed25e3214ae20d7e093e0dac"
-FIRST_BASELINE = "88acdd57481da78416475d199be783bb06732a81094dd3658518ad028e0502bd"
+FIRST_BASELINE = "bd38deaf5a8f611989f244aee02b86bacc36688bd69c19a3de0ca4a2c300600e"
 ALASKA_2026 = "be2d28af31a275139be0a74a47d02582ca4f6cbfa10d956c3f3c4f227113bbbc"
 ALASKA_2026_BASELINE = (
     "c0f2e30e818ff800c99095459aa7db40a2ac714a74819508f70660cf98629807"
@@ -125,7 +130,7 @@ def test_the_top_level_fields(manifest_payload):
         "country": "us",
         "years": [2026, 2027, 2025],
         "partition_sha256": (
-            "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
+            "c0a5ae07eddfd39a4d2a850616d4972db78021e9a31b10d9b5c361e7a7728941"
         ),
         "bundle": {
             "bundle_manifest_sha256": "b" * 64,
@@ -150,7 +155,7 @@ def test_digest_without_the_image_folders(manifest_payload):
     }
 
     assert keys.canonical_digest(without_folders) == (
-        "d6d8427104e32fa1e1e449f3f7c255485b158cae9fb32e858ad16204881586f8"
+        "3b5f75ef64a21f4cf194af324553f9c2fee56da1ec10a491ea840253c33295cf"
     )
 
 
@@ -188,14 +193,14 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "type": "baseline",
             "path": (
                 f"baselines/us/{FIRST_BASELINE}/"
-                f"stage12-bl1-88acdd57481da784{SPM_SUFFIX}.h5"
+                f"stage12-bl1-bd38deaf5a8f6119{SPM_SUFFIX}.h5"
             ),
-            "filename": f"stage12-bl1-88acdd57481da784{SPM_SUFFIX}.h5",
+            "filename": f"stage12-bl1-bd38deaf5a8f6119{SPM_SUFFIX}.h5",
             "folder": "prebuilt/us/populace_us_2024/all",
             "year": 2026,
             "identity_digest": FIRST_BASELINE,
             "content_sha256": (
-                "b73d92af8db734a891c932d7f63c6bd6a06a6f777984a4d865551f050adc1e14"
+                "774b6f270ee16ed5a752b1a649866591e8a98857c880347148b8f98ae0694f18"
             ),
             "size_bytes": 191,
         },
@@ -282,10 +287,10 @@ class TestImageFolders:
 
     def test_full_digest(self, manifest_payload):
         assert keys.canonical_digest(_without_state_baselines(manifest_payload)) == (
-            "eeaaf3bab1c0eeaaa23499129cd59af0d24896e89ad24d167443e37ab01a477e"
+            "0d79ebb3b740fac2ab12d96da5cf676f1b3b7df3bc97de82edc7c7e579980d1f"
         )
 
     def test_full_digest_with_the_state_baselines(self, manifest_payload):
         assert keys.canonical_digest(manifest_payload) == (
-            "5d84c7ad9187f35c090aace5e55bba3ffd349a2dd7474cf8126596a11c1fb949"
+            "51bd89bea18bde7aa8b540cfa057757278d48339a196e7049ac59aaddba11cd6"
         )
