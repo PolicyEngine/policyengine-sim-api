@@ -85,7 +85,7 @@ def test_identity_is_taken_from_the_regional_dataset_entry():
     assert identity.data_artifact_revision == "regional-revision"
     assert identity.state_code == "UT"
     assert identity.payload == {
-        "schema": "stage12-sds1",
+        "schema": "state-dataset-1",
         "country": "us",
         "dataset": REGIONAL_DATASET,
         "year": 2026,
@@ -146,4 +146,4 @@ def test_the_national_dataset_identity_is_unchanged():
 
     assert identity.dataset == "populace_us_2024"
     assert identity.source_sha256 == "a" * 64
-    assert identity.payload["schema"] == "stage12-ds1"
+    assert identity.payload["schema"] == "dataset-1"

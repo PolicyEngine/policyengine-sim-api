@@ -181,7 +181,7 @@ def test_duplicate_entity_identifiers_are_rejected() -> None:
 
 def test_immutable_retry_accepts_identical_bytes_and_rejects_other_bytes() -> None:
     objects = InMemoryObjectStore()
-    store = RunFileStore("private-stage12", store=objects)
+    store = RunFileStore("private-run-inputs", store=objects)
 
     first = store._write_immutable("path", b"same", content_type="application/json")
     second = store._write_immutable("path", b"same", content_type="application/json")

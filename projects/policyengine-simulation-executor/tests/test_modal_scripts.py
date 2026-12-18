@@ -931,7 +931,7 @@ class TestPrebuiltCachePrecompute:
             "UV_FAKE_LOG": str(log_path),
             "UV_FAKE_OUTPUT": output,
             "GITHUB_OUTPUT": str(github_output),
-            "STAGE12_CACHE_BUCKET": "policyengine-stage12-cache-staging",
+            "V2_PREBUILT_CACHE_BUCKET": "policyengine-v2-staging-prebuilt-cache",
         }
         result = subprocess.run(
             ["bash", str(self.script), "staging", *args],
@@ -958,7 +958,7 @@ class TestPrebuiltCachePrecompute:
 
         result, calls, emitted = self._run_with_fake_uv(
             tmp_path,
-            f"progress\nSTAGE12_CACHE_MANIFEST_DIGEST={digest}",
+            f"progress\nPREBUILT_CACHE_MANIFEST_DIGEST={digest}",
         )
 
         assert result.returncode == 0, result.stderr
@@ -972,7 +972,7 @@ class TestPrebuiltCachePrecompute:
     def test_rejects_an_invalid_digest(self, tmp_path):
         result, calls, emitted = self._run_with_fake_uv(
             tmp_path,
-            "STAGE12_CACHE_MANIFEST_DIGEST=not-a-digest",
+            "PREBUILT_CACHE_MANIFEST_DIGEST=not-a-digest",
         )
 
         assert result.returncode != 0
@@ -1005,7 +1005,7 @@ class TestPrebuiltCachePrecompute:
         digest = "b" * 64
 
         result, calls, emitted = self._run_with_fake_uv(
-            tmp_path, f"STAGE12_CACHE_MANIFEST_DIGEST={digest}", "uk"
+            tmp_path, f"PREBUILT_CACHE_MANIFEST_DIGEST={digest}", "uk"
         )
 
         assert result.returncode == 0, result.stderr
@@ -1017,7 +1017,7 @@ class TestPrebuiltCachePrecompute:
 
     def test_prebuilt_cache_build_refuses_an_unknown_country(self, tmp_path):
         result, calls, emitted = self._run_with_fake_uv(
-            tmp_path, "STAGE12_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
+            tmp_path, "PREBUILT_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
         )
 
         assert result.returncode != 0
@@ -1041,6 +1041,7 @@ class TestPrebuiltCachePrecompute:
             assert len(found) == 1, f"{len(found)} steps match {marker!r}"
             return found[0]
 
+        us_digest = "${{ steps.prebuilt_cache.outputs.manifest_digest }}"
         uk_digest = "${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}"
         uk_cache = step("id: prebuilt_cache_uk")
         assert steps.index(step("id: prebuilt_cache\n")) < steps.index(uk_cache)
@@ -1051,10 +1052,11 @@ class TestPrebuiltCachePrecompute:
         for variable in (
             "MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}",
             "MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}",
-            "STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}",
+            "V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}",
         ):
             assert variable in uk_cache
-        assert f"STAGE12_UK_CACHE_MANIFEST_DIGEST: {uk_digest}" in step("modal deploy")
+        assert f"PREBUILT_US_CACHE_MANIFEST_DIGEST: {us_digest}" in step("modal deploy")
+        assert f"PREBUILT_UK_CACHE_MANIFEST_DIGEST: {uk_digest}" in step("modal deploy")
         assert (
             step("id: validation")
             .rstrip()
@@ -1098,7 +1100,7 @@ class TestPrebuiltCachePrecompute:
             "run --frozen python -m src.modal.utils.validate_v2_worker_release "
             f"--environment staging --cache-manifest-sha256 {'c' * 64} "
             f"--uk-cache-manifest-sha256 {'d' * 64} "
-            f"--output {tmp_path}/stage12-worker-validation.json"
+            f"--output {tmp_path}/v2-worker-validation.json"
         )
 
 

@@ -31,7 +31,7 @@ def _context_fields(**overrides: Any) -> dict[str, Any]:
         "simulation_callable": "run_single_simulation_us",
         "version_manifest_sha256": "a" * 64,
         "bundle_manifest_sha256": "b" * 64,
-        "artifact_prefix": "stage-12-runs/staging/2026/11/report",
+        "artifact_prefix": "run-inputs/staging/2026/11/report",
         "created_at": NOW,
         "retention_expires_at": NOW + timedelta(days=30),
         **overrides,
@@ -129,14 +129,11 @@ def test_one_simulation_run_may_be_both_the_baseline_and_the_reform() -> None:
     assert not _run_ids().names_one_simulation_run
 
 
-def test_a_context_naming_an_api_v1_call_names_no_report_run() -> None:
-    with pytest.raises(ValidationError, match="production function call"):
-        RunCallContext(
-            **_context_fields(
-                production_function_call_id="fc-production",
-                report_run=_run_ids().model_dump(mode="json"),
-            )
-        )
+def test_a_context_naming_an_api_v1_call_is_refused() -> None:
+    # The comparison with API v1's calls is gone, so nothing sends the field,
+    # and a context that names one is refused like any unknown field.
+    with pytest.raises(ValidationError, match="production_function_call_id"):
+        RunCallContext(**_context_fields(production_function_call_id="fc-production"))
 
 
 def test_a_workers_context_names_the_simulation_run_its_call_claims() -> None:
@@ -205,32 +202,6 @@ def test_a_context_naming_no_cliff_result_keeps_its_json(named_run) -> None:
     [
         {"report_run": _run_ids().model_dump(mode="json")},
         {"simulation_run_id": str(BASELINE_RUN_ID)},
-        {"cliff_result_id": str(CLIFF_RESULT_ID)},
-    ],
-    ids=["report-run", "simulation-run", "cliff-result"],
-)
-def test_a_context_naming_no_production_call_leaves_it_out_of_its_json(
-    named_run,
-) -> None:
-    """Nothing reads the field any more, and E7 · 4 deletes it.
-
-    The workers E7 · 4 deploys refuse a field they don't know, even as null,
-    so the service leaves it out of every call before then. Every worker
-    already deployed accepts a call without it.
-    """
-    context = RunCallContext(**_context_fields(**named_run))
-
-    serialized = context.model_dump(mode="json")
-
-    assert "production_function_call_id" not in serialized
-    assert RunCallContext.model_validate(serialized) == context
-
-
-@pytest.mark.parametrize(
-    "named_run",
-    [
-        {"report_run": _run_ids().model_dump(mode="json")},
-        {"simulation_run_id": str(BASELINE_RUN_ID)},
     ],
     ids=["report-run", "simulation-run"],
 )
@@ -238,24 +209,4 @@ def test_a_context_naming_a_cliff_result_names_no_run(named_run) -> None:
     with pytest.raises(ValidationError, match="one of a report run, a simulation run"):
         RunCallContext(
             **_context_fields(cliff_result_id=str(CLIFF_RESULT_ID), **named_run)
-        )
-
-
-def test_a_context_naming_an_api_v1_call_names_no_cliff_result() -> None:
-    with pytest.raises(ValidationError, match="production function call"):
-        RunCallContext(
-            **_context_fields(
-                production_function_call_id="fc-production",
-                cliff_result_id=str(CLIFF_RESULT_ID),
-            )
-        )
-
-
-def test_a_context_naming_an_api_v1_call_names_no_simulation_run() -> None:
-    with pytest.raises(ValidationError, match="production function call"):
-        RunCallContext(
-            **_context_fields(
-                production_function_call_id="fc-production",
-                simulation_run_id=str(BASELINE_RUN_ID),
-            )
         )

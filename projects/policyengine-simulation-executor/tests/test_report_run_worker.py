@@ -49,9 +49,9 @@ from run_execution_support import (
 )
 
 WORKER_CALL_ID = "fc-baseline-worker"
-ARTIFACT_BUCKET = "policyengine-stage12-staging-artifacts"
+ARTIFACT_BUCKET = "policyengine-v2-staging-run-inputs"
 OUTPUT_BUCKET = "policyengine-v2-staging-simulation-outputs"
-STANDALONE_PREFIX = f"stage-12-runs/staging/2026/09/{BASELINE_RUN_ID}"
+STANDALONE_PREFIX = f"run-inputs/staging/2026/09/{BASELINE_RUN_ID}"
 
 
 class OutputFiles:
@@ -410,7 +410,7 @@ def test_a_detailed_save_worker_keeps_its_output_in_the_simulation_output_bucket
 def test_a_detailed_save_worker_without_an_output_bucket_fails_before_its_claim(
     monkeypatch,
 ) -> None:
-    monkeypatch.setenv("STAGE12_ARTIFACT_BUCKET", ARTIFACT_BUCKET)
+    monkeypatch.setenv("V2_RUN_INPUT_BUCKET", ARTIFACT_BUCKET)
     monkeypatch.delenv("V2_SIMULATION_OUTPUT_BUCKET", raising=False)
     # Every bucket the worker opens is in memory, so it never reaches GCP.
     monkeypatch.setattr(

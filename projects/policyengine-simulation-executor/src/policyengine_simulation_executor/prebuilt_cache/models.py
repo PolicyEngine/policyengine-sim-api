@@ -276,8 +276,8 @@ class CacheManifest(StrictCacheModel):
     region groups has the digest of an empty list.
     """
 
-    manifest_schema: Literal["stage12-mf1"] = Field(
-        default="stage12-mf1",
+    manifest_schema: Literal["manifest-1"] = Field(
+        default="manifest-1",
         alias="schema",
         serialization_alias="schema",
     )

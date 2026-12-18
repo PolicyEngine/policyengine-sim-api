@@ -33,12 +33,12 @@ from src.modal.static_runtime_files import add_static_runtime_files
 
 import modal
 
-V2_DATA_DIR = "/opt/policyengine/stage12-data"
+V2_DATA_DIR = "/opt/policyengine/v2-data"
 _UV_PROJECT_DIR = str(Path(__file__).resolve().parents[2]) if modal.is_local() else "."
 RESOLVED_BUNDLE = load_installed_bundle()
 
-app = modal.App("policyengine-stage12-cache-precompute")
-gcp_secret = modal.Secret.from_name("stage12-evaluation-gcp-credentials")
+app = modal.App("policyengine-v2-prebuilt-cache")
+gcp_secret = modal.Secret.from_name("policyengine-v2-worker-gcp-credentials")
 # The read-only Hugging Face credential the other simulation apps mount. The
 # US cache reads only the public policyengine/populace-us dataset repository;
 # the UK cache reads the UK data with this credential, as the UK worker

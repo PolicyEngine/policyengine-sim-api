@@ -377,7 +377,7 @@ def _validate_v2_workers(fakes: FakeCommands, tmp_path: Path, *args: str):
         *args,
         env=fakes.env(GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(runner_temp)),
     )
-    return result, _output(output), runner_temp / "stage12-worker-validation.json"
+    return result, _output(output), runner_temp / "v2-worker-validation.json"
 
 
 def test_validate_v2_workers_records_the_validation_file(fakes, tmp_path):

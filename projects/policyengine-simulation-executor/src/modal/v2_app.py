@@ -134,11 +134,11 @@ if os.environ.get("MODAL_APP_NAME") not in {None, "", APP_NAME}:
 
 
 app = modal.App(APP_NAME)
-comparison_runtime_secret = modal.Secret.from_name("stage12-evaluation-runtime")
+worker_buckets_secret = modal.Secret.from_name("policyengine-v2-worker-buckets")
 worker_secrets = [
     gcp_secret,
     hf_secret,
-    comparison_runtime_secret,
+    worker_buckets_secret,
 ]
 # Only the functions that record a report run's, simulation run's, cliff
 # result's or household job's status and results hold the Modal worker role's
@@ -161,7 +161,7 @@ def _validate(country: CountryId) -> dict:
 
     return validate_country_worker(
         country=country,
-        expected_bundle_manifest_sha256=os.environ["STAGE12_BUNDLE_MANIFEST_SHA256"],
+        expected_bundle_manifest_sha256=os.environ["INSTALLED_BUNDLE_SHA256"],
         # Each worker image names its own country's cache manifest digest.
         expected_cache_manifest_sha256=os.environ.get(
             cache_manifest_digest_env_name(country)
@@ -229,8 +229,8 @@ def _run_single_simulation_segment_us(
     calculates part of, for its telemetry only.
     """
     runtime = init_process_observability(
-        service_name="policyengine-stage12-us-segment-worker",
-        service_role="stage12_segment_worker",
+        service_name="policyengine-v2-economy-us-segment-worker",
+        service_role="v2_economy_segment_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
         service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
@@ -241,7 +241,7 @@ def _run_single_simulation_segment_us(
         with runtime.operation(
             V2_SEGMENT_STAGES.name(Stage.V2_SEGMENT_EXECUTION),
             attributes={
-                "runner_name": "stage12",
+                "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("simulation", {}).get("role"),
                 "segment_index": payload.get("segment_index"),
@@ -277,8 +277,8 @@ def _run_single_simulation_us(
     and records them on the result (``run_execution.cliff_results``).
     """
     runtime = init_process_observability(
-        service_name="policyengine-stage12-us-worker",
-        service_role="stage12_simulation_worker",
+        service_name="policyengine-v2-economy-us-worker",
+        service_role="v2_economy_simulation_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
         service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
@@ -306,7 +306,7 @@ def _run_single_simulation_us(
         with runtime.operation(
             V2_SIMULATION_STAGES.name(Stage.V2_SIMULATION_EXECUTION),
             attributes={
-                "runner_name": "stage12",
+                "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("role"),
                 **run_execution.simulation_worker_record_attributes(
@@ -346,8 +346,8 @@ def _run_single_simulation_uk(
     and records them on the result (``run_execution.cliff_results``).
     """
     runtime = init_process_observability(
-        service_name="policyengine-stage12-uk-worker",
-        service_role="stage12_simulation_worker",
+        service_name="policyengine-v2-economy-uk-worker",
+        service_role="v2_economy_simulation_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
         service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
@@ -358,7 +358,7 @@ def _run_single_simulation_uk(
         with runtime.operation(
             V2_SIMULATION_STAGES.name(Stage.V2_SIMULATION_EXECUTION),
             attributes={
-                "runner_name": "stage12",
+                "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("role"),
                 **run_execution.simulation_worker_record_attributes(
@@ -548,8 +548,8 @@ def coordinate_report(
         msg = "Modal coordinator invocation identifier is unavailable"
         raise RuntimeError(msg)
     runtime = init_process_observability(
-        service_name="policyengine-stage12-coordinator",
-        service_role="stage12_report_coordinator",
+        service_name="policyengine-v2-economy-coordinator",
+        service_role="v2_economy_coordinator",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
         service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
@@ -559,7 +559,7 @@ def coordinate_report(
         with runtime.operation(
             V2_CANONICAL_REPORT_STAGES.name(Stage.V2_COORDINATOR_EXECUTION),
             attributes={
-                "runner_name": "stage12",
+                "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 # Log queries written while a comparison also ran still
                 # select API v2's reports by this value.

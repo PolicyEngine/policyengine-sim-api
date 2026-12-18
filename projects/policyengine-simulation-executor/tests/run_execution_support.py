@@ -231,7 +231,7 @@ def invocation_context() -> RunCallContext:
         version_manifest_sha256="b" * 64,
         bundle_manifest_sha256="b" * 64,
         artifact_prefix=(
-            "stage-12-runs/staging/2026/09/00000000-0000-0000-0000-000000000001"
+            "run-inputs/staging/2026/09/00000000-0000-0000-0000-000000000001"
         ),
         created_at=NOW,
         retention_expires_at=NOW + timedelta(days=30),

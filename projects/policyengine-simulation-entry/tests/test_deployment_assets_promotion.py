@@ -146,7 +146,6 @@ def test_complete_integration_suite_is_configured_for_beta_only():
 def test_main_deployment_automatically_deploys_v2_workers_in_both_environments():
     deploy_jobs = workflow_jobs(DEPLOY_WORKFLOW)
     reusable_jobs = workflow_jobs(REUSABLE_DEPLOY_WORKFLOW)
-    reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
 
     # Both environments run the reusable deployment, whose jobs that deploy
     # and publish API v2's workers run whenever the jobs they need succeed.
@@ -158,8 +157,6 @@ def test_main_deployment_automatically_deploys_v2_workers_in_both_environments()
         "publish_v2_manifest",
     ):
         assert "if" not in reusable_jobs[job_id], job_id
-
-    assert "src.modal.utils.set_stage12_dual_execution" not in reusable_workflow
 
 
 def test_v2_worker_deployment_can_request_a_google_oidc_token():
@@ -178,7 +175,7 @@ def test_v2_worker_deployment_can_request_a_google_oidc_token():
 
 # The inputs that let a deployment leave out API v1's stack or API v2's
 # workers. Every deployment includes both.
-DEPLOYMENT_SCOPE_INPUTS = ("deploy_existing_stack", "deploy_stage12_v2")
+DEPLOYMENT_SCOPE_INPUTS = ("deploy_existing_stack",)
 
 
 def test_every_deployment_includes_the_api_v2_workers():
@@ -325,7 +322,7 @@ def test_rule_proof_staging_promotes_tested_revision():
     # branch or for a tag.
     for ref, promotes in (
         ("refs/heads/main", True),
-        ("refs/heads/feat/stage12-segmentation-cache", False),
+        ("refs/heads/feat/segmentation-cache", False),
         ("refs/heads/main-backport", False),
         ("refs/tags/v1.0.0", False),
     ):

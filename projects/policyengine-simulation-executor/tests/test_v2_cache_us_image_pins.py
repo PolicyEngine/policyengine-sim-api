@@ -56,7 +56,7 @@ EXPECTED_CONTENTS = {
     "artifact_counts": {"dataset": 3, "baseline": 60},
     "state_baselines": True,
 }
-MANIFEST_COPY = ".stage12-cache-manifest.json"
+MANIFEST_COPY = ".prebuilt-cache-manifest.json"
 NATIONAL_FOLDER = "prebuilt/us/populace_us_2024/all"
 
 
@@ -94,11 +94,11 @@ def image(published, monkeypatch, tmp_path):
     """Give a test an image data folder and a download into it, as deployed."""
     data_folder = tmp_path / "data"
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(data_folder))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", BUNDLE_MANIFEST_SHA256)
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", BUNDLE_MANIFEST_SHA256)
 
     def fetch(manifest: dict) -> None:
         monkeypatch.setenv(
-            "STAGE12_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
+            "PREBUILT_US_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
         )
         fetch_prebuilt_cache(
             BUCKET,
@@ -219,8 +219,6 @@ class TestDeployTimeCheck:
             precompute_planning,
         )
 
-        # main held these as STAGE12_CACHE_ARTIFACT_COUNT (63) and
-        # STAGE12_CACHE_PROBE_YEAR (2026).
         assert precompute_planning.expected_cache_contents("us") == (EXPECTED_CONTENTS)
         assert worker_validation.expected_state_dataset_count() == 153
         assert worker_validation.expected_state_baseline_count() == 153

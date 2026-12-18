@@ -33,7 +33,7 @@ ROOT = Path("/repository")
 FIXTURES = Path(__file__).resolve().parents[3] / "rules" / "fixtures"
 ENTRY_BACKEND = (
     "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/"
-    "stage12_backend.py"
+    "comparison_backend.py"
 )
 GATEWAY_ENDPOINTS = (
     "projects/policyengine-simulation-gateway/src/policyengine_simulation_gateway/"

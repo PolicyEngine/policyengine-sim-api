@@ -47,9 +47,9 @@ from .failure_causes import (
 )
 from .failure_recording import FailureSite, persist_failure_record, report_failure
 from .failures import (
-    Stage12CancellationError,
-    Stage12ExecutionError,
-    Stage12InputError,
+    RunCancelledError,
+    RunExecutionError,
+    RunInputError,
     validate_policy_periods,
 )
 from .output_planning import (
@@ -308,7 +308,7 @@ def run_cliff_result(  # noqa: PLR0913  # the call's inputs, then the worker's s
         validate_output_frames(calculation.frames, simulation.output_plan)
         totals = cliff_totals_from_frames(calculation.frames, simulation.output_plan)
         _require_completed(recorder, totals)
-    except Stage12CancellationError:
+    except RunCancelledError:
         msg = "API v2 cliff calculation was cancelled"
         raise RuntimeError(msg) from None
     # Persist a redacted cause for any input or calculation failure before
@@ -357,11 +357,11 @@ def _require_completed(recorder: CliffResultRecorder, totals: CliffTotals) -> No
     """Record the values; raise if the cliff result was taken from this call meanwhile.
 
     One failed meanwhile, as the stuck-run sweep fails one, takes no write
-    from it: ``Stage12CancellationError``.
+    from it: ``RunCancelledError``.
     """
     if not recorder.complete(totals).changed:
         msg = "API v2 cliff calculation was cancelled"
-        raise Stage12CancellationError(msg)
+        raise RunCancelledError(msg)
 
 
 def cliff_totals_from_frames(
@@ -371,7 +371,7 @@ def cliff_totals_from_frames(
 
     Each of .py's cliff variables is summed on the entity the plan
     materializes it on, weighted by that entity's weight, as .py's own
-    cliff impact sums them. Raises ``Stage12InputError``
+    cliff impact sums them. Raises ``RunInputError``
     (``cliff_share_undefined``) when there are no adults, or a total is not
     a finite number.
     """
@@ -381,7 +381,7 @@ def cliff_totals_from_frames(
     }
     adults = totals[ADULT_COUNT_VARIABLE]
     if not all(math.isfinite(total) for total in totals.values()) or adults <= 0:
-        raise Stage12InputError(
+        raise RunInputError(
             CLIFF_SHARE_UNDEFINED,
             "The calculation has no adults, or a cliff total that is not a "
             "finite number, so its cliff share has no value.",
@@ -418,9 +418,9 @@ def _checked_simulation(
 ) -> PlannedSimulationExecutionInput:
     """Return the simulation planned with the cliff columns, checked against its run.
 
-    Raises ``Stage12InputError`` (``cliff_result_input_mismatch``) for a
+    Raises ``RunInputError`` (``cliff_result_input_mismatch``) for a
     payload that is not the simulation of the cliff result's run, on the
-    run's year and versions, ``Stage12InputError`` for a policy with an
+    run's year and versions, ``RunInputError`` for a policy with an
     invalid period, and ValueError for a context describing another worker.
     The calculation then checks the run's versions are the installed ones.
     """
@@ -441,7 +441,7 @@ def _checked_simulation(
     }
     differences = [name for name in calculated if calculated[name] != recorded[name]]
     if differences:
-        raise Stage12InputError(
+        raise RunInputError(
             CLIFF_RESULT_INPUT_MISMATCH,
             "The payload is not the simulation of the cliff result's run: its "
             + ", ".join(differences)
@@ -502,7 +502,7 @@ def _record_failure(
     progress: StageProgress,
 ) -> None:
     """Report a failure once, then fail the cliff result while this call holds it."""
-    if isinstance(error, Stage12ExecutionError):
+    if isinstance(error, RunExecutionError):
         # A segmented calculation reports its segment failure where it
         # occurs, before raising this error.
         detail = error.detail

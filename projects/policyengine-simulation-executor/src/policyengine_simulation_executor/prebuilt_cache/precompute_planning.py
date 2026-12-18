@@ -3,7 +3,7 @@
 The level handlers (``levels``) say which year files and baselines a country
 builds for each year and where the image keeps them; ``cache_levels`` says
 which of those levels this cache covers. This module turns each target into
-the cache's own ``stage12-*`` identity and records whether the bucket holds it.
+the cache's own file identity and records whether the bucket holds it.
 """
 
 from __future__ import annotations
@@ -84,7 +84,7 @@ if TYPE_CHECKING:
         ResolvedBundle,
     )
 
-DETERMINISM_SCHEMA = "stage12-dv1"
+DETERMINISM_SCHEMA = "repeat-check-1"
 
 
 def required_baseline_levels(country: str) -> tuple[DatasetLevel, ...]:
@@ -258,7 +258,9 @@ def _planned_pair(
         )
     )
     evaluation_name = (
-        f"stage12-cache:{year}" if region is None else f"stage12-cache:{year}:{region}"
+        f"prebuilt-cache:{year}"
+        if region is None
+        else f"prebuilt-cache:{year}:{region}"
     )
     if dataset_name is not None:
         evaluation_name = f"{evaluation_name}:{dataset_name}"

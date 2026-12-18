@@ -207,7 +207,7 @@ def validate_release(
         application_name=application_name,
         bundle_manifest_sha256=resolved.bundle_manifest_sha256,
         validated_at=datetime.now(UTC),
-        validation_invocation_id=f"stage12-validation-{uuid4()}",
+        validation_invocation_id=f"v2-worker-validation-{uuid4()}",
         country_validation_invocation_ids=invocation_ids,
         household_validation_invocation_ids=household_invocation_ids,
         cache=cache_release,

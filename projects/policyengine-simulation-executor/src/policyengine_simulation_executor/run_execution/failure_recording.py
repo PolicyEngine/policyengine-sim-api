@@ -86,7 +86,7 @@ def report_original_failure(
         "API v2 execution failed",
         error=error,
         runtime=runtime,
-        attributes={"stage12_failure_scope": failure_scope, **(attributes or {})},
+        attributes={"failure_scope": failure_scope, **(attributes or {})},
     )
 
 
@@ -112,7 +112,7 @@ def persist_failure_record[WriteResult](
             "API v2 failure record could not be persisted",
             error=persistence_error,
             runtime=runtime,
-            attributes={"stage12_failure_scope": failure_scope},
+            attributes={"failure_scope": failure_scope},
         )
         return None
 
@@ -125,7 +125,7 @@ def _emit_error(
     attributes: Mapping[str, object],
 ) -> None:
     if runtime is None:
-        failure_label = str(attributes.get("stage12_failure_scope"))
+        failure_label = str(attributes.get("failure_scope"))
         correlation_id = attributes.get("correlation_id")
         if correlation_id is not None:
             failure_label = f"{failure_label}; correlation_id={correlation_id}"

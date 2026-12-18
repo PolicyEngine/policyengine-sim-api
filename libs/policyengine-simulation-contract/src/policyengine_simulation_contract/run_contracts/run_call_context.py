@@ -87,12 +87,6 @@ class RunCallContext(StrictContractModel):
     version_manifest_sha256: Sha256Digest
     bundle_manifest_sha256: Sha256Digest
     artifact_prefix: Annotated[str, Field(min_length=1, max_length=2048)]
-    # Named API v1's Modal call for the comparison of API v1 results, which
-    # E7 · 1 deleted. Nothing reads it; E7 · 4 deletes it. Left out of the
-    # JSON when unset, so workers that no longer know it accept the call.
-    production_function_call_id: ContractText | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
     created_at: datetime
     retention_expires_at: datetime
     # A call names one of these three; the coordinator and the workers
@@ -112,16 +106,13 @@ class RunCallContext(StrictContractModel):
         return self
 
     @model_validator(mode="after")
-    def validate_report_run_is_direct(self) -> RunCallContext:
-        """Reject a call naming both a run and an API v1 Modal call.
+    def validate_one_named_record(self) -> RunCallContext:
+        """Require a call to name at most one record.
 
         A call names at most one of a report run, for its coordinator, a
         simulation run, for a worker, and a cliff result, for a worker
         calculating a run's cliffs.
         """
-        if self.records_runs and self.production_function_call_id:
-            msg = "a run compared with a production function call has no report run"
-            raise ValueError(msg)
         if len(self._named_records()) > 1:
             msg = (
                 "a call names one of a report run, a simulation run and a "

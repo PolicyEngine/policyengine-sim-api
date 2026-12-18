@@ -70,7 +70,7 @@ def test_single_worker_exposes_only_a_bounded_failure() -> None:
     error_code, error_summary = _recorded_failure(report_runs)
     assert error_code == "simulation_execution_failed"
     assert summary_failure_cause(error_summary) == (
-        "RuntimeError in stage12_calculation (baseline): "
+        "RuntimeError in v2_economy_calculation (baseline): "
         "country package calculation failed"
     )
 
@@ -88,7 +88,7 @@ def test_single_worker_persists_and_records_a_redacted_cause() -> None:
 
     _error_code, error_summary = _recorded_failure(report_runs)
     assert summary_failure_cause(error_summary) == (
-        "RuntimeError in stage12_calculation (baseline): "
+        "RuntimeError in v2_economy_calculation (baseline): "
         "could not reach postgresql://[REDACTED]@db.example/postgres"
     )
     assert "database-secret" not in error_summary
@@ -113,7 +113,8 @@ def test_single_worker_names_the_failing_artifact_write_stage() -> None:
 
     _error_code, error_summary = _recorded_failure(report_runs)
     assert summary_failure_cause(error_summary) == (
-        "OSError in stage12_simulation_artifact_write (baseline): bucket write rejected"
+        "OSError in v2_economy_simulation_artifact_write (baseline): "
+        "bucket write rejected"
     )
 
 
@@ -211,14 +212,14 @@ def test_single_worker_reports_failure_before_an_unwritable_failure_record() -> 
     assert reported_error is calculation_error
     failure_summary = failure_write[1].removeprefix("simulation_execution_failed: ")
     assert attributes == {
-        "stage12_failure_scope": "simulation_execution",
+        "failure_scope": "simulation_execution",
         "simulation_role": "baseline",
         "simulation_run_id": str(BASELINE_RUN_ID),
         "correlation_id": summary_correlation_id(failure_summary),
     }
     assert failure_write[0] == "failure_write"
     assert summary_failure_cause(failure_summary) == (
-        "ValueError in stage12_calculation (baseline): "
+        "ValueError in v2_economy_calculation (baseline): "
         "country column missing from household data"
     )
     assert persistence_report[0] == "telemetry"

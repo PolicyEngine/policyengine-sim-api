@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 from policyengine_simulation_observability.stages import Stage
 
 from .failure_recording import report_original_failure
-from .failures import FailureDetail, Stage12ExecutionError, cancellation
+from .failures import FailureDetail, RunExecutionError, cancellation
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -110,7 +110,7 @@ def wait_for_children(
 
     A child's failure, or the shared wait window closing, hands the
     unfinished children to the coordinator's ``cancel_children`` and raises
-    Stage12ExecutionError.
+    RunExecutionError.
     """
     with coordination.span(Stage.V2_CHILD_WAIT):
         _observe_children(coordination, calls, descriptors)
@@ -147,7 +147,7 @@ def _observe_children(
                 coordination.cancel_children(
                     pending - {role}, cancellation(f"the {role} simulation failed")
                 )
-                raise Stage12ExecutionError(detail) from None
+                raise RunExecutionError(detail) from None
             if descriptor is None:
                 # The coordinator now waits on another call for this child.
                 continue
@@ -169,7 +169,7 @@ def _observe_children(
                     "starting."
                 ),
             )
-            wait_timeout = Stage12ExecutionError(detail)
+            wait_timeout = RunExecutionError(detail)
             report_original_failure(
                 wait_timeout,
                 runtime=coordination.runtime,

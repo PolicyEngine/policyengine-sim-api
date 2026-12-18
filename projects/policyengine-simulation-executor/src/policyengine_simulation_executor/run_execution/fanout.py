@@ -19,7 +19,7 @@ from policyengine_simulation_observability.stages import (
 from policyengine_simulation_executor.simulation_runtime import _country_module
 
 from .failure_recording import FailureSite, report_failure
-from .failures import Stage12CancellationError, Stage12ExecutionError
+from .failures import RunCancelledError, RunExecutionError
 from .partition import segment_region_groups_for_model
 from .segmentation import build_segment_inputs, merge_segment_results
 from .worker_lookup import deployed_worker
@@ -120,8 +120,8 @@ class SegmentRunner:
         """Start every segment, wait for all of them, and merge their results.
 
         A segment whose result cannot be read twice in a row raises
-        ``Stage12ExecutionError``, and a requested cancellation raises
-        ``Stage12CancellationError``. Either way, every started segment is
+        ``RunExecutionError``, and a requested cancellation raises
+        ``RunCancelledError``. Either way, every started segment is
         cancelled first. So it is when Modal pre-empts or cancels this worker,
         which it signals with a ``BaseException`` that is not an ``Exception``
         and which is then re-raised: Modal does not cancel spawned calls.
@@ -129,8 +129,8 @@ class SegmentRunner:
         groups = self._groups()
         segments = build_segment_inputs(self.simulation, groups=groups)
         self.runtime.set_context(
-            stage12_execution="segmented",
-            stage12_segment_count=len(segments),
+            national_execution="segmented",
+            segmented_group_count=len(segments),
         )
         handles: list[tuple[int, Any]] = []
         try:
@@ -212,11 +212,11 @@ class SegmentRunner:
                         runtime=self.runtime,
                     )
                     self._cancel_all(handles)
-                    raise Stage12ExecutionError(detail) from None
+                    raise RunExecutionError(detail) from None
                 pending.discard(index)
                 poll_errors.pop(index, None)
                 progress_made = True
-            self.runtime.set_context(stage12_segment_poll_count=poll_count)
+            self.runtime.set_context(segment_poll_count=poll_count)
             if pending and not progress_made:
                 self._wait_with_cancellation(current_sleep, handles)
                 current_sleep = _next_backoff(
@@ -259,7 +259,7 @@ class SegmentRunner:
             return
         self._cancel_all(handles)
         msg = "API v2 simulation was cancelled"
-        raise Stage12CancellationError(msg)
+        raise RunCancelledError(msg)
 
     @staticmethod
     def _cancel_all(handles: list[tuple[int, Any]]) -> None:

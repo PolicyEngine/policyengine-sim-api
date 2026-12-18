@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from policyengine.bundle import get_current_bundle
 from policyengine_simulation_executor.installed_bundle import (
-    Stage12BundleError,
+    InstalledBundleError,
     assert_expected_bundle_values,
     bundle_digest,
     normalize_installed_bundle,
@@ -88,7 +88,7 @@ def test_missing_or_internally_inconsistent_bundle_values_fail_closed(mutate) ->
     bundle = _bundle()
     mutate(bundle)
 
-    with pytest.raises(Stage12BundleError):
+    with pytest.raises(InstalledBundleError):
         normalize_installed_bundle(bundle)
 
 
@@ -104,12 +104,12 @@ def test_external_values_are_assertions_and_cannot_override_the_bundle() -> None
             "countries.us.default_dataset": us.default_dataset,
         },
     )
-    with pytest.raises(Stage12BundleError, match="does not match"):
+    with pytest.raises(InstalledBundleError, match="does not match"):
         assert_expected_bundle_values(
             bundle,
             {"countries.us.country_package_version": "operator-selected"},
         )
-    with pytest.raises(Stage12BundleError, match="Unknown"):
+    with pytest.raises(InstalledBundleError, match="Unknown"):
         assert_expected_bundle_values(bundle, {"operator.dataset": us.default_dataset})
 
 
@@ -131,7 +131,8 @@ def test_only_bundle_schema_version_2_is_supported(schema_version) -> None:
     bundle = {**_bundle(), "schema_version": schema_version}
 
     with pytest.raises(
-        Stage12BundleError, match=r"^PolicyEngine\.py bundle schema_version must be 2$"
+        InstalledBundleError,
+        match=r"^PolicyEngine\.py bundle schema_version must be 2$",
     ):
         normalize_installed_bundle(bundle)
 

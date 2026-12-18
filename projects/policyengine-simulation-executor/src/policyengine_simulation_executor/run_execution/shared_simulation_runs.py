@@ -46,7 +46,7 @@ from policyengine_simulation_persistence.worker_stores import RunStatus
 
 from .failures import (
     FailureDetail,
-    Stage12ExecutionError,
+    RunExecutionError,
     failure_detail_from_record,
 )
 from .report_run_recording import run_failure_detail
@@ -94,7 +94,7 @@ class WaitedRunUnstarted:
     """A waited-for run is pending with no call: no worker holds it."""
 
 
-class WaitedRunFailedError(Stage12ExecutionError):
+class WaitedRunFailedError(RunExecutionError):
     """A waited-for run failed; ``detail`` is the failure it recorded."""
 
 

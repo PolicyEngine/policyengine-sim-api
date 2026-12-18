@@ -105,14 +105,14 @@ def test_refused_connections_are_retried_with_growing_bounded_delays() -> None:
     assert clock.sleeps == [1.0, 2.0]
     assert [record["attributes"] for record in runtime.records] == [
         {
-            "stage12_database_operation": "create_or_resolve_simulation",
-            "stage12_database_failed_attempt": 1,
-            "stage12_database_retry_delay_seconds": 1.0,
+            "database_operation": "create_or_resolve_simulation",
+            "database_failed_attempt": 1,
+            "database_retry_delay_seconds": 1.0,
         },
         {
-            "stage12_database_operation": "create_or_resolve_simulation",
-            "stage12_database_failed_attempt": 2,
-            "stage12_database_retry_delay_seconds": 2.0,
+            "database_operation": "create_or_resolve_simulation",
+            "database_failed_attempt": 2,
+            "database_retry_delay_seconds": 2.0,
         },
     ]
     assert all(record["severity"] == "WARNING" for record in runtime.records)

@@ -1,9 +1,10 @@
 """Pins of how the v2 report app's US worker looks its cache files up at run time.
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
-6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``. Two
-lookups are pinned, each through the worker function that uses it, so the
-pins hold however the lookup is implemented:
+6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, apart from
+the dated changes listed below. Two lookups are pinned, each through the
+worker function that uses it, so the pins hold however the lookup is
+implemented:
 
 * which runs ``build_cached_simulation`` gives a fixed cache identity (a
   ``CachedSimulation``, whose saved file the worker image may hold)
@@ -18,6 +19,10 @@ pins hold however the lookup is implemented:
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.
+
+On 2026-12-16 (task E7 · 4) the baseline key's schema took the name
+``baseline-1``, which is hashed into each key, so every fixed identity
+changed; which runs get one is unchanged.
 """
 
 from __future__ import annotations
@@ -194,7 +199,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca"))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-5418772c2bf6c0c1"
+        assert built.arguments["id"] == "baseline-1-9927c510f8afbd17"
 
     def test_a_single_state_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -202,7 +207,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca", year=2028))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-12a85c87fcbc54fd"
+        assert built.arguments["id"] == "baseline-1-947cef2be7d40fad"
 
     def test_a_state_group_outside_the_partition_gets_a_fixed_identity(
         self, recorded_build
@@ -210,7 +215,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(["state/ca", "state/ny"]))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-c0445de8790068d7"
+        assert built.arguments["id"] == "baseline-1-e494c1cb678a63d9"
 
     def test_a_planned_group_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -218,7 +223,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(list(US_REGION_GROUPS[0]), year=2028))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-10b3e998a57c0266"
+        assert built.arguments["id"] == "baseline-1-0045e0392cd97a39"
 
     @pytest.mark.parametrize(
         "run",

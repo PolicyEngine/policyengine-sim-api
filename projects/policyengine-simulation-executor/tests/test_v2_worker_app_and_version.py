@@ -23,12 +23,11 @@ from policyengine_simulation_contract.simulation_worker_classes import (
 from policyengine_simulation_executor import run_execution
 
 WORKER_RESULT = {"ok": True}
-# Each worker with the service name its records carry today; existing queries
-# select the workers' records by these names.
+# Each worker with the service name its records carry.
 WORKER_SERVICE_NAMES = {
-    "run_single_simulation_us": "policyengine-stage12-us-worker",
-    "run_single_simulation_uk": "policyengine-stage12-uk-worker",
-    "run_single_simulation_segment_us": "policyengine-stage12-us-segment-worker",
+    "run_single_simulation_us": "policyengine-v2-economy-us-worker",
+    "run_single_simulation_uk": "policyengine-v2-economy-uk-worker",
+    "run_single_simulation_segment_us": "policyengine-v2-economy-us-segment-worker",
 }
 
 
@@ -119,7 +118,7 @@ def test_each_v2_worker_call_names_its_app_and_py_version(
     [identity] = runtime_identities
     # The .py version installed in the worker's image, which serves the call.
     assert identity["service_version"] == importlib.metadata.version("policyengine")
-    # The service name stays the worker's, as existing queries expect.
+    # The service name is the worker's own.
     assert identity["service_name"] == WORKER_SERVICE_NAMES[method_name]
     [attributes] = runtime.operation_attributes
     assert attributes["modal_app_name"] == v2_app.APP_NAME

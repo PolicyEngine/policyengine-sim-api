@@ -69,8 +69,8 @@ def test_default_calculator_receives_the_runtime_and_times_itself(monkeypatch):
     assert isinstance(received_progress, StageProgress)
     assert received_progress.process_role == "baseline"
     assert runtime.spans == [
-        "stage12_input_write",
-        "stage12_simulation_artifact_write",
+        "v2_economy_input_write",
+        "v2_economy_simulation_artifact_write",
     ]
 
 
@@ -86,7 +86,7 @@ def test_injected_calculator_is_timed_by_the_worker():
 
     assert calls == [SimulationRole.BASELINE]
     assert runtime.spans == [
-        "stage12_input_write",
-        "stage12_calculation",
-        "stage12_simulation_artifact_write",
+        "v2_economy_input_write",
+        "v2_economy_calculation",
+        "v2_economy_simulation_artifact_write",
     ]

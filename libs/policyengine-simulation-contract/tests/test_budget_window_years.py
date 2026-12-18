@@ -115,7 +115,7 @@ def _first_year() -> tuple[ReportExecutionInput, RunCallContext]:
 def test_the_artifact_prefix_names_the_environment_month_and_run() -> None:
     assert report_run_artifact_prefix(
         "production", LATER_CREATED_AT, LATER_YEAR_RUNS.report_run_id
-    ) == (f"stage-12-runs/production/2026/12/{LATER_YEAR_RUNS.report_run_id}")
+    ) == (f"run-inputs/production/2026/12/{LATER_YEAR_RUNS.report_run_id}")
 
 
 @pytest.mark.parametrize("environment", ["", "staging/other", "../production"])

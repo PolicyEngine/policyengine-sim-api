@@ -42,7 +42,7 @@ def test_precompute_app_declares_independent_worker_resources(monkeypatch) -> No
     # One cached load and one fresh calculation per baseline level.
     assert functions["verify_determinism"]["memory"] == 32768
     assert functions["verify_determinism"]["timeout"] == 7200
-    assert module.app.name == "policyengine-stage12-cache-precompute"
+    assert module.app.name == "policyengine-v2-prebuilt-cache"
 
 
 def test_the_determinism_check_passes_every_probe_to_the_comparison(
@@ -119,7 +119,7 @@ def test_precompute_app_mounts_only_the_read_only_hugging_face_secret(
         "args": ("pe-uk-private-hf-read-token",),
         "kwargs": {"required_keys": ["HUGGING_FACE_TOKEN"]},
     }
-    gcp_secret = {"args": ("stage12-evaluation-gcp-credentials",), "kwargs": {}}
+    gcp_secret = {"args": ("policyengine-v2-worker-gcp-credentials",), "kwargs": {}}
 
     assert module.hf_secret == read_only_secret
     bundle_install = next(

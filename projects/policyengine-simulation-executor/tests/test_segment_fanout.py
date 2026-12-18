@@ -11,11 +11,11 @@ import pandas as pd
 import pytest
 from policyengine_simulation_contract.run_contracts import SimulationRole
 from policyengine_simulation_executor.run_execution import (
+    RunCancelledError,
+    RunExecutionError,
     SegmentRunner,
     SegmentRunnerSeams,
     SimulationCalculation,
-    Stage12CancellationError,
-    Stage12ExecutionError,
     build_segment_inputs,
     calculate_segment,
 )
@@ -176,7 +176,7 @@ def test_segments_are_started_through_the_segment_worker_class() -> None:
     lookups: list[tuple[str, str, str]] = []
     runner = SegmentRunner(
         simulation,
-        app_name="stage12-app",
+        app_name="v2-app",
         runtime=cast("ObservabilityRuntime", FakeRuntime()),
         seams=SegmentRunnerSeams(
             modal_module=_segment_worker_lookup(function, lookups),
@@ -187,7 +187,7 @@ def test_segments_are_started_through_the_segment_worker_class() -> None:
 
     runner.run()
 
-    assert lookups == [("class", "stage12-app", "SimulationSegmentWorkerUS")]
+    assert lookups == [("class", "v2-app", "SimulationSegmentWorkerUS")]
     assert len(function.spawns) == len(US_REGION_GROUPS)
 
 
@@ -201,7 +201,7 @@ def test_segments_fail_to_start_when_the_app_has_no_segment_class() -> None:
     with pytest.raises(ClassNotDeployedError):
         SegmentRunner(
             simulation,
-            app_name="stage12-app",
+            app_name="v2-app",
             runtime=cast("ObservabilityRuntime", FakeRuntime()),
             seams=SegmentRunnerSeams(
                 modal_module=_segment_worker_lookup(
@@ -212,7 +212,7 @@ def test_segments_fail_to_start_when_the_app_has_no_segment_class() -> None:
             ),
         ).run()
 
-    assert lookups == [("class", "stage12-app", "SimulationSegmentWorkerUS")]
+    assert lookups == [("class", "v2-app", "SimulationSegmentWorkerUS")]
     assert function.spawns == []
 
 
@@ -228,7 +228,7 @@ def _runner(
     sleeps: list[float] = []
     runner = SegmentRunner(
         simulation,
-        app_name="stage12-app",
+        app_name="v2-app",
         runtime=cast("ObservabilityRuntime", span_runtime),
         seams=SegmentRunnerSeams(
             modal_module=_segment_worker_lookup(function),
@@ -270,7 +270,11 @@ def test_starts_twenty_segments_and_merges_them_in_partition_order() -> None:
     assert all(context is not None for _, context in function.spawns)
     assert all(call.get_timeouts == [0] for call in function.calls)
     assert result.frames["household"]["household_id"].tolist() == list(range(20))
-    assert runtime.context["stage12_segment_count"] == 20
+    # The same names the older workers log a segmented national run under.
+    assert runtime.context["national_execution"] == "segmented"
+    assert runtime.context["segmented_group_count"] == 20
+    # Every call was ready the first time it was checked.
+    assert runtime.context["segment_poll_count"] == 20
     assert sleeps == []
 
 
@@ -300,7 +304,7 @@ def test_second_poll_error_cancels_all_started_segments() -> None:
         errors={0: [ConnectionError("first"), RuntimeError("second")]}
     )
 
-    with pytest.raises(Stage12ExecutionError) as error:
+    with pytest.raises(RunExecutionError) as error:
         runner.run()
 
     assert len(function.calls) == 20
@@ -367,7 +371,7 @@ def test_persisted_parent_cancellation_cancels_all_segments() -> None:
     checks = iter([False, False, True])
     runner.cancellation_requested = lambda: next(checks, True)
 
-    with pytest.raises(Stage12CancellationError):
+    with pytest.raises(RunCancelledError):
         runner.run()
 
     assert sleeps == [0.5]
@@ -417,7 +421,7 @@ def test_poll_error_is_raised_from_the_real_wait_span(
         runtime=real_observability_runtime,
     )
 
-    with pytest.raises(Stage12ExecutionError) as error:
+    with pytest.raises(RunExecutionError) as error:
         runner.run()
 
     assert error.value.detail.error_code == "segment_execution_failed"
@@ -468,7 +472,7 @@ def test_segments_are_started_naming_the_simulation_run_of_their_worker(
 
     runner = SegmentRunner(
         simulation,
-        app_name="stage12-app",
+        app_name="v2-app",
         runtime=cast("ObservabilityRuntime", FakeRuntime()),
         simulation_run_id=simulation_run_id,
         seams=SegmentRunnerSeams(

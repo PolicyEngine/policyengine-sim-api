@@ -38,9 +38,9 @@ US segment worker, each a class method) also says which
 deployment served it, as the versioned app's workers do: its operation's
 `modal_app_name` names the v2 app, and its records' `service.version` is the
 bundle's policyengine.py version. Its `service.name` stays the worker's, such
-as `policyengine-stage12-us-worker`. A v2 coordinator's call names its app and
+as `policyengine-v2-economy-us-worker`. A v2 coordinator's call names its app and
 .py version the same way, under the service name
-`policyengine-stage12-coordinator`, and its operation also names the report it
+`policyengine-v2-economy-coordinator`, and its operation also names the report it
 runs (see "API v2 coordinator report fields" below). The v2 household
 functions' records still carry the observability package's fallback version.
 
@@ -149,24 +149,24 @@ operations:
 
 | Stage | Work measured |
 |---|---|
-| `stage12_coordinator_preparation` | For a report run, planning and the check of reused outputs, after its workers start (below) |
-| `stage12_output_planning` | The complete coordinator interval that builds the shared output plan |
-| `stage12_country_model_load` | Loading the country model and its Python modules |
-| `stage12_output_configuration` | Creating planning simulations and configuring requested output groups |
-| `stage12_output_variable_resolution` | Resolving entity variables and constructing the output schema |
-| `stage12_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the coordinator's own copy of the child input, which checks the worker's output |
+| `v2_economy_coordinator_preparation` | For a report run, planning and the check of reused outputs, after its workers start (below) |
+| `v2_economy_output_planning` | The complete coordinator interval that builds the shared output plan |
+| `v2_economy_country_model_load` | Loading the country model and its Python modules |
+| `v2_economy_output_configuration` | Creating planning simulations and configuring requested output groups |
+| `v2_economy_output_variable_resolution` | Resolving entity variables and constructing the output schema |
+| `v2_economy_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the coordinator's own copy of the child input, which checks the worker's output |
 
-`stage12_child_input_planning` runs once for each simulation and includes a
+`v2_economy_child_input_planning` runs once for each simulation and includes a
 `simulation_role` attribute. A report run's coordinator resolves each
 child's stored plan, and that resolution records its own
-`stage12_country_model_load`, `stage12_output_configuration` and
-`stage12_output_variable_resolution` operations inside it. The other planning
+`v2_economy_country_model_load`, `v2_economy_output_configuration` and
+`v2_economy_output_variable_resolution` operations inside it. The other planning
 operations include the `country` attribute.
 
 A report run's coordinator starts its workers before these operations: it
-reads its simulation runs and records a `stage12_child_dispatch` span for
+reads its simulation runs and records a `v2_economy_child_dispatch` span for
 each worker it starts, and only then enters
-`stage12_coordinator_preparation`, which covers the planning operations and
+`v2_economy_coordinator_preparation`, which covers the planning operations and
 the check of each reused simulation run's output. Its workers are given
 their simulations without an output plan and plan them themselves.
 
@@ -287,7 +287,7 @@ values API v1's `run_simulation` records use
   `execution_mode: authoritative`, a value kept for log queries written while
   the deleted comparison path also sent calls. Household report runs
   also name `database_table = report_runs`. Select API v2 report runs by the operation
-  name `stage12_coordinator_execution` together with
+  name `v2_economy_coordinator_execution` together with
   `database_table = report_runs`, not by `execution_mode`.
 - **More than one record per report run:** a call that finds its report run
   already held by another call, or already finished, returns `deduplicated`
@@ -341,8 +341,8 @@ Two attributes are set on the operation of each call of:
   `SimulationWorkerUK.run_single_simulation_uk` and
   `SimulationSegmentWorkerUS.run_single_simulation_segment_us` methods), in
   `src/modal/v2_app.py`. Their records come from the services
-  `policyengine-stage12-us-worker`, `policyengine-stage12-uk-worker` and
-  `policyengine-stage12-us-segment-worker`;
+  `policyengine-v2-economy-us-worker`, `policyengine-v2-economy-uk-worker` and
+  `policyengine-v2-economy-us-segment-worker`;
 - the v2 app's household calculations (the
   `HouseholdWorkerUS.calculate_household_us` and
   `HouseholdWorkerUK.calculate_household_uk` methods), in

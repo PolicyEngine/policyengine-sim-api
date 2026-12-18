@@ -85,7 +85,7 @@ def test_default_output_plan_resolver_measures_its_own_stages(monkeypatch):
         invoker.executor.shutdown(wait=True)
 
     assert resolved == [REPORT_RUN_ID]
-    assert ("operation", "stage12_output_planning", {"probe": 1}) in runtime.events
+    assert ("operation", "v2_economy_output_planning", {"probe": 1}) in runtime.events
 
 
 def test_successful_coordination_records_every_stage_and_state():
@@ -120,18 +120,22 @@ def test_successful_coordination_records_every_stage_and_state():
     # The workers start before the coordinator plans the report, and no
     # stage writes a file of the report's own.
     assert runtime.events == [
-        ("span", "stage12_coordinator_claim", {}),
-        ("span", "stage12_child_dispatch", {"simulation_role": "baseline"}),
+        ("span", "v2_economy_coordinator_claim", {}),
+        ("span", "v2_economy_child_dispatch", {"simulation_role": "baseline"}),
         ("capture_context", "", {}),
-        ("span", "stage12_child_dispatch", {"simulation_role": "reform"}),
+        ("span", "v2_economy_child_dispatch", {"simulation_role": "reform"}),
         ("capture_context", "", {}),
-        ("operation", "stage12_coordinator_preparation", {}),
-        ("operation", "stage12_output_planning", {"country": "us"}),
-        ("operation", "stage12_child_input_planning", {"simulation_role": "baseline"}),
-        ("operation", "stage12_child_input_planning", {"simulation_role": "reform"}),
-        ("span", "stage12_child_wait", {}),
-        ("span", "stage12_artifact_read", {}),
-        ("span", "stage12_aggregation", {}),
+        ("operation", "v2_economy_coordinator_preparation", {}),
+        ("operation", "v2_economy_output_planning", {"country": "us"}),
+        (
+            "operation",
+            "v2_economy_child_input_planning",
+            {"simulation_role": "baseline"},
+        ),
+        ("operation", "v2_economy_child_input_planning", {"simulation_role": "reform"}),
+        ("span", "v2_economy_child_wait", {}),
+        ("span", "v2_economy_artifact_read", {}),
+        ("span", "v2_economy_aggregation", {}),
     ]
     assert result == {"report_run_id": str(REPORT_RUN_ID), "status": "succeeded"}
     assert report_runs.report_runs[REPORT_RUN_ID].status is RunStatus.SUCCEEDED

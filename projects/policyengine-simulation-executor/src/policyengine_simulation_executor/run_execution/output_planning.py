@@ -128,7 +128,7 @@ def _planning_simulation(
     dataset.
     """
     return Simulation.model_construct(
-        id=f"stage12-output-plan-{simulation.role.value}",
+        id=f"output-plan-{simulation.role.value}",
         policy=dict(simulation.policy),
         dynamic=None,
         dataset=None,

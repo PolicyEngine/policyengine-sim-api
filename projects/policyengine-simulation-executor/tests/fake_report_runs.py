@@ -48,7 +48,7 @@ SIMULATION_RUN_IDS = {
     SimulationRole.REFORM: REFORM_RUN_ID,
 }
 # Where a detailed-save call's planned inputs go in the artifact bucket.
-REPORT_RUN_PREFIX = f"stage-12-runs/staging/2026/09/{REPORT_RUN_ID}"
+REPORT_RUN_PREFIX = f"run-inputs/staging/2026/09/{REPORT_RUN_ID}"
 ACTIVE = (RunStatus.PENDING, RunStatus.RUNNING)
 # What the shared report's simulations calculate, which its simulation runs
 # record: its year and bundle versions, and one catalog dataset and region.

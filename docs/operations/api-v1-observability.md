@@ -62,6 +62,27 @@ produce 40 region-group invocations with one `observability_id`, two
 records. The region-group index and cache outcome distinguish their structured
 logs.
 
+## API v2 economy reports
+
+API v2 economy reports run in the versioned v2 Modal application. Each
+function logs under its own service name and role, and its whole call is one
+operation; the steps inside it are operations whose names start with
+`v2_economy_`, listed in `RUN_STAGE_REGISTRY`. Every call's operation records
+`runner_name` `v2`.
+
+| Function | Service name | Service role | Operation |
+| --- | --- | --- | --- |
+| Report coordinator | `policyengine-v2-economy-coordinator` | `v2_economy_coordinator` | `v2_economy_coordinator_execution` |
+| US simulation worker | `policyengine-v2-economy-us-worker` | `v2_economy_simulation_worker` | `v2_economy_simulation_execution` |
+| UK simulation worker | `policyengine-v2-economy-uk-worker` | `v2_economy_simulation_worker` | `v2_economy_simulation_execution` |
+| US region-group worker | `policyengine-v2-economy-us-segment-worker` | `v2_economy_segment_worker` | `v2_economy_segment_execution` |
+
+A US national simulation calculated in region groups records
+`national_execution` `segmented`, the number of groups as
+`segmented_group_count` and its status checks as `segment_poll_count`.
+Workers of .py versions deployed before these names keep logging under their
+earlier names until they are removed.
+
 ## Query model
 
 Use `observability_id` to select logs and spans for one calculation or report.

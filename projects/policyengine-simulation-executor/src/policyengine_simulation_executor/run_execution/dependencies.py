@@ -87,7 +87,7 @@ SIMULATION_OUTPUT_BUCKET_ENV = "V2_SIMULATION_OUTPUT_BUCKET"
 
 
 def artifact_store() -> RunFileStore:
-    """Build the store for ``STAGE12_ARTIFACT_BUCKET``; ValueError if it is unset.
+    """Build the store for ``V2_RUN_INPUT_BUCKET``; ValueError if it is unset.
 
     The store names each artifact's digest in its key, and keeps simulation
     output files in ``V2_SIMULATION_OUTPUT_BUCKET``, where nothing is
@@ -99,6 +99,6 @@ def artifact_store() -> RunFileStore:
         msg = f"an API v2 call requires {SIMULATION_OUTPUT_BUCKET_ENV}"
         raise ValueError(msg)
     return RunFileStore(
-        os.environ.get("STAGE12_ARTIFACT_BUCKET", ""),
+        os.environ.get("V2_RUN_INPUT_BUCKET", ""),
         simulation_outputs=SimulationOutputBucket(output_bucket),
     )

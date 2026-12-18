@@ -12,7 +12,7 @@ from policyengine_simulation_executor.run_execution import failure_causes
 from policyengine_simulation_executor.run_execution.failure_causes import (
     MAX_FAILURE_SUMMARY_LENGTH,
     MAX_REDACTED_MESSAGE_LENGTH,
-    Stage12FailureCause,
+    RunFailureCause,
     StageProgress,
     StageTracking,
     failure_summary,
@@ -73,35 +73,35 @@ def test_summary_names_type_stage_role_and_message() -> None:
 
     with (
         pytest.raises(ValueError, match=msg) as caught,
-        progress.stage("stage12_calculation"),
+        progress.stage("v2_economy_calculation"),
     ):
         raise ValueError(msg)
 
     assert failure_summary(caught.value, progress=progress) == (
-        "ValueError in stage12_calculation (reform): "
+        "ValueError in v2_economy_calculation (reform): "
         "Variable 'country' not found in household data"
     )
 
 
 def test_summary_names_the_last_finished_stage_for_a_failure_between_stages() -> None:
     progress = StageProgress(role="baseline")
-    with progress.stage("stage12_dataset_load"):
+    with progress.stage("v2_economy_dataset_load"):
         pass
 
     summary = failure_summary(KeyError("region"), progress=progress)
 
-    assert summary == "KeyError after stage12_dataset_load (baseline): 'region'"
+    assert summary == "KeyError after v2_economy_dataset_load (baseline): 'region'"
 
 
 def test_outer_stage_does_not_hide_the_finished_inner_stage() -> None:
     progress = StageProgress()
     with (
-        progress.stage("stage12_credential_setup"),
-        progress.stage("stage12_dataset_load"),
+        progress.stage("v2_economy_credential_setup"),
+        progress.stage("v2_economy_dataset_load"),
     ):
         pass
 
-    assert progress.stage_name == "stage12_dataset_load"
+    assert progress.stage_name == "v2_economy_dataset_load"
     assert progress.stage_finished
 
 
@@ -254,7 +254,7 @@ def test_url_password_containing_an_at_sign_is_redacted_whole() -> None:
 def test_secret_environment_value_in_an_assignment_is_redacted_once(
     monkeypatch,
 ) -> None:
-    monkeypatch.setenv("STAGE12_DATABASE_URL", DATABASE_URL)
+    monkeypatch.setenv("MODAL_WORKER_DATABASE_URL", DATABASE_URL)
 
     summary = failure_summary(RuntimeError(f"password={DATABASE_PASSWORD} rejected"))
 
@@ -279,14 +279,14 @@ def test_null_spm_provenance_validation_failure_is_specific() -> None:
     progress = StageProgress()
     with (
         pytest.raises(ValidationError) as caught,
-        progress.stage("stage12_aggregate_artifact_write"),
+        progress.stage("v2_economy_aggregate_artifact_write"),
     ):
         SPMComparisonProvenance.model_validate(None)
 
     summary = failure_summary(caught.value, progress=progress)
 
     assert summary == (
-        "ValidationError in stage12_aggregate_artifact_write: "
+        "ValidationError in v2_economy_aggregate_artifact_write: "
         "1 validation error for SPMComparisonProvenance: "
         "Input should be a valid dictionary or instance "
         "of SPMComparisonProvenance [model_type]"
@@ -307,19 +307,19 @@ def test_stringified_validation_input_values_are_redacted() -> None:
 
 def test_database_errors_report_the_driver_cause_without_parameters() -> None:
     error = OperationalError(
-        "INSERT INTO stage12_eval_reports (error_summary) VALUES (%(summary)s)",
+        "INSERT INTO report_runs (error_summary) VALUES (%(summary)s)",
         {"summary": "stored-value-that-must-not-leak"},
         DriverOperationalError(SESSION_LIMIT_MESSAGE),
     )
 
     summary = failure_summary(
-        error, progress=_progress_in("stage12_child_state_create")
+        error, progress=_progress_in("v2_economy_child_state_create")
     )
 
     assert "stored-value-that-must-not-leak" not in summary
     assert "Background on this error" not in summary
     assert summary == (
-        "OperationalError in stage12_child_state_create: "
+        "OperationalError in v2_economy_child_state_create: "
         f"DriverOperationalError: {SESSION_LIMIT_MESSAGE}"
     )
 
@@ -364,7 +364,7 @@ def test_constraint_violations_keep_the_cause_without_row_values(
     driver_message, expected_message
 ) -> None:
     error = IntegrityError(
-        "INSERT INTO stage12_eval_reports (evaluation_id) VALUES (%(id)s)",
+        "INSERT INTO report_runs (evaluation_id) VALUES (%(id)s)",
         {"id": "stored-identifier"},
         DriverIntegrityError(driver_message),
     )
@@ -457,7 +457,7 @@ def test_recorded_cause_is_redacted_and_keeps_the_original_stack() -> None:
     record_failure_cause(runtime, error, summary)
 
     [(recorded, handled)] = runtime.recorded_errors
-    assert isinstance(recorded, Stage12FailureCause)
+    assert isinstance(recorded, RunFailureCause)
     assert handled
     assert str(recorded) == summary
     assert DATABASE_PASSWORD not in str(recorded)
@@ -516,11 +516,11 @@ def test_tracked_stage_scopes_and_records_the_stage_with_its_role(
         tracking=StageTracking(V2_CANONICAL_REPORT_STAGES, progress, runtime),
         operation=operation,
     ):
-        assert progress.stage_name == "stage12_child_wait"
+        assert progress.stage_name == "v2_economy_child_wait"
         assert progress.stage_role == "reform"
         assert not progress.stage_finished
 
-    assert runtime.scopes == [(scope_kind, "stage12_child_wait", attributes)]
+    assert runtime.scopes == [(scope_kind, "v2_economy_child_wait", attributes)]
     assert progress.stage_finished
 
 
@@ -537,6 +537,6 @@ def test_tracked_stage_without_a_runtime_still_records_the_failing_stage() -> No
     ):
         raise RuntimeError(msg)
 
-    assert progress.stage_name == "stage12_child_wait"
+    assert progress.stage_name == "v2_economy_child_wait"
     assert progress.stage_role == "baseline"
     assert not progress.stage_finished

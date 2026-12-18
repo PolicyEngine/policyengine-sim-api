@@ -61,7 +61,7 @@ def test_unwritable_failure_record_is_logged_when_no_runtime_is_available(
 
 
 def test_written_failure_record_returns_what_the_write_returned() -> None:
-    worker_cause = "ValueError in stage12_calculation (baseline): country missing"
+    worker_cause = "ValueError in v2_economy_calculation (baseline): country missing"
 
     def keep_worker_cause() -> str:
         return worker_cause
@@ -77,7 +77,7 @@ def test_written_failure_record_returns_what_the_write_returned() -> None:
 
 def test_a_long_unexpected_failure_keeps_its_correlation_id() -> None:
     progress = StageProgress(role="baseline")
-    with progress.stage("stage12_calculation"):
+    with progress.stage("v2_economy_calculation"):
         pass
 
     detail = redacted_failure_detail(
@@ -91,5 +91,5 @@ def test_a_long_unexpected_failure_keeps_its_correlation_id() -> None:
     assert len(detail.error_summary) == ERROR_SUMMARY_MAX_LENGTH
     assert detail.error_summary.endswith(f"...{suffix}")
     assert detail.error_summary.startswith(
-        "RuntimeError after stage12_calculation (baseline): household data rejected"
+        "RuntimeError after v2_economy_calculation (baseline): household data rejected"
     )

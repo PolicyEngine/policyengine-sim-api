@@ -21,9 +21,7 @@ def _environment() -> dict[str, str]:
     return {
         "HUGGING_FACE_TOKEN": "test-token",
         "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-        "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
-        "STAGE12_ARTIFACT_BUCKET": "policyengine-stage12-staging",
-        "STAGE12_CACHE_BUCKET": "policyengine-stage12-cache-staging",
+        "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
         "V2_SIMULATION_OUTPUT_BUCKET": "policyengine-v2-staging-simulation-outputs",
     }
 
@@ -187,23 +185,20 @@ def test_us_validation_reports_the_verified_cache_release() -> None:
     [
         {
             "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-            "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
-            "STAGE12_ARTIFACT_BUCKET": "policyengine-stage12-staging",
+            "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
         },
         {
             "HUGGING_FACE_TOKEN": "test-token",
-            "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
-            "STAGE12_ARTIFACT_BUCKET": "policyengine-stage12-staging",
-        },
-        {
-            "HUGGING_FACE_TOKEN": "test-token",
-            "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-            "STAGE12_ARTIFACT_BUCKET": "policyengine-stage12-staging",
+            "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
         },
         {
             "HUGGING_FACE_TOKEN": "test-token",
             "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-            "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
+            "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
+        },
+        {
+            "HUGGING_FACE_TOKEN": "test-token",
+            "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
         },
     ],
 )
@@ -388,23 +383,13 @@ def test_validation_uses_the_process_environment_by_default(monkeypatch) -> None
 
     assert _validate(environment=None)["validated"] is True
 
-    monkeypatch.delenv("STAGE12_ARTIFACT_BUCKET")
+    monkeypatch.delenv("V2_RUN_INPUT_BUCKET")
     with pytest.raises(
         RuntimeError,
         match=r"^API v2 worker is missing required secret values: "
-        r"STAGE12_ARTIFACT_BUCKET$",
+        r"V2_RUN_INPUT_BUCKET$",
     ):
         _validate(environment=None)
-
-
-def test_validation_needs_no_comparison_database_login() -> None:
-    environment = {
-        name: value
-        for name, value in _environment().items()
-        if name != "STAGE12_DATABASE_URL"
-    }
-
-    assert _validate(environment=environment)["validated"] is True
 
 
 def test_validation_requires_the_simulation_output_bucket(monkeypatch) -> None:
@@ -422,6 +407,16 @@ def test_validation_requires_the_simulation_output_bucket(monkeypatch) -> None:
         r"V2_SIMULATION_OUTPUT_BUCKET$",
     ):
         _validate(environment=None)
+
+
+def test_validation_does_not_ask_for_the_prebuilt_cache_bucket(monkeypatch) -> None:
+    # The worker image holds the prepared files, so no worker reads that
+    # bucket while it runs, and the workers' Modal secret doesn't name it.
+    for name, value in _environment().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("V2_PREBUILT_CACHE_BUCKET", raising=False)
+
+    assert _validate(environment=None)["validated"] is True
 
 
 def test_digest_mismatch_is_checked_before_any_dataset_access() -> None:
@@ -490,8 +485,8 @@ def _installed_manifest(*, state_codes=("UT", "WY"), state_baselines=True):
         artifacts += [
             {
                 "type": "state_baseline",
-                "path": f"baselines/us/{year}-{state}/stage12-bl1-{year}-{state}.h5",
-                "filename": f"stage12-bl1-{year}-{state}.h5",
+                "path": f"baselines/us/{year}-{state}/baseline-1-{year}-{state}.h5",
+                "filename": f"baseline-1-{year}-{state}.h5",
                 "folder": f"prebuilt/us/acs/{state}",
                 "state_code": state,
                 "region": f"state/{state.lower()}",
@@ -505,7 +500,7 @@ def _installed_manifest(*, state_codes=("UT", "WY"), state_baselines=True):
         ]
     return CacheManifest.model_validate(
         {
-            "schema": "stage12-mf1",
+            "schema": "manifest-1",
             "country": "us",
             "years": list(years),
             "partition_sha256": "d" * 64,
@@ -708,7 +703,7 @@ def _installed_uk_cache(data_folder) -> str:
                     }
                 )
     manifest = {
-        "schema": "stage12-mf1",
+        "schema": "manifest-1",
         "country": "uk",
         "years": [2026, 2027, 2028],
         "partition_sha256": "d" * 64,
@@ -724,7 +719,7 @@ def _installed_uk_cache(data_folder) -> str:
         "artifacts": artifacts,
     }
     payload = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
-    (data_folder / ".stage12-cache-manifest.json").write_bytes(payload)
+    (data_folder / ".prebuilt-cache-manifest.json").write_bytes(payload)
     return sha256(payload).hexdigest()
 
 

@@ -27,10 +27,10 @@ from policyengine_simulation_executor.run_files import (
 )
 from run_execution_support import invocation_context, planned_simulation
 
-ARTIFACT_BUCKET = "policyengine-stage12-staging-artifacts"
+ARTIFACT_BUCKET = "policyengine-v2-staging-run-inputs"
 OUTPUT_BUCKET = "policyengine-v2-staging-simulation-outputs"
 SIMULATION_RUN_ID = UUID("00000000-0000-0000-0000-0000000000b1")
-PREFIX = "stage-12-runs/staging/2026/11/report-run"
+PREFIX = "run-inputs/staging/2026/11/report-run"
 LOCATION = SimulationRunOutputLocation(
     environment="staging", simulation_run_id=SIMULATION_RUN_ID
 )
@@ -213,7 +213,7 @@ def in_memory_buckets(monkeypatch) -> dict[str, InMemoryObjectStore]:
         return buckets.setdefault(bucket_name, InMemoryObjectStore())
 
     monkeypatch.setattr(run_files, "ArtifactStore", open_bucket)
-    monkeypatch.setenv("STAGE12_ARTIFACT_BUCKET", ARTIFACT_BUCKET)
+    monkeypatch.setenv("V2_RUN_INPUT_BUCKET", ARTIFACT_BUCKET)
     return buckets
 
 

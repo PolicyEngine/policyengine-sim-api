@@ -328,7 +328,7 @@ def calculate_simulation_frames(
                 model.ensure()
         cache_outcome = getattr(model, "cache_outcome", None)
         if runtime is not None and cache_outcome is not None:
-            runtime.set_context(stage12_cache_outcome=cache_outcome)
+            runtime.set_context(cache_outcome=cache_outcome)
         output_data = getattr(getattr(model, "output_dataset", None), "data", None)
         entity_data = getattr(output_data, "entity_data", None)
         if not isinstance(entity_data, Mapping):

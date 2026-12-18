@@ -13,8 +13,8 @@ from policyengine_simulation_executor.prebuilt_cache import precompute_planning
 from test_v2_app import _load
 
 WORKER_IMAGE_CACHES = (
-    ("us_worker_image", "us", "STAGE12_CACHE_MANIFEST_DIGEST"),
-    ("uk_worker_image", "uk", "STAGE12_UK_CACHE_MANIFEST_DIGEST"),
+    ("us_worker_image", "us", "PREBUILT_US_CACHE_MANIFEST_DIGEST"),
+    ("uk_worker_image", "uk", "PREBUILT_UK_CACHE_MANIFEST_DIGEST"),
 )
 
 

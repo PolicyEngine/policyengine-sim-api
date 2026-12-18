@@ -55,8 +55,7 @@ REQUIRED_SECRET_ALTERNATIVES = (
         "GCP_CREDENTIALS_JSON",
         "GOOGLE_APPLICATION_CREDENTIALS",
     ),
-    ("STAGE12_ARTIFACT_BUCKET",),
-    ("STAGE12_CACHE_BUCKET",),
+    ("V2_RUN_INPUT_BUCKET",),
     # A report run's workers keep their simulation output files there.
     (SIMULATION_OUTPUT_BUCKET_ENV,),
 )
@@ -227,7 +226,7 @@ def _check_installed_cache(
     UK-wide baselines, the national one and then the local-area one.
     """
     data_folder = Path(resolve_data_folder())
-    manifest_path = data_folder / ".stage12-cache-manifest.json"
+    manifest_path = data_folder / ".prebuilt-cache-manifest.json"
     payload = manifest_path.read_bytes()
     if sha256(payload).hexdigest() != expected_manifest_sha256:
         msg = "installed prebuilt cache manifest digest differs"

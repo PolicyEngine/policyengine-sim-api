@@ -42,7 +42,7 @@ class FailureDetail(BaseModel):
     segment_index: int | None = None
 
 
-class Stage12InputError(ValueError):
+class RunInputError(ValueError):
     """An input error whose code and message are safe to return to the caller."""
 
     def __init__(self, code: str, message: str) -> None:
@@ -52,7 +52,7 @@ class Stage12InputError(ValueError):
         super().__init__(message)
 
 
-class Stage12ExecutionError(RuntimeError):
+class RunExecutionError(RuntimeError):
     """Carry one safe failure between API v2 execution layers."""
 
     def __init__(self, detail: FailureDetail) -> None:
@@ -61,7 +61,7 @@ class Stage12ExecutionError(RuntimeError):
         super().__init__("API v2 execution failed")
 
 
-class Stage12CancellationError(RuntimeError):
+class RunCancelledError(RuntimeError):
     """Stop a simulation whose durable record was cancelled by its parent."""
 
 
@@ -126,9 +126,9 @@ def redacted_failure_detail(
     the error once with that ID so the summary leads back to it. The cause is
     shortened, never the ID, to fit the summary limit.
     """
-    if isinstance(error, Stage12ExecutionError):
+    if isinstance(error, RunExecutionError):
         return error.detail
-    if isinstance(error, Stage12InputError):
+    if isinstance(error, RunInputError):
         return _safe_detail(
             error_code=error.code,
             error_summary=error.message,
@@ -185,7 +185,7 @@ def _parse_period_date(parameter: str, period: str, part: str) -> date:
 
 def _raise_invalid_period(parameter: str, period: str) -> NoReturn:
     msg = "invalid_policy_period"
-    raise Stage12InputError(
+    raise RunInputError(
         msg,
         f"Policy parameter {parameter!r} has invalid effective period "
         f"{period!r}; expected YYYY-MM-DD or "

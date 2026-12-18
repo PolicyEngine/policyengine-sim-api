@@ -530,17 +530,17 @@ jobs:
 
       - name: Validate pre-provisioned API v2 deployment resources
         env:
-          STAGE12_ENVIRONMENT: ${{ inputs.deployment_environment }}
-          STAGE12_GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
-          STAGE12_ARTIFACT_BUCKET: ${{ vars.STAGE12_ARTIFACT_BUCKET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
+          DEPLOYMENT_ENVIRONMENT: ${{ inputs.deployment_environment }}
+          GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
+          V2_RUN_INPUT_BUCKET: ${{ vars.V2_RUN_INPUT_BUCKET }}
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
           V2_SIMULATION_OUTPUT_BUCKET: ${{ vars.V2_SIMULATION_OUTPUT_BUCKET }}
-          STAGE12_ENTRYPOINT_SERVICE_ACCOUNT: ${{ vars.SIMULATION_ENTRYPOINT_RUNTIME_SERVICE_ACCOUNT }}
-          STAGE12_DEPLOY_SERVICE_ACCOUNT: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_DEPLOY_SERVICE_ACCOUNT }}
-          STAGE12_MODAL_SERVICE_ACCOUNT: ${{ vars.STAGE12_MODAL_SERVICE_ACCOUNT }}
-          STAGE12_MODAL_TOKEN_ID_SECRET_NAME: ${{ vars.MODAL_TOKEN_ID_SECRET_NAME }}
-          STAGE12_MODAL_TOKEN_SECRET_SECRET_NAME: ${{ vars.MODAL_TOKEN_SECRET_SECRET_NAME }}
-          STAGE12_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.STAGE12_GCP_CREDENTIALS_SECRET_NAME }}
+          ENTRYPOINT_SERVICE_ACCOUNT: ${{ vars.SIMULATION_ENTRYPOINT_RUNTIME_SERVICE_ACCOUNT }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_DEPLOY_SERVICE_ACCOUNT }}
+          V2_WORKER_SERVICE_ACCOUNT: ${{ vars.V2_WORKER_SERVICE_ACCOUNT }}
+          MODAL_TOKEN_ID_SECRET_NAME: ${{ vars.MODAL_TOKEN_ID_SECRET_NAME }}
+          MODAL_TOKEN_SECRET_SECRET_NAME: ${{ vars.MODAL_TOKEN_SECRET_SECRET_NAME }}
+          V2_WORKER_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.V2_WORKER_GCP_CREDENTIALS_SECRET_NAME }}
         run: bash .github/scripts/validate-v2-worker-resources.sh
 
   deploy_v2_workers:
@@ -592,11 +592,10 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          STAGE12_ARTIFACT_BUCKET: ${{ vars.STAGE12_ARTIFACT_BUCKET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
+          V2_RUN_INPUT_BUCKET: ${{ vars.V2_RUN_INPUT_BUCKET }}
           V2_SIMULATION_OUTPUT_BUCKET: ${{ vars.V2_SIMULATION_OUTPUT_BUCKET }}
-          STAGE12_GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
-          STAGE12_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.STAGE12_GCP_CREDENTIALS_SECRET_NAME }}
+          GCP_PROJECT_ID: ${{ vars.SIMULATION_ENTRYPOINT_GCP_PROJECT_ID }}
+          V2_WORKER_GCP_CREDENTIALS_SECRET_NAME: ${{ vars.V2_WORKER_GCP_CREDENTIALS_SECRET_NAME }}
         run: ../../.github/scripts/sync-v2-worker-secrets.sh "${{ inputs.modal_environment }}"
 
       - name: Build the independent prebuilt cache
@@ -605,18 +604,18 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
         run: ../../.github/scripts/build-prebuilt-cache.sh "${{ inputs.modal_environment }}"
 
       # The UK cache has its own manifest and digest, which the UK worker
-      # image downloads and checks (STAGE12_UK_CACHE_MANIFEST_DIGEST).
+      # image downloads and checks (PREBUILT_UK_CACHE_MANIFEST_DIGEST).
       - name: Build the independent prebuilt UK cache
         id: prebuilt_cache_uk
         working-directory: projects/policyengine-simulation-executor
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
         run: ../../.github/scripts/build-prebuilt-cache.sh "${{ inputs.modal_environment }}" uk
 
       - name: Deploy the additional versioned v2 Modal application
@@ -625,13 +624,13 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
           MODAL_APP_NAME: ${{ steps.application.outputs.name }}
-          STAGE12_EXPECT_POLICYENGINE_VERSION: ${{ needs.prepare.outputs.policyengine_version }}
-          STAGE12_EXPECT_US_VERSION: ${{ needs.prepare.outputs.us_version }}
-          STAGE12_EXPECT_UK_VERSION: ${{ needs.prepare.outputs.uk_version }}
-          STAGE12_ARTIFACT_BUCKET: ${{ vars.STAGE12_ARTIFACT_BUCKET }}
-          STAGE12_CACHE_BUCKET: ${{ vars.STAGE12_CACHE_BUCKET }}
-          STAGE12_CACHE_MANIFEST_DIGEST: ${{ steps.prebuilt_cache.outputs.manifest_digest }}
-          STAGE12_UK_CACHE_MANIFEST_DIGEST: ${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}
+          EXPECTED_POLICYENGINE_VERSION: ${{ needs.prepare.outputs.policyengine_version }}
+          EXPECTED_US_VERSION: ${{ needs.prepare.outputs.us_version }}
+          EXPECTED_UK_VERSION: ${{ needs.prepare.outputs.uk_version }}
+          V2_RUN_INPUT_BUCKET: ${{ vars.V2_RUN_INPUT_BUCKET }}
+          V2_PREBUILT_CACHE_BUCKET: ${{ vars.V2_PREBUILT_CACHE_BUCKET }}
+          PREBUILT_US_CACHE_MANIFEST_DIGEST: ${{ steps.prebuilt_cache.outputs.manifest_digest }}
+          PREBUILT_UK_CACHE_MANIFEST_DIGEST: ${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}
           OBSERVABILITY_SERVICE_NAMESPACE: ${{ vars.OBSERVABILITY_SERVICE_NAMESPACE }}
           OBSERVABILITY_TRACE_PROJECT_ID: ${{ vars.OBSERVABILITY_TRACE_PROJECT_ID }}
           OBSERVABILITY_LOGGING_PROJECT_ID: ${{ vars.OBSERVABILITY_LOGGING_PROJECT_ID }}
@@ -671,7 +670,7 @@ jobs:
       - name: Retain worker validation for manifest publication
         uses: actions/upload-artifact@v7
         with:
-          name: stage12-worker-validation-${{ inputs.release_environment }}
+          name: v2-worker-validation-${{ inputs.release_environment }}
           path: ${{ steps.validation.outputs.file }}
           if-no-files-found: error
 
@@ -698,8 +697,8 @@ jobs:
       - name: Download validated worker result
         uses: actions/download-artifact@v8
         with:
-          name: stage12-worker-validation-${{ inputs.release_environment }}
-          path: ${{ runner.temp }}/stage12-worker-validation
+          name: v2-worker-validation-${{ inputs.release_environment }}
+          path: ${{ runner.temp }}/v2-worker-validation
 
       # Adds the release's worker before the checks and leaves the manifest's
       # default version alone, so API v2 reports keep reaching the previous
@@ -713,7 +712,7 @@ jobs:
         env:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
-        run: uv run --frozen python -m src.modal.utils.update_v2_version_manifest --environment "${{ inputs.modal_environment }}" --manifest-name simulation-api-v2-version-manifest --validation-file "${RUNNER_TEMP}/stage12-worker-validation/stage12-worker-validation.json" --keep-default
+        run: uv run --frozen python -m src.modal.utils.update_v2_version_manifest --environment "${{ inputs.modal_environment }}" --manifest-name simulation-api-v2-version-manifest --validation-file "${RUNNER_TEMP}/v2-worker-validation/v2-worker-validation.json" --keep-default
 
   v2_workers_ready:
     name: Require the v2 deployment to succeed
@@ -1171,8 +1170,8 @@ jobs:
         if: ${{ always() && steps.move.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
-          name: stage12-v2-default-plan-${{ inputs.release_environment }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/stage12-v2-default/plan.json
+          name: v2-default-plan-${{ inputs.release_environment }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/v2-default/plan.json
           if-no-files-found: ignore
           retention-days: 30
 

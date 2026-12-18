@@ -538,7 +538,7 @@ def test_a_v2_app_the_manifest_does_not_name_is_lowered():
         "policyengine-simulation-run-sweep",
         "policyengine-simulation-runtime-estimates",
         "policyengine-simulation-v2-image-smoke",
-        "policyengine-stage12-cache-precompute",
+        "policyengine-v2-prebuilt-cache",
         "policyengine-simulation-executor-smoke",
         "policyengine-simulation-v2-py",
         "policyengine-simulation-v2-py-6-20-4",

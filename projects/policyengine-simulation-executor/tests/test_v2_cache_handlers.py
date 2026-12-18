@@ -346,7 +346,7 @@ def test_every_manifest_entry_records_its_folder(published):
     assert ("state_dataset", _state_folder("CA")) in folders
     assert ("state_baseline", _state_folder("CA")) in folders
     assert all(item["folder"] for item in published.manifest["artifacts"])
-    assert published.manifest["schema"] == "stage12-mf1"
+    assert published.manifest["schema"] == "manifest-1"
 
 
 @pytest.fixture
@@ -354,7 +354,7 @@ def image(published, monkeypatch, tmp_path):
     """Give a test an image data folder and a download into it, as deployed."""
     data_folder = tmp_path / "data"
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(data_folder))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", BUNDLE_MANIFEST_SHA256)
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", BUNDLE_MANIFEST_SHA256)
     expected = {
         "years": [2026, 2027, 2025],
         "artifact_counts": {"dataset": 3, "baseline": 60},
@@ -363,7 +363,7 @@ def image(published, monkeypatch, tmp_path):
 
     def fetch(manifest: dict, expected_contents: dict = expected) -> None:
         monkeypatch.setenv(
-            "STAGE12_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
+            "PREBUILT_US_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
         )
         fetch_prebuilt_cache(
             BUCKET,
@@ -667,7 +667,7 @@ class TestDeployTimeCheck:
         with pytest.raises(RuntimeError, match="state dataset file is missing"):
             worker_validation._check_installed_cache(
                 sha256(
-                    (image.data_folder / ".stage12-cache-manifest.json").read_bytes()
+                    (image.data_folder / ".prebuilt-cache-manifest.json").read_bytes()
                 ).hexdigest()
             )
 

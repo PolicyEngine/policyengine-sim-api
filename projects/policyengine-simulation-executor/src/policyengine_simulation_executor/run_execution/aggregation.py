@@ -185,7 +185,7 @@ def _dataset_from_frames(
             data=USYearData(**fields),
             year=year,
             filepath=None,
-            name="stage12-comparison",
+            name="simulation-output",
             description="Retained API v2 output",
         )
     from policyengine.tax_benefit_models.uk.datasets import (
@@ -197,7 +197,7 @@ def _dataset_from_frames(
         data=UKYearData(**fields),
         year=year,
         filepath=None,
-        name="stage12-comparison",
+        name="simulation-output",
         description="Retained API v2 output",
     )
 

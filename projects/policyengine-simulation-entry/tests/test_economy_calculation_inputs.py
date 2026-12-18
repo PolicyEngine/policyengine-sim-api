@@ -168,7 +168,7 @@ def test_a_report_run_is_named_by_its_run_ids_with_no_evaluation_record() -> Non
     assert context.modal_application == worker.application_name
     assert context.simulation_callable == "run_single_simulation_us"
     assert context.version_manifest_sha256 == worker.version_manifest_sha256
-    assert context.artifact_prefix == f"stage-12-runs/staging/2026/11/{REPORT_RUN_ID}"
+    assert context.artifact_prefix == f"run-inputs/staging/2026/11/{REPORT_RUN_ID}"
     assert context.retention_expires_at - context.created_at == timedelta(days=30)
 
 
@@ -217,7 +217,7 @@ def test_a_standalone_run_is_named_in_its_functions_context() -> None:
     assert context.report_run is None
     assert context.records_runs
     assert calculation.context["artifact_prefix"] == (
-        f"stage-12-runs/staging/2026/11/{BASELINE_RUN_ID}"
+        f"run-inputs/staging/2026/11/{BASELINE_RUN_ID}"
     )
 
 
@@ -253,4 +253,4 @@ def test_a_cliff_calculation_names_its_cliff_result_and_its_runs_own_input() -> 
     assert context.cliff_result_id == CLIFF_RESULT_ID
     assert (context.simulation_run_id, context.report_run) == (None, None)
     assert context.simulation_callable == "run_single_simulation_us"
-    assert context.artifact_prefix == f"stage-12-runs/staging/2026/11/{REFORM_RUN_ID}"
+    assert context.artifact_prefix == f"run-inputs/staging/2026/11/{REFORM_RUN_ID}"

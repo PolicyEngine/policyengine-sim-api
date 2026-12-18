@@ -70,7 +70,7 @@ def _run(fakes: FakeCommands, tmp_path: Path, script: str, **env: str):
 
 
 def _plan_file(tmp_path: Path) -> Path:
-    return tmp_path / "runner-temp" / "stage12-v2-default" / "plan.json"
+    return tmp_path / "runner-temp" / "v2-default" / "plan.json"
 
 
 def _github_output(tmp_path: Path) -> str:
@@ -151,7 +151,7 @@ def test_restore_without_a_plan_has_nothing_to_restore(fakes, tmp_path):
     assert result.returncode == 0, result.stderr
     assert fakes.calls() == []
     assert "This attempt's move kept no v2 default plan" in result.stdout
-    assert "stage12-v2-default-plan" in result.stdout
+    assert "v2-default-plan" in result.stdout
 
 
 @pytest.mark.parametrize(

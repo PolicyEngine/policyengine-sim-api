@@ -857,9 +857,7 @@ def test_two_report_runs_reusing_one_succeeded_run_at_once_leave_it_unchanged() 
                 baseline_simulation_run_id=BASELINE_RUN_ID,
                 reform_simulation_run_id=SECOND_REFORM_RUN_ID,
             ),
-            "artifact_prefix": (
-                f"stage-12-runs/staging/2026/09/{SECOND_REPORT_RUN_ID}"
-            ),
+            "artifact_prefix": (f"run-inputs/staging/2026/09/{SECOND_REPORT_RUN_ID}"),
         }
     )
     first_report = report_run_input()
@@ -1039,7 +1037,7 @@ def test_stored_output_files_are_read_from_the_bucket_their_uri_names() -> None:
     client = FakeStorageClient(
         {
             (OUTPUT_BUCKET, "simulations/baseline.parquet"): b"baseline",
-            ("stage12-artifacts", "simulations/reform.parquet"): b"reform",
+            ("run-inputs-bucket", "simulations/reform.parquet"): b"reform",
         }
     )
     files = CloudStorageOutputFiles(client=client)
@@ -1047,7 +1045,7 @@ def test_stored_output_files_are_read_from_the_bucket_their_uri_names() -> None:
     assert files.read(f"gs://{OUTPUT_BUCKET}/simulations/baseline.parquet") == (
         b"baseline"
     )
-    assert files.read("gs://stage12-artifacts/simulations/reform.parquet") == (
+    assert files.read("gs://run-inputs-bucket/simulations/reform.parquet") == (
         b"reform"
     )
 

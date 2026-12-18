@@ -21,14 +21,14 @@ from .models import CacheObject
 if TYPE_CHECKING:
     from google.cloud import storage
 
-CACHE_BUCKET_ENV = "STAGE12_CACHE_BUCKET"
+CACHE_BUCKET_ENV = "V2_PREBUILT_CACHE_BUCKET"
 # The variable that carries each country's published cache manifest digest,
 # from the deploy job to the image build and the deployed worker's check.
 # ``src/modal/prebuilt_cache_image.py`` keeps its own copy, since it imports
 # nothing from this package.
 CACHE_MANIFEST_DIGEST_ENV_NAMES = {
-    "us": "STAGE12_CACHE_MANIFEST_DIGEST",
-    "uk": "STAGE12_UK_CACHE_MANIFEST_DIGEST",
+    "us": "PREBUILT_US_CACHE_MANIFEST_DIGEST",
+    "uk": "PREBUILT_UK_CACHE_MANIFEST_DIGEST",
 }
 
 
@@ -53,7 +53,7 @@ def _file_sha256(path: Path) -> str:
 
 
 def resolve_cache_bucket(explicit: str | None = None) -> str:
-    """Return ``explicit``, or else the bucket named by ``STAGE12_CACHE_BUCKET``.
+    """Return ``explicit``, or else the bucket named by ``V2_PREBUILT_CACHE_BUCKET``.
 
     Raises ``RuntimeError`` when neither names a bucket.
     """

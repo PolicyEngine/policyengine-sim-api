@@ -8,6 +8,7 @@ from typing import ClassVar
 
 import pandas as pd
 import pytest
+from conftest import NoOpObservabilityRuntime
 from fake_stores import simulation_frames
 from policyengine_simulation_contract.run_contracts import (
     PlannedSimulationExecutionInput,
@@ -18,6 +19,16 @@ from run_execution_support import (
     planned_simulation,
     run_until_dataset_loaded,
 )
+
+
+class ContextRecordingRuntime(NoOpObservabilityRuntime):
+    """Keeps the attributes set on the operation's context."""
+
+    def __init__(self) -> None:
+        self.context: dict[str, object] = {}
+
+    def set_context(self, **attributes) -> None:
+        self.context.update(attributes)
 
 
 def test_calculator_uses_the_current_dataset_selection_contract(monkeypatch) -> None:
@@ -46,6 +57,8 @@ def test_calculator_uses_the_current_dataset_selection_contract(monkeypatch) -> 
     class Model:
         spm_config = None
         extra_variables: ClassVar[dict[str, list[str]]] = {}
+        # A cached simulation says whether its saved file was found.
+        cache_outcome = "hit"
         tax_benefit_model_version = ModelVersion()
         output_dataset = type(
             "OutputDataset",
@@ -98,8 +111,9 @@ def test_calculator_uses_the_current_dataset_selection_contract(monkeypatch) -> 
     monkeypatch.setattr(simulation_runtime, "_load_dataset", load_dataset)
     monkeypatch.setattr(worker, "build_cached_simulation", build_simulation)
 
+    runtime = ContextRecordingRuntime()
     result = worker.calculate_simulation_frames(
-        planned_simulation(SimulationRole.BASELINE)
+        planned_simulation(SimulationRole.BASELINE), runtime=runtime
     )
 
     assert "data" not in received["params"]
@@ -113,6 +127,7 @@ def test_calculator_uses_the_current_dataset_selection_contract(monkeypatch) -> 
     assert received["ensured"] is True
     assert received["extras_at_ensure"] == {"household": [], "person": []}
     assert set(result.frames) == {"household", "person"}
+    assert runtime.context["cache_outcome"] == "hit"
 
 
 _UK_LOCAL_AREA_DATASET = "microcosm_uk_2024_25_dense"
@@ -235,13 +250,13 @@ def test_state_and_district_runs_read_their_states_baked_folder(
         monkeypatch,
         region=RegionResolution(code=region_code, state_code="UT"),
         selection=_regional_selection(),
-        baked_folder="/opt/policyengine/stage12-data/state-datasets/acs/UT",
+        baked_folder="/opt/policyengine/v2-data/state-datasets/acs/UT",
     )
 
     assert loaded.loads == [
         {
             "selection": _regional_selection(),
-            "data_folder": "/opt/policyengine/stage12-data/state-datasets/acs/UT",
+            "data_folder": "/opt/policyengine/v2-data/state-datasets/acs/UT",
         }
     ]
     assert loaded.lookups == [

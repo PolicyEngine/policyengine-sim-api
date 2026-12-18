@@ -54,7 +54,7 @@ from policyengine_simulation_executor.run_files import (
     simulation_row_identity,
 )
 
-from .failures import Stage12InputError
+from .failures import RunInputError
 from .output_planning import side_read_plan, validate_output_frames
 from .worker_inputs import simulation_runtime_params
 
@@ -95,7 +95,7 @@ REUSED_RUN_MISMATCH = "reused_simulation_run_mismatch"
 STORAGE_OBJECT_URI = re.compile(r"gs://(?P<bucket>[^/]+)/(?P<path>.+)")
 
 
-class ReusedSimulationOutputError(Stage12InputError):
+class ReusedSimulationOutputError(RunInputError):
     """A reused run's output can't be used; its code and summary are safe to record."""
 
 
