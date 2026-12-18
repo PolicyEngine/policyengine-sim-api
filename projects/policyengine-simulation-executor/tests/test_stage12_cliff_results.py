@@ -382,10 +382,10 @@ def test_a_state_or_unsegmented_cliff_calculation_runs_in_one_worker(
     assert cliff_results.cliff_results[CLIFF_RESULT_ID].status is (RunStatus.SUCCEEDED)
 
 
-def test_a_national_calculation_with_a_labour_supply_response_stays_in_one_worker(
+def test_a_national_calculation_with_a_labour_supply_response_is_split(
     monkeypatch,
 ) -> None:
-    """It is split exactly when its run's own calculation is, which this one isn't."""
+    """It is split exactly when its run's own calculation is, which this one is."""
     monkeypatch.setattr(
         cliff_results_module,
         "resolve_cliff_output_plan",
@@ -395,10 +395,11 @@ def test_a_national_calculation_with_a_labour_supply_response_stays_in_one_worke
     )
     cliff_results = FakeCliffResults()
     calculator = RecordingCalculator()
+    segmented = []
 
-    def segmented_calculator(_simulation, _cancellation_requested):
-        msg = "a calculation with a labour-supply response is not split"
-        raise AssertionError(msg)
+    def segmented_calculator(simulation, _cancellation_requested):
+        segmented.append(simulation)
+        return SimulationCalculation(frames=cliff_frames())
 
     _run_cliff_worker(
         cliff_results,
@@ -406,8 +407,13 @@ def test_a_national_calculation_with_a_labour_supply_response_stays_in_one_worke
         segmented_calculator=segmented_calculator,
     )
 
-    assert len(calculator.simulations) == 1
-    assert cliff_results.cliff_results[CLIFF_RESULT_ID].status is RunStatus.SUCCEEDED
+    assert calculator.simulations == []
+    (split,) = segmented
+    assert split.output_plan.requirements.labor_supply_response_active is True
+    result = cliff_results.cliff_results[CLIFF_RESULT_ID]
+    assert result.status is RunStatus.SUCCEEDED
+    assert result.cliff_gap == pytest.approx(WEIGHTED_CLIFF_GAP)
+    assert result.cliff_share == pytest.approx(WEIGHTED_CLIFF_SHARE)
 
 
 def test_a_split_calculation_learns_its_cliff_result_was_taken_from_it() -> None:

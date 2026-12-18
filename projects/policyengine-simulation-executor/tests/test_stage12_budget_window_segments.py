@@ -7,10 +7,10 @@ among the first years or another year's coordinator starts it
 simulation the plan every run of that simulation stores
 (``resolve_simulation_output_plan``), and the US simulation worker splits a
 simulation into the 20 region groups when ``should_segment_simulation`` says
-so: a US national simulation not marked ``segmented: false`` whose own policy
-turns no labour-supply response on. These tests take a started year's two
-simulations from the year starter's call and pass them through the same
-planner, with the installed US model, and the same split rule.
+so: a US national simulation not marked ``segmented: false``, whether or not
+its own policy turns a labour-supply response on. These tests take a started
+year's two simulations from the year starter's call and pass them through the
+same planner, with the installed US model, and the same split rule.
 """
 
 from __future__ import annotations
@@ -142,7 +142,7 @@ def test_both_simulations_of_a_later_us_national_year_run_in_segments(
     }
 
 
-def test_a_labour_supply_response_reform_runs_whole_beside_a_split_baseline(
+def test_a_labour_supply_response_reform_is_split_as_its_baseline_is(
     monkeypatch,
 ) -> None:
     simulations = _later_year_simulations(
@@ -157,7 +157,7 @@ def test_a_labour_supply_response_reform_runs_whole_beside_a_split_baseline(
     } == {SimulationRole.BASELINE: False, SimulationRole.REFORM: True}
     assert _split_by_role(simulations) == {
         SimulationRole.BASELINE: True,
-        SimulationRole.REFORM: False,
+        SimulationRole.REFORM: True,
     }
 
 
