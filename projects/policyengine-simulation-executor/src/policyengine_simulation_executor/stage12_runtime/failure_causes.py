@@ -40,6 +40,8 @@ from sqlalchemy.exc import StatementError
 
 from policyengine_simulation_executor.hf_access_validation import HF_RUNTIME_ENV_NAME
 
+from .report_run_access import MODAL_WORKER_DATABASE_URL_ENV
+
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
 
@@ -53,7 +55,9 @@ MAX_FAILURE_SUMMARY_LENGTH: int = TypeAdapter(ErrorSummary).json_schema()["maxLe
 MAX_REDACTED_MESSAGE_LENGTH = 4_096
 REDACTED = "[REDACTED]"
 TRUNCATION_MARKER = "..."
-SECRET_ENVIRONMENT_VARIABLES = ("STAGE12_DATABASE_URL", HF_RUNTIME_ENV_NAME)
+# The database login API v2's workers record their runs with, and the Hugging
+# Face token they read datasets with.
+SECRET_ENVIRONMENT_VARIABLES = (MODAL_WORKER_DATABASE_URL_ENV, HF_RUNTIME_ENV_NAME)
 MIN_SECRET_VALUE_LENGTH = 8
 logger = logging.getLogger(__name__)
 

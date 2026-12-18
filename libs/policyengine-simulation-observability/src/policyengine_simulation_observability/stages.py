@@ -22,7 +22,6 @@ class RunConfiguration(StrEnum):
     ANNUAL_IMPACT = "annual_impact"
     BUDGET_WINDOW = "budget_window"
     SEGMENTED_NATIONAL = "segmented_national"
-    STAGE12_SHADOW_REPORT = "stage12_shadow_report"
     STAGE12_CANONICAL_REPORT = "stage12_canonical_report"
     STAGE12_SIMULATION = "stage12_simulation"
     STAGE12_SEGMENT = "stage12_segment"
@@ -89,7 +88,6 @@ class Stage(StrEnum):
     OUTPUT_MODEL_VERSION = "output_model_version"
     OUTPUT_DATA_VERSION = "output_data_version"
 
-    STAGE12_ENTRY_DISPATCH = "stage12_entry_dispatch"
     STAGE12_COORDINATOR_EXECUTION = "stage12_coordinator_execution"
     STAGE12_COORDINATOR_CLAIM = "stage12_coordinator_claim"
     STAGE12_COORDINATOR_PREPARATION = "stage12_coordinator_preparation"
@@ -98,7 +96,6 @@ class Stage(StrEnum):
     STAGE12_OUTPUT_CONFIGURATION = "stage12_output_configuration"
     STAGE12_OUTPUT_VARIABLE_RESOLUTION = "stage12_output_variable_resolution"
     STAGE12_CHILD_INPUT_PLANNING = "stage12_child_input_planning"
-    STAGE12_CHILD_STATE_CREATE = "stage12_child_state_create"
     STAGE12_CHILD_DISPATCH = "stage12_child_dispatch"
     STAGE12_CHILD_WAIT = "stage12_child_wait"
     STAGE12_INPUT_WRITE = "stage12_input_write"
@@ -112,8 +109,6 @@ class Stage(StrEnum):
     STAGE12_SIMULATION_ARTIFACT_WRITE = "stage12_simulation_artifact_write"
     STAGE12_ARTIFACT_READ = "stage12_artifact_read"
     STAGE12_AGGREGATION = "stage12_aggregation"
-    STAGE12_AGGREGATE_ARTIFACT_WRITE = "stage12_aggregate_artifact_write"
-    STAGE12_RESULT_COMPARISON = "stage12_result_comparison"
     V2_HOUSEHOLD_EXECUTION = "v2_household_execution"
     V2_HOUSEHOLD_COUNTRY_MODEL_LOAD = "v2_household_country_model_load"
     V2_HOUSEHOLD_INPUT_NORMALIZATION = "v2_household_input_normalization"
@@ -209,8 +204,7 @@ _SEGMENTED_NATIONAL = (
     *_COMMON_SIMULATION,
 )
 
-_STAGE12_COMMON = (
-    Stage.STAGE12_ENTRY_DISPATCH,
+_STAGE12_REPORT = (
     Stage.STAGE12_COORDINATOR_EXECUTION,
     Stage.STAGE12_COORDINATOR_CLAIM,
     Stage.STAGE12_COORDINATOR_PREPARATION,
@@ -219,12 +213,10 @@ _STAGE12_COMMON = (
     Stage.STAGE12_OUTPUT_CONFIGURATION,
     Stage.STAGE12_OUTPUT_VARIABLE_RESOLUTION,
     Stage.STAGE12_CHILD_INPUT_PLANNING,
-    Stage.STAGE12_CHILD_STATE_CREATE,
     Stage.STAGE12_CHILD_DISPATCH,
     Stage.STAGE12_CHILD_WAIT,
     Stage.STAGE12_ARTIFACT_READ,
     Stage.STAGE12_AGGREGATION,
-    Stage.STAGE12_AGGREGATE_ARTIFACT_WRITE,
 )
 
 RUN_STAGE_REGISTRY: Mapping[RunConfiguration, StagePlan] = MappingProxyType(
@@ -238,12 +230,8 @@ RUN_STAGE_REGISTRY: Mapping[RunConfiguration, StagePlan] = MappingProxyType(
         RunConfiguration.SEGMENTED_NATIONAL: StagePlan(
             RunConfiguration.SEGMENTED_NATIONAL, _SEGMENTED_NATIONAL
         ),
-        RunConfiguration.STAGE12_SHADOW_REPORT: StagePlan(
-            RunConfiguration.STAGE12_SHADOW_REPORT,
-            (*_STAGE12_COMMON, Stage.STAGE12_RESULT_COMPARISON),
-        ),
         RunConfiguration.STAGE12_CANONICAL_REPORT: StagePlan(
-            RunConfiguration.STAGE12_CANONICAL_REPORT, _STAGE12_COMMON
+            RunConfiguration.STAGE12_CANONICAL_REPORT, _STAGE12_REPORT
         ),
         RunConfiguration.STAGE12_SIMULATION: StagePlan(
             RunConfiguration.STAGE12_SIMULATION,
@@ -303,9 +291,6 @@ RUN_STAGE_REGISTRY: Mapping[RunConfiguration, StagePlan] = MappingProxyType(
 ANNUAL_IMPACT_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.ANNUAL_IMPACT]
 BUDGET_WINDOW_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.BUDGET_WINDOW]
 SEGMENTED_NATIONAL_STAGES = RUN_STAGE_REGISTRY[RunConfiguration.SEGMENTED_NATIONAL]
-STAGE12_SHADOW_REPORT_STAGES = RUN_STAGE_REGISTRY[
-    RunConfiguration.STAGE12_SHADOW_REPORT
-]
 STAGE12_CANONICAL_REPORT_STAGES = RUN_STAGE_REGISTRY[
     RunConfiguration.STAGE12_CANONICAL_REPORT
 ]

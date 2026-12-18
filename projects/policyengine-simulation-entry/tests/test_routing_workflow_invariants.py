@@ -577,24 +577,6 @@ def test_jobs_never_write_one_modal_environment_in_parallel():
             )
 
 
-def test_stage12_callers_propagate_distinct_modal_routing_environments():
-    workflows = _workflows()
-    path = ".github/workflows/stage12-deploy.yml"
-    jobs = workflows[path]["jobs"]
-    staging = "deploy-stage12-staging"
-    production = "deploy-stage12-production"
-    assert jobs[staging]["with"]["modal_environment"] == "staging"
-    assert jobs[production]["with"]["modal_environment"] == "main"
-    writers = list(_expanded_writers(path, workflows))
-    assert writers
-    for chain, environments in writers:
-        expected = "staging" if chain[0][1] == staging else "main"
-        assert environments == {expected}
-    # The reusable input reaches each writing step's environment and then its
-    # --environment argument; these jobs can safely share validate-selection.
-    assert jobs[staging]["needs"] == jobs[production]["needs"] == "validate-selection"
-
-
 @pytest.mark.parametrize(
     ("arguments", "writes"),
     [

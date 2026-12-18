@@ -497,7 +497,6 @@ MOVED_STEPS = {
         "run": f".github/scripts/{SENTINEL_BUNDLE_CHECK}",
     },
     ("integration", "Check the deployed stack reproduces the sentinel numbers"): {
-        "if": "${{ inputs.deploy_existing_stack }}",
         "working-directory": EXECUTOR_WORKING_DIRECTORY,
         "env": SENTINEL_TEST_CREDENTIALS,
         "run": (
@@ -509,7 +508,6 @@ MOVED_STEPS = {
         "promote_entrypoint",
         "Verify the stable service reproduces the sentinel numbers",
     ): {
-        "if": "${{ inputs.deploy_existing_stack }}",
         "working-directory": EXECUTOR_WORKING_DIRECTORY,
         "env": SENTINEL_TEST_CREDENTIALS,
         "run": f'../../.github/scripts/{SENTINEL_SERVICE_CHECK} "${{STABLE_URL}}"',

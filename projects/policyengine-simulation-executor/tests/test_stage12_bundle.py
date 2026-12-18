@@ -208,7 +208,7 @@ def test_a_dataset_sharing_the_default_path_does_not_replace_the_default() -> No
 def test_the_bundle_digest_of_a_fixed_bundle_is_pinned() -> None:
     """Any change to what the digest covers is deliberate.
 
-    A changed digest refuses comparison runs while a redeployed v2 application
+    A changed digest refuses report runs while a redeployed v2 application
     waits for its version manifest, and rebuilds the Stage 12 cache, so a new
     bundle field must not reach it by accident. The pinned value is the one
     the code before region datasets gives the same bundle.

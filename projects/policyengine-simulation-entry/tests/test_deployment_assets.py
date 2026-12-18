@@ -13,8 +13,6 @@ from test_deployment_assets_support import (
     REPOSITORY_ROOT,
     REUSABLE_DEPLOY_WORKFLOW,
     SMOKE_SCRIPT,
-    STAGE12_DEPLOY_WORKFLOW,
-    STAGE12_VALIDATION_SCRIPT,
     TRAFFIC_SCRIPT,
     run_bash,
     smoke_test_env,
@@ -127,16 +125,6 @@ def test_stable_smoke_fails_when_the_previous_revision_does_not_converge(
     assert state_file.read_text(encoding="utf-8") == "3"
 
 
-def test_stage12_deployment_uses_the_api_owned_schema_directly():
-    validation_script = STAGE12_VALIDATION_SCRIPT.read_text(encoding="utf-8")
-
-    assert "STAGE12_DATABASE_URL_SECRET_NAME" in validation_script
-    assert "policyengine_v2_runtime" in validation_script
-    assert "stage12_infrastructure" in validation_script
-    assert "STAGE12_PERSISTENCE_API_URL" not in validation_script
-    assert "curl" not in validation_script
-
-
 def test_stage12_runtime_uses_typed_dml_without_raw_sql_or_schema_changes() -> None:
     removed_adapter = (
         REPOSITORY_ROOT
@@ -198,7 +186,6 @@ def _assert_beta_then_prod_release(
     assert "release_environment: prod" in deploy_workflow
     assert "deployment_environment: staging" in deploy_workflow
     assert "deployment_environment: production" in deploy_workflow
-    assert deploy_workflow.count("deploy_existing_stack: true") == 2
     # prod always promotes; beta promotes only a run from main.
     assert deploy_workflow.count("promote_entrypoint: true") == 1
     assert f"promote_entrypoint: {MAIN_ONLY_PROMOTION}" in deploy_workflow
@@ -219,7 +206,7 @@ def _assert_deployment_environment_settings(reusable_workflow: str) -> None:
         reusable_workflow.count("environment: ${{ inputs.release_environment }}") == 19
     )
     assert "APP_ENVIRONMENT: ${{ inputs.deployment_environment }}" in reusable_workflow
-    assert "STAGE12_ENABLED_VALUE: ${{ vars.STAGE12_ENABLED }}" in reusable_workflow
+    assert "vars.STAGE12_ENABLED" not in reusable_workflow
     assert "STAGE12_COMPARISON_BACKEND_CONFIGURED" not in reusable_workflow
     assert "STAGE12_CONTROL_NAME" not in reusable_workflow
     assert "STAGE12_DISPATCH_MAX_IN_FLIGHT" not in reusable_workflow
@@ -236,24 +223,9 @@ def _assert_deployment_environment_settings(reusable_workflow: str) -> None:
     assert "simulation-entry-old-gateway-client-secret" not in reusable_workflow
 
 
-def _assert_stage12_deploy_targets(stage12_workflow: str) -> None:
-    assert "deploy-stage12-staging:" in stage12_workflow
-    assert "deploy-stage12-production:" in stage12_workflow
-    assert stage12_workflow.count("deploy_existing_stack: false") == 2
-    assert stage12_workflow.count("deploy_stage12_v2: true") == 2
-    assert "release_environment: beta" in stage12_workflow
-    assert "deployment_environment: staging" in stage12_workflow
-    assert "modal_environment: staging" in stage12_workflow
-    assert "release_environment: prod" in stage12_workflow
-    assert "deployment_environment: production" in stage12_workflow
-    assert "modal_environment: main" in stage12_workflow
-    assert "DEPLOY_STAGE12_PRODUCTION" in stage12_workflow
-
-
 def test_deployment_uses_gcloud_workflow_without_terraform():
     deploy_workflow = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-    stage12_workflow = STAGE12_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     cloud_run_deploy_script = CLOUD_RUN_DEPLOY_SCRIPT.read_text(encoding="utf-8")
 
     _assert_gcloud_deployment_jobs(reusable_workflow, cloud_run_deploy_script)
@@ -271,4 +243,3 @@ def test_deployment_uses_gcloud_workflow_without_terraform():
         / "scripts"
         / "configure-cloud-run-simulation-entry-domains.sh"
     ).exists()
-    _assert_stage12_deploy_targets(stage12_workflow)

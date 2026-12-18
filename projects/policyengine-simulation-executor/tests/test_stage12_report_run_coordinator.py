@@ -4,13 +4,12 @@ The simulation service starts the coordinator with a report run's ID. The
 coordinator claims that run under its own Modal call ID and starts a worker
 for each simulation run it doesn't reuse, before it plans the report's
 outputs; each worker claims its own simulation run under its own call ID,
-and plans its own outputs. No call creates or claims a Stage 12 evaluation
-record: every test here hands the coordinator a comparison store that fails
-on any use.
+and plans its own outputs.
 """
 
 from __future__ import annotations
 
+import inspect
 from hashlib import sha256
 
 import pytest
@@ -24,10 +23,12 @@ from policyengine_simulation_executor.stage12_artifacts import (
     serialize_simulation_frames,
 )
 from policyengine_simulation_executor.stage12_runtime import (
+    coordinate_report as coordinate_report_impl,
+)
+from policyengine_simulation_executor.stage12_runtime import (
     report_run_coordination as report_run_coordination_module,
 )
 from policyengine_stage12_persistence import RunStatus
-from stage12_child_call_support import ConcurrentInvoker
 from stage12_fake_cliff_results import CLIFF_RESULT_ID
 from stage12_fake_report_runs import (
     BASELINE_RUN_ID,
@@ -35,7 +36,6 @@ from stage12_fake_report_runs import (
     REPORT_RUN_ID,
     REPORT_RUN_PREFIX,
     SIMULATION_RUN_IDS,
-    ComparisonStoreNotUsed,
     FakeReportRuns,
     economy_aggregate,
     report_run_context,
@@ -44,15 +44,12 @@ from stage12_fake_report_runs import (
 from stage12_fake_stores import (
     SIMULATION_OUTPUT_BUCKET,
     FakeArtifacts,
-    FakeStore,
     simulation_frames,
 )
 from stage12_run_worker_support import RunWorkerInvoker
 from stage12_runtime_support import (
     coordinate_report,
     invocation_context,
-    parent_record,
-    report_execution_input,
     shared_output_plan,
 )
 from stage12_shared_run_support import StoredOutputFiles, stored_output_uri
@@ -78,7 +75,6 @@ def _coordinate(report_runs, invoker, artifacts, *, report=None, **seams):
         context.model_dump(mode="json"),
         application_name=context.modal_application,
         coordinator_invocation_id=COORDINATOR_CALL_ID,
-        store=ComparisonStoreNotUsed(),
         artifacts=artifacts,
         invoker=invoker,
         aggregator=seams.pop("aggregator", economy_aggregate),
@@ -403,7 +399,6 @@ def test_a_malformed_report_input_fails_the_claimed_report_run() -> None:
             report_run_context().model_dump(mode="json"),
             application_name=report_run_context().modal_application,
             coordinator_invocation_id=COORDINATOR_CALL_ID,
-            store=ComparisonStoreNotUsed(),
             artifacts=artifacts,
             invoker=invoker,
             report_runs=report_runs,
@@ -526,90 +521,37 @@ def test_an_aggregation_failure_keeps_the_simulation_runs_that_succeeded() -> No
     )
 
 
-def test_a_call_naming_a_report_run_and_a_parent_is_refused_unwritten() -> None:
+def test_a_coordinator_call_naming_no_report_run_is_refused_unwritten() -> None:
     report_runs, artifacts, invoker = _run_through_workers()
+    context = invocation_context().model_copy(
+        update={"artifact_prefix": REPORT_RUN_PREFIX}
+    )
 
-    with pytest.raises(ValueError, match="no evaluation record"):
-        coordinate_report(
-            report_run_input().model_dump(mode="json"),
-            report_run_context().model_dump(mode="json"),
-            parent_record().model_dump(mode="json"),
-            application_name=report_run_context().modal_application,
-            coordinator_invocation_id=COORDINATOR_CALL_ID,
-            store=ComparisonStoreNotUsed(),
-            artifacts=artifacts,
-            invoker=invoker,
-            report_runs=report_runs,
-        )
+    with pytest.raises(ValueError, match="a coordinator's call names its report run"):
+        _coordinate(report_runs, invoker, artifacts, context=context)
 
     assert report_runs.events == []
     assert invoker.call_ids == []
 
 
-def test_a_comparison_call_needs_its_evaluation_record() -> None:
-    store = FakeStore()
-    report_runs = FakeReportRuns()
+def test_the_coordinator_takes_only_the_report_and_its_context() -> None:
+    parameters = inspect.signature(coordinate_report_impl).parameters
 
-    with pytest.raises(ValueError, match="evaluation record"):
-        coordinate_report(
-            report_execution_input().model_dump(mode="json"),
-            invocation_context().model_dump(mode="json"),
-            application_name=invocation_context().modal_application,
-            coordinator_invocation_id=COORDINATOR_CALL_ID,
-            store=store,
-            artifacts=FakeArtifacts(),
-            invoker=ConcurrentInvoker(FakeArtifacts()),
-            report_runs=report_runs,
-        )
-
-    assert store.parent is None
-    assert report_runs.events == []
+    assert [
+        name
+        for name, parameter in parameters.items()
+        if parameter.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    ] == ["payload", "context_payload"]
 
 
-def test_a_comparison_call_records_no_run_and_gives_its_children_the_same_context() -> (
-    None
-):
-    store = FakeStore()
-    report_runs = FakeReportRuns()
-    artifacts = FakeArtifacts()
-    contexts = []
-    invoker = ConcurrentInvoker(artifacts)
-    spawn = invoker.spawn
-
-    def recording_spawn(request):
-        contexts.append(request.context)
-        return spawn(request)
-
-    invoker.spawn = recording_spawn
-
-    coordinate_report(
-        report_execution_input().model_dump(mode="json"),
-        invocation_context().model_dump(mode="json"),
-        parent_record().model_dump(mode="json"),
-        application_name=invocation_context().modal_application,
-        coordinator_invocation_id=COORDINATOR_CALL_ID,
-        store=store,
-        artifacts=artifacts,
-        invoker=invoker,
-        aggregator=economy_aggregate,
-        report_runs=report_runs,
-    )
-
-    assert report_runs.events == []
-    # The workers deployed now accept exactly the fields they accepted before.
-    assert all(
-        "report_run" not in context and "simulation_run_id" not in context
-        for context in contexts
-    )
-    assert store.parent.aggregate_output_uri is not None
-
-
-def test_report_run_coordinator_names_its_artifacts_by_digest(monkeypatch) -> None:
-    built = []
+def test_a_coordinator_given_no_artifact_store_opens_the_deployed_one(
+    monkeypatch,
+) -> None:
+    opened = []
     report_runs, artifacts, invoker = _run_through_workers()
 
-    def recording_artifact_store(*, report_run=False):
-        built.append(report_run)
+    def recording_artifact_store():
+        opened.append(artifacts)
         return artifacts
 
     monkeypatch.setattr(
@@ -622,13 +564,12 @@ def test_report_run_coordinator_names_its_artifacts_by_digest(monkeypatch) -> No
         context.model_dump(mode="json"),
         application_name=context.modal_application,
         coordinator_invocation_id=COORDINATOR_CALL_ID,
-        store=ComparisonStoreNotUsed(),
         invoker=invoker,
         aggregator=economy_aggregate,
         report_runs=report_runs,
     )
 
-    assert built == [True]
+    assert opened == [artifacts]
 
 
 def test_a_report_run_reads_its_workers_outputs_from_the_simulation_output_bucket() -> (
@@ -642,7 +583,6 @@ def test_a_report_run_reads_its_workers_outputs_from_the_simulation_output_bucke
     artifacts = Stage12ArtifactStore(
         artifact_bucket,
         store=artifact_objects,
-        content_addressed=True,
         simulation_outputs=SimulationOutputBucket(output_bucket, store=output_objects),
     )
 
@@ -687,7 +627,6 @@ def test_a_report_run_coordinator_without_an_output_bucket_fails_before_its_clai
             context.model_dump(mode="json"),
             application_name=context.modal_application,
             coordinator_invocation_id=COORDINATOR_CALL_ID,
-            store=ComparisonStoreNotUsed(),
             invoker=invoker,
             aggregator=economy_aggregate,
             report_runs=report_runs,

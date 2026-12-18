@@ -1,17 +1,15 @@
 """FastAPI application for the Cloud Run Simulation Entrypoint.
 
-The backend calls and comparison dispatch the routes use live in
-entry_runtime; this module re-exports its public names.
+The backend calls the routes use live in entry_runtime; this module
+re-exports its public names.
 """
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import uuid
 from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
-from uuid import UUID
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse, Response
@@ -29,10 +27,6 @@ from policyengine_simulation_contract.gateway_models import (
     SimulationRequest,
     VersionMap,
     VersionsResponse,
-)
-from policyengine_simulation_contract.stage12_execution import (
-    ComparisonReportRecord,
-    ComparisonRunLifecycleStatus,
 )
 from policyengine_simulation_observability.identifiers import (
     OBSERVABILITY_ID_HEADER,
@@ -70,9 +64,7 @@ from policyengine_simulation_entry.economy_workers import (
 )
 from policyengine_simulation_entry.entry_runtime import (
     BACKEND_RESPONSE_HEADER,
-    STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS,
     BackendCall,
-    ComparisonBackend,
     EntryRuntime,
     ResponseIdentifier,
     SimulationDatabaseConnection,
@@ -111,17 +103,10 @@ from policyengine_simulation_entry.reports_without_run import (
 )
 from policyengine_simulation_entry.schemas import (
     SimulationEntrypointReadinessResponse,
-    TemporaryStage12ReportResponse,
-    TemporaryStage12SubmissionResponse,
 )
 from policyengine_simulation_entry.simulation_database import (
     SimulationDatabase,
     SimulationDatabaseReadinessCheck,
-)
-from policyengine_simulation_entry.stage12_backend import (
-    Stage12ComparisonBackend,
-    TemporaryStage12DispatchFailed,
-    TemporaryStage12UnsupportedRequestError,
 )
 
 if TYPE_CHECKING:
@@ -131,8 +116,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "BACKEND_RESPONSE_HEADER",
-    "STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS",
-    "ComparisonBackend",
     "ResponseIdentifier",
     "SimulationDatabaseConnection",
     "app",
@@ -147,26 +130,6 @@ SIMULATION_DATABASE_READINESS_TIMEOUT_SECONDS = 3.0
 HOUSEHOLD_STATEMENT_TIMEOUT_MILLISECONDS = 5000
 # The database ends each statement of an economy route that runs longer.
 ECONOMY_STATEMENT_TIMEOUT_MILLISECONDS = 5000
-
-
-def _temporary_submission_payload(
-    report: ComparisonReportRecord,
-) -> TemporaryStage12SubmissionResponse:
-    """Describe a submitted temporary report and where to poll it."""
-    return TemporaryStage12SubmissionResponse(
-        evaluation_id=report.evaluation_id,
-        status=report.status,
-        poll_url=f"/internal/stage12/reports/{report.evaluation_id}",
-    )
-
-
-def _stage12_unavailable_response(detail: str) -> JSONResponse:
-    """Return the 503 the temporary Stage 12 routes send when they cannot run."""
-    return JSONResponse(
-        status_code=503,
-        content={"detail": detail},
-        headers={"Retry-After": "10"},
-    )
 
 
 def _install_request_context(app: FastAPI, settings: Settings) -> None:
@@ -211,156 +174,6 @@ def _install_request_context(app: FastAPI, settings: Settings) -> None:
         return response
 
 
-def _register_temporary_stage12_submission(
-    app: FastAPI,
-    entry: EntryRuntime,
-    stage12_operator: AuthorizationDependency,
-) -> None:
-    """Add the operator-only route that submits a temporary Stage 12 report."""
-
-    # TEMPORARY(Stage 12): This operator-only route is deliberately excluded
-    # from OpenAPI. Remove it when Stage 14 provides authoritative v2 report
-    # submission and polling through production report records.
-    @app.post(
-        "/internal/stage12/reports",
-        include_in_schema=False,
-        dependencies=[Depends(stage12_operator)],
-    )
-    async def submit_temporary_stage12_report(
-        body: SimulationRequest,
-        request: Request,
-    ) -> Response:
-        comparison = entry.comparison
-        if not entry.settings.stage12_enabled or comparison is None:
-            return _stage12_unavailable_response(
-                "Stage 12 direct execution is unavailable."
-                if entry.settings.stage12_enabled
-                else "Stage 12 execution is disabled."
-            )
-        observability_id = entry.start_workflow_observability(request)
-        try:
-            report = await asyncio.wait_for(
-                comparison.submit_temporary_report(
-                    request_payload=model_json(body),
-                    request_id=request.state.request_id,
-                    observability_id=observability_id,
-                ),
-                timeout=STAGE12_MODAL_SUBMISSION_TIMEOUT_SECONDS,
-            )
-        except TimeoutError:
-            return JSONResponse(
-                status_code=504,
-                content={"detail": "Stage 12 submission acknowledgement timed out."},
-                headers={"Retry-After": "10"},
-            )
-        except TemporaryStage12UnsupportedRequestError as error:
-            return JSONResponse(
-                status_code=422,
-                content={
-                    "detail": "Stage 12 does not support this request.",
-                    "reason": error.reason,
-                },
-            )
-        except TemporaryStage12DispatchFailed as error:
-            return JSONResponse(
-                status_code=502,
-                content=_temporary_submission_payload(error.report).model_dump(
-                    mode="json"
-                ),
-            )
-        # This temporary diagnostic route must convert every integration
-        # failure into an HTTP response rather than crash the application.
-        except Exception as error:  # noqa: BLE001  # every integration failure becomes a 503
-            logger.error(  # noqa: TRY400  # Stage 12 failure logs carry only the error type; a traceback could expose request or calculation data
-                "stage12_direct_submission_failed",
-                extra=log_extra(
-                    request_id=request.state.request_id,
-                    error_type=type(error).__name__,
-                ),
-            )
-            return _stage12_unavailable_response(
-                "Stage 12 direct execution is unavailable."
-            )
-        return JSONResponse(
-            status_code=202,
-            content=_temporary_submission_payload(report).model_dump(mode="json"),
-            # The Modal coordinator, rather than Cloud Run, creates the durable
-            # parent row. Give it a brief head start before the first status read.
-            headers={"Retry-After": "1"},
-        )
-
-
-def _register_temporary_stage12_status(
-    app: FastAPI,
-    entry: EntryRuntime,
-    stage12_operator: AuthorizationDependency,
-) -> None:
-    """Add the operator-only route that reads a temporary Stage 12 report."""
-
-    # TEMPORARY(Stage 12): Read temporary comparison state through the
-    # API-owned persistence service; never wait on or poll a Modal FunctionCall
-    # from this Cloud Run request.
-    @app.get(
-        "/internal/stage12/reports/{evaluation_id}",
-        include_in_schema=False,
-        dependencies=[Depends(stage12_operator)],
-    )
-    async def get_temporary_stage12_report(
-        evaluation_id: UUID,
-        request: Request,
-    ) -> Response:
-        comparison = entry.comparison
-        if comparison is None:
-            return _stage12_unavailable_response(
-                "Stage 12 direct execution is unavailable."
-            )
-        try:
-            report, simulations = await comparison.get_temporary_report(evaluation_id)
-        except LookupError:
-            return JSONResponse(
-                status_code=404,
-                content={"detail": "Stage 12 report was not found."},
-                # A newly acknowledged Modal invocation may not yet have
-                # created its parent row. The same response also covers an
-                # identifier that never existed, so callers must bound retries.
-                headers={"Retry-After": "1"},
-            )
-        # Reading temporary diagnostic state crosses an internal HTTP boundary
-        # whose concrete exception types are implementation details.
-        except Exception as error:  # noqa: BLE001  # any status-read failure becomes a 503
-            logger.error(  # noqa: TRY400  # Stage 12 failure logs carry only the error type; a traceback could expose request or calculation data
-                "stage12_direct_status_failed",
-                extra=log_extra(
-                    request_id=request.state.request_id,
-                    evaluation_id=str(evaluation_id),
-                    error_type=type(error).__name__,
-                ),
-            )
-            return _stage12_unavailable_response(
-                "Stage 12 report status is unavailable."
-            )
-        payload = TemporaryStage12ReportResponse(
-            report=report,
-            simulations=simulations,
-        )
-        running = report.status in {
-            ComparisonRunLifecycleStatus.PENDING,
-            ComparisonRunLifecycleStatus.RUNNING,
-        }
-        response_headers = {"Retry-After": "5"} if running else {}
-        report_observability_id = entry.bind_observability_id(
-            request,
-            report.observability_id,
-        )
-        if report_observability_id is not None:
-            response_headers[OBSERVABILITY_ID_HEADER] = report_observability_id
-        return JSONResponse(
-            status_code=202 if running else 200,
-            content=payload.model_dump(mode="json"),
-            headers=response_headers or None,
-        )
-
-
 def _register_simulation_routes(
     app: FastAPI,
     entry: EntryRuntime,
@@ -397,21 +210,16 @@ def _register_simulation_routes(
         body: SimulationRequest,
         request: Request,
     ) -> Response:
-        observability_id = entry.start_workflow_observability(request)
-        request_payload = model_json(body)
-        response = await entry.forward(
+        entry.start_workflow_observability(request)
+        return await entry.forward(
             request,
             BackendCall(
                 "POST",
                 "/simulate/economy/comparison",
-                request_payload,
+                model_json(body),
                 response_identifier_key="job_id",
             ),
         )
-        await entry.dispatch_comparison_run(
-            request, request_payload, response, observability_id
-        )
-        return response
 
     @app.post(
         "/simulate/economy/budget-window",
@@ -681,7 +489,6 @@ def create_app(
     settings: Settings | None = None,
     backend: SimulationBackend | None = None,
     auth_dependency: AuthenticationDependency | None = None,
-    comparison_backend: ComparisonBackend | None = None,
     simulation_database: SimulationDatabaseConnection | None = None,
 ) -> FastAPI:
     """Build the app with injectable auth/backend seams for hermetic tests."""
@@ -732,24 +539,14 @@ def create_app(
     )
     simulation_submitter = authorizer.require_permission("simulation:submit")
     simulation_reader = authorizer.require_permission("simulation:read")
-    stage12_operator = authorizer.require_permission("stage12:operate")
-    runtime_comparison = comparison_backend
-    if runtime_comparison is None and runtime_settings.stage12_resources_configured:
-        runtime_comparison = Stage12ComparisonBackend.from_settings(
-            runtime_settings,
-            runtime=runtime,
-        )
     entry = EntryRuntime(
         settings=runtime_settings,
         runtime=runtime,
         backend=runtime_backend,
-        comparison=runtime_comparison,
         database=runtime_database,
     )
 
     _install_request_context(app, runtime_settings)
-    _register_temporary_stage12_submission(app, entry, stage12_operator)
-    _register_temporary_stage12_status(app, entry, stage12_operator)
     _register_simulation_routes(
         app,
         entry,

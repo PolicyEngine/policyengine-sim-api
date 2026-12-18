@@ -54,7 +54,6 @@ from policyengine_simulation_observability.observability import (
 from policyengine_simulation_observability.stages import (
     STAGE12_CANONICAL_REPORT_STAGES,
     STAGE12_SEGMENT_STAGES,
-    STAGE12_SHADOW_REPORT_STAGES,
     STAGE12_SIMULATION_STAGES,
     Stage,
 )
@@ -517,38 +516,32 @@ class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
     image=coordinator_image,
     cpu=2.0,
     memory=8192,
-    # The shared child-wait window (the longest simulation worker timeout),
-    # the production-result wait, and time to finish and record the report.
+    # The shared child-wait window (the longest simulation worker timeout)
+    # and time to aggregate and record the report.
     timeout=COORDINATOR_TIMEOUT_SECONDS,
     retries=0,
     # One US nationwide district map's 51 state reports, three budget
     # windows at ten years each, and 37 other reports: more than the 100
-    # reports at once API v1's simulation worker runs. Until the comparison
-    # path is removed, the comparison reports the simulation service starts
-    # for API v1 requests share these containers.
+    # reports at once API v1's simulation worker runs.
     max_containers=118,
     secrets=report_run_writer_secrets,
 )
 def coordinate_report(
     payload: dict,
     context: dict,
-    parent: dict | None = None,
     *,
     observability_context: dict | None = None,
 ) -> dict:
     """Run one Stage 12 report: reuse or fan out its simulations, aggregate, record.
 
-    A detailed-save call's ``context`` names its report run, and it passes no
-    ``parent``: the coordinator claims the report run under its Modal call
-    ID, uses the stored output of each simulation run that already
-    succeeded, and starts a worker for each other one, which claims its own
-    simulation run. A comparison-path call passes its ``parent`` evaluation
-    record; a ``production_function_call_id`` in its ``context`` marks a
-    shadow run whose result is compared with that production job's. A report
-    run or evaluation record another call holds, or one already finished,
-    returns a ``deduplicated`` marker instead. Its record names the report's
-    country, region, breakdown, scope, year and report type, as API v1's run
-    records do, and the app and .py version serving it, as the workers' do.
+    ``context`` names the report's report run: the coordinator claims it
+    under its Modal call ID, uses the stored output of each simulation run
+    that already succeeded, and starts a worker for each other one, which
+    claims its own simulation run. A report run another call holds, or one
+    already finished, returns a ``deduplicated`` marker instead. Its record
+    names the report's country, region, breakdown, scope, year and report
+    type, as API v1's run records do, and the app and .py version serving
+    it, as the workers' do.
     """
     coordinator_invocation_id = modal.current_function_call_id()
     if coordinator_invocation_id is None:
@@ -561,23 +554,16 @@ def coordinate_report(
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
         service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
     )
-    stage_plan = (
-        STAGE12_SHADOW_REPORT_STAGES
-        if context.get("production_function_call_id")
-        else STAGE12_CANONICAL_REPORT_STAGES
-    )
     try:
         propagated = normalize_observability_context(observability_context)
         with runtime.operation(
-            stage_plan.name(Stage.STAGE12_COORDINATOR_EXECUTION),
+            STAGE12_CANONICAL_REPORT_STAGES.name(Stage.STAGE12_COORDINATOR_EXECUTION),
             attributes={
                 "runner_name": "stage12",
                 "modal_app_name": APP_NAME,
-                "execution_mode": (
-                    "shadow"
-                    if context.get("production_function_call_id")
-                    else "authoritative"
-                ),
+                # Log queries written while a comparison also ran still
+                # select API v2's reports by this value.
+                "execution_mode": "authoritative",
                 **stage12_runtime.report_record_attributes(payload),
                 **stage12_runtime.operation_record_attributes(
                     "report_runs",
@@ -594,7 +580,6 @@ def coordinate_report(
                 lambda: stage12_runtime.coordinate_report(
                     payload,
                     context,
-                    parent,
                     invocation=stage12_runtime.CoordinatorInvocation(
                         application_name=APP_NAME,
                         invocation_id=coordinator_invocation_id,

@@ -38,8 +38,6 @@ Auth0 permission:
 | `POST /simulate/economy/budget-window` | `simulation:submit` |
 | `GET /jobs/{job_id}` | `simulation:read` |
 | `GET /budget-window-jobs/{batch_job_id}` | `simulation:read` |
-| `POST /internal/stage12/reports` | `stage12:operate` |
-| `GET /internal/stage12/reports/{evaluation_id}` | `stage12:operate` |
 | `POST /household-calculations` | `simulation:submit` |
 | `GET /household-calculations/{household_job_id}` | `simulation:read` |
 | `POST /reports` | `simulation:submit` |
@@ -208,8 +206,8 @@ law names one simulation and run on both sides. A report stores only the
 request's SPM selection in `inputs`; `include_cliffs` is never stored,
 keyed or passed to the coordinator. Only for a run its own transaction
 created does the service start a Modal call by name: the report run's
-coordinator, given the report and its run IDs and no Stage 12 evaluation
-record, or a standalone run's simulation function, given its run's ID. It
+coordinator, given the report and its run IDs, or a standalone run's
+simulation function, given its run's ID. It
 records the call's ID, and answers 201 with the record's ID, the run's ID
 and status (as read, for a run it joined), and, for a report, each side's
 simulation and run and whether it was reused, which is true for a side

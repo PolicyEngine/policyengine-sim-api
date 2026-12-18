@@ -47,7 +47,6 @@ def _upstream(jobs: dict, job_id: str) -> set[str]:
 
 def _context(**overrides):
     context = routing_context()
-    context["inputs"]["deploy_stage12_v2"] = True
     context["needs"][WORKER_JOB] = {"result": "success"}
     for path, value in overrides.items():
         target = context
@@ -98,23 +97,7 @@ def test_the_default_moves_only_after_every_check_and_the_promotion():
             True,
         ),
         ({"needs__promote_entrypoint__result": "skipped"}, False),
-        (
-            {
-                "inputs__deploy_stage12_v2": False,
-                f"needs__{WORKER_JOB}__result": "skipped",
-            },
-            False,
-        ),
-        # The input alone decides, even if the worker job had succeeded.
-        ({"inputs__deploy_stage12_v2": False}, False),
-        # A Stage 12-only deployment (stage12-deploy.yml) moves it too.
-        (
-            {
-                "inputs__deploy_existing_stack": False,
-                "needs__update_routing__result": "skipped",
-            },
-            True,
-        ),
+        ({f"needs__{WORKER_JOB}__result": "skipped"}, False),
         ({"cancelled": True}, False),
     ],
     ids=[
@@ -125,9 +108,7 @@ def test_the_default_moves_only_after_every_check_and_the_promotion():
         "worker-publication-failed",
         "no-promotion-requested",
         "promotion-skipped",
-        "stage12-not-requested",
-        "stage12-input-off",
-        "stage12-only",
+        "worker-publication-skipped",
         "cancelled",
     ],
 )
@@ -213,7 +194,6 @@ def test_the_deployment_reports_success_only_after_the_stage12_default_moved():
     assert DEFAULT_JOB in ready["needs"]
     assert check["run"] == ".github/scripts/stage12-v2-default-ready.sh"
     assert check["env"] == {
-        "REQUESTED": "${{ inputs.deploy_stage12_v2 }}",
         "DEFAULT_RESULT": f"${{{{ needs.{DEFAULT_JOB}.result }}}}",
     }
 

@@ -66,27 +66,26 @@ FILTER_CONFIG = ObservabilityConfig(
 )
 
 
-def _log_calls_with_extra(paths: list[Path]) -> list[tuple[str, ast.expr]]:
-    """Return each logging call in ``paths`` that passes ``extra=``, with its value.
+def _log_calls(paths: list[Path]) -> list[tuple[str, ast.Call]]:
+    """Return each logging call in ``paths``, named ``file:line``."""
+    return [
+        (f"{path.name}:{node.lineno}", node)
+        for path in sorted(paths)
+        for node in ast.walk(ast.parse(path.read_text(), filename=str(path)))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in LOG_METHODS
+    ]
 
-    Each call is named ``file:line``.
-    """
-    calls = []
-    for path in sorted(paths):
-        tree = ast.parse(path.read_text(), filename=str(path))
-        for node in ast.walk(tree):
-            if not (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr in LOG_METHODS
-            ):
-                continue
-            calls.extend(
-                (f"{path.name}:{node.lineno}", keyword.value)
-                for keyword in node.keywords
-                if keyword.arg == "extra"
-            )
-    return calls
+
+def _log_calls_with_extra(paths: list[Path]) -> list[tuple[str, ast.expr]]:
+    """Return each logging call in ``paths`` that passes ``extra=``, with its value."""
+    return [
+        (location, keyword.value)
+        for location, call in _log_calls(paths)
+        for keyword in call.keywords
+        if keyword.arg == "extra"
+    ]
 
 
 def _is_log_extra_call(expression: ast.expr) -> bool:
@@ -126,11 +125,12 @@ def _package_log_calls() -> list[tuple[str, ast.expr]]:
 
 
 def test_the_package_has_log_calls_with_fields() -> None:
-    # Guards the next tests against finding nothing to check: the
-    # Entrypoint's 33 calls and the Stage 12 runtime's four, counted apart so
-    # a moved Stage 12 package is noticed.
+    # Guards the next tests against finding nothing to check. The Entrypoint has
+    # 33 calls that pass fields. The Stage 12 modules have none today, so their
+    # log calls of every kind are counted, apart from the Entrypoint's, so a
+    # moved Stage 12 package is noticed.
     assert len(_log_calls_with_extra(list(PACKAGE_DIRECTORY.rglob("*.py")))) >= 33
-    assert len(_log_calls_with_extra(STAGE12_SOURCES)) >= 4
+    assert len(_log_calls(STAGE12_SOURCES)) >= 38
 
 
 def test_every_log_call_passes_its_fields_through_log_extra() -> None:
