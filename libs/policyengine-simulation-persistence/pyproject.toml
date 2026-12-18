@@ -8,6 +8,8 @@ authors = [
 license = {file = "../../LICENSE"}
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    # The worker stores read and write the run contracts.
+    "policyengine-simulation-contract",
     "psycopg[binary]>=3.2,<4",
     # The minor version the Simulation Entrypoint's image ships; raise the cap
     # when the entrypoint moves to 2.1.
@@ -33,8 +35,12 @@ sources = ["src"]
 only-include = ["src/policyengine_simulation_persistence"]
 packages = ["src/policyengine_simulation_persistence"]
 
+[tool.uv.sources]
+policyengine-simulation-contract = { path = "../policyengine-simulation-contract", editable = true }
+
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+# The worker stores' tests import their helpers by their module names.
+pythonpath = ["src", "tests/worker_stores"]
 testpaths = ["tests"]
 markers = [
     "postgres: run by the Simulation database job; needs a disposable PostgreSQL server named by SIMULATION_TEST_DATABASE_URL",

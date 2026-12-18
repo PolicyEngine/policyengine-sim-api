@@ -48,14 +48,14 @@ The stored identifier is authoritative during polling. A conflicting header on
 a status request is ignored. A missing or null stored value produces no
 observability response header.
 
-## Stage 12
+## API v2
 
 The simulation entry service's report routes take the `observability_id`
 from the caller's header, or create one, and pass it to the report run's
-coordinator in the observability context. Stage 12 creates separate
+coordinator in the observability context. API v2 creates separate
 functional identifiers for the report and its baseline and reform simulations.
-The coordinator passes captured context to both simulation workers. When Stage
-12 runs an eligible US national report, each simulation worker passes that same
+The coordinator passes captured context to both simulation workers. When API
+v2 runs an eligible US national report, each simulation worker passes that same
 context to 20 region-group calculation calls. Baseline and reform therefore
 produce 40 region-group invocations with one `observability_id`, two
 `simulation_execution_id` values, and no additional persisted simulation

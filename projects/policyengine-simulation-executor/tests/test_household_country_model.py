@@ -97,7 +97,7 @@ def _install_stand_in_package(
     )
     monkeypatch.setattr(
         household_calculation,
-        "load_stage12_bundle",
+        "load_installed_bundle",
         lambda: SimpleNamespace(bundle=bundle),
     )
     return stand_in

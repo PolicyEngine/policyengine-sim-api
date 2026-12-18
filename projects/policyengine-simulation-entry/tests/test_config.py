@@ -276,7 +276,7 @@ def test_the_v2_manifest_settings_are_read_from_the_environment(monkeypatch):
 
 
 def test_the_v2_manifest_is_the_published_one_unless_named(monkeypatch):
-    from policyengine_simulation_contract.stage12_manifest import (
+    from policyengine_simulation_contract.worker_manifest import (
         V2_VERSION_MANIFEST_NAME,
     )
     from policyengine_simulation_entry.config import Settings

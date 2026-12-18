@@ -26,11 +26,11 @@ from economy_service_fakes import (
     FakeCaller,
 )
 from household_fixtures import POLICYENGINE_VERSION
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ReportExecutionInput,
     ReportRunIds,
+    RunCallContext,
     SimulationExecutionInput,
-    Stage12InvocationContext,
 )
 from policyengine_simulation_entry.economy_api_models import (
     ReportRerunRequest,
@@ -144,7 +144,7 @@ def test_a_report_with_no_keys_is_rerun_as_forced_runs_on_the_current_versions()
         REFORM,
     )
     assert report.reform.options == {"spm": STORED_OPTIONS["spm"]}
-    assert Stage12InvocationContext.model_validate(context).report_run == ReportRunIds(
+    assert RunCallContext.model_validate(context).report_run == ReportRunIds(
         report_run_id=UUID(int=1),
         baseline_simulation_run_id=UUID(int=2),
         reform_simulation_run_id=UUID(int=3),
@@ -940,7 +940,7 @@ def test_a_budget_window_is_rerun_as_a_new_window_run_and_its_first_years_starte
         assert report.baseline.year == report.reform.year == year_to_start.year
         assert report.reform.policy == REFORM
         assert report.reform.options == {"spm": STORED_OPTIONS["spm"]}
-        assert Stage12InvocationContext.model_validate(context).report_run == (
+        assert RunCallContext.model_validate(context).report_run == (
             year_to_start.run_ids
         )
         assert observed == OBSERVED

@@ -25,6 +25,11 @@ import pytest
 from fixtures.us_prebuilt_inputs import install_us_prebuilt_inputs
 from policyengine_simulation_executor import baseline_artifacts, precompute
 from policyengine_simulation_executor import simulation_runtime as runtime
+from policyengine_simulation_executor.prebuilt_cache import levels
+from policyengine_simulation_executor.prebuilt_cache.levels import (
+    DatasetLevel,
+    YearFileTarget,
+)
 from policyengine_simulation_executor.request_policy import (
     compile_interval_policy,
     normalise_policy,
@@ -32,11 +37,6 @@ from policyengine_simulation_executor.request_policy import (
 )
 from policyengine_simulation_executor.simulation_output_budget import (
     configure_budget_total_variables,
-)
-from policyengine_simulation_executor.stage12_cache import levels
-from policyengine_simulation_executor.stage12_cache.levels import (
-    DatasetLevel,
-    YearFileTarget,
 )
 
 UK = "uk"

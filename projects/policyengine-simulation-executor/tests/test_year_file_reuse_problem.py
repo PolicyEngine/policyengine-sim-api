@@ -1,6 +1,6 @@
 """The reuse check the level handlers apply to a US year file.
 
-``stage12_cache.state_datasets.year_file_reuse_problem`` must refuse every year
+``prebuilt_cache.state_datasets.year_file_reuse_problem`` must refuse every year
 file that .py's own ``load_datasets`` refuses; otherwise a handler hands a run a
 prebuilt file that .py then rejects. From .py 6.21.0, a year file's stamp also
 records the source dataset and the package versions it was built from, and .py
@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from fixtures import state_dataset_sources as sources
-from policyengine_simulation_executor.stage12_cache.state_datasets import (
+from policyengine_simulation_executor.prebuilt_cache.state_datasets import (
     year_file_reuse_problem,
 )
 

@@ -6,13 +6,13 @@ in ``test_prebuilt_plan`` and ``test_prebuilt_precompute_run``.
 
 import pytest
 from policyengine_simulation_executor import precompute
+from policyengine_simulation_executor.prebuilt_cache.levels import DatasetLevel
 from policyengine_simulation_executor.precompute_models import (
     BaselinePlanEntry,
     BundleVersionIdentity,
     PrecomputePlan,
     YearFilePlanEntry,
 )
-from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
 from pydantic import ValidationError
 
 
@@ -119,10 +119,10 @@ def test_us_years_are_in_priority_order_and_cover_the_runtime_default_year():
     The image bakes exactly the precomputed years, so otherwise every
     default request pays a runtime dataset build.
     """
-    from policyengine_simulation_executor.simulation_runtime import DEFAULT_YEAR
-    from policyengine_simulation_executor.stage12_cache.levels_us import (
+    from policyengine_simulation_executor.prebuilt_cache.levels_us import (
         US_PREBUILT_YEARS,
     )
+    from policyengine_simulation_executor.simulation_runtime import DEFAULT_YEAR
 
     assert US_PREBUILT_YEARS == (2026, 2027, 2025)
     assert DEFAULT_YEAR in US_PREBUILT_YEARS

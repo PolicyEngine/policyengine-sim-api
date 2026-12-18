@@ -35,10 +35,7 @@ if TYPE_CHECKING:
 FIXTURES_ROOT = REPOSITORY_ROOT / "rules" / "fixtures" / "sim.persistence.orm-only"
 PROJECT_PATTERNS = ("projects/*/pyproject.toml", "libs/*/pyproject.toml")
 # The libraries that declare tables; every table they hold needs a mapped class.
-TABLE_PACKAGES = (
-    "policyengine_simulation_persistence",
-    "policyengine_stage12_persistence",
-)
+TABLE_PACKAGES = ("policyengine_simulation_persistence",)
 
 
 def _sources() -> dict[str, str]:

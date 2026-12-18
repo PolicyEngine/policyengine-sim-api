@@ -13,12 +13,12 @@ households each. Rebalance only with a measured partition; group count and
 membership changes alter per-child runtimes, not correctness.
 """
 
-from policyengine_simulation_executor.stage12_cache.partition import (
+from policyengine_simulation_executor.prebuilt_cache.partition import (
     US_REGION_GROUPS,
 )
 
-# Stage 12's partition is the one list of the 20 groups: the precomputed
-# group baselines are built from it (``stage12_cache.levels_us``), so the
+# API v2's partition is the one list of the 20 groups: the precomputed
+# group baselines are built from it (``prebuilt_cache.levels_us``), so the
 # segmented runs that read them must use the same groups.
 US_NATIONAL_REGION_GROUPS: tuple[tuple[str, ...], ...] = US_REGION_GROUPS
 

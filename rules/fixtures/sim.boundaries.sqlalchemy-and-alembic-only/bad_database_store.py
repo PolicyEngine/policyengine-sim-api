@@ -1,7 +1,7 @@
 """Proof fixture: a store that bypasses SQLAlchemy and creates its own tables.
 
 The rule must reject it. The driver connection is a real past mistake: commit
-08ebe1ca added a Stage 12 persistence adapter to policyengine-simulation-contract
+08ebe1ca added an API v2 persistence adapter to policyengine-simulation-contract
 that imported psycopg and opened its connections with psycopg.connect, until
 commit 7e7fa003 replaced it with a SQLAlchemy engine. The store below is that
 adapter's connection code, shortened. The metadata.create_all call is

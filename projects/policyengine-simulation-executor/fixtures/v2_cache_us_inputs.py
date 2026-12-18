@@ -1,13 +1,13 @@
 """Fixed inputs for the tests that pin what the v2 report app's US cache does today.
 
-The v2 cache (``stage12_cache``) plans, keys and looks up its files from the
-installed Stage 12 bundle, the release bundle, .py's dataset names, the SPM
+The v2 cache (``prebuilt_cache``) plans, keys and looks up its files from the
+installed bundle, the release bundle, .py's dataset names, the SPM
 capability, the US country model's regions and its own cache bucket.
 ``install_v2_cache_us_inputs`` replaces each with a fixed stand-in, so the
 plan, the keys, the manifest and the lookup outcomes are pure functions of
 the values below and can be compared with recorded values exactly:
 
-* the Stage 12 bundle lists two US datasets, the default ``populace_us_2024``
+* the installed bundle lists two US datasets, the default ``populace_us_2024``
   and the state-level ``populace_us_2024_acs_local``, with fixed hashes,
   revisions and package versions, and a fixed bundle digest;
 * the release bundle maps the same two names to fixed URIs, so state regions
@@ -18,7 +18,7 @@ the values below and can be compared with recorded values exactly:
 * the cache bucket is a fake GCS client kept in memory.
 
 The national partition is NOT replaced: plans use the real 20 region groups
-in ``stage12_runtime.partition.US_REGION_GROUPS``. The output plan and the
+in ``run_execution.partition.US_REGION_GROUPS``. The output plan and the
 region groups' scope keys come from this repository's code and the installed
 .py, as they do in production.
 """
@@ -33,26 +33,26 @@ from typing import TYPE_CHECKING, Any
 
 from google.api_core.exceptions import NotFound, PreconditionFailed
 from policyengine.core.scoping_strategy import RowFilterStrategy
-from policyengine_simulation_contract.spm import SPMCapability
-from policyengine_simulation_contract.stage12_bundle import (
-    ResolvedStage12Bundle,
-    Stage12BundleManifest,
-    Stage12CountryBundle,
-    Stage12Dataset,
+from policyengine_simulation_contract.installed_bundle import (
+    BundleDataset,
+    BundleManifest,
+    CountryBundle,
+    ResolvedBundle,
 )
+from policyengine_simulation_contract.spm import SPMCapability
 from policyengine_simulation_executor import (
     region_resolution,
     release_bundle,
     simulation_runtime,
 )
-from policyengine_simulation_executor.stage12_cache import (
+from policyengine_simulation_executor.prebuilt_cache import (
     precompute_baselines,
     precompute_datasets,
     precompute_planning,
     store,
 )
-from policyengine_simulation_executor.stage12_runtime import (
-    simulation as stage12_simulation,
+from policyengine_simulation_executor.run_execution import (
+    simulation as worker_simulation,
 )
 
 if TYPE_CHECKING:
@@ -129,23 +129,23 @@ DATA_PACKAGE_VERSION = "1.4.0"
 DATA_ARTIFACT_REVISION = "rev-default"
 
 
-def fixed_stage12_bundle() -> ResolvedStage12Bundle:
-    """Return the installed Stage 12 bundle the pins use, with fixed values."""
-    default = Stage12Dataset(
+def fixed_installed_bundle() -> ResolvedBundle:
+    """Return the installed bundle the pins use, with fixed values."""
+    default = BundleDataset(
         identity=DEFAULT_DATASET,
         uri=DEFAULT_DATASET_URI,
         artifact_revision=DATA_ARTIFACT_REVISION,
         sha256=DEFAULT_DATASET_SHA256,
         repo_type="dataset",
     )
-    state_level = Stage12Dataset(
+    state_level = BundleDataset(
         identity=STATE_LEVEL_DATASET,
         uri=STATE_LEVEL_DATASET_URI,
         artifact_revision="rev-local",
         sha256=STATE_LEVEL_DATASET_SHA256,
         repo_type="dataset",
     )
-    country = Stage12CountryBundle(
+    country = CountryBundle(
         country="us",
         country_package_name="policyengine-us",
         country_package_version=US_PACKAGE_VERSION,
@@ -158,8 +158,8 @@ def fixed_stage12_bundle() -> ResolvedStage12Bundle:
         default_dataset_uri=DEFAULT_DATASET_URI,
         datasets=(default, state_level),
     )
-    return ResolvedStage12Bundle(
-        bundle=Stage12BundleManifest(
+    return ResolvedBundle(
+        bundle=BundleManifest(
             policyengine_version=POLICYENGINE_VERSION,
             policyengine_requirement=f"policyengine=={POLICYENGINE_VERSION}",
             core_package_version=CORE_PACKAGE_VERSION,
@@ -315,7 +315,7 @@ class _InMemoryBlob:
 def install_v2_cache_us_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Replace every input of the v2 cache's US plan and lookup with a fixed stand-in.
 
-    Returns the Stage 12 and release bundles, the 51 state regions, the
+    Returns the API v2 and release bundles, the 51 state regions, the
     stand-in US country module, the fake cache bucket and ``spm``, whose
     ``spm_capability`` a test may set (None: no SPM capability).
     """
@@ -328,17 +328,19 @@ def install_v2_cache_us_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
     from policyengine.provenance import manifest as manifest_module
     from policyengine_simulation_executor import spm as executor_spm
 
-    stage12_bundle = fixed_stage12_bundle()
+    installed_bundle = fixed_installed_bundle()
     for module in (
         precompute_planning,
         precompute_datasets,
         precompute_baselines,
-        stage12_simulation,
+        worker_simulation,
     ):
         # Only the modules that read the bundle themselves; the others take it
         # from these.
-        if hasattr(module, "load_stage12_bundle"):
-            monkeypatch.setattr(module, "load_stage12_bundle", lambda: stage12_bundle)
+        if hasattr(module, "load_installed_bundle"):
+            monkeypatch.setattr(
+                module, "load_installed_bundle", lambda: installed_bundle
+            )
 
     release = fixed_release_bundle()
     for module in (release_bundle, simulation_runtime, region_resolution):
@@ -394,7 +396,7 @@ def install_v2_cache_us_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
     cache_bucket = InMemoryCacheBucket()
     monkeypatch.setattr(store, "_default_client", lambda: cache_bucket)
     return SimpleNamespace(
-        stage12_bundle=stage12_bundle,
+        installed_bundle=installed_bundle,
         release_bundle=release,
         regions=regions,
         districts=districts,

@@ -23,24 +23,24 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     GeographySelection,
     SimulationRole,
 )
 from policyengine_simulation_executor import simulation_runtime
-from policyengine_simulation_executor.stage12_cache import (
+from policyengine_simulation_executor.prebuilt_cache import (
     precompute,
     precompute_baselines,
     precompute_datasets,
 )
-from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+from policyengine_simulation_executor.prebuilt_cache.precompute_planning import (
     scoped_planned_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime import (
-    simulation as stage12_simulation,
+from policyengine_simulation_executor.run_execution import (
+    simulation as worker_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime.partition import US_REGION_GROUPS
-from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
+from policyengine_simulation_executor.run_execution.partition import US_REGION_GROUPS
+from policyengine_simulation_executor.run_execution.worker_inputs import (
     simulation_runtime_params,
 )
 
@@ -82,7 +82,7 @@ class _RecordedCachedSimulation:
     def __init__(self, **keyword_arguments):
         self.arguments = keyword_arguments
 
-    def configure_stage12_cache(self, _output_plan):
+    def configure_prebuilt_cache(self, _output_plan):
         return None
 
 
@@ -94,9 +94,9 @@ def _recorded_plain_simulation(**keyword_arguments):
 def recorded_build(us_inputs, monkeypatch):
     """Build a planned simulation as the worker does, recording what is built."""
     monkeypatch.setattr(
-        stage12_simulation, "Stage12CachedSimulation", _RecordedCachedSimulation
+        worker_simulation, "CachedSimulation", _RecordedCachedSimulation
     )
-    monkeypatch.setattr(stage12_simulation, "Simulation", _recorded_plain_simulation)
+    monkeypatch.setattr(worker_simulation, "Simulation", _recorded_plain_simulation)
 
     def build(simulation):
         params = simulation_runtime_params(simulation)
@@ -108,9 +108,9 @@ def recorded_build(us_inputs, monkeypatch):
         selection = simulation_runtime._resolve_dataset_selection(
             params, region_resolution=region
         )
-        return stage12_simulation.build_stage12_simulation(
+        return worker_simulation.build_cached_simulation(
             params,
-            resolved=stage12_simulation.ResolvedSimulationInputs(
+            resolved=worker_simulation.ResolvedSimulationInputs(
                 country_module=country_module,
                 region=region,
                 dataset_selection=selection,
@@ -127,15 +127,16 @@ class TestFixedIdsThroughTheHandlers:
     """``qualifying_cache_identity`` asks the handlers for the level and scope."""
 
     def test_the_scope_key_comes_from_the_handler(self, recorded_build, monkeypatch):
-        from policyengine_simulation_executor.stage12_cache import keys, levels_us
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import (
+            keys,
+            levels_us,
+            precompute_planning,
+        )
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             BaselineScope,
         )
-        from policyengine_simulation_executor.stage12_cache.precompute_planning import (
-            baseline_identity,
-        )
 
-        _simulation, planned = baseline_identity(2026, FIRST_GROUP)
+        _simulation, planned = precompute_planning.baseline_identity(2026, FIRST_GROUP)
         monkeypatch.setattr(
             levels_us.UsStateGroupHandler,
             "baseline_scope",
@@ -146,7 +147,7 @@ class TestFixedIdsThroughTheHandlers:
 
         built = recorded_build(scoped_planned_simulation(2026, FIRST_GROUP))
 
-        expected = keys.Stage12BaselineCacheIdentity(
+        expected = keys.BaselineCacheIdentity(
             dataset=planned.dataset,
             region_codes=FIRST_GROUP,
             scope_key="scope-from-the-handler",
@@ -159,7 +160,7 @@ class TestFixedIdsThroughTheHandlers:
     def test_a_handler_without_a_scope_gives_a_random_id(
         self, recorded_build, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
 
         monkeypatch.setattr(
             levels_us.UsStateGroupHandler, "baseline_scope", lambda _handler, _run: None
@@ -172,7 +173,7 @@ class TestFixedIdsThroughTheHandlers:
     def test_a_failing_scope_lookup_gives_a_random_id(
         self, recorded_build, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
 
         def fail(_handler, _run):
             msg = "scope lookup failed"
@@ -187,7 +188,7 @@ class TestFixedIdsThroughTheHandlers:
     def test_failing_handler_settings_give_a_random_id(
         self, recorded_build, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
 
         def fail():
             msg = "the US handler settings failed to load"
@@ -202,7 +203,7 @@ class TestFixedIdsThroughTheHandlers:
     def test_a_level_the_cache_does_not_precompute_gives_a_random_id(
         self, recorded_build, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import cache_levels
+        from policyengine_simulation_executor.prebuilt_cache import cache_levels
 
         monkeypatch.setattr(cache_levels, "CACHE_BASELINE_LEVELS", {"us": ()})
 
@@ -212,7 +213,7 @@ class TestFixedIdsThroughTheHandlers:
 
     def test_a_cached_level_still_needs_a_states_only_group(self, recorded_build):
         """A group with a district gets a handler scope, but no fixed ID."""
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
             RunScope,
             prebuilt_for,
@@ -250,17 +251,17 @@ class TestSingleStateFixedIds:
     """A current-law single-state run on its state year file gets a fixed cache ID."""
 
     def test_the_identity_names_the_states_year_file(self, us_inputs, recorded_build):
-        from policyengine_simulation_executor.stage12_cache import keys
-        from policyengine_simulation_executor.stage12_cache.precompute_planning import (
-            baseline_identity,
+        from policyengine_simulation_executor.prebuilt_cache import (
+            keys,
+            precompute_planning,
         )
 
-        _simulation, group = baseline_identity(2026, FIRST_GROUP)
+        _simulation, group = precompute_planning.baseline_identity(2026, FIRST_GROUP)
 
         built = recorded_build(_state_request(2026, "state/ca"))
 
         state_year_file = keys.collect_state_dataset_identity(
-            us_inputs.stage12_bundle,
+            us_inputs.installed_bundle,
             country="us",
             year=2026,
             dataset=STATE_LEVEL_DATASET,
@@ -268,7 +269,7 @@ class TestSingleStateFixedIds:
             state_fips=6,
             filter_variable="state_fips",
         )
-        expected = keys.Stage12BaselineCacheIdentity(
+        expected = keys.BaselineCacheIdentity(
             dataset=state_year_file,
             region_codes=("state/ca",),
             scope_key="row_filter:state_fips=6",
@@ -303,8 +304,8 @@ class TestSingleStateFixedIds:
     def test_no_fixed_id_while_the_cache_precomputes_no_state_baselines(
         self, recorded_build, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import cache_levels
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import cache_levels
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
         )
 
@@ -327,7 +328,7 @@ class TestSingleStateFixedIds:
     def test_a_failing_state_year_file_lookup_gives_a_random_id(
         self, recorded_build, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_runtime import (
+        from policyengine_simulation_executor.run_execution import (
             cached_simulation,
         )
 
@@ -376,20 +377,20 @@ def recorded_load(us_inputs, monkeypatch):
     def stop_after_loading(*_args, **_kwargs):
         raise _StoppedAfterLoadingError
 
-    monkeypatch.setattr(stage12_simulation, "_require_installed_bundle", lambda _: None)
+    monkeypatch.setattr(worker_simulation, "_require_installed_bundle", lambda _: None)
     monkeypatch.setattr(simulation_runtime, "setup_gcp_credentials", nullcontext)
     monkeypatch.setattr(simulation_runtime, "_load_dataset", load_dataset)
     monkeypatch.setattr(
-        stage12_simulation, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
+        worker_simulation, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
     )
     monkeypatch.setattr(
-        stage12_simulation, "build_stage12_simulation", stop_after_loading
+        worker_simulation, "build_cached_simulation", stop_after_loading
     )
 
     def load(simulation):
         loads.clear()
         with pytest.raises(_StoppedAfterLoadingError):
-            stage12_simulation.calculate_simulation_frames(simulation)
+            worker_simulation.calculate_simulation_frames(simulation)
         (loaded,) = loads
         return loaded
 
@@ -399,7 +400,7 @@ def recorded_load(us_inputs, monkeypatch):
 def test_the_worker_takes_each_runs_folder_from_the_handlers(
     us_inputs, recorded_load, monkeypatch
 ):
-    from policyengine_simulation_executor.stage12_cache import levels
+    from policyengine_simulation_executor.prebuilt_cache import levels
 
     asked = []
 
@@ -431,7 +432,7 @@ class TestBuildersThroughTheHandlers:
     """The precompute writes year files through the handlers, then uploads them."""
 
     def test_the_deleted_copies_are_gone(self):
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor.prebuilt_cache import (
             precompute_planning,
             state_datasets,
         )
@@ -455,8 +456,8 @@ class TestBuildersThroughTheHandlers:
     def test_the_state_build_writes_through_the_state_handler(
         self, us_inputs, monkeypatch, tmp_path
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             year_file_name,
         )
 
@@ -494,8 +495,8 @@ class TestBuildersThroughTheHandlers:
     def test_the_national_build_leaves_no_work_folder_behind(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             year_file_name,
         )
 
@@ -521,8 +522,8 @@ class TestBuildersThroughTheHandlers:
     def test_the_national_build_writes_through_the_national_handler(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             year_file_name,
         )
 
@@ -563,7 +564,7 @@ class TestBuildersThroughTheHandlers:
             return SimpleNamespace(frames={}, cache_outcome="miss")
 
         monkeypatch.setattr(
-            precompute_baselines.stage12_simulation,
+            precompute_baselines.worker_simulation,
             "calculate_simulation_frames",
             calculate,
         )
@@ -632,7 +633,7 @@ class TestBuildersThroughTheHandlers:
             return SimpleNamespace(frames={}, cache_outcome="miss")
 
         monkeypatch.setattr(
-            precompute_baselines.stage12_simulation,
+            precompute_baselines.worker_simulation,
             "calculate_simulation_frames",
             calculate,
         )

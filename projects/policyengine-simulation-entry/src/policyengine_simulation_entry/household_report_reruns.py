@@ -77,7 +77,7 @@ if TYPE_CHECKING:
     from policyengine_simulation_contract.household_report_execution import (
         HouseholdReportRunCalculation,
     )
-    from policyengine_simulation_contract.stage12_bundle import CountryId
+    from policyengine_simulation_contract.installed_bundle import CountryId
     from policyengine_simulation_persistence import (
         FoundReportRun,
         HouseholdReportInputs,

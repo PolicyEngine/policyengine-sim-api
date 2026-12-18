@@ -14,17 +14,17 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from policyengine_simulation_contract.installed_bundle import (
+    SUPPORTED_COUNTRIES,
+    CountryId,
+    region_type_of,
+)
 from policyengine_simulation_contract.job_progress import JobExecution, JobStage
 from policyengine_simulation_contract.runtime_estimates import (
     MINIMUM_RUNS_PER_ESTIMATE,
     DurationEstimate,
     RuntimeEstimate,
     RuntimeEstimateTable,
-)
-from policyengine_simulation_contract.stage12_bundle import (
-    SUPPORTED_COUNTRIES,
-    CountryId,
-    region_type_of,
 )
 
 if TYPE_CHECKING:

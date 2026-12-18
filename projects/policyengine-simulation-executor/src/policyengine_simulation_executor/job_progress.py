@@ -2,7 +2,7 @@
 
 The runtime calls a ``JobProgressReporter`` at stage boundaries. The
 gateway-facing Modal function creates a ``StoredJobProgressReporter`` for its
-own job; every other caller (segment children, Stage 12, tests) gets the
+own job; every other caller (segment children, API v2, tests) gets the
 no-op ``NULL_JOB_PROGRESS``.
 
 Stage reporting is diagnostic for clients and must never change a

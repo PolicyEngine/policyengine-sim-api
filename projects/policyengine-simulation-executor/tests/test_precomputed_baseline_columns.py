@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 from policyengine.core import Simulation
-from policyengine_simulation_executor.stage12_cache.levels_us import (
+from policyengine_simulation_executor.prebuilt_cache.levels_us import (
     _prepare_us_baseline_outputs,
 )
 

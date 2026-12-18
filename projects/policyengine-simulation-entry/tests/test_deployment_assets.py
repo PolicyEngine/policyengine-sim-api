@@ -1,4 +1,4 @@
-"""Tests for script syntax, the stable smoke, Stage 12 schema use and gcloud."""
+"""Tests for script syntax, the stable smoke, API v2 schema use and gcloud."""
 
 from __future__ import annotations
 
@@ -125,7 +125,7 @@ def test_stable_smoke_fails_when_the_previous_revision_does_not_converge(
     assert state_file.read_text(encoding="utf-8") == "3"
 
 
-def test_stage12_runtime_uses_typed_dml_without_raw_sql_or_schema_changes() -> None:
+def test_worker_stores_use_typed_dml_without_raw_sql_or_schema_changes() -> None:
     removed_adapter = (
         REPOSITORY_ROOT
         / "libs"
@@ -141,9 +141,10 @@ def test_stage12_runtime_uses_typed_dml_without_raw_sql_or_schema_changes() -> N
     persistence_source = (
         REPOSITORY_ROOT
         / "libs"
-        / "policyengine-stage12-persistence"
+        / "policyengine-simulation-persistence"
         / "src"
-        / "policyengine_stage12_persistence"
+        / "policyengine_simulation_persistence"
+        / "worker_stores"
     )
     sources = "\n".join(
         path.read_text(encoding="utf-8") for path in persistence_source.glob("*.py")
@@ -167,7 +168,7 @@ def _assert_gcloud_deployment_jobs(
     assert "deploy_gateway:" in reusable_workflow
     assert "deploy_executor:" in reusable_workflow
     assert "update_routing:" in reusable_workflow
-    assert "stage12_v2_ready:" in reusable_workflow
+    assert "v2_workers_ready:" in reusable_workflow
     assert "integration:" in reusable_workflow
     assert "authenticated_test:" in reusable_workflow
     assert "promote_entrypoint:" in reusable_workflow
@@ -200,7 +201,7 @@ def _assert_beta_then_prod_release(
 
 def _assert_deployment_environment_settings(reusable_workflow: str) -> None:
     assert (
-        # Every job but stage12_v2_ready declares the release environment.
+        # Every job but v2_workers_ready declares the release environment.
         # The job that moves latest after the checks reads the prod
         # environment's custom-hostname variable.
         reusable_workflow.count("environment: ${{ inputs.release_environment }}") == 19

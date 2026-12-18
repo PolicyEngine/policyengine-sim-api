@@ -3,7 +3,7 @@
 The runtime read path of the artifact pipeline. A current-law baseline whose
 identity is fully determined by the installed version-set gets a
 deterministic ``Simulation.id`` from ``artifact_keys``: its level handler
-(``stage12_cache.levels``) decides which runs qualify. ``Simulation.ensure()``
+(``prebuilt_cache.levels``) decides which runs qualify. ``Simulation.ensure()``
 then finds ``{storage id}.h5`` beside the year file when a precomputed
 baseline was baked into the image's prebuilt folder, and loads in seconds
 instead of running the model.
@@ -31,9 +31,9 @@ from policyengine_simulation_contract.spm import SPMInputError, spm_error_detail
 from pydantic import PrivateAttr
 
 from policyengine_simulation_executor import artifact_keys
+from policyengine_simulation_executor.prebuilt_cache import levels
 from policyengine_simulation_executor.precompute_models import ArtifactOutcome
 from policyengine_simulation_executor.region_resolution import RegionResolution
-from policyengine_simulation_executor.stage12_cache import levels
 from policyengine_simulation_executor.stage_reporting_simulation import (
     StageReportingSimulation,
 )

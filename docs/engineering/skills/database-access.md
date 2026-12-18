@@ -17,16 +17,16 @@ tables, or changes a database schema.
   `Table.create`, `Table.drop`, SQLAlchemy DDL statements or DDL text in
   runtime code.
 
-It builds on the Stage 12 rules:
+It builds on the API v2 rules:
 
-- `sim.stage12.no-schema-ddl`: the simulation runtimes and the Stage 12
-  persistence library contain no schema DDL. Its `DDL_PATTERN` regex is the
+- `sim.persistence.no-schema-ddl`: the simulation runtimes and the worker
+  stores contain no schema DDL. Its `DDL_PATTERN` regex is the
   one this rule matches against every source directory's string literals.
-- `sim.stage12.no-migration-chain`: this repository has no migration chain
-  of its own; policyengine-api migrates the Stage 12 tables.
-- `sim.stage12.persistence-typed-dml-only` and
-  `sim.stage12.deployment-uses-api-schema`: the Stage 12 persistence
-  library uses typed SQLAlchemy statements only, with no raw SQL text.
+- `sim.persistence.no-migration-chain`: this repository has no migration chain
+  of its own; policyengine-api migrates API v2's tables.
+- `sim.persistence.typed-dml-only` and
+  `sim.persistence.deployment-uses-api-schema`: the worker stores
+  use typed SQLAlchemy statements only, with no raw SQL text.
 
 ## ORM
 
@@ -64,7 +64,7 @@ What the ORM means here:
   if it will be read afterwards. To retry a refused connection without any risk
   of repeating a write, retry only a first statement that changes nothing, which
   makes the session check out its connection, as `StoreSessions` in
-  `policyengine_stage12_persistence.engine` does.
+  `policyengine_simulation_persistence.worker_stores.engine` does.
 - **Statements** name mapped classes or their attributes: `session.get`,
   `session.add`, `session.scalars(select(Model))`, and ORM-enabled
   `update(Model)`, `insert(Model)` or
@@ -155,7 +155,7 @@ a `pyproject.toml` holds SQLModel.
 
 policyengine-api's Alembic migrations own every table this repository uses,
 and this repository has no migration chain of its own
-(`sim.stage12.no-migration-chain`):
+(`sim.persistence.no-migration-chain`):
 
 - the tables the simulation service writes (`simulations`, `reports`,
   `simulation_runs`, `report_runs`, `budget_window_runs`, `household_jobs`,
@@ -182,9 +182,9 @@ and this repository has no migration chain of its own
   `libs/policyengine-simulation-persistence` (`tables.py`,
   `household_run_tables.py` and `result_tables.py`, which
   `sim.persistence.models-match-public-api` compares with API v1's tables),
-  through the stores in
-  `libs/policyengine-stage12-persistence`. The v1 `run_simulation` code
-  imports neither library.
+  through the stores in its package
+  `policyengine_simulation_persistence.worker_stores`. The v1
+  `run_simulation` code imports none of it.
 
 This repository's code reads and writes their rows; nothing here changes
 them. A change to one of those tables starts in policyengine-api, and the

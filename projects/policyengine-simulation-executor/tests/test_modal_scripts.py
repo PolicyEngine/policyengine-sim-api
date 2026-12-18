@@ -315,8 +315,7 @@ class TestModalImageSmoke:
     def test_workflow_runs_when_a_library_the_v2_images_copy_changes(self):
         """A change to a library the v2 images copy builds and imports them again.
 
-        The Stage 12 library's stores use the simulation service library's
-        table models, so the images copy both.
+        The worker stores and the table models they use are in one library.
         """
         workflow = (
             REPO_ROOT / ".github" / "workflows" / "pr-image-smoke.yml"
@@ -326,7 +325,6 @@ class TestModalImageSmoke:
             "policyengine-simulation-contract",
             "policyengine-simulation-observability",
             "policyengine-simulation-persistence",
-            "policyengine-stage12-persistence",
         ):
             assert f"- 'libs/{library}/**'" in workflow, library
 
@@ -344,7 +342,7 @@ class TestModalImageSmoke:
             / "projects/policyengine-simulation-executor/src/modal/precompute_app.py",
             REPO_ROOT
             / "projects/policyengine-simulation-executor/src/modal"
-            / "stage12_precompute_app.py",
+            / "prebuilt_cache_app.py",
         )
         sources = "\n".join(path.read_text(encoding="utf-8") for path in paths)
 
@@ -909,10 +907,10 @@ class TestModalPrecompute:
         assert "needs: prepare" in executor_job
 
 
-class TestStage12CachePrecompute:
-    """Tests for the independent Stage 12 cache deployment script."""
+class TestPrebuiltCachePrecompute:
+    """Tests for the independent prebuilt cache deployment script."""
 
-    script = SCRIPTS_DIR / "stage12-cache-precompute.sh"
+    script = SCRIPTS_DIR / "build-prebuilt-cache.sh"
 
     def _run_with_fake_uv(self, tmp_path, output: str, *args):
         bin_dir = tmp_path / "bin"
@@ -965,7 +963,7 @@ class TestStage12CachePrecompute:
 
         assert result.returncode == 0, result.stderr
         assert (
-            "run --frozen modal run --env=staging src/modal/stage12_precompute_app.py"
+            "run --frozen modal run --env=staging src/modal/prebuilt_cache_app.py"
             in calls
         )
         assert "--force" not in calls
@@ -979,12 +977,12 @@ class TestStage12CachePrecompute:
 
         assert result.returncode != 0
         assert calls.strip() == (
-            "run --frozen modal run --env=staging src/modal/stage12_precompute_app.py"
+            "run --frozen modal run --env=staging src/modal/prebuilt_cache_app.py"
         )
         assert emitted == ""
 
     def test_v1_force_recompute_never_reaches_the_immutable_cache(self):
-        """Nothing forces a rebuild of stored Stage 12 cache files.
+        """Nothing forces a rebuild of stored prebuilt cache files.
 
         Stored files cannot be replaced, so a forced rebuild could only fail.
         """
@@ -994,16 +992,16 @@ class TestStage12CachePrecompute:
         cache_step = next(
             line
             for line in reusable_workflow.splitlines()
-            if "stage12-cache-precompute.sh" in line
+            if "build-prebuilt-cache.sh" in line
         )
 
         assert cache_step.strip() == (
-            "run: ../../.github/scripts/stage12-cache-precompute.sh "
+            "run: ../../.github/scripts/build-prebuilt-cache.sh "
             '"${{ inputs.modal_environment }}"'
         )
         assert "--force" not in self.script.read_text(encoding="utf-8")
 
-    def test_stage12_cache_precompute_runs_the_given_country(self, tmp_path):
+    def test_prebuilt_cache_build_runs_the_given_country(self, tmp_path):
         digest = "b" * 64
 
         result, calls, emitted = self._run_with_fake_uv(
@@ -1013,11 +1011,11 @@ class TestStage12CachePrecompute:
         assert result.returncode == 0, result.stderr
         assert calls.strip() == (
             "run --frozen modal run --env=staging "
-            "src/modal/stage12_precompute_app.py --country uk"
+            "src/modal/prebuilt_cache_app.py --country uk"
         )
         assert emitted == f"manifest_digest={digest}\n"
 
-    def test_stage12_cache_precompute_refuses_an_unknown_country(self, tmp_path):
+    def test_prebuilt_cache_build_refuses_an_unknown_country(self, tmp_path):
         result, calls, emitted = self._run_with_fake_uv(
             tmp_path, "STAGE12_CACHE_MANIFEST_DIGEST=" + "b" * 64, "fr"
         )
@@ -1032,8 +1030,8 @@ class TestStage12CachePrecompute:
         ).read_text(encoding="utf-8")
         # The jobs, not the inputs of the same names.
         job = workflow[
-            workflow.index("\n  deploy_stage12_v2:\n") : workflow.index(
-                "\n  publish_stage12_v2_manifest:\n"
+            workflow.index("\n  deploy_v2_workers:\n") : workflow.index(
+                "\n  publish_v2_manifest:\n"
             )
         ]
         steps = job.split("\n      - ")
@@ -1043,11 +1041,11 @@ class TestStage12CachePrecompute:
             assert len(found) == 1, f"{len(found)} steps match {marker!r}"
             return found[0]
 
-        uk_digest = "${{ steps.stage12_cache_uk.outputs.manifest_digest }}"
-        uk_cache = step("id: stage12_cache_uk")
-        assert steps.index(step("id: stage12_cache\n")) < steps.index(uk_cache)
+        uk_digest = "${{ steps.prebuilt_cache_uk.outputs.manifest_digest }}"
+        uk_cache = step("id: prebuilt_cache_uk")
+        assert steps.index(step("id: prebuilt_cache\n")) < steps.index(uk_cache)
         assert uk_cache.rstrip().endswith(
-            "run: ../../.github/scripts/stage12-cache-precompute.sh "
+            "run: ../../.github/scripts/build-prebuilt-cache.sh "
             '"${{ inputs.modal_environment }}" uk'
         )
         for variable in (
@@ -1061,9 +1059,9 @@ class TestStage12CachePrecompute:
             step("id: validation")
             .rstrip()
             .endswith(
-                "stage12-validate-v2-workers.sh "
+                "validate-v2-workers.sh "
                 '"${{ inputs.modal_environment }}" '
-                '"${{ steps.stage12_cache.outputs.manifest_digest }}" '
+                '"${{ steps.prebuilt_cache.outputs.manifest_digest }}" '
                 f'"{uk_digest}"'
             )
         )
@@ -1088,7 +1086,7 @@ class TestStage12CachePrecompute:
         }
 
         result = _run_bash(
-            str(SCRIPTS_DIR / "stage12-validate-v2-workers.sh"),
+            str(SCRIPTS_DIR / "validate-v2-workers.sh"),
             "staging",
             "c" * 64,
             "d" * 64,

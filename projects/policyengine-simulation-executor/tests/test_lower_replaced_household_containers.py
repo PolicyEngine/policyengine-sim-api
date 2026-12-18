@@ -21,12 +21,12 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from policyengine_simulation_contract.stage12_bundle import (
-    Stage12BundleManifest,
-    Stage12CountryBundle,
-    Stage12Dataset,
+from policyengine_simulation_contract.installed_bundle import (
+    BundleDataset,
+    BundleManifest,
+    CountryBundle,
 )
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     V2_VERSION_MANIFEST_NAME,
     V2CountryWorker,
     V2WorkerValidation,
@@ -77,11 +77,11 @@ def stand_in_modal(monkeypatch):
     )
 
 
-def _country_bundle(country: str) -> Stage12CountryBundle:
+def _country_bundle(country: str) -> CountryBundle:
     package = f"policyengine-{country}"
     dataset = f"populace_{country}_2024"
     revision = f"{dataset}-revision"
-    return Stage12CountryBundle(
+    return CountryBundle(
         country=country,
         country_package_name=package,
         country_package_version="2.1.0",
@@ -93,7 +93,7 @@ def _country_bundle(country: str) -> Stage12CountryBundle:
         default_dataset=dataset,
         default_dataset_uri=f"hf://policyengine/data/{dataset}.h5@{revision}",
         datasets=(
-            Stage12Dataset(
+            BundleDataset(
                 identity=dataset,
                 uri=f"hf://policyengine/data/{dataset}.h5@{revision}",
                 artifact_revision=revision,
@@ -119,7 +119,7 @@ def _worker(policyengine_version: str) -> V2WorkerVersion:
             )
             for country in ("us", "uk")
         ),
-        bundle=Stage12BundleManifest(
+        bundle=BundleManifest(
             policyengine_version=policyengine_version,
             policyengine_requirement=f"policyengine=={policyengine_version}",
             core_package_version=CORE_PACKAGE_VERSION,

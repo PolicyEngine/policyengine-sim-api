@@ -26,7 +26,7 @@ synthetic request), so scoping, extra variables, and the deterministic
 simulation id match a production run's by construction, not by convention —
 and a regression test asserts the writer and reader derive identical
 identities. Which years, files and baselines a country builds comes from its
-level handlers (``stage12_cache.levels``). All
+level handlers (``prebuilt_cache.levels``). All
 identity collection and store I/O must run inside containers: the bundle
 receipt that the keys digest lives in the image, not on the deploying
 machine.

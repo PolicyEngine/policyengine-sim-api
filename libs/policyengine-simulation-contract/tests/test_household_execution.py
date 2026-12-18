@@ -23,17 +23,17 @@ from policyengine_simulation_contract.household_execution import (
     household_worker_class_name,
     parse_household_execution_outcome,
 )
+from policyengine_simulation_contract.installed_bundle import (
+    BundleDataset,
+    BundleManifest,
+    CountryBundle,
+)
 from policyengine_simulation_contract.spm import (
     SPMErrorDetail,
     SPMResolvedConfiguration,
     SPMRuntimeVersions,
     SPMSelection,
     build_spm_provenance,
-)
-from policyengine_simulation_contract.stage12_bundle import (
-    Stage12BundleManifest,
-    Stage12CountryBundle,
-    Stage12Dataset,
 )
 from pydantic import ValidationError
 
@@ -562,20 +562,20 @@ def test_output_carries_the_applied_spm_selection_and_its_receipt() -> None:
 
 
 def test_bundle_provenance_is_read_from_a_normalized_bundle() -> None:
-    dataset = Stage12Dataset(
+    dataset = BundleDataset(
         identity="populace_uk_2023",
         uri="hf://policyengine/data/populace_uk_2023.h5@r1",
         artifact_revision="r1",
         sha256="c" * 64,
         repo_type="dataset",
     )
-    bundle = Stage12BundleManifest(
+    bundle = BundleManifest(
         policyengine_version="6.7.5",
         policyengine_requirement="policyengine==6.7.5",
         core_package_version="3.33.0",
         core_package_requirement="policyengine-core==3.33.0",
         countries=(
-            Stage12CountryBundle(
+            CountryBundle(
                 country="uk",
                 country_package_name="policyengine-uk",
                 country_package_version="2.130.1",

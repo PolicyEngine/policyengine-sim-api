@@ -18,11 +18,11 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
-from policyengine_simulation_contract.job_progress import JobExecution
-from policyengine_simulation_contract.stage12_bundle import (
+from policyengine_simulation_contract.installed_bundle import (
     SUPPORTED_COUNTRIES,
     region_type_of,
 )
+from policyengine_simulation_contract.job_progress import JobExecution
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

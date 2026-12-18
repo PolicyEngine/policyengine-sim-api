@@ -27,10 +27,10 @@ from economy_service_fakes import (
     FakeWorkers,
     numbered_ids,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ReportExecutionInput,
     ReportRunIds,
-    Stage12InvocationContext,
+    RunCallContext,
     year_calculation,
 )
 from policyengine_simulation_entry import budget_window_submissions
@@ -57,7 +57,7 @@ from policyengine_simulation_persistence import (
     ReportSideError,
     SimulationInputs,
 )
-from policyengine_stage12_persistence import (
+from policyengine_simulation_persistence.worker_stores import (
     BUDGET_WINDOW_MAX_RUNNING_YEARS,
     RunStatus,
     WindowAdvance,
@@ -253,7 +253,7 @@ def test_a_window_is_created_with_a_run_per_year_and_its_first_ten_started() -> 
         advancer.started, caller.report_runs, strict=True
     ):
         report_input = ReportExecutionInput.model_validate(payload)
-        year_context = Stage12InvocationContext.model_validate(context)
+        year_context = RunCallContext.model_validate(context)
         assert (
             report_input.baseline.year == report_input.reform.year == year_to_start.year
         )
@@ -315,7 +315,7 @@ def test_each_later_year_is_derived_from_the_first() -> None:
     ):
         derived_report, derived_context = year_calculation(
             ReportExecutionInput.model_validate(first_payload),
-            Stage12InvocationContext.model_validate(first_context),
+            RunCallContext.model_validate(first_context),
             year=year_to_start.year,
             run_ids=year_to_start.run_ids,
             created_at=CREATED_AT,

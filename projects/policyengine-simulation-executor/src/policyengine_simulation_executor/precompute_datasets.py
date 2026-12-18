@@ -14,7 +14,7 @@ from policyengine_simulation_executor.precompute_models import (
 from policyengine_simulation_executor.precompute_planning import country_prebuilt
 
 if TYPE_CHECKING:
-    from policyengine_simulation_executor.stage12_cache.levels import YearFileTarget
+    from policyengine_simulation_executor.prebuilt_cache.levels import YearFileTarget
 
 
 def _checked_targets(

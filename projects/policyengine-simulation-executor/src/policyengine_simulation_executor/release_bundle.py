@@ -424,7 +424,7 @@ def get_region_datasets(country: str) -> dict[str, RegionDataset]:
     A region type's ``path_template`` in the release manifest's
     ``region_datasets`` names the dataset with that path, as policyengine.py
     resolves a region's dataset. When datasets share a path, the default
-    dataset owns it, else the first name in sorted order, as the Stage 12
+    dataset owns it, else the first name in sorted order, as the API v2
     bundle parser decides. A template with placeholders names one file per
     region rather than one dataset, and a template that matches no certified
     dataset names none, so their region types are left out. A manifest

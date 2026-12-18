@@ -162,7 +162,7 @@ report joins its sides' simulation runs by version set (C1 · 24's answers 4
 and 5), not by their output files, so the service needs no simulation
 output bucket setting and no storage permission. The coordinator and workers
 get the bucket they write those files to, `V2_SIMULATION_OUTPUT_BUCKET`, from
-the Modal secret the Stage 12 secret sync writes.
+the Modal secret the API v2 secret sync writes.
 
 ### The staging economy check
 
@@ -241,7 +241,7 @@ so the last revision deployed from `main` stays available for rollback.
 Promotion covers only the Cloud Run entrypoint. A branch run still deploys the
 branch's Modal services to the staging Modal environment and publishes their
 routing there, so callers of the staging stable URL can reach them: the
-deployment workflow deploys the gateway, the executor and the Stage 12 workers.
+deployment workflow deploys the gateway, the executor and the API v2 workers.
 A later deployment from
 `main` replaces the apps it deploys, but routes and versions that it doesn't
 deploy can stay.

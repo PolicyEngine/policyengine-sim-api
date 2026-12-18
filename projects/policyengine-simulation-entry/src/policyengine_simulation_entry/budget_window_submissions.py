@@ -38,10 +38,10 @@ from uuid import UUID, uuid4
 from policyengine_simulation_contract.report_type import (
     BUDGET_WINDOW_YEAR_REPORT_TYPE,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     ReportExecutionInput,
     ReportRunIds,
-    Stage12InvocationContext,
+    RunCallContext,
     year_calculation,
 )
 from policyengine_simulation_observability.log_records import (
@@ -55,7 +55,10 @@ from policyengine_simulation_persistence import (
     ReportRunStatus,
     SimulationChoice,
 )
-from policyengine_stage12_persistence import RunStatus, YearStartDeferred
+from policyengine_simulation_persistence.worker_stores import (
+    RunStatus,
+    YearStartDeferred,
+)
 from sqlalchemy.exc import SQLAlchemyError
 
 from policyengine_simulation_entry.budget_window_api_models import (
@@ -90,7 +93,7 @@ if TYPE_CHECKING:
         FoundWindowYear,
         WindowYearRuns,
     )
-    from policyengine_stage12_persistence import (
+    from policyengine_simulation_persistence.worker_stores import (
         WindowAdvance,
         YearStarter,
         YearToStart,
@@ -443,7 +446,7 @@ class _YearStarts:
             return first.payload, first.context
         year_report, year_context = year_calculation(
             ReportExecutionInput.model_validate(first.payload),
-            Stage12InvocationContext.model_validate(first.context),
+            RunCallContext.model_validate(first.context),
             year=year_to_start.year,
             run_ids=year_to_start.run_ids,
             created_at=self._clock(),

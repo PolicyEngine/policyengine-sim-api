@@ -2,7 +2,7 @@
 
 A report run's coordinator takes a ``ReportExecutionInput`` naming the
 report run as its ``evaluation_id`` and each side's simulation run as that
-side's ``simulation_execution_id``, and a ``Stage12InvocationContext`` whose
+side's ``simulation_execution_id``, and a ``RunCallContext`` whose
 ``report_run`` names the three runs. It claims the report run and gives
 each simulation function the run it claims.
 A standalone simulation run's function takes that run's
@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any, Final
 
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     BundleProvenance,
     DatasetArtifactMediaType,
     DatasetArtifactReference,
@@ -34,9 +34,9 @@ from policyengine_simulation_contract.stage12_execution import (
     ReportAggregate,
     ReportExecutionInput,
     ReportRunIds,
+    RunCallContext,
     SimulationExecutionInput,
     SimulationRole,
-    Stage12InvocationContext,
     report_run_artifact_prefix,
 )
 
@@ -44,15 +44,15 @@ if TYPE_CHECKING:
     from datetime import datetime
     from uuid import UUID
 
+    from policyengine_simulation_contract.installed_bundle import BundleDataset
     from policyengine_simulation_contract.report_type import ReportType
-    from policyengine_simulation_contract.stage12_bundle import Stage12Dataset
-    from policyengine_simulation_contract.stage12_execution import CountryId
+    from policyengine_simulation_contract.run_contracts import CountryId
 
     from policyengine_simulation_entry.economy_workers import EconomyWorker
 
 # Every aggregate a report computes, as the coordinator requires.
 REPORT_AGGREGATES: Final = tuple(ReportAggregate)
-# How long the coordinator keeps a call's Stage 12 artifacts; the longest the
+# How long the coordinator keeps a call's API v2 artifacts; the longest the
 # contract allows. Simulation output files go to the output bucket instead.
 ARTIFACT_RETENTION: Final = timedelta(days=30)
 
@@ -73,7 +73,7 @@ class CalculationScope:
 
     country: CountryId
     region_code: str
-    dataset: Stage12Dataset
+    dataset: BundleDataset
     year: int
     options: dict[str, Any]
 
@@ -96,7 +96,7 @@ class RunCalculation:
     context: dict[str, Any]
 
 
-def bundle_dataset(worker: EconomyWorker, dataset_name: str) -> Stage12Dataset:
+def bundle_dataset(worker: EconomyWorker, dataset_name: str) -> BundleDataset:
     """Return the worker's bundle dataset whose identity is ``dataset_name``.
 
     Raise DatasetNotInBundleError when it has none.
@@ -164,7 +164,7 @@ def _context(
     *,
     runs: ReportRunIds | UUID,
     cliff_result_id: UUID | None = None,
-) -> Stage12InvocationContext:
+) -> RunCallContext:
     """Return the call's context, naming ``runs``, or the cliff calculation.
 
     ``runs`` is a report run's IDs, for its coordinator, or a simulation
@@ -179,7 +179,7 @@ def _context(
         report_run, run_id = None, runs
         simulation_run_id = runs if cliff_result_id is None else None
     created_at = origin.created_at
-    return Stage12InvocationContext(
+    return RunCallContext(
         request_id=origin.request_id,
         environment=origin.environment,
         modal_environment=origin.modal_environment,

@@ -15,8 +15,6 @@ libs/*
 !libs/policyengine-simulation-observability/**
 !libs/policyengine-simulation-persistence/
 !libs/policyengine-simulation-persistence/**
-!libs/policyengine-stage12-persistence/
-!libs/policyengine-stage12-persistence/**
 libs/**/tests
 
 # Keep these after the negated project/library rules so local build artifacts

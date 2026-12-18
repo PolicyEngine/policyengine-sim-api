@@ -21,8 +21,8 @@ functions use. This application is not versioned with the .py bundle: one
 copy runs per Modal environment.
 
 Each deployment from ``main`` deploys it to its Modal environment after
-every check, in ``publish_stage12_v2_default``, once that job has moved the
-Stage 12 v2 default (when the release is newer) and checked that a reader
+every check, in ``publish_v2_default``, once that job has moved the
+v2 default (when the release is newer) and checked that a reader
 resolves it (``simulation-deploy.reusable.yml``); if this deploy fails,
 that job puts the previous default back. Modal refuses the deployment
 while the Modal secret is missing from that environment.
@@ -32,7 +32,7 @@ which has no schedule: the same job runs it once with ``modal run``, after
 deploying the sweep, to delete each job of a household given in the
 request that finished more than ten minutes ago and whose versions are not
 those of a household function in the v2 default or in the version before it
-(``stage12_runtime.inline_household_jobs``). It reads the v2
+(``run_execution.inline_household_jobs``). It reads the v2
 version manifest of its own Modal environment, and connects with the same
 Modal secret; if it fails, that job puts the previous default back too.
 """
@@ -42,7 +42,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from pathlib import Path
 
-from policyengine_simulation_executor.stage12_runtime.report_run_access import (
+from policyengine_simulation_executor.run_execution.report_run_access import (
     MODAL_WORKER_DATABASE_SECRET_NAME,
     MODAL_WORKER_DATABASE_URL_ENV,
 )
@@ -78,7 +78,6 @@ sweep_image = (
         "policyengine_simulation_observability",
         "policyengine_simulation_contract",
         "policyengine_simulation_persistence",
-        "policyengine_stage12_persistence",
         copy=True,
     )
 )
@@ -96,7 +95,7 @@ sweep_image = (
 )
 def sweep_stuck_runs() -> dict:
     """Fail stuck runs, jobs, cliff results, extra calculations and windows."""
-    from policyengine_simulation_executor.stage12_runtime import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
+    from policyengine_simulation_executor.run_execution import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
         report_run_access,
         run_sweep,
     )
@@ -119,10 +118,10 @@ def sweep_stuck_runs() -> dict:
 )
 def delete_replaced_inline_household_jobs() -> dict:
     """Delete the finished inline household jobs of versions the default replaced."""
-    from policyengine_simulation_contract.stage12_manifest import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
+    from policyengine_simulation_contract.worker_manifest import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
         V2_VERSION_MANIFEST_NAME,
     )
-    from policyengine_simulation_executor.stage12_runtime import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
+    from policyengine_simulation_executor.run_execution import (  # noqa: PLC0415  # Modal function body: loaded in the container, not at deploy time
         inline_household_jobs,
         report_run_access,
     )

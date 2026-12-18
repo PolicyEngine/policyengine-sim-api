@@ -47,7 +47,7 @@ def _runtime_environment(environment) -> dict[str, str]:
     )
 
 
-# What the deleted Stage 12 comparison gave the service, as environment
+# What the deleted comparison gave the service, as environment
 # variables and as the mounted database login.
 COMPARISON_SETTINGS = frozenset(
     {

@@ -24,7 +24,7 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
+from policyengine_simulation_executor.prebuilt_cache.levels import DatasetLevel
 
 # Mirrors baseline_artifacts.OUTCOME_*; the artifact outcome a worker
 # observed when ensuring a baseline.
