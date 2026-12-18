@@ -132,7 +132,6 @@ def _invoke(
         return module.coordinate_report(
             {},
             {},
-            {},
             observability_context=_observability_context(),
         )
 
