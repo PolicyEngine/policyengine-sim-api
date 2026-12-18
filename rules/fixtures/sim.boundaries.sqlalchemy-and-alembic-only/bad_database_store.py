@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from uuid import UUID
 
 REPORT_SELECT_SQL = (
-    "SELECT * FROM public.stage12_evaluation_reports WHERE evaluation_id = %(id)s"
+    "SELECT * FROM public.evaluation_reports WHERE evaluation_id = %(id)s"
 )
 
 metadata = MetaData()

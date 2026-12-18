@@ -14,13 +14,13 @@ PREFIX = "run-inputs/staging/2026/11/report-run"
 
 def test_a_planned_input_names_its_digest() -> None:
     # Every store names each file's digest in its key: no form writes fixed keys.
-    store = RunFileStore("private-stage12", store=InMemoryObjectStore())
+    store = RunFileStore("private-run-inputs", store=InMemoryObjectStore())
     reform = planned_simulation(SimulationRole.REFORM)
 
     planned_input = store.write_input(prefix=PREFIX, simulation=reform)
 
     assert planned_input.uri == (
-        f"gs://private-stage12/{PREFIX}/inputs/reform-"
+        f"gs://private-run-inputs/{PREFIX}/inputs/reform-"
         f"{planned_input.content_sha256}.json"
     )
     assert (

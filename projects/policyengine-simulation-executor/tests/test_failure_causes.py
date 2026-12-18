@@ -254,7 +254,7 @@ def test_url_password_containing_an_at_sign_is_redacted_whole() -> None:
 def test_secret_environment_value_in_an_assignment_is_redacted_once(
     monkeypatch,
 ) -> None:
-    monkeypatch.setenv("STAGE12_DATABASE_URL", DATABASE_URL)
+    monkeypatch.setenv("MODAL_WORKER_DATABASE_URL", DATABASE_URL)
 
     summary = failure_summary(RuntimeError(f"password={DATABASE_PASSWORD} rejected"))
 
@@ -307,7 +307,7 @@ def test_stringified_validation_input_values_are_redacted() -> None:
 
 def test_database_errors_report_the_driver_cause_without_parameters() -> None:
     error = OperationalError(
-        "INSERT INTO stage12_eval_reports (error_summary) VALUES (%(summary)s)",
+        "INSERT INTO report_runs (error_summary) VALUES (%(summary)s)",
         {"summary": "stored-value-that-must-not-leak"},
         DriverOperationalError(SESSION_LIMIT_MESSAGE),
     )
@@ -364,7 +364,7 @@ def test_constraint_violations_keep_the_cause_without_row_values(
     driver_message, expected_message
 ) -> None:
     error = IntegrityError(
-        "INSERT INTO stage12_eval_reports (evaluation_id) VALUES (%(id)s)",
+        "INSERT INTO report_runs (evaluation_id) VALUES (%(id)s)",
         {"id": "stored-identifier"},
         DriverIntegrityError(driver_message),
     )

@@ -398,7 +398,7 @@ def test_a_segment_failure_is_reported_exactly_once(caplog) -> None:
     def segmented_calculator(value, cancellation_requested):
         return SegmentRunner(
             value,
-            app_name="stage12-app",
+            app_name="v2-app",
             runtime=runtime,
             cancellation_requested=cancellation_requested,
             simulation_run_id=BASELINE_RUN_ID,

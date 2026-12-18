@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 metadata = MetaData()
 comparison_reports = Table(
-    "stage12_evaluation_reports",
+    "evaluation_reports",
     metadata,
     Column("evaluation_id", String, primary_key=True),
     Column("status", String),

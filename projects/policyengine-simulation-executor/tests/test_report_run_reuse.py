@@ -1037,7 +1037,7 @@ def test_stored_output_files_are_read_from_the_bucket_their_uri_names() -> None:
     client = FakeStorageClient(
         {
             (OUTPUT_BUCKET, "simulations/baseline.parquet"): b"baseline",
-            ("stage12-artifacts", "simulations/reform.parquet"): b"reform",
+            ("run-inputs-bucket", "simulations/reform.parquet"): b"reform",
         }
     )
     files = CloudStorageOutputFiles(client=client)
@@ -1045,7 +1045,7 @@ def test_stored_output_files_are_read_from_the_bucket_their_uri_names() -> None:
     assert files.read(f"gs://{OUTPUT_BUCKET}/simulations/baseline.parquet") == (
         b"baseline"
     )
-    assert files.read("gs://stage12-artifacts/simulations/reform.parquet") == (
+    assert files.read("gs://run-inputs-bucket/simulations/reform.parquet") == (
         b"reform"
     )
 

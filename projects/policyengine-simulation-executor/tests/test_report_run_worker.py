@@ -49,7 +49,7 @@ from run_execution_support import (
 )
 
 WORKER_CALL_ID = "fc-baseline-worker"
-ARTIFACT_BUCKET = "policyengine-stage12-staging-artifacts"
+ARTIFACT_BUCKET = "policyengine-v2-staging-run-inputs"
 OUTPUT_BUCKET = "policyengine-v2-staging-simulation-outputs"
 STANDALONE_PREFIX = f"run-inputs/staging/2026/09/{BASELINE_RUN_ID}"
 

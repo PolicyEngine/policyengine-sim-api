@@ -241,8 +241,8 @@ def _one_household_dataset(household: OneHousehold) -> PolicyEngineUSDataset:
         }
     )
     return PolicyEngineUSDataset(
-        id="stage12-cliff-one-household",
-        name="stage12-cliff-one-household",
+        id="cliff-one-household",
+        name="cliff-one-household",
         description="One household in Wake County, North Carolina",
         filepath=None,
         year=YEAR,

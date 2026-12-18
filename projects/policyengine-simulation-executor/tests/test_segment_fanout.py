@@ -176,7 +176,7 @@ def test_segments_are_started_through_the_segment_worker_class() -> None:
     lookups: list[tuple[str, str, str]] = []
     runner = SegmentRunner(
         simulation,
-        app_name="stage12-app",
+        app_name="v2-app",
         runtime=cast("ObservabilityRuntime", FakeRuntime()),
         seams=SegmentRunnerSeams(
             modal_module=_segment_worker_lookup(function, lookups),
@@ -187,7 +187,7 @@ def test_segments_are_started_through_the_segment_worker_class() -> None:
 
     runner.run()
 
-    assert lookups == [("class", "stage12-app", "SimulationSegmentWorkerUS")]
+    assert lookups == [("class", "v2-app", "SimulationSegmentWorkerUS")]
     assert len(function.spawns) == len(US_REGION_GROUPS)
 
 
@@ -201,7 +201,7 @@ def test_segments_fail_to_start_when_the_app_has_no_segment_class() -> None:
     with pytest.raises(ClassNotDeployedError):
         SegmentRunner(
             simulation,
-            app_name="stage12-app",
+            app_name="v2-app",
             runtime=cast("ObservabilityRuntime", FakeRuntime()),
             seams=SegmentRunnerSeams(
                 modal_module=_segment_worker_lookup(
@@ -212,7 +212,7 @@ def test_segments_fail_to_start_when_the_app_has_no_segment_class() -> None:
             ),
         ).run()
 
-    assert lookups == [("class", "stage12-app", "SimulationSegmentWorkerUS")]
+    assert lookups == [("class", "v2-app", "SimulationSegmentWorkerUS")]
     assert function.spawns == []
 
 
@@ -228,7 +228,7 @@ def _runner(
     sleeps: list[float] = []
     runner = SegmentRunner(
         simulation,
-        app_name="stage12-app",
+        app_name="v2-app",
         runtime=cast("ObservabilityRuntime", span_runtime),
         seams=SegmentRunnerSeams(
             modal_module=_segment_worker_lookup(function),
@@ -472,7 +472,7 @@ def test_segments_are_started_naming_the_simulation_run_of_their_worker(
 
     runner = SegmentRunner(
         simulation,
-        app_name="stage12-app",
+        app_name="v2-app",
         runtime=cast("ObservabilityRuntime", FakeRuntime()),
         simulation_run_id=simulation_run_id,
         seams=SegmentRunnerSeams(

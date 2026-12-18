@@ -101,12 +101,6 @@ def test_every_table_the_library_names_is_a_shared_table() -> None:
 # The comparison's store, its two tables and its database checks: nothing
 # writes or reads them once the comparison is deleted (E7 · 1).
 COMPARISON_MODULES = ("orm_base", "store", "tables", "validation", "validators")
-COMPARISON_EXPORTS = (
-    "Stage12PersistenceStore",
-    "Stage12RuntimeAccessError",
-    "create_stage12_check_session_factory",
-    "validate_runtime_database",
-)
 
 
 def test_the_library_has_no_comparison_store_tables_or_checks() -> None:
@@ -118,7 +112,7 @@ def test_the_library_has_no_comparison_store_tables_or_checks() -> None:
     }
 
     assert modules.isdisjoint(COMPARISON_MODULES)
-    assert set(COMPARISON_EXPORTS).isdisjoint(
+    assert "validate_runtime_database" not in (
         policyengine_simulation_persistence.worker_stores.__all__
     )
     assert not hasattr(worker_engine, "inspect_live_schema")

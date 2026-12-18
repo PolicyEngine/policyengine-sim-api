@@ -931,7 +931,7 @@ class TestPrebuiltCachePrecompute:
             "UV_FAKE_LOG": str(log_path),
             "UV_FAKE_OUTPUT": output,
             "GITHUB_OUTPUT": str(github_output),
-            "V2_PREBUILT_CACHE_BUCKET": "policyengine-stage12-cache-staging",
+            "V2_PREBUILT_CACHE_BUCKET": "policyengine-v2-staging-prebuilt-cache",
         }
         result = subprocess.run(
             ["bash", str(self.script), "staging", *args],

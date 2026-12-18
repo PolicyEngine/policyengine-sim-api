@@ -206,7 +206,7 @@ def test_importing_the_v2_app_loads_neither_countrys_models() -> None:
         name: value
         for name, value in os.environ.items()
         if name not in {"POLICYENGINE_SKIP_COUNTRY_IMPORTS", "MODAL_APP_NAME"}
-        and not name.startswith("STAGE12_")
+        and not name.startswith(("EXPECTED_", "PREBUILT_", "V2_"))
     }
 
     imported = subprocess.run(

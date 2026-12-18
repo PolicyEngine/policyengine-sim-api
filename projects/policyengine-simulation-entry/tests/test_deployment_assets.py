@@ -126,18 +126,6 @@ def test_stable_smoke_fails_when_the_previous_revision_does_not_converge(
 
 
 def test_worker_stores_use_typed_dml_without_raw_sql_or_schema_changes() -> None:
-    removed_adapter = (
-        REPOSITORY_ROOT
-        / "libs"
-        / "policyengine-simulation-contract"
-        / "src"
-        / "policyengine_simulation_contract"
-        / "stage12_persistence.py"
-    )
-    assert not removed_adapter.exists()
-
-    removed_client = REPOSITORY_ROOT / "libs" / "policyengine-stage12-client"
-    assert not removed_client.exists()
     persistence_source = (
         REPOSITORY_ROOT
         / "libs"
@@ -150,7 +138,6 @@ def test_worker_stores_use_typed_dml_without_raw_sql_or_schema_changes() -> None
         path.read_text(encoding="utf-8") for path in persistence_source.glob("*.py")
     )
     assert "sqlalchemy" in sources
-    assert "STAGE12_DATABASE_URL" not in sources
     assert "text(" not in sources
     assert "exec_driver_sql" not in sources
     assert ".cursor(" not in sources
@@ -207,12 +194,6 @@ def _assert_deployment_environment_settings(reusable_workflow: str) -> None:
         reusable_workflow.count("environment: ${{ inputs.release_environment }}") == 19
     )
     assert "APP_ENVIRONMENT: ${{ inputs.deployment_environment }}" in reusable_workflow
-    assert "vars.STAGE12_ENABLED" not in reusable_workflow
-    assert "STAGE12_COMPARISON_BACKEND_CONFIGURED" not in reusable_workflow
-    assert "STAGE12_CONTROL_NAME" not in reusable_workflow
-    assert "STAGE12_DISPATCH_MAX_IN_FLIGHT" not in reusable_workflow
-    assert "STAGE12_DISPATCH_QUEUE_CAPACITY" not in reusable_workflow
-    assert "STAGE12_DISPATCH_TIMEOUT_SECONDS" not in reusable_workflow
     assert (
         "DEPLOYMENT_ENVIRONMENT: ${{ inputs.deployment_environment }}"
         in reusable_workflow

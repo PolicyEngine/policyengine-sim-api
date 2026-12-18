@@ -3,7 +3,7 @@
 The level handlers (``levels``) say which year files and baselines a country
 builds for each year and where the image keeps them; ``cache_levels`` says
 which of those levels this cache covers. This module turns each target into
-the cache's own ``stage12-*`` identity and records whether the bucket holds it.
+the cache's own file identity and records whether the bucket holds it.
 """
 
 from __future__ import annotations

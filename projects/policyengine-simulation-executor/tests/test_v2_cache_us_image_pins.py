@@ -219,8 +219,6 @@ class TestDeployTimeCheck:
             precompute_planning,
         )
 
-        # main held these as STAGE12_CACHE_ARTIFACT_COUNT (63) and
-        # STAGE12_CACHE_PROBE_YEAR (2026).
         assert precompute_planning.expected_cache_contents("us") == (EXPECTED_CONTENTS)
         assert worker_validation.expected_state_dataset_count() == 153
         assert worker_validation.expected_state_baseline_count() == 153

@@ -21,8 +21,7 @@ def _environment() -> dict[str, str]:
     return {
         "HUGGING_FACE_TOKEN": "test-token",
         "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-        "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
-        "V2_RUN_INPUT_BUCKET": "policyengine-stage12-staging",
+        "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
         "V2_SIMULATION_OUTPUT_BUCKET": "policyengine-v2-staging-simulation-outputs",
     }
 
@@ -186,23 +185,20 @@ def test_us_validation_reports_the_verified_cache_release() -> None:
     [
         {
             "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-            "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
-            "V2_RUN_INPUT_BUCKET": "policyengine-stage12-staging",
+            "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
         },
         {
             "HUGGING_FACE_TOKEN": "test-token",
-            "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
-            "V2_RUN_INPUT_BUCKET": "policyengine-stage12-staging",
-        },
-        {
-            "HUGGING_FACE_TOKEN": "test-token",
-            "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-            "V2_RUN_INPUT_BUCKET": "policyengine-stage12-staging",
+            "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
         },
         {
             "HUGGING_FACE_TOKEN": "test-token",
             "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
-            "STAGE12_DATABASE_URL": "postgresql://runtime:secret@db.example/postgres",
+            "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
+        },
+        {
+            "HUGGING_FACE_TOKEN": "test-token",
+            "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
         },
     ],
 )
@@ -394,16 +390,6 @@ def test_validation_uses_the_process_environment_by_default(monkeypatch) -> None
         r"V2_RUN_INPUT_BUCKET$",
     ):
         _validate(environment=None)
-
-
-def test_validation_needs_no_comparison_database_login() -> None:
-    environment = {
-        name: value
-        for name, value in _environment().items()
-        if name != "STAGE12_DATABASE_URL"
-    }
-
-    assert _validate(environment=environment)["validated"] is True
 
 
 def test_validation_requires_the_simulation_output_bucket(monkeypatch) -> None:

@@ -27,7 +27,7 @@ from policyengine_simulation_executor.run_files import (
 )
 from run_execution_support import invocation_context, planned_simulation
 
-ARTIFACT_BUCKET = "policyengine-stage12-staging-artifacts"
+ARTIFACT_BUCKET = "policyengine-v2-staging-run-inputs"
 OUTPUT_BUCKET = "policyengine-v2-staging-simulation-outputs"
 SIMULATION_RUN_ID = UUID("00000000-0000-0000-0000-0000000000b1")
 PREFIX = "run-inputs/staging/2026/11/report-run"

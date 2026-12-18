@@ -64,7 +64,6 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
     assert "storage rm" in source
     assert "run-inputs/_deployment-validation" in source
     assert "get-iam-policy" in source
-    assert "STAGE12_DATABASE_ADMIN_URL" not in source
     assert "psql" not in source
     assert "CREATE TABLE" not in source
     assert "ALTER TABLE" not in source
@@ -115,7 +114,6 @@ def test_storage_validation_checks_runtime_and_deployment_credentials() -> None:
     )
     assert "gs://policyengine-uk-data-private/constituencies_2024.csv" in source
     assert "gs://policyengine-uk-data-private/local_authorities_2021.csv" not in source
-    assert "STAGE12_UK_GEOGRAPHY_BUCKET" not in source
 
 
 def test_modal_secret_sync_rejects_missing_configuration() -> None:
@@ -125,13 +123,13 @@ def test_modal_secret_sync_rejects_missing_configuration() -> None:
 
 
 PROJECT_ID = "policyengine-simulation-entry"
-MODAL_SERVICE_ACCOUNT = f"stage12-modal-staging@{PROJECT_ID}.iam.gserviceaccount.com"
+MODAL_SERVICE_ACCOUNT = f"modal-worker-staging@{PROJECT_ID}.iam.gserviceaccount.com"
 ENTRYPOINT_SERVICE_ACCOUNT = (
     f"simulation-entry-staging@{PROJECT_ID}.iam.gserviceaccount.com"
 )
 DEPLOY_SERVICE_ACCOUNT = f"simulation-entry-deploy@{PROJECT_ID}.iam.gserviceaccount.com"
-ARTIFACT_BUCKET = "policyengine-stage12-staging-artifacts"
-CACHE_BUCKET = "policyengine-stage12-staging-cache"
+ARTIFACT_BUCKET = "policyengine-v2-staging-run-inputs"
+CACHE_BUCKET = "policyengine-v2-staging-prebuilt-cache"
 OUTPUT_BUCKET = "policyengine-v2-staging-simulation-outputs"
 CREDENTIALS = json.dumps(
     {"type": "service_account", "client_email": MODAL_SERVICE_ACCOUNT}
@@ -139,7 +137,7 @@ CREDENTIALS = json.dumps(
 SECRET_NAMES = {
     "MODAL_TOKEN_ID_SECRET_NAME": "modal-token-id",
     "MODAL_TOKEN_SECRET_SECRET_NAME": "modal-token-secret",
-    "V2_WORKER_GCP_CREDENTIALS_SECRET_NAME": "stage12-staging-modal-gcp-credentials",
+    "V2_WORKER_GCP_CREDENTIALS_SECRET_NAME": "modal-worker-staging-gcp-credentials",
 }
 
 # Stands in for gcloud: Secret Manager values come from a JSON file, and
