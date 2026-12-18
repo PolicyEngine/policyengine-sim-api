@@ -25,7 +25,7 @@ WORKER_CLASS_NAMES = (
 
 
 def _bundle_version() -> str:
-    return snapshots.load_stage12_bundle().bundle.policyengine_version
+    return snapshots.load_installed_bundle().bundle.policyengine_version
 
 
 class FakeClock:

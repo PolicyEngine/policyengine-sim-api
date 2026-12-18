@@ -6,8 +6,8 @@ names a cliff result, that run's cliff gap and share. The simulation workers
 are methods of Modal classes (``SimulationWorkerUS``, ``SimulationWorkerUK``
 and ``SimulationSegmentWorkerUS``), whose containers restore from a memory
 snapshot with their country's models loaded; their callers find each class
-in ``policyengine_simulation_contract.stage12_simulation_workers``. Besides
-the Stage 12 report coordinator and simulation workers, it defines a
+in ``policyengine_simulation_contract.simulation_worker_classes``. Besides
+the API v2 report coordinator and simulation workers, it defines a
 household calculation for each country, ``calculate_household_us`` and
 ``calculate_household_uk``, in an image without datasets: a method of a
 Modal class (``HouseholdWorkerUS``, ``HouseholdWorkerUK``) whose containers
@@ -35,26 +35,26 @@ import time
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from policyengine_simulation_contract.stage12_manifest import v2_application_name
-from policyengine_simulation_executor import stage12_runtime
-from policyengine_simulation_executor.stage12_cache.store import (
+from policyengine_simulation_contract.worker_manifest import v2_application_name
+from policyengine_simulation_executor import run_execution
+from policyengine_simulation_executor.prebuilt_cache.store import (
     cache_manifest_digest_env_name,
 )
-from policyengine_simulation_executor.stage12_runtime import report_run_access
-from policyengine_simulation_executor.stage12_runtime.report_run_access import (
+from policyengine_simulation_executor.run_execution import report_run_access
+from policyengine_simulation_executor.run_execution.report_run_access import (
     MODAL_WORKER_DATABASE_SECRET_NAME,
     MODAL_WORKER_DATABASE_URL_ENV,
 )
-from policyengine_simulation_executor.stage12_timeouts import (
+from policyengine_simulation_executor.worker_timeouts import (
     COORDINATOR_TIMEOUT_SECONDS,
 )
 from policyengine_simulation_observability.observability import (
     init_process_observability,
 )
 from policyengine_simulation_observability.stages import (
-    STAGE12_CANONICAL_REPORT_STAGES,
-    STAGE12_SEGMENT_STAGES,
-    STAGE12_SIMULATION_STAGES,
+    V2_CANONICAL_REPORT_STAGES,
+    V2_SEGMENT_STAGES,
+    V2_SIMULATION_STAGES,
     Stage,
 )
 from policyengine_simulation_observability.telemetry import (
@@ -70,10 +70,10 @@ from src.modal.v2_household_snapshot import load_household_model_before_snapshot
 from src.modal.v2_images import (
     BUNDLE_VALUES,
     RESOLVED_BUNDLE,
-    STAGE12_CACHE_CONTENTS,
-    STAGE12_CACHE_MANIFEST,
-    STAGE12_DATA_DIR,
-    V2_PREBUILT_CACHE_BUCKET,
+    US_CACHE_BUCKET,
+    US_CACHE_CONTENTS,
+    US_CACHE_MANIFEST,
+    V2_DATA_DIR,
     build_household_image,
     build_v2_image,
     coordinator_image,
@@ -97,11 +97,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from policyengine_observability import ObservabilityRuntime
-    from policyengine_simulation_contract.stage12_bundle import CountryId
-    from policyengine_simulation_contract.stage12_execution import (
+    from policyengine_simulation_contract.installed_bundle import CountryId
+    from policyengine_simulation_contract.run_contracts import (
         PlannedSimulationExecutionInput,
     )
-    from policyengine_simulation_executor.stage12_runtime.simulation import (
+    from policyengine_simulation_executor.run_execution.simulation import (
         SimulationCalculation,
     )
 
@@ -111,10 +111,10 @@ if TYPE_CHECKING:
 __all__ = [
     "BUNDLE_VALUES",
     "RESOLVED_BUNDLE",
-    "STAGE12_CACHE_CONTENTS",
-    "STAGE12_CACHE_MANIFEST",
-    "STAGE12_DATA_DIR",
-    "V2_PREBUILT_CACHE_BUCKET",
+    "US_CACHE_BUCKET",
+    "US_CACHE_CONTENTS",
+    "US_CACHE_MANIFEST",
+    "V2_DATA_DIR",
     "build_household_image",
     "build_v2_image",
     "coordinator_image",
@@ -155,7 +155,7 @@ CONTAINER_START_HOLD_SECONDS = 300
 
 
 def _validate(country: CountryId) -> dict:
-    from policyengine_simulation_executor.stage12_worker_validation import (  # noqa: PLC0415  # Modal function body: loaded in the worker container, not at deploy time
+    from policyengine_simulation_executor.worker_validation import (  # noqa: PLC0415  # Modal function body: loaded in the worker container, not at deploy time
         validate_country_worker,
     )
 
@@ -239,24 +239,24 @@ def _run_single_simulation_segment_us(
     try:
         propagated = normalize_observability_context(observability_context)
         with runtime.operation(
-            STAGE12_SEGMENT_STAGES.name(Stage.STAGE12_SEGMENT_EXECUTION),
+            V2_SEGMENT_STAGES.name(Stage.V2_SEGMENT_EXECUTION),
             attributes={
                 "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("simulation", {}).get("role"),
                 "segment_index": payload.get("segment_index"),
-                **stage12_runtime.operation_record_attributes(
+                **run_execution.operation_record_attributes(
                     "simulation_runs",
-                    stage12_runtime.row_id_or_none(simulation_run_id),
+                    run_execution.row_id_or_none(simulation_run_id),
                     modal.current_function_call_id(),
                 ),
             },
             remote_context=propagated,
         ):
             _CONTAINER_CALLS.set_call_attributes(runtime)
-            return stage12_runtime.calculate_segment(
-                payload, runtime=runtime
-            ).model_dump(mode="python")
+            return run_execution.calculate_segment(payload, runtime=runtime).model_dump(
+                mode="python"
+            )
     finally:
         runtime.shutdown()
 
@@ -274,7 +274,7 @@ def _run_single_simulation_us(
     Modal call ID; a simulation started on its own, without an output plan,
     is planned here. A ``context`` naming a cliff result instead calculates
     the cliff gap and share of that result's simulation run, ``payload``,
-    and records them on the result (``stage12_runtime.cliff_results``).
+    and records them on the result (``run_execution.cliff_results``).
     """
     runtime = init_process_observability(
         service_name="policyengine-v2-economy-us-worker",
@@ -291,7 +291,7 @@ def _run_single_simulation_us(
         simulation: PlannedSimulationExecutionInput,
         cancellation_requested: Callable[[], bool],
     ) -> SimulationCalculation:
-        return stage12_runtime.run_segmented_simulation(
+        return run_execution.run_segmented_simulation(
             simulation,
             app_name=APP_NAME,
             runtime=runtime,
@@ -301,26 +301,26 @@ def _run_single_simulation_us(
 
     try:
         modal_call_id = modal.current_function_call_id()
-        simulation_run_id = stage12_runtime.simulation_run_named_by(context)
+        simulation_run_id = run_execution.simulation_run_named_by(context)
         propagated = normalize_observability_context(observability_context)
         with runtime.operation(
-            STAGE12_SIMULATION_STAGES.name(Stage.STAGE12_SIMULATION_EXECUTION),
+            V2_SIMULATION_STAGES.name(Stage.V2_SIMULATION_EXECUTION),
             attributes={
                 "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("role"),
-                **stage12_runtime.simulation_worker_record_attributes(
+                **run_execution.simulation_worker_record_attributes(
                     context, modal_call_id
                 ),
             },
             remote_context=propagated,
         ):
             _CONTAINER_CALLS.set_call_attributes(runtime)
-            return stage12_runtime.run_single_simulation(
+            return run_execution.run_single_simulation(
                 payload,
                 context,
                 required_country="us",
-                dependencies=stage12_runtime.SimulationWorkerDependencies(
+                dependencies=run_execution.SimulationWorkerDependencies(
                     segmented_calculator=segmented_calculator,
                     runtime=runtime,
                 ),
@@ -343,7 +343,7 @@ def _run_single_simulation_uk(
     Modal call ID; a simulation started on its own, without an output plan,
     is planned here. A ``context`` naming a cliff result instead calculates
     the cliff gap and share of that result's simulation run, ``payload``,
-    and records them on the result (``stage12_runtime.cliff_results``).
+    and records them on the result (``run_execution.cliff_results``).
     """
     runtime = init_process_observability(
         service_name="policyengine-v2-economy-uk-worker",
@@ -356,23 +356,23 @@ def _run_single_simulation_uk(
         modal_call_id = modal.current_function_call_id()
         propagated = normalize_observability_context(observability_context)
         with runtime.operation(
-            STAGE12_SIMULATION_STAGES.name(Stage.STAGE12_SIMULATION_EXECUTION),
+            V2_SIMULATION_STAGES.name(Stage.V2_SIMULATION_EXECUTION),
             attributes={
                 "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 "simulation_role": payload.get("role"),
-                **stage12_runtime.simulation_worker_record_attributes(
+                **run_execution.simulation_worker_record_attributes(
                     context, modal_call_id
                 ),
             },
             remote_context=propagated,
         ):
             _CONTAINER_CALLS.set_call_attributes(runtime)
-            return stage12_runtime.run_single_simulation(
+            return run_execution.run_single_simulation(
                 payload,
                 context,
                 required_country="uk",
-                dependencies=stage12_runtime.SimulationWorkerDependencies(
+                dependencies=run_execution.SimulationWorkerDependencies(
                     runtime=runtime
                 ),
                 modal_call_id=modal_call_id,
@@ -532,7 +532,7 @@ def coordinate_report(
     *,
     observability_context: dict | None = None,
 ) -> dict:
-    """Run one Stage 12 report: reuse or fan out its simulations, aggregate, record.
+    """Run one API v2 report: reuse or fan out its simulations, aggregate, record.
 
     ``context`` names the report's report run: the coordinator claims it
     under its Modal call ID, uses the stored output of each simulation run
@@ -557,17 +557,17 @@ def coordinate_report(
     try:
         propagated = normalize_observability_context(observability_context)
         with runtime.operation(
-            STAGE12_CANONICAL_REPORT_STAGES.name(Stage.STAGE12_COORDINATOR_EXECUTION),
+            V2_CANONICAL_REPORT_STAGES.name(Stage.V2_COORDINATOR_EXECUTION),
             attributes={
                 "runner_name": "v2",
                 "modal_app_name": APP_NAME,
                 # Log queries written while a comparison also ran still
                 # select API v2's reports by this value.
                 "execution_mode": "authoritative",
-                **stage12_runtime.report_record_attributes(payload),
-                **stage12_runtime.operation_record_attributes(
+                **run_execution.report_record_attributes(payload),
+                **run_execution.operation_record_attributes(
                     "report_runs",
-                    stage12_runtime.report_run_named_by(context),
+                    run_execution.report_run_named_by(context),
                     coordinator_invocation_id,
                 ),
             },
@@ -576,17 +576,15 @@ def coordinate_report(
             # A call naming a budget window's year marks the window running
             # and starts its waiting years before the report runs, and starts
             # the window's next years again when the year ends.
-            return stage12_runtime.coordinate_window_year(
-                lambda: stage12_runtime.coordinate_report(
+            return run_execution.coordinate_window_year(
+                lambda: run_execution.coordinate_report(
                     payload,
                     context,
-                    invocation=stage12_runtime.CoordinatorInvocation(
+                    invocation=run_execution.CoordinatorInvocation(
                         application_name=APP_NAME,
                         invocation_id=coordinator_invocation_id,
                     ),
-                    dependencies=stage12_runtime.CoordinatorDependencies(
-                        runtime=runtime
-                    ),
+                    dependencies=run_execution.CoordinatorDependencies(runtime=runtime),
                 ),
                 payload=payload,
                 context=context,

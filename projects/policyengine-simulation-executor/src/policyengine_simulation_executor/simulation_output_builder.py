@@ -63,7 +63,7 @@ class SimulationOutputBuilder:
     nation-level run on a bundle that routes area regions to a local-area
     dataset (``uk_area_breakdowns_omitted``); in the runtime those results
     come from a separate local-area breakdown run
-    (``LocalAreaBreakdownBuilder``), and Stage 12 keeps them for a report on
+    (``LocalAreaBreakdownBuilder``), and API v2 keeps them for a report on
     the local-area dataset itself, with ``uk_withheld_area_codes``.
     """
 

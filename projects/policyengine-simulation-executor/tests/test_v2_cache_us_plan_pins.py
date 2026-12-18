@@ -2,7 +2,7 @@
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
 6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, apart from
-the dated changes listed below. Moving the v2 cache (``stage12_cache``) onto
+the dated changes listed below. Moving the v2 cache (``prebuilt_cache``) onto
 the level handlers must leave each value unchanged: the same years, year
 files, state files and region-group baselines in the same order, with the
 same keys and store paths.
@@ -42,14 +42,14 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.models import CacheBundleIdentity
-from policyengine_simulation_executor.stage12_runtime.partition import (
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.models import CacheBundleIdentity
+from policyengine_simulation_executor.run_execution.partition import (
     US_REGION_GROUPS as PARTITION_GROUPS,
 )
 
 if TYPE_CHECKING:
-    from policyengine_simulation_executor.stage12_cache.models import PrecomputePlan
+    from policyengine_simulation_executor.prebuilt_cache.models import PrecomputePlan
 
 BUCKET = "bucket-pins"
 PLANNED_YEARS = [2026, 2027, 2025]
@@ -176,7 +176,7 @@ class TestUsPlan:
     """The plan ``plan_artifacts_impl`` makes for a bundle with an SPM capability."""
 
     def test_plans_the_three_years_in_submission_order(self, us_plan):
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             prebuilt_for,
         )
 
@@ -270,7 +270,7 @@ class TestUsPlan:
     def test_keys_each_state_baseline_on_its_state_year_file(self, us_inputs, us_plan):
         alaska = _state_baselines(us_plan)[0]
         state_year_file = keys.collect_state_dataset_identity(
-            us_inputs.stage12_bundle,
+            us_inputs.installed_bundle,
             country="us",
             year=2026,
             dataset=STATE_LEVEL_DATASET,
@@ -278,7 +278,7 @@ class TestUsPlan:
             state_fips=2,
             filter_variable="state_fips",
         )
-        expected_identity = keys.Stage12BaselineCacheIdentity(
+        expected_identity = keys.BaselineCacheIdentity(
             dataset=state_year_file,
             region_codes=("state/ak",),
             scope_key="row_filter:state_fips=2",
@@ -374,7 +374,7 @@ class TestStateTargets:
     """The US states whose requests load a non-default dataset."""
 
     def test_targets_every_state_by_code_with_its_row_filter(self, us_inputs):
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
             prebuilt_for,
         )
@@ -445,7 +445,7 @@ class TestKeys:
 
     def test_year_file_key(self, us_inputs, us_plan):
         identity = keys.collect_dataset_identity(
-            us_inputs.stage12_bundle, country="us", year=2026
+            us_inputs.installed_bundle, country="us", year=2026
         )
 
         assert identity.payload == {
@@ -468,7 +468,7 @@ class TestKeys:
 
     def test_state_file_key(self, us_inputs):
         identity = keys.collect_state_dataset_identity(
-            us_inputs.stage12_bundle,
+            us_inputs.installed_bundle,
             country="us",
             year=2026,
             dataset=STATE_LEVEL_DATASET,
@@ -501,7 +501,7 @@ class TestKeys:
         )
 
     def test_region_group_baseline_key(self, us_inputs, us_plan):
-        from policyengine_simulation_executor.stage12_cache import precompute_planning
+        from policyengine_simulation_executor.prebuilt_cache import precompute_planning
 
         _simulation, identity = precompute_planning.baseline_identity(
             2026, tuple(US_REGION_GROUPS[0])

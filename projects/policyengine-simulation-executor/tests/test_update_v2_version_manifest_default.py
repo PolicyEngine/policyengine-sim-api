@@ -1,4 +1,4 @@
-"""Tests for publishing a Stage 12 v2 worker before the checks and its default after.
+"""Tests for publishing a v2 worker before the checks and its default after.
 
 The deployment adds the release's worker with ``--keep-default`` before its
 checks, then moves the default with ``--move-default`` after them, checks it
@@ -13,7 +13,7 @@ import sys
 from types import SimpleNamespace
 
 import pytest
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     ACTIVE_MANIFEST_KEY,
     LOCAL_AREA_REPORTS_MANIFEST_KEY,
     PRE_CACHE_MANIFEST_KEY,

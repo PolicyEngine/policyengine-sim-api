@@ -21,9 +21,9 @@ from policyengine_simulation_contract.household_execution import (
     household_callable_name,
     household_worker_class_name,
 )
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     ManifestText,
-    Stage12CacheRelease,
+    PrebuiltCacheRelease,
     V2WorkerValidation,
     v2_application_name,
 )
@@ -31,10 +31,10 @@ from policyengine_simulation_executor.household_validation import (
     check_household_validation,
     household_validation_request,
 )
-from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
+from policyengine_simulation_executor.installed_bundle import load_installed_bundle
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_bundle import CountryId
+    from policyengine_simulation_contract.installed_bundle import CountryId
 
 
 def _invoke_deployed_function(
@@ -110,7 +110,7 @@ def validate_household_functions(
     requires.
     """
     invocation_ids: dict[CountryId, ManifestText] = {}
-    for country_bundle in load_stage12_bundle().bundle.countries:
+    for country_bundle in load_installed_bundle().bundle.countries:
         country = country_bundle.country
         function_name = household_callable_name(country)
         request = household_validation_request(country, year=year)
@@ -146,10 +146,10 @@ def validate_release(
     household function does not calculate its validation household. The
     record keeps the US cache only, as the v2 version manifest describes it.
     """
-    resolved = load_stage12_bundle()
+    resolved = load_installed_bundle()
     application_name = v2_application_name(resolved.bundle.policyengine_version)
     invocation_ids: dict[CountryId, ManifestText] = {}
-    cache_release: Stage12CacheRelease | None = None
+    cache_release: PrebuiltCacheRelease | None = None
     for country_bundle in resolved.bundle.countries:
         function_name = f"validate_worker_{country_bundle.country}"
         result, invocation_id = _spawn_validation(
@@ -180,7 +180,7 @@ def validate_release(
             raise RuntimeError(msg)
         if country_bundle.country == "us":
             reported_cache = result.get("cache")
-            cache_release = Stage12CacheRelease.model_validate(reported_cache)
+            cache_release = PrebuiltCacheRelease.model_validate(reported_cache)
             if cache_release.manifest_sha256 != expected_cache_manifest_sha256:
                 msg = f"{function_name} reported another cache manifest"
                 raise RuntimeError(msg)
@@ -217,7 +217,7 @@ def validate_release(
 def main() -> None:
     """Write the release validation record to ``--output`` and print its id."""
     parser = argparse.ArgumentParser(
-        description="Validate the deployed Stage 12 v2 worker release",
+        description="Validate the deployed v2 worker release",
     )
     parser.add_argument("--environment", required=True)
     parser.add_argument("--output", required=True, type=Path)

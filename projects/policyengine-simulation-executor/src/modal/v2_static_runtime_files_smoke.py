@@ -1,5 +1,5 @@
 # pyright: reportAttributeAccessIssue=false, reportFunctionMemberAccess=false
-"""Pre-merge smoke for static files inside the UK Stage 12 worker image.
+"""Pre-merge smoke for static files inside the UK API v2 worker image.
 
 The image is the UK worker image without its last layer, the UK cache, which
 only a deployment can fetch (as in ``v2_image_smoke``).
@@ -46,7 +46,7 @@ def validate_installed_uk_local_authority_dataset() -> str:
 @app.function(
     image=uk_worker_image_without_cache, timeout=600, memory=2048, secrets=[hf_secret]
 )
-def smoke_stage12_static_runtime_files() -> dict[str, int | str]:
+def smoke_static_runtime_files() -> dict[str, int | str]:
     """Count the UK local authority files inside the UK worker image."""
     resources = load_uk_local_authority_resources()
     return {
@@ -62,22 +62,20 @@ def smoke_stage12_static_runtime_files() -> dict[str, int | str]:
 @app.local_entrypoint()
 def main() -> None:
     """Run the smoke remotely and raise unless counts and boundary version match."""
-    observed = smoke_stage12_static_runtime_files.remote()
+    observed = smoke_static_runtime_files.remote()
     expected_counts = {
         "names": 378,
         "lad22_codes": 374,
         "lad23_codes": 361,
     }
     if {key: observed.get(key) for key in expected_counts} != expected_counts:
-        msg = (
-            f"Stage 12 static runtime file smoke returned invalid counts: {observed!r}"
-        )
+        msg = f"API v2 static runtime file smoke returned invalid counts: {observed!r}"
         raise RuntimeError(msg)
     supported_versions = {version.value for version in UKLocalAuthorityBoundaryVersion}
     if observed.get("installed_dataset_boundary_version") not in supported_versions:
         msg = (
-            "Stage 12 static runtime file smoke could not identify the installed "
+            "API v2 static runtime file smoke could not identify the installed "
             f"UK dataset boundary version: {observed!r}"
         )
         raise RuntimeError(msg)
-    print("Stage 12 static runtime file smoke OK")  # noqa: T201  # Modal local entrypoint: runs locally, and stdout is the smoke's report
+    print("API v2 static runtime file smoke OK")  # noqa: T201  # Modal local entrypoint: runs locally, and stdout is the smoke's report

@@ -40,9 +40,9 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.models import CacheManifest
-from policyengine_simulation_executor.stage12_cache.store import Stage12CacheStore
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.models import CacheManifest
+from policyengine_simulation_executor.prebuilt_cache.store import PrebuiltCacheStore
 
 BUCKET = "bucket-pins"
 SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39"
@@ -74,7 +74,7 @@ def stored_plan():
 def manifest_payload(stored_plan):
     plan, _inputs = stored_plan
     return precompute.build_manifest(
-        plan, Stage12CacheStore(BUCKET)
+        plan, PrebuiltCacheStore(BUCKET)
     ).canonical_payload()
 
 
@@ -176,7 +176,7 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
     )
 
     payload = precompute.build_manifest(
-        small_plan, Stage12CacheStore(BUCKET)
+        small_plan, PrebuiltCacheStore(BUCKET)
     ).canonical_payload()
 
     assert payload["artifacts"] == [
@@ -257,7 +257,7 @@ def test_publishing_writes_the_canonical_bytes_once_under_their_digest(stored_pl
         inputs.cache_bucket.metadata.pop(record_path, None)
 
     payload = precompute.build_manifest(
-        plan, Stage12CacheStore(BUCKET)
+        plan, PrebuiltCacheStore(BUCKET)
     ).canonical_payload()
     canonical = json.dumps(
         payload,

@@ -26,8 +26,8 @@ def test_canonical_digest_ignores_insertion_order():
 
 
 def test_simulation_id_shape(monkeypatch):
-    from policyengine_simulation_executor.stage12_cache.levels import BaselineScope
-    from policyengine_simulation_executor.stage12_cache.levels_us import (
+    from policyengine_simulation_executor.prebuilt_cache.levels import BaselineScope
+    from policyengine_simulation_executor.prebuilt_cache.levels_us import (
         national_year_file,
     )
 
@@ -117,7 +117,7 @@ class TestWrapperStorageIdAgreement:
         is under test here is only what the identity then does with the
         resolved dict.
         """
-        from policyengine_simulation_executor.stage12_cache.levels_us import (
+        from policyengine_simulation_executor.prebuilt_cache.levels_us import (
             national_year_file,
         )
 

@@ -1,4 +1,4 @@
-"""Tests for promotion order, the Stage 12 jobs, the sentinel and staging promotion."""
+"""Tests for promotion order, the API v2 jobs, the sentinel and staging promotion."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def test_full_stack_promotion_order_is_explicit():
         "\n  integration:"
     )
     assert (
-        "stage12_v2_ready"
+        "v2_workers_ready"
         in reusable_workflow[
             reusable_workflow.index("\n  integration:") : reusable_workflow.index(
                 "\n  authenticated_test:"
@@ -143,7 +143,7 @@ def test_complete_integration_suite_is_configured_for_beta_only():
     assert "run_full_integration:" in reusable_workflow
 
 
-def test_main_deployment_automatically_deploys_stage12_in_both_environments():
+def test_main_deployment_automatically_deploys_v2_workers_in_both_environments():
     deploy_jobs = workflow_jobs(DEPLOY_WORKFLOW)
     reusable_jobs = workflow_jobs(REUSABLE_DEPLOY_WORKFLOW)
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
@@ -153,19 +153,19 @@ def test_main_deployment_automatically_deploys_stage12_in_both_environments():
     for job_id in ("beta", "prod"):
         assert deploy_jobs[job_id]["uses"] == REUSABLE_DEPLOY_WORKFLOW_REFERENCE
     for job_id in (
-        "configure_stage12_v2",
-        "deploy_stage12_v2",
-        "publish_stage12_v2_manifest",
+        "configure_v2_workers",
+        "deploy_v2_workers",
+        "publish_v2_manifest",
     ):
         assert "if" not in reusable_jobs[job_id], job_id
 
     assert "src.modal.utils.set_stage12_dual_execution" not in reusable_workflow
 
 
-def test_stage12_worker_deployment_can_request_a_google_oidc_token():
+def test_v2_worker_deployment_can_request_a_google_oidc_token():
     reusable_workflow = REUSABLE_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     match = re.search(
-        r"^  deploy_stage12_v2:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
+        r"^  deploy_v2_workers:\n(?P<body>.*?)(?=^  [a-z0-9_-]+:\n|\Z)",
         reusable_workflow,
         flags=re.MULTILINE | re.DOTALL,
     )

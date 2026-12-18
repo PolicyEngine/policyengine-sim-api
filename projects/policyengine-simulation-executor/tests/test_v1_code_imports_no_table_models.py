@@ -1,8 +1,8 @@
 """The v1 ``run_simulation`` code imports neither persistence library.
 
 The simulation service and the v2 Modal runtime share one library of the
-Public API's table models, ``policyengine-simulation-persistence``, which the
-Stage 12 library builds on. The v1 code, which will be removed, stays apart
+Public API's table models, ``policyengine-simulation-persistence``, with the
+worker stores that write them. The v1 code, which will be removed, stays apart
 from both: the old gateway, and the v1 Modal app (``src/modal/app.py``) with
 every module of this repository it imports, however indirectly and wherever
 in the module the import is.
@@ -18,10 +18,7 @@ REPOSITORY_ROOT = PROJECT_ROOT.parents[1]
 SOURCE_ROOT = PROJECT_ROOT / "src"
 GATEWAY_SOURCE_ROOT = PROJECT_ROOT.parent / "policyengine-simulation-gateway" / "src"
 V1_MODAL_APP = SOURCE_ROOT / "modal" / "app.py"
-TABLE_MODEL_LIBRARIES = (
-    "policyengine_simulation_persistence",
-    "policyengine_stage12_persistence",
-)
+TABLE_MODEL_LIBRARIES = ("policyengine_simulation_persistence",)
 
 
 def _first_party_packages(source_roots: tuple[Path, ...]) -> frozenset[str]:
@@ -161,14 +158,15 @@ def test_an_import_through_a_package_counts_its_package_too(tmp_path) -> None:
     _write_module(
         project,
         "policyengine_simulation_executor/runtime/__init__.py",
-        "import policyengine_stage12_persistence\n",
+        "import policyengine_simulation_persistence.worker_stores\n",
     )
     _write_module(project, "policyengine_simulation_executor/runtime/leaf.py")
 
     reached = imports_reached(project / "modal" / "app.py", (project,))
 
     assert table_model_imports(reached) == [
-        "policyengine_simulation_executor.runtime: policyengine_stage12_persistence"
+        "policyengine_simulation_executor.runtime: "
+        "policyengine_simulation_persistence.worker_stores"
     ]
 
 

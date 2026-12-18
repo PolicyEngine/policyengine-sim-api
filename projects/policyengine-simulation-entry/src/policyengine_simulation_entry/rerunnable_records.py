@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final, get_args
 
-from policyengine_simulation_contract.stage12_bundle import CountryId
+from policyengine_simulation_contract.installed_bundle import CountryId
 
 from policyengine_simulation_entry.economy_calculation_inputs import (
     CalculationScope,

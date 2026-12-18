@@ -223,10 +223,10 @@ def _should_build_us_congressional_district_impact(region_code: str | None) -> b
 
     Only state runs do, such as ``state/ca`` in any case. National runs (no
     region, or ``us``) and region-group runs compute none, so neither do
-    segmented national runs, their reduce or Stage 12 aggregation of a
+    segmented national runs, their reduce or API v2 aggregation of a
     national report: a nationwide report takes its districts from a separate
     run of each state on that state's dataset, which gives each district the
-    same figures as its state's own report. Stage 12 aggregation of a state
+    same figures as its state's own report. API v2 aggregation of a state
     report still computes that state's districts when the request spells the
     region ``state/...``: that path passes the region as sent, so a bare code
     such as ``ut`` computes none there. District and place runs compute none.

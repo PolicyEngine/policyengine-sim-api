@@ -13,8 +13,8 @@ Use each identifier for its defined scope:
 | `observability_id` | One complete calculation or report | The first service that accepts the calculation submission | Yes |
 | `job_id` | One annual Modal invocation | Modal | Yes, as functional job state |
 | `batch_job_id` | One budget window Modal invocation | Modal | Yes, as functional batch state |
-| `evaluation_id` | One Stage 12 report | Stage 12 report construction | Yes, as functional report state |
-| `simulation_execution_id` | One Stage 12 baseline or reform simulation | Stage 12 coordinator | Yes, as functional simulation state |
+| `evaluation_id` | One API v2 report | API v2 report construction | Yes, as functional report state |
+| `simulation_execution_id` | One API v2 baseline or reform simulation | API v2 coordinator | Yes, as functional simulation state |
 | `submission_claim_id` | One API v1 attempt to acquire ownership of a simulation submission | API v1 | Only where the simulation request is stored |
 | `database_table` | The API v1 table holding the row a v2 Modal function call, or a Simulation Entrypoint log record, is about: `household_jobs`, `report_runs` (a report run or a household report run), `simulation_runs`, `cliff_impacts`, `household_run_calculations` (a household run's extra calculation), `reports` or `simulations` | The code writing the record, as a fixed name | No: telemetry only |
 | `database_row_id` | That row's UUID | The simulation service, which creates the row | Yes, as the row's ID |
@@ -54,8 +54,10 @@ requests, missing jobs, or ordinary status requests.
 The observability runtime's standard-library log handler emits only a log
 record's `policyengine_attributes`: any other key passed in `extra=` stays on
 the Python `LogRecord` and never reaches Cloud Logging. In the Simulation
-Entrypoint and in Stage 12 (the executor's `stage12_*` modules and the
-Stage 12 and v2 Modal applications), pass every log call's fields through `log_extra(...)` from
+Entrypoint and in API v2's workers (the executor's `run_execution`,
+`prebuilt_cache` and `installed_bundle` packages, its `run_files`,
+`worker_timeouts` and `worker_validation` modules, and the Modal applications
+that build the prebuilt cache, sweep runs and run the workers), pass every log call's fields through `log_extra(...)` from
 `policyengine_simulation_observability.log_records`, which puts them in both
 places (a field named like a `LogRecord` attribute, such as `name`, goes only
 to `policyengine_attributes`, since `logging` refuses it), and name a row with `database_row_attributes(table, row_id)` (rule
@@ -63,7 +65,7 @@ to `policyengine_attributes`, since `logging` refuses it), and name a row with `
 field names written as keywords in the `log_extra(...)` call, not keys unpacked
 from a dictionary with `**`). Each field must be a
 string, a number or a boolean; the runtime drops a list. The Entrypoint's
-package logger and `stage12_runtime`'s are set to INFO: the root logger stays
+package logger and `run_execution`'s are set to INFO: the root logger stays
 at WARNING, which would discard INFO records before the handler sees them. The
 v1 code's logs are left as they are, so `log_and_redact_exception` (whose
 fields also reach telemetry as its `gateway_error_redacted` event) and the
@@ -142,7 +144,7 @@ When adding a run configuration or runtime stage:
 3. import the plan in runtime code;
 4. add focused tests for the new stage and identifier propagation.
 
-The Stage 12 coordinator measures output preparation with these nested
+The API v2 coordinator measures output preparation with these nested
 operations:
 
 | Stage | Work measured |
@@ -257,7 +259,7 @@ report the job belongs to:
 A v2 coordinator's call (`coordinate_report`) records the report it runs, read
 from its own request (`ReportExecutionInput`), under the attribute names and
 values API v1's `run_simulation` records use
-(`report_record_attributes` in `stage12_runtime`):
+(`report_record_attributes` in `run_execution`):
 
 - **`country` and `region`:** the request's country, `us` or `uk`, and its
   region code, such as `us`, `state/ca` or `uk`.
@@ -283,7 +285,7 @@ values API v1's `run_simulation` records use
   times grouped by `breakdown` compare different work across the two APIs.
 - **Which calls are API v2 reports:** every coordinator call records
   `execution_mode: authoritative`, a value kept for log queries written while
-  the deleted Stage 12 comparison path also sent calls. Household report runs
+  the deleted comparison path also sent calls. Household report runs
   also name `database_table = report_runs`. Select API v2 report runs by the operation
   name `v2_economy_coordinator_execution` together with
   `database_table = report_runs`, not by `execution_mode`.
@@ -303,7 +305,7 @@ values API v1's `run_simulation` records use
 ### Preemptions
 
 Modal delivers a preemption to a running synchronous function, which every
-executor and Stage 12 Modal function is, as `KeyboardInterrupt`, then runs
+executor and API v2 Modal function is, as `KeyboardInterrupt`, then runs
 the same input again. In an async app, such as the gateway's ASGI app, Modal
 cancels the running task instead, so a request there ends in
 `asyncio.CancelledError` and what follows doesn't apply to it.
@@ -319,8 +321,8 @@ attempt as a failure at ERROR. `except Exception` doesn't catch it.
 
 Modal ends a call it cancels with `InputCancellation` instead, which is a
 `BaseException` but not a `KeyboardInterrupt`, and policyengine-observability
-records that operation with the outcome `error` at ERROR. A preempted Stage 12
-segment runner cancels the segment calls it started, and a preempted Stage 12
+records that operation with the outcome `error` at ERROR. A preempted API v2
+segment runner cancels the segment calls it started, and a preempted API v2
 coordinator with a report run cancels its unfinished simulation calls; a
 segmented US simulation cancelled that way cancels its own started segment
 calls in turn. Each of those calls that was running writes an ERROR record,

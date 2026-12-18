@@ -95,12 +95,12 @@ def test_the_job_builds_the_reference_and_compares_without_skipping() -> None:
     )
 
 
-STAGE12_LIBRARY = "libs/policyengine-stage12-persistence"
+MERGED_LIBRARY = "libs/policyengine-simulation-persistence"
 MODAL_WORKER_ROLE = "policyengine_v2_modal_worker"
 
 
-def test_the_job_runs_the_stage12_tests_as_the_modal_worker_role() -> None:
-    """The Stage 12 stores' tests run on the same tables, as the role they use.
+def test_the_job_runs_the_worker_store_tests_as_the_modal_worker_role() -> None:
+    """The worker stores' tests run on the same tables, as the role they use.
 
     The Public API's manifest creates the role without a login, so a step
     gives it one, with a password that exists only in the job's database.
@@ -110,9 +110,8 @@ def test_the_job_runs_the_stage12_tests_as_the_modal_worker_role() -> None:
     names = [step.get("name") for step in job["steps"]]
     compare = _step(job, "Compare sim's table models with the Public API's tables")
     login = _step(job, "Give the Modal worker role a login on the job's database")
-    install = _step(job, "Install the Stage 12 library's dependencies")
-    stage12_tests = _step(
-        job, "Run the Stage 12 library's tests as the Modal worker role"
+    worker_store_tests = _step(
+        job, "Run the worker stores' tests as the Modal worker role"
     )
     on_default_branch = _step(
         job, "Require the pinned commit on the Public API's default branch"
@@ -120,11 +119,9 @@ def test_the_job_runs_the_stage12_tests_as_the_modal_worker_role() -> None:
     worker_password = login["env"]["MODAL_WORKER_TEST_PASSWORD"]
 
     assert login["run"] == ".github/scripts/public-api-schema-worker-login.sh"
-    assert install["working-directory"] == STAGE12_LIBRARY
-    assert install["run"] == "uv sync --extra test --frozen"
-    assert stage12_tests["working-directory"] == STAGE12_LIBRARY
-    assert stage12_tests["run"] == "uv run --frozen pytest tests/ -v"
-    assert stage12_tests["env"] == {
+    assert worker_store_tests["working-directory"] == MERGED_LIBRARY
+    assert worker_store_tests["run"] == "uv run --frozen pytest tests/worker_stores/ -v"
+    assert worker_store_tests["env"] == {
         "REPORT_RUN_TEST_DATABASE_URL": (
             f"postgresql://{MODAL_WORKER_ROLE}:{worker_password}@127.0.0.1:5432/"
             "policyengine_v2_alembic_test"
@@ -139,8 +136,7 @@ def test_the_job_runs_the_stage12_tests_as_the_modal_worker_role() -> None:
     assert (
         names.index(compare["name"])
         < names.index(login["name"])
-        < names.index(install["name"])
-        < names.index(stage12_tests["name"])
+        < names.index(worker_store_tests["name"])
         < names.index(on_default_branch["name"])
     )
 
@@ -195,6 +191,9 @@ SKIPPING_MARKS = frozenset({"skip", "skipif", "xfail"})
 # The Simulation database job selects postgres but has no Public API
 # database, so a schema test marked postgres could only skip there.
 EXCLUDED_MARKERS = {"sim.persistence.models-match-public-api": {"postgres"}}
+# Rules whose tests read source files only: the plain Test job runs them, with
+# no database and no marker.
+SOURCE_SCAN_RULES = {"sim.persistence.typed-dml-only"}
 
 
 def _persistence_rules() -> list[dict]:
@@ -204,6 +203,7 @@ def _persistence_rules() -> list[dict]:
         if entry["enforcer"].get("project")
         == "libs/policyengine-simulation-persistence"
         and entry["enforcer"]["kind"] == "pytest"
+        and entry["id"] not in SOURCE_SCAN_RULES
     ]
 
 

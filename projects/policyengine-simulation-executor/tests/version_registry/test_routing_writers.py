@@ -104,7 +104,7 @@ def test_routing_guard_requires_every_condition(monkeypatch, variable, value):
 
 
 @pytest.mark.usefixtures("serialized_workflow")
-def test_routing_guard_refuses_the_deleted_stage12_only_workflow(monkeypatch):
+def test_routing_guard_refuses_the_deleted_v2_only_workflow(monkeypatch):
     # stage12-deploy.yml deployed API v2's workers without API v1's stack. It
     # is deleted, so a caller of that name never writes routing.
     monkeypatch.setenv(

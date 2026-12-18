@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 from fixtures.fake_modal import install_fake_modal
-from policyengine_simulation_contract.stage12_simulation_workers import (
+from policyengine_simulation_contract.simulation_worker_classes import (
     SEGMENT_WORKER_CLASS,
     SEGMENT_WORKER_METHOD,
     worker_class_name,
 )
-from policyengine_simulation_executor.stage12_timeouts import (
+from policyengine_simulation_executor.worker_timeouts import (
     UK_SIMULATION_TIMEOUT_SECONDS,
     US_SIMULATION_TIMEOUT_SECONDS,
 )
@@ -288,7 +288,7 @@ class RecordingRuntime:
 
 def _call_worker(monkeypatch, v2_app, worker) -> dict:
     """Call ``worker`` as its callers do; return what it ran and returned."""
-    from policyengine_simulation_executor import stage12_runtime
+    from policyengine_simulation_executor import run_execution
 
     runtime = RecordingRuntime()
     received_keywords: dict = {}
@@ -306,9 +306,9 @@ def _call_worker(monkeypatch, v2_app, worker) -> dict:
             assert mode == "python"
             return {"calculated": "segment"}
 
-    monkeypatch.setattr(stage12_runtime, "run_single_simulation", run_single_simulation)
+    monkeypatch.setattr(run_execution, "run_single_simulation", run_single_simulation)
     monkeypatch.setattr(
-        stage12_runtime, "calculate_segment", lambda *_, **__: SegmentResult()
+        run_execution, "calculate_segment", lambda *_, **__: SegmentResult()
     )
     if worker.__name__ == SEGMENT_WORKER_METHOD:
         result = worker(
@@ -420,9 +420,9 @@ def test_the_v2_client_check_comes_before_the_cache_manifest_is_read(
         def read_manifest(self, digest):
             manifest_reads.append(digest)
 
-    from policyengine_simulation_executor.stage12_cache import store
+    from policyengine_simulation_executor.prebuilt_cache import store
 
-    monkeypatch.setattr(store, "Stage12CacheStore", RecordingCacheStore)
+    monkeypatch.setattr(store, "PrebuiltCacheStore", RecordingCacheStore)
     sys.modules.pop("src.modal.v2_images", None)
     sys.modules.pop("src.modal.v2_app", None)
 

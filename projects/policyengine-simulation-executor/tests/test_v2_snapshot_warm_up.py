@@ -31,29 +31,29 @@ from fixtures import v2_cache_uk_inputs as uk_inputs
 from fixtures.fake_modal import install_fake_modal
 from fixtures.v2_cache_uk_inputs import install_v2_cache_uk_inputs
 from policyengine_observability.runtime import ObservabilityRuntime
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     EntityOutputPlan,
     GeographySelection,
+    OutputPlan,
     PlannedSimulationExecutionInput,
     ReportAggregate,
     ReportOutputRequirements,
     SimulationRole,
-    Stage12OutputPlan,
 )
-from policyengine_simulation_executor import simulation_runtime, stage12_runtime
-from policyengine_simulation_executor.stage12_cache import levels
-from policyengine_simulation_executor.stage12_cache import (
+from policyengine_simulation_executor import run_execution, simulation_runtime
+from policyengine_simulation_executor.prebuilt_cache import levels
+from policyengine_simulation_executor.prebuilt_cache import (
     precompute_planning as v2_precompute_planning,
 )
-from policyengine_simulation_executor.stage12_cache.cache_levels import (
+from policyengine_simulation_executor.prebuilt_cache.cache_levels import (
     cache_baseline_levels,
 )
-from policyengine_simulation_executor.stage12_cache.partition import US_REGION_GROUPS
-from policyengine_simulation_executor.stage12_runtime import output_planning
-from policyengine_simulation_executor.stage12_runtime.segment_contracts import (
-    Stage12SegmentInput,
+from policyengine_simulation_executor.prebuilt_cache.partition import US_REGION_GROUPS
+from policyengine_simulation_executor.run_execution import output_planning
+from policyengine_simulation_executor.run_execution.segment_contracts import (
+    SegmentInput,
 )
-from stage12_runtime_support import bundle_provenance, planned_simulation
+from run_execution_support import bundle_provenance, planned_simulation
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -82,7 +82,7 @@ RUN_SIMULATION_APP_MODULES = (
 )
 CREDENTIALS_JSON = '{"type": "service_account", "project_id": "warm-up-test"}'
 # The plan the reform's stored plan resolves to here, unlike the template's.
-REFORM_OUTPUT_PLAN = Stage12OutputPlan(
+REFORM_OUTPUT_PLAN = OutputPlan(
     country="us",
     requirements=ReportOutputRequirements(
         aggregates=tuple(ReportAggregate),
@@ -307,7 +307,7 @@ def calculation(monkeypatch, simulation_cache, prebuilt_image, planning):
     fake_calculation = _PolicyEngineLikeSegmentCalculation(
         simulation_cache, prebuilt_image.prebuilt_folder
     )
-    monkeypatch.setattr(stage12_runtime, "calculate_segment", fake_calculation)
+    monkeypatch.setattr(run_execution, "calculate_segment", fake_calculation)
     return fake_calculation
 
 
@@ -470,11 +470,9 @@ def uk_calculation(monkeypatch, simulation_cache, uk_image):
     fake_calculation = _PolicyEngineLikeSimulationCalculation(
         simulation_cache, uk_image.prebuilt_folder
     )
+    monkeypatch.setattr(run_execution, "calculate_simulation_frames", fake_calculation)
     monkeypatch.setattr(
-        stage12_runtime, "calculate_simulation_frames", fake_calculation
-    )
-    monkeypatch.setattr(
-        stage12_runtime,
+        run_execution,
         "calculate_segment",
         lambda payload, **_options: fake_calculation.segments.append(payload),
     )
@@ -569,9 +567,9 @@ def test_the_uk_warm_up_reads_no_secret_and_writes_no_telemetry(
         v2_app, "init_process_observability", lambda **_identity: call_runtime
     )
     monkeypatch.setattr(
-        stage12_runtime, "simulation_worker_record_attributes", lambda *_: {}
+        run_execution, "simulation_worker_record_attributes", lambda *_: {}
     )
-    monkeypatch.setattr(stage12_runtime, "run_single_simulation", lambda *_, **__: {})
+    monkeypatch.setattr(run_execution, "run_single_simulation", lambda *_, **__: {})
 
     worker.run_single_simulation_uk({"role": "baseline"}, {})
 
@@ -612,7 +610,7 @@ def test_the_warm_up_calculates_one_reform_segment_of_the_first_precomputed_grou
 
     assert caplog.records == []
     [payload] = calculation.payloads
-    segment = Stage12SegmentInput.model_validate(payload)
+    segment = SegmentInput.model_validate(payload)
     first_year = _first_precompute_year()
     first_group = _first_precomputed_group()
     # A segmented national run's first child: the first of the 20 groups.
@@ -693,7 +691,7 @@ def test_the_warm_up_skips_with_a_warning_when_the_us_models_were_not_preloaded(
 def test_the_real_v2_calculation_reads_no_secret_and_writes_no_credentials(
     warm_up_module, prebuilt_image, monkeypatch, caplog
 ):
-    from policyengine_simulation_executor.stage12_runtime import (
+    from policyengine_simulation_executor.run_execution import (
         simulation as v2_simulation,
     )
 
@@ -754,7 +752,7 @@ def test_the_warm_up_sets_up_no_credentials_and_calls_still_do(
         msg = "the reform parameter is not in this model version"
         raise ValueError(msg)
 
-    monkeypatch.setattr(stage12_runtime, "calculate_segment", failing_calculation)
+    monkeypatch.setattr(run_execution, "calculate_segment", failing_calculation)
 
     warm_up_module.warm_up_first_us_calculation(("us",))
 
@@ -812,7 +810,7 @@ def test_a_failed_warm_up_only_logs_a_warning_and_removes_what_it_left(
         msg = "the reform parameter is not in this model version"
         raise ValueError(msg)
 
-    monkeypatch.setattr(stage12_runtime, "calculate_segment", failing_calculation)
+    monkeypatch.setattr(run_execution, "calculate_segment", failing_calculation)
 
     with caplog.at_level(logging.WARNING, logger=warm_up_module.__name__):
         warm_up_module.warm_up_first_us_calculation(("us",))
@@ -877,13 +875,13 @@ def test_a_failed_warm_up_never_stops_the_container_starting(
         msg = "out of memory"
         raise MemoryError(msg)
 
-    monkeypatch.setattr(stage12_runtime, "calculate_segment", failing_calculation)
+    monkeypatch.setattr(run_execution, "calculate_segment", failing_calculation)
 
     worker = v2_app.SimulationSegmentWorkerUS()
     worker.load_country_models()
 
     assert attempts == ["calculated"]
-    monkeypatch.setattr(stage12_runtime, "calculate_segment", calculation)
+    monkeypatch.setattr(run_execution, "calculate_segment", calculation)
     monkeypatch.setattr(
         v2_app,
         "init_process_observability",
@@ -982,7 +980,7 @@ def test_a_failed_warm_up_frees_its_calculation_before_the_snapshot(
         # the failed calculation's frames.
         warnings.append(message % args)
 
-    monkeypatch.setattr(stage12_runtime, "calculate_segment", failing_calculation)
+    monkeypatch.setattr(run_execution, "calculate_segment", failing_calculation)
     monkeypatch.setattr(warm_up_module.logger, "warning", record_warning)
     # Only the warm-up's own collection may free the objects.
     automatic_collection_was_on = gc.isenabled()

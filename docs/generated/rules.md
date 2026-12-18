@@ -8,11 +8,11 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 
 | Tier | enforced | ratcheted | advisory | doc-only | Total |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| mechanical | 68 | 0 | 0 | 14 | 82 |
+| mechanical | 68 | 0 | 0 | 13 | 81 |
 | metric | 1 | 0 | 0 | 0 | 1 |
 | judgment | 0 | 0 | 0 | 0 | 0 |
 
-**Blocking:** 69 of 83 rules.
+**Blocking:** 69 of 82 rules.
 
 ## Gaps
 
@@ -27,7 +27,6 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 - `sim.observability.header-transport-only`: observability_id travels only in the X-PolicyEngine-Observability-Id header, never in a simulation JSON body, and polling never invents one.
 - `sim.observability.id-is-diagnostic-only`: observability_id has diagnostic meaning only: never use it for idempotency, authorization, database identity, routing or business logic.
 - `sim.observability.registered-stages-only`: Span names come from the stage plans in policyengine_simulation_observability.stages; runtime code never adds span-name string literals.
-- `sim.process.agents-never-bypass`: Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a human.
 - `sim.process.rule-machinery-code-owned`: Changes to the rule machinery (rules/, scripts/rules/, scripts/run_quality_guards.py and CODEOWNERS) need approval from a core developer other than the author.
 - `sim.process.same-repo-draft-prs`: PRs are opened as drafts from branches in PolicyEngine/policyengine-sim-api, never from forks.
 - `sim.quality.every-project-tested`: Every project and library with unit tests runs them in the PR test matrix.
@@ -53,16 +52,16 @@ Every rule that governs `policyengine-sim-api` is listed here with how it is enf
 - `sim.deploy.routing-publication-journaled`
 - `sim.deploy.shell-scripts-valid`
 - `sim.deploy.smoke-tests-strict`
-- `sim.deploy.stage12-default-moves-after-checks`
-- `sim.deploy.stage12-manifest-read-daily`
 - `sim.deploy.traffic-changes-exact`
+- `sim.deploy.v2-default-moves-after-checks`
+- `sim.deploy.v2-manifest-read-daily`
+- `sim.persistence.deployment-scope`
+- `sim.persistence.deployment-uses-api-schema`
+- `sim.persistence.no-migration-chain`
+- `sim.persistence.no-production-user-associations`
+- `sim.persistence.production-lock-has-db-runtime`
+- `sim.persistence.typed-dml-only`
 - `sim.process.rules-registry`
-- `sim.stage12.deployment-scope`
-- `sim.stage12.deployment-uses-api-schema`
-- `sim.stage12.no-migration-chain`
-- `sim.stage12.no-production-user-associations`
-- `sim.stage12.persistence-typed-dml-only`
-- `sim.stage12.production-lock-has-db-runtime`
 
 ### Ratcheted (existing violations still tolerated)
 
@@ -103,56 +102,27 @@ flowchart LR
   e_pytest_projects_policyengine_simulation_entry_tests_test_database_access_boundaries_py__projects_policyengine_simulation_entry_tests_test_orm_only_py --> j_CI_pr_yml_test
 ```
 
-## Stage 12 persistence
-
-| Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `sim.stage12.deployment-scope` | Every deployment, in staging and in production, includes API v2's Stage 12 workers, and the job that deploys them can request a Google OIDC token. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_promotion.py` | `pr.yml:test` | **unproven** |
-| `sim.stage12.deployment-uses-api-schema` | The Stage 12 runtime that API v2's workers use writes API v1's tables with typed SQLAlchemy statements, without raw SQL or schema changes. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets.py` | `pr.yml:test` | **unproven** |
-| `sim.stage12.no-migration-chain` | This repository has no schema migration chain (no Alembic); Stage 12 tables are migrated by policyengine-api. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_stage12_schema_authority.py` | `pr.yml:test` | **unproven** |
-| `sim.stage12.no-production-user-associations` | Stage 12 runtime modules never create production user associations (user_simulations or user_reports). | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_stage12_schema_authority.py` | `pr.yml:test` | **unproven** |
-| `sim.stage12.no-schema-ddl` | Simulation runtimes and the Stage 12 persistence library contain no schema DDL (CREATE, ALTER, DROP or TRUNCATE of tables, types, schemas or databases, or create_all); policyengine-api owns the schema. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_stage12_schema_authority.py` | `pr.yml:test` | yes |
-| `sim.stage12.persistence-typed-dml-only` | The Stage 12 persistence library and runtime use typed SQLAlchemy statements only: no raw SQL text, driver-level SQL or schema operations. | mechanical | enforced | yes | pytest `libs/policyengine-stage12-persistence/tests/test_source_boundaries.py` | `pr.yml:test` | **unproven** |
-| `sim.stage12.production-lock-has-db-runtime` | The production lock file includes the direct Stage 12 database runtime dependencies. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py` | `pr.yml:test` | **unproven** |
-
-```mermaid
-flowchart LR
-  r_sim_stage12_deployment_scope("sim.stage12.deployment-scope (enforced)")
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_promotion.py"]
-  j_CI_pr_yml_test["CI pr.yml:test"]
-  r_sim_stage12_deployment_uses_api_schema("sim.stage12.deployment-uses-api-schema (enforced)")
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets.py"]
-  r_sim_stage12_no_migration_chain("sim.stage12.no-migration-chain (enforced)")
-  e_pytest_projects_policyengine_simulation_entry_tests_test_stage12_schema_authority_py["pytest projects/policyengine-simulation-entry/tests/test_stage12_schema_authority.py"]
-  r_sim_stage12_no_production_user_associations("sim.stage12.no-production-user-associations (enforced)")
-  r_sim_stage12_no_schema_ddl("sim.stage12.no-schema-ddl (enforced)")
-  r_sim_stage12_persistence_typed_dml_only("sim.stage12.persistence-typed-dml-only (enforced)")
-  e_pytest_libs_policyengine_stage12_persistence_tests_test_source_boundaries_py["pytest libs/policyengine-stage12-persistence/tests/test_source_boundaries.py"]
-  r_sim_stage12_production_lock_has_db_runtime("sim.stage12.production-lock-has-db-runtime (enforced)")
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py"]
-  r_sim_stage12_deployment_scope --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py --> j_CI_pr_yml_test
-  r_sim_stage12_deployment_uses_api_schema --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py --> j_CI_pr_yml_test
-  r_sim_stage12_no_migration_chain --> e_pytest_projects_policyengine_simulation_entry_tests_test_stage12_schema_authority_py
-  e_pytest_projects_policyengine_simulation_entry_tests_test_stage12_schema_authority_py --> j_CI_pr_yml_test
-  r_sim_stage12_no_production_user_associations --> e_pytest_projects_policyengine_simulation_entry_tests_test_stage12_schema_authority_py
-  r_sim_stage12_no_schema_ddl --> e_pytest_projects_policyengine_simulation_entry_tests_test_stage12_schema_authority_py
-  r_sim_stage12_persistence_typed_dml_only --> e_pytest_libs_policyengine_stage12_persistence_tests_test_source_boundaries_py
-  e_pytest_libs_policyengine_stage12_persistence_tests_test_source_boundaries_py --> j_CI_pr_yml_test
-  r_sim_stage12_production_lock_has_db_runtime --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py
-  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py --> j_CI_pr_yml_test
-```
-
 ## Simulation service database
 
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| `sim.persistence.deployment-scope` | Every deployment, in staging and in production, includes API v2's workers, and the job that deploys them can request a Google OIDC token. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_promotion.py` | `pr.yml:test` | **unproven** |
+| `sim.persistence.deployment-uses-api-schema` | API v2's workers write API v1's tables with typed SQLAlchemy statements, without raw SQL or schema changes. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets.py` | `pr.yml:test` | **unproven** |
 | `sim.persistence.missing-privileges-reported` | The privilege check, which the simulation service's readiness check uses and CI runs for the Modal worker role too, names every table privilege and every column UPDATE privilege the connected role needs on the Public API's tables and lacks, as PostgreSQL reports it, counts a table missing from the public schema as lacking all of them and a missing column as lacking its own, and names a missing USAGE privilege on that schema. | mechanical | enforced | yes | pytest `libs/policyengine-simulation-persistence/tests/test_access.py` | `pr.yml:simulation-database` | yes |
 | `sim.persistence.models-match-public-api` | Sim's one set of models of the Public API's tables, those the simulation service writes and the result tables the v2 Modal calls write, match the tables the Public API's v2 migration chain builds at the pinned Public API commit, which is on the Public API's default branch: every column's type, nullability and default, every constraint and index by name and definition, and every enum's values; every column its read-only models of the Public API's input tables name exists there with the same type and nullability; and, with the privileges the Public API's manifest declares, the simulation service's role writes every table the service writes, and the Modal worker role records its runs and inserts a row in every result table. | mechanical | enforced | yes | pytest `libs/policyengine-simulation-persistence/tests/test_modal_worker_writes.py`, `libs/policyengine-simulation-persistence/tests/test_public_api_schema.py`, `libs/policyengine-simulation-persistence/tests/test_service_writes.py` | `pr.yml:public-api-schema`, `public-api-schema-drift.yml:public-api-schema-drift` | yes |
+| `sim.persistence.no-migration-chain` | This repository has no schema migration chain (no Alembic); API v2's tables are migrated by policyengine-api. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_schema_authority.py` | `pr.yml:test` | **unproven** |
+| `sim.persistence.no-production-user-associations` | API v2 runtime modules never create production user associations (user_simulations or user_reports). | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_schema_authority.py` | `pr.yml:test` | **unproven** |
+| `sim.persistence.no-schema-ddl` | Simulation runtimes and the worker stores contain no schema DDL (CREATE, ALTER, DROP or TRUNCATE of tables, types, schemas or databases, or create_all); policyengine-api owns the schema. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_schema_authority.py` | `pr.yml:test` | yes |
+| `sim.persistence.production-lock-has-db-runtime` | The production lock file includes the direct API v2 database runtime dependencies. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py` | `pr.yml:test` | **unproven** |
+| `sim.persistence.typed-dml-only` | The worker stores and runtime use typed SQLAlchemy statements only: no raw SQL text, driver-level SQL or schema operations. | mechanical | enforced | yes | pytest `libs/policyengine-simulation-persistence/tests/worker_stores/test_source_boundaries.py` | `pr.yml:test` | **unproven** |
 
 ```mermaid
 flowchart LR
+  r_sim_persistence_deployment_scope("sim.persistence.deployment-scope (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_promotion.py"]
+  j_CI_pr_yml_test["CI pr.yml:test"]
+  r_sim_persistence_deployment_uses_api_schema("sim.persistence.deployment-uses-api-schema (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets.py"]
   r_sim_persistence_missing_privileges_reported("sim.persistence.missing-privileges-reported (enforced)")
   e_pytest_libs_policyengine_simulation_persistence_tests_test_access_py["pytest libs/policyengine-simulation-persistence/tests/test_access.py"]
   j_CI_pr_yml_simulation_database["CI pr.yml:simulation-database"]
@@ -160,11 +130,31 @@ flowchart LR
   e_pytest_libs_policyengine_simulation_persistence_tests_test_modal_worker_writes_py__libs_policyengine_simulation_persistence_tests_test_public_api_schema_py__libs_policyengine_simulation_persistence_tests_test_service_writes_py["pytest libs/policyengine-simulation-persistence/tests/test_modal_worker_writes.py, libs/policyengine-simulation-persistence/tests/test_public_api_schema.py, libs/policyengine-simulation-persistence/tests/test_service_writes.py"]
   j_CI_pr_yml_public_api_schema["CI pr.yml:public-api-schema"]
   j_CI_public_api_schema_drift_yml_public_api_schema_drift["CI public-api-schema-drift.yml:public-api-schema-drift"]
+  r_sim_persistence_no_migration_chain("sim.persistence.no-migration-chain (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_schema_authority_py["pytest projects/policyengine-simulation-entry/tests/test_schema_authority.py"]
+  r_sim_persistence_no_production_user_associations("sim.persistence.no-production-user-associations (enforced)")
+  r_sim_persistence_no_schema_ddl("sim.persistence.no-schema-ddl (enforced)")
+  r_sim_persistence_production_lock_has_db_runtime("sim.persistence.production-lock-has-db-runtime (enforced)")
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py"]
+  r_sim_persistence_typed_dml_only("sim.persistence.typed-dml-only (enforced)")
+  e_pytest_libs_policyengine_simulation_persistence_tests_worker_stores_test_source_boundaries_py["pytest libs/policyengine-simulation-persistence/tests/worker_stores/test_source_boundaries.py"]
+  r_sim_persistence_deployment_scope --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py --> j_CI_pr_yml_test
+  r_sim_persistence_deployment_uses_api_schema --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py --> j_CI_pr_yml_test
   r_sim_persistence_missing_privileges_reported --> e_pytest_libs_policyengine_simulation_persistence_tests_test_access_py
   e_pytest_libs_policyengine_simulation_persistence_tests_test_access_py --> j_CI_pr_yml_simulation_database
   r_sim_persistence_models_match_public_api --> e_pytest_libs_policyengine_simulation_persistence_tests_test_modal_worker_writes_py__libs_policyengine_simulation_persistence_tests_test_public_api_schema_py__libs_policyengine_simulation_persistence_tests_test_service_writes_py
   e_pytest_libs_policyengine_simulation_persistence_tests_test_modal_worker_writes_py__libs_policyengine_simulation_persistence_tests_test_public_api_schema_py__libs_policyengine_simulation_persistence_tests_test_service_writes_py --> j_CI_pr_yml_public_api_schema
   e_pytest_libs_policyengine_simulation_persistence_tests_test_modal_worker_writes_py__libs_policyengine_simulation_persistence_tests_test_public_api_schema_py__libs_policyengine_simulation_persistence_tests_test_service_writes_py --> j_CI_public_api_schema_drift_yml_public_api_schema_drift
+  r_sim_persistence_no_migration_chain --> e_pytest_projects_policyengine_simulation_entry_tests_test_schema_authority_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_schema_authority_py --> j_CI_pr_yml_test
+  r_sim_persistence_no_production_user_associations --> e_pytest_projects_policyengine_simulation_entry_tests_test_schema_authority_py
+  r_sim_persistence_no_schema_ddl --> e_pytest_projects_policyengine_simulation_entry_tests_test_schema_authority_py
+  r_sim_persistence_production_lock_has_db_runtime --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py
+  e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py --> j_CI_pr_yml_test
+  r_sim_persistence_typed_dml_only --> e_pytest_libs_policyengine_simulation_persistence_tests_worker_stores_test_source_boundaries_py
+  e_pytest_libs_policyengine_simulation_persistence_tests_worker_stores_test_source_boundaries_py --> j_CI_pr_yml_test
 ```
 
 ## Deployment pipeline
@@ -174,7 +164,7 @@ flowchart LR
 | `sim.deploy.container-context-minimal` | Container builds exclude local environments and unrelated projects but include every local library the entrypoint installs, and the entrypoint container builds for the requested target platform. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_cloud_run.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py` | `pr.yml:test` | yes |
 | `sim.deploy.docker-images-build` | The simulation entry and executor Docker images build. | mechanical | enforced | yes | CI job `docker-build` | `pr.yml:docker-build` | — |
 | `sim.deploy.gcloud-without-terraform` | Deployment uses the gcloud-based workflow, not Terraform. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets.py` | `pr.yml:test` | **unproven** |
-| `sim.deploy.household-containers-follow-the-default` | Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the Stage 12 v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is normally on that version until it is upgraded, so a failure there never puts the previous default back. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_scaling.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_worker_classes.py` | `pr.yml:test` | **unproven** |
+| `sim.deploy.household-containers-follow-the-default` | Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is normally on that version until it is upgraded, so a failure there never puts the previous default back. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_lower_replaced_household_containers.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_scaling.py`, `projects/policyengine-simulation-executor/tests/test_v2_household_worker_classes.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.image-smoke-covers-every-image-lib` | The image smoke path filter includes every library mounted into a Modal image, so a change to any of them runs the smoke. | mechanical | doc-only | no | nothing | — | — |
 | `sim.deploy.latest-moves-after-checks` | A deployment publishes its release's routes before its checks without moving latest (unless no release is latest yet), and moves latest only after every check and the Cloud Run promotion pass, then checks that unpinned requests reach the release and puts latest back if a later step fails; no job that runs after the routes job is upstream of it, so rerunning jobs that failed after it never republishes the routes. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_latest.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.modal-image-smoke` | App entrypoints import inside the real Modal images before merge, whenever a library baked into an image changes. | mechanical | enforced | yes | CI job `image-smoke` | `pr-image-smoke.yml:image-smoke` | — |
@@ -187,10 +177,10 @@ flowchart LR
 | `sim.deploy.routing-publication-journaled` | Each routing publication is named by its run, attempt and environment and journaled before it is applied; the job that applies it completes it, an always-running finalizer resolves from the journal, with the outcome of the release checks, any publication a job left unfinished, a release reports success only after that finalizer completes, and routing jobs never tolerate a failed command. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_release_gates.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_routing.py`, `projects/policyengine-simulation-entry/tests/test_routing_and_sentinel_scripts.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.shell-scripts-valid` | Deployment shell scripts have valid shell syntax. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.smoke-tests-strict` | Candidate and stable smoke tests reject a revision mismatch without retrying, and fail if the previous revision does not converge; the candidate smoke also requires the simulation service to reach its database with every table and column privilege its role needs. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets.py`, `projects/policyengine-simulation-entry/tests/test_simulation_database_deployment.py` | `pr.yml:test` | **unproven** |
-| `sim.deploy.stage12-default-moves-after-checks` | A deployment that publishes Stage 12 adds its v2 worker before its checks without moving the v2 manifest's default version, and moves the default only after every check and the Cloud Run promotion pass, then checks that a reader resolves it and writes back the manifest it replaced if a later step fails or the run is cancelled; this mechanism shares no code with the v1 routing jobs. | mechanical | enforced | yes | pytest `libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py`, `projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py`, `projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py` | `pr.yml:test` | **unproven** |
-| `sim.deploy.stage12-manifest-read-daily` | A scheduled workflow, separate from the v1 routing jobs, reads every key of the Stage 12 v2 manifest once a day in each Modal environment a deployment publishes it to, so Modal's expiry of a Dict entry after 7 days without a read or write never removes it, and fails when the manifest is missing; a deployment's worker publication refuses a missing manifest instead of treating it as empty. | mechanical | enforced | yes | pytest `libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py`, `projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py`, `projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.staging-promotes-tested-revision` | Every staging deployment passes promote_entrypoint: ${{ github.ref == 'refs/heads/main' }}, so a run from main moves the staging service's stable Cloud Run traffic to the entrypoint revision that passed the staging tests, and an accidental manual run from another branch neither moves that traffic nor deletes older revisions. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_promotion.py` | `pr.yml:test` | yes |
 | `sim.deploy.traffic-changes-exact` | Traffic changes target an exact, validated revision, are reversible, and refuse to run over an intervening promotion. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py` | `pr.yml:test` | **unproven** |
+| `sim.deploy.v2-default-moves-after-checks` | A deployment that publishes API v2 adds its v2 worker before its checks without moving the v2 manifest's default version, and moves the default only after every check and the Cloud Run promotion pass, then checks that a reader resolves it and writes back the manifest it replaced if a later step fails or the run is cancelled; this mechanism shares no code with the v1 routing jobs. | mechanical | enforced | yes | pytest `libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py`, `projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py`, `projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py` | `pr.yml:test` | **unproven** |
+| `sim.deploy.v2-manifest-read-daily` | A scheduled workflow, separate from the v1 routing jobs, reads every key of the v2 manifest once a day in each Modal environment a deployment publishes it to, so Modal's expiry of a Dict entry after 7 days without a read or write never removes it, and fails when the manifest is missing; a deployment's worker publication refuses a missing manifest instead of treating it as empty. | mechanical | enforced | yes | pytest `libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py`, `projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py`, `projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py`, `projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py` | `pr.yml:test` | **unproven** |
 | `sim.deploy.workflow-shell-safety` | Cloud Run deployment never interpolates GitHub expressions into shell, escapes environment values, pins secret versions, and stops before deploying when any runtime secret cannot be resolved. | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_deployment_assets_cloud_run.py` | `pr.yml:test` | yes |
 
 ```mermaid
@@ -260,26 +250,26 @@ flowchart LR
   r_sim_deploy_smoke_tests_strict("sim.deploy.smoke-tests-strict (enforced)")
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py__projects_policyengine_simulation_entry_tests_test_simulation_database_deployment_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets.py, projects/policyengine-simulation-entry/tests/test_simulation_database_deployment.py"]
   j_CI_pr_yml_test["CI pr.yml:test"]
-  r_sim_deploy_stage12_default_moves_after_checks("sim.deploy.stage12-default-moves-after-checks (enforced)")
-  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_default_py__projects_policyengine_simulation_entry_tests_test_stage12_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py["pytest libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_default.py, projects/policyengine-simulation-entry/tests/test_stage12_default_scripts.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py"]
-  r_sim_deploy_stage12_manifest_read_daily("sim.deploy.stage12-manifest-read-daily (enforced)")
-  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py["pytest libs/policyengine-simulation-contract/tests/test_stage12_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_stage12_refresh.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py"]
   r_sim_deploy_staging_promotes_tested_revision("sim.deploy.staging-promotes-tested-revision (enforced)")
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_promotion.py"]
   r_sim_deploy_traffic_changes_exact("sim.deploy.traffic-changes-exact (enforced)")
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_traffic.py"]
+  r_sim_deploy_v2_default_moves_after_checks("sim.deploy.v2-default-moves-after-checks (enforced)")
+  e_pytest_libs_policyengine_simulation_contract_tests_test_worker_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_v2_default_py__projects_policyengine_simulation_entry_tests_test_v2_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py["pytest libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_default.py, projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py"]
+  r_sim_deploy_v2_manifest_read_daily("sim.deploy.v2-manifest-read-daily (enforced)")
+  e_pytest_libs_policyengine_simulation_contract_tests_test_worker_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_v2_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py["pytest libs/policyengine-simulation-contract/tests/test_worker_manifest_default.py, projects/policyengine-simulation-entry/tests/test_deployment_assets_v2_refresh.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py, projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_expiry.py"]
   r_sim_deploy_workflow_shell_safety("sim.deploy.workflow-shell-safety (enforced)")
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py["pytest projects/policyengine-simulation-entry/tests/test_deployment_assets_cloud_run.py"]
   r_sim_deploy_smoke_tests_strict --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py__projects_policyengine_simulation_entry_tests_test_simulation_database_deployment_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_py__projects_policyengine_simulation_entry_tests_test_simulation_database_deployment_py --> j_CI_pr_yml_test
-  r_sim_deploy_stage12_default_moves_after_checks --> e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_default_py__projects_policyengine_simulation_entry_tests_test_stage12_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py
-  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_default_py__projects_policyengine_simulation_entry_tests_test_stage12_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py --> j_CI_pr_yml_test
-  r_sim_deploy_stage12_manifest_read_daily --> e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py
-  e_pytest_libs_policyengine_simulation_contract_tests_test_stage12_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_stage12_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py --> j_CI_pr_yml_test
   r_sim_deploy_staging_promotes_tested_revision --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_promotion_py --> j_CI_pr_yml_test
   r_sim_deploy_traffic_changes_exact --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_traffic_py --> j_CI_pr_yml_test
+  r_sim_deploy_v2_default_moves_after_checks --> e_pytest_libs_policyengine_simulation_contract_tests_test_worker_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_v2_default_py__projects_policyengine_simulation_entry_tests_test_v2_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py
+  e_pytest_libs_policyengine_simulation_contract_tests_test_worker_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_v2_default_py__projects_policyengine_simulation_entry_tests_test_v2_default_scripts_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py --> j_CI_pr_yml_test
+  r_sim_deploy_v2_manifest_read_daily --> e_pytest_libs_policyengine_simulation_contract_tests_test_worker_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_v2_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py
+  e_pytest_libs_policyengine_simulation_contract_tests_test_worker_manifest_default_py__projects_policyengine_simulation_entry_tests_test_deployment_assets_v2_refresh_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_default_py__projects_policyengine_simulation_executor_tests_test_update_v2_version_manifest_expiry_py --> j_CI_pr_yml_test
   r_sim_deploy_workflow_shell_safety --> e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py
   e_pytest_projects_policyengine_simulation_entry_tests_test_deployment_assets_cloud_run_py --> j_CI_pr_yml_test
 ```
@@ -331,7 +321,7 @@ flowchart LR
 | `sim.observability.failures-never-break-requests` | Invalid observability configuration fails at build or deploy time, and telemetry failures at runtime never fail a request or computation. | mechanical | doc-only | no | nothing | — | — |
 | `sim.observability.header-transport-only` | observability_id travels only in the X-PolicyEngine-Observability-Id header, never in a simulation JSON body, and polling never invents one. | mechanical | doc-only | no | nothing | — | — |
 | `sim.observability.id-is-diagnostic-only` | observability_id has diagnostic meaning only: never use it for idempotency, authorization, database identity, routing or business logic. | mechanical | doc-only | no | nothing | — | — |
-| `sim.observability.log-fields-through-log-extra` | Every Simulation Entrypoint and Stage 12 (the executor's stage12_* modules and the Stage 12 and v2 Modal applications) log call that passes fields passes them through log_extra, so they reach the emitted record, and no field name written as a keyword in that call contains a word the observability package drops (household, reform, payload, person and others). | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_log_fields.py` | `pr.yml:test` | yes |
+| `sim.observability.log-fields-through-log-extra` | Every Simulation Entrypoint and API v2 worker (the executor's run_execution, prebuilt_cache and installed_bundle packages, its run_files, worker_timeouts and worker_validation modules, and the Modal applications that build the prebuilt cache, sweep runs and run the workers) log call that passes fields passes them through log_extra, so they reach the emitted record, and no field name written as a keyword in that call contains a word the observability package drops (household, reform, payload, person and others). | mechanical | enforced | yes | pytest `projects/policyengine-simulation-entry/tests/test_log_fields.py` | `pr.yml:test` | yes |
 | `sim.observability.registered-stages-only` | Span names come from the stage plans in policyengine_simulation_observability.stages; runtime code never adds span-name string literals. | mechanical | doc-only | no | nothing | — | — |
 
 ```mermaid
@@ -389,7 +379,7 @@ flowchart LR
 | `sim.quality.pyright-apis-integ` | The generated-client integration-test project, apis-integ, has no Pyright errors, checked with the pinned Pyright version in the project's own locked environment. | mechanical | enforced | yes | pyright in `projects/policyengine-apis-integ` | `pr.yml:pyright` | yes |
 | `sim.quality.pyright-executor` | The simulation executor has no Pyright errors, checked with the pinned Pyright version in the executor's own locked environment. | mechanical | enforced | yes | pyright in `projects/policyengine-simulation-executor` | `pr.yml:pyright` | yes |
 | `sim.quality.pyright-gateway` | The simulation gateway has no Pyright errors, checked with the pinned Pyright version in the gateway's own locked environment. | mechanical | enforced | yes | pyright in `projects/policyengine-simulation-gateway` | `pr.yml:pyright` | yes |
-| `sim.quality.pyright-libraries-and-entry` | The contract, observability, simulation persistence, Stage 12 persistence and fastapi libraries and the simulation entry have no Pyright errors, checked with the pinned Pyright version in each package's own locked environment. | mechanical | enforced | yes | pyright in `libs/policyengine-simulation-contract`, `libs/policyengine-simulation-observability`, `libs/policyengine-simulation-persistence`, `libs/policyengine-stage12-persistence`, `libs/policyengine-fastapi`, `projects/policyengine-simulation-entry` | `pr.yml:pyright` | yes |
+| `sim.quality.pyright-libraries-and-entry` | The contract, observability, simulation persistence and fastapi libraries and the simulation entry have no Pyright errors, checked with the pinned Pyright version in each package's own locked environment. | mechanical | enforced | yes | pyright in `libs/policyengine-simulation-contract`, `libs/policyengine-simulation-observability`, `libs/policyengine-simulation-persistence`, `libs/policyengine-fastapi`, `projects/policyengine-simulation-entry` | `pr.yml:pyright` | yes |
 | `sim.quality.python-file-length` | No tracked Python file has more than 800 lines, or more than 1,500 lines if it is test code: a file under a tests or fixtures directory, or a conftest.py. | metric | enforced | yes | quality guard `file-length` | `pr.yml:quality-guards` | yes |
 | `sim.quality.ruff-format-src` | Source code under projects/*/src and libs/*/src is formatted with ruff format. | mechanical | enforced | yes | ruff format | `pr.yml:lint` | — |
 | `sim.quality.ruff-format-tests` | Test code is formatted with ruff format too; CI currently checks only src directories. | mechanical | doc-only | no | nothing | — | — |
@@ -422,7 +412,7 @@ flowchart LR
   r_sim_quality_pyright_gateway("sim.quality.pyright-gateway (enforced)")
   e_pyright_in_projects_policyengine_simulation_gateway["pyright in projects/policyengine-simulation-gateway"]
   r_sim_quality_pyright_libraries_and_entry("sim.quality.pyright-libraries-and-entry (enforced)")
-  e_pyright_in_libs_policyengine_simulation_contract__libs_policyengine_simulation_observability__libs_policyengine_simulation_persistence__libs_policyengine_stage12_persistence__libs_policyengine_fastapi__projects_policyengine_simulation_entry["pyright in libs/policyengine-simulation-contract, libs/policyengine-simulation-observability, libs/policyengine-simulation-persistence, libs/policyengine-stage12-persistence, libs/policyengine-fastapi, projects/policyengine-simulation-entry"]
+  e_pyright_in_libs_policyengine_simulation_contract__libs_policyengine_simulation_observability__libs_policyengine_simulation_persistence__libs_policyengine_fastapi__projects_policyengine_simulation_entry["pyright in libs/policyengine-simulation-contract, libs/policyengine-simulation-observability, libs/policyengine-simulation-persistence, libs/policyengine-fastapi, projects/policyengine-simulation-entry"]
   r_sim_quality_python_file_length("sim.quality.python-file-length (enforced)")
   e_quality_guard_file_length["quality guard file-length"]
   r_sim_quality_ruff_format_src("sim.quality.ruff-format-src (enforced)")
@@ -456,8 +446,8 @@ flowchart LR
   e_pyright_in_projects_policyengine_simulation_executor --> j_CI_pr_yml_pyright
   r_sim_quality_pyright_gateway --> e_pyright_in_projects_policyengine_simulation_gateway
   e_pyright_in_projects_policyengine_simulation_gateway --> j_CI_pr_yml_pyright
-  r_sim_quality_pyright_libraries_and_entry --> e_pyright_in_libs_policyengine_simulation_contract__libs_policyengine_simulation_observability__libs_policyengine_simulation_persistence__libs_policyengine_stage12_persistence__libs_policyengine_fastapi__projects_policyengine_simulation_entry
-  e_pyright_in_libs_policyengine_simulation_contract__libs_policyengine_simulation_observability__libs_policyengine_simulation_persistence__libs_policyengine_stage12_persistence__libs_policyengine_fastapi__projects_policyengine_simulation_entry --> j_CI_pr_yml_pyright
+  r_sim_quality_pyright_libraries_and_entry --> e_pyright_in_libs_policyengine_simulation_contract__libs_policyengine_simulation_observability__libs_policyengine_simulation_persistence__libs_policyengine_fastapi__projects_policyengine_simulation_entry
+  e_pyright_in_libs_policyengine_simulation_contract__libs_policyengine_simulation_observability__libs_policyengine_simulation_persistence__libs_policyengine_fastapi__projects_policyengine_simulation_entry --> j_CI_pr_yml_pyright
   r_sim_quality_python_file_length --> e_quality_guard_file_length
   e_quality_guard_file_length --> j_CI_pr_yml_quality_guards
   r_sim_quality_ruff_format_src --> e_ruff_format
@@ -534,7 +524,6 @@ flowchart LR
 | Rule | Statement | Tier | Status | Blocking | Enforced by | CI | Proof |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `sim.agents.adapters-point-to-agents-md` | CLAUDE.md and .github/copilot-instructions.md only point to AGENTS.md; skills and rules are listed in AGENTS.md alone. | mechanical | enforced | yes | quality guard `rules-registry` | `pr.yml:quality-guards` | yes |
-| `sim.process.agents-never-bypass` | Agents never bypass branch rules, even with admin credentials: no gh pr merge --admin and no bypass option; a blocked merge is reported to a human. | mechanical | doc-only | no | nothing | — | — |
 | `sim.process.changelog-fragment` | Every pull request adds at least one changelog fragment: a non-empty file directly in changelog.d/, named <name>.<type>.md with a type towncrier.toml lists. Every file in changelog.d/ other than .gitkeep is such a fragment, and the release's version bump reads fragments by the same definition, so the check accepts exactly what the release builds. The check runs in its own workflow on every pull request, with no branches or paths filter and no condition, so it is never skipped, and compares each pull request with its own base branch, so each pull request in a stack adds its own fragment. | mechanical | enforced | yes | CI job `check-changelog` | `changelog-fragment.yml:check-changelog` | yes |
 | `sim.process.pr-tracking-issue` | The first line of every PR's description is Fixes #ISSUE_NUMBER, naming an open issue, not a pull request, in this repository; automated PRs open or reuse such an issue. | mechanical | enforced | yes | CI job `pr-description` | `pr-description.yml:pr-description` | yes |
 | `sim.process.rule-machinery-code-owned` | Changes to the rule machinery (rules/, scripts/rules/, scripts/run_quality_guards.py and CODEOWNERS) need approval from a core developer other than the author. | mechanical | doc-only | no | nothing | — | — |
@@ -547,8 +536,6 @@ flowchart LR
   r_sim_agents_adapters_point_to_agents_md("sim.agents.adapters-point-to-agents-md (enforced)")
   e_quality_guard_rules_registry["quality guard rules-registry"]
   j_CI_pr_yml_quality_guards["CI pr.yml:quality-guards"]
-  r_sim_process_agents_never_bypass("sim.process.agents-never-bypass (doc-only)")
-  gap_unenforced>"not enforced"]
   r_sim_process_changelog_fragment("sim.process.changelog-fragment (enforced)")
   e_CI_job_check_changelog["CI job check-changelog"]
   j_CI_changelog_fragment_yml_check_changelog["CI changelog-fragment.yml:check-changelog"]
@@ -556,6 +543,7 @@ flowchart LR
   e_CI_job_pr_description["CI job pr-description"]
   j_CI_pr_description_yml_pr_description["CI pr-description.yml:pr-description"]
   r_sim_process_rule_machinery_code_owned("sim.process.rule-machinery-code-owned (doc-only)")
+  gap_unenforced>"not enforced"]
   r_sim_process_rules_registry("sim.process.rules-registry (enforced)")
   r_sim_process_same_repo_draft_prs("sim.process.same-repo-draft-prs (doc-only)")
   r_sim_process_stacked_prs_full_ci_at_bottom("sim.process.stacked-prs-full-ci-at-bottom (enforced)")
@@ -564,7 +552,6 @@ flowchart LR
   j_CI_pr_yml_ci_complete["CI pr.yml:ci-complete"]
   r_sim_agents_adapters_point_to_agents_md --> e_quality_guard_rules_registry
   e_quality_guard_rules_registry --> j_CI_pr_yml_quality_guards
-  r_sim_process_agents_never_bypass -.-> gap_unenforced
   r_sim_process_changelog_fragment --> e_CI_job_check_changelog
   e_CI_job_check_changelog --> j_CI_changelog_fragment_yml_check_changelog
   r_sim_process_pr_tracking_issue --> e_CI_job_pr_description

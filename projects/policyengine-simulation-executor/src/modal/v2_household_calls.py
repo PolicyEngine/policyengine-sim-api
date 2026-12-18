@@ -23,7 +23,7 @@ from uuid import UUID
 from policyengine_simulation_contract.household_execution import (
     household_callable_name,
 )
-from policyengine_simulation_executor import stage12_runtime
+from policyengine_simulation_executor import run_execution
 from policyengine_simulation_observability.stages import V2_HOUSEHOLD_STAGES, Stage
 from policyengine_simulation_observability.telemetry import (
     normalize_observability_context,
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
         HouseholdExecutionRequest,
         HouseholdExecutionResult,
     )
-    from policyengine_simulation_contract.stage12_bundle import CountryId
+    from policyengine_simulation_contract.installed_bundle import CountryId
     from src.modal.container_calls import ContainerCalls
 
 
@@ -60,14 +60,14 @@ def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's
     With ``household_job_id``, the call claims that household job under
     ``modal_call_id`` and records the outcome on it, or returns the job's
     status without calculating when another call holds it or it has finished
-    (``stage12_runtime.run_household_job``). With ``household_report_run_id``,
+    (``run_execution.run_household_job``). With ``household_report_run_id``,
     ``payload`` is a ``HouseholdReportRunCalculation``: the call claims the
     report run and each side's simulation run it can, calculates and records
     those sides, waits for a side another call holds, and returns the runs'
-    statuses (``stage12_runtime.run_household_report``). With
+    statuses (``run_execution.run_household_report``). With
     ``household_run_calculation_id``, the call claims that extra calculation
     of a household run and records the outcome on it, as for a household
-    job (``stage12_runtime.run_household_run_calculation``). A call names at
+    job (``run_execution.run_household_run_calculation``). A call names at
     most one of the three; without any, the call touches no database. The
     call uses ``runtime`` and leaves it open. Before anything else, the
     call's operation records how its container started and the call's number
@@ -111,8 +111,8 @@ def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's
         table, row_id = "household_run_calculations", household_run_calculation_id
     else:
         table, row_id = "household_jobs", household_job_id
-    record_attributes = stage12_runtime.operation_record_attributes(
-        table, stage12_runtime.row_id_or_none(row_id), modal_call_id
+    record_attributes = run_execution.operation_record_attributes(
+        table, run_execution.row_id_or_none(row_id), modal_call_id
     )
     result = None
     with runtime.operation(
@@ -124,7 +124,7 @@ def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's
         if household_report_run_id is not None:
             # The recording code validates the payload once it holds
             # the report run, so a refused payload fails the run.
-            result = stage12_runtime.run_household_report(
+            result = run_execution.run_household_report(
                 UUID(household_report_run_id),
                 payload,
                 calculate_request,
@@ -134,7 +134,7 @@ def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's
         elif household_run_calculation_id is not None:
             # As for a report run, the payload is validated once the call
             # holds the calculation.
-            result = stage12_runtime.run_household_run_calculation(
+            result = run_execution.run_household_run_calculation(
                 UUID(household_run_calculation_id),
                 payload,
                 calculate_request,
@@ -144,7 +144,7 @@ def run_household_call(  # noqa: PLR0913  # the country, the payload, the call's
         elif household_job_id is None:
             result = calculate().model_dump(mode="json")
         else:
-            result = stage12_runtime.run_household_job(
+            result = run_execution.run_household_job(
                 UUID(household_job_id),
                 calculate,
                 modal_call_id=modal_call_id,

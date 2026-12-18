@@ -11,10 +11,10 @@ import logging
 
 import pytest
 from conftest import NoOpObservabilityRuntime
-from policyengine_simulation_executor.stage12_runtime.failure_causes import (
+from policyengine_simulation_executor.run_execution.failure_causes import (
     record_failure_cause,
 )
-from test_stage12_modal_app import RecordingRuntime, _invoke, _load
+from test_v2_app import RecordingRuntime, _invoke, _load
 
 
 @pytest.mark.parametrize(

@@ -34,7 +34,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal, Protocol
 
 from policyengine_simulation_persistence import EconomyRunStore, HouseholdReportStore
-from policyengine_stage12_persistence import BudgetWindowStore
+from policyengine_simulation_persistence.worker_stores import BudgetWindowStore
 
 from policyengine_simulation_entry.budget_window_api_models import (
     BudgetWindowReportRequest,

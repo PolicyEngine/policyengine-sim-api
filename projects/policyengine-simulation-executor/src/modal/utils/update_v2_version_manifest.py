@@ -1,11 +1,11 @@
-"""Publish a validated worker to the separate Stage 12 v2 manifest.
+"""Publish a validated worker to the separate v2 manifest.
 
 A deployment publishes its worker with ``--keep-default`` before its checks,
 leaving the manifest's default version alone, then moves the default with
 ``--move-default`` after them, checks it with ``--verify-plan``, and restores
 it with ``--restore-plan`` if a later step fails. A scheduled workflow runs
 ``--refresh`` daily, which reads every key so that Modal does not expire the
-manifest. This is Stage 12's own mechanism; the v1 routing publisher is
+manifest. This is API v2's own mechanism; the v1 routing publisher is
 separate.
 """
 
@@ -19,7 +19,7 @@ import modal
 from policyengine_simulation_contract.household_execution import (
     household_callable_name,
 )
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     LOCAL_AREA_REPORTS_MANIFEST_KEY,
     LOCAL_AREA_REPORTS_VERSION,
     SCHEMA_2_MANIFEST_KEY,
@@ -44,7 +44,7 @@ from policyengine_simulation_contract.stage12_manifest import (
     validate_manifest_has_no_credentials,
     write_v2_manifest,
 )
-from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
+from policyengine_simulation_executor.installed_bundle import load_installed_bundle
 from policyengine_simulation_executor.uk_local_authority_metadata import (
     routed_uk_area_dataset_name,
     uk_area_regions_routed,
@@ -55,8 +55,8 @@ def uk_local_area_reports() -> LocalAreaReports:
     """Return the UK local-area report runs this code's coordinator runs.
 
     The dataset is the one the installed release routes UK area regions to,
-    or None when it routes them to none, by the rule the worker and Stage
-    12's national aggregation use; it reads only the packaged release.
+    or None when it routes them to none, by the rule the worker and API
+    v2's national aggregation use; it reads only the packaged release.
     """
     return LocalAreaReports(
         input_version=LOCAL_AREA_REPORTS_VERSION,
@@ -75,7 +75,7 @@ def build_worker(validation_payload: object) -> V2WorkerVersion:
     ValueError if the record is invalid or the entry carries a credential-like
     key.
     """
-    resolved = load_stage12_bundle()
+    resolved = load_installed_bundle()
     validation = V2WorkerValidation.model_validate(validation_payload)
     worker = V2WorkerVersion(
         application_name=v2_application_name(resolved.bundle.policyengine_version),
@@ -368,13 +368,13 @@ def _restore_plan(store: V2ManifestStore, plan_file: Path) -> str:
 
 def _argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Publish a validated Stage 12 v2 worker manifest",
+        description="Publish a validated v2 worker manifest",
     )
     parser.add_argument("--environment", required=True)
     parser.add_argument(
         "--manifest-name",
         default=V2_VERSION_MANIFEST_NAME,
-        help="Separate Modal Dict used only for the Stage 12 v2 manifest",
+        help="Separate Modal Dict used only for the v2 manifest",
     )
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument(

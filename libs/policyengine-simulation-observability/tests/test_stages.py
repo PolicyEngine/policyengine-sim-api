@@ -27,36 +27,36 @@ def test_stage_plan_rejects_a_stage_from_another_configuration() -> None:
     annual = RUN_STAGE_REGISTRY[RunConfiguration.ANNUAL_IMPACT]
 
     with pytest.raises(ValueError, match="not registered"):
-        annual.name(Stage.STAGE12_AGGREGATION)
+        annual.name(Stage.V2_AGGREGATION)
 
 
 def test_the_report_plan_includes_output_planning_breakdown() -> None:
-    stages = RUN_STAGE_REGISTRY[RunConfiguration.STAGE12_CANONICAL_REPORT].stages
+    stages = RUN_STAGE_REGISTRY[RunConfiguration.V2_CANONICAL_REPORT].stages
 
-    assert Stage.STAGE12_COORDINATOR_PREPARATION in stages
-    assert Stage.STAGE12_OUTPUT_PLANNING in stages
-    assert Stage.STAGE12_COUNTRY_MODEL_LOAD in stages
-    assert Stage.STAGE12_OUTPUT_CONFIGURATION in stages
-    assert Stage.STAGE12_OUTPUT_VARIABLE_RESOLUTION in stages
-    assert Stage.STAGE12_CHILD_INPUT_PLANNING in stages
+    assert Stage.V2_COORDINATOR_PREPARATION in stages
+    assert Stage.V2_OUTPUT_PLANNING in stages
+    assert Stage.V2_COUNTRY_MODEL_LOAD in stages
+    assert Stage.V2_OUTPUT_CONFIGURATION in stages
+    assert Stage.V2_OUTPUT_VARIABLE_RESOLUTION in stages
+    assert Stage.V2_CHILD_INPUT_PLANNING in stages
 
 
 def test_the_report_plan_lists_the_report_runs_steps_in_order() -> None:
-    report = RUN_STAGE_REGISTRY[RunConfiguration.STAGE12_CANONICAL_REPORT]
+    report = RUN_STAGE_REGISTRY[RunConfiguration.V2_CANONICAL_REPORT]
 
     assert report.stages == (
-        Stage.STAGE12_COORDINATOR_EXECUTION,
-        Stage.STAGE12_COORDINATOR_CLAIM,
-        Stage.STAGE12_COORDINATOR_PREPARATION,
-        Stage.STAGE12_OUTPUT_PLANNING,
-        Stage.STAGE12_COUNTRY_MODEL_LOAD,
-        Stage.STAGE12_OUTPUT_CONFIGURATION,
-        Stage.STAGE12_OUTPUT_VARIABLE_RESOLUTION,
-        Stage.STAGE12_CHILD_INPUT_PLANNING,
-        Stage.STAGE12_CHILD_DISPATCH,
-        Stage.STAGE12_CHILD_WAIT,
-        Stage.STAGE12_ARTIFACT_READ,
-        Stage.STAGE12_AGGREGATION,
+        Stage.V2_COORDINATOR_EXECUTION,
+        Stage.V2_COORDINATOR_CLAIM,
+        Stage.V2_COORDINATOR_PREPARATION,
+        Stage.V2_OUTPUT_PLANNING,
+        Stage.V2_COUNTRY_MODEL_LOAD,
+        Stage.V2_OUTPUT_CONFIGURATION,
+        Stage.V2_OUTPUT_VARIABLE_RESOLUTION,
+        Stage.V2_CHILD_INPUT_PLANNING,
+        Stage.V2_CHILD_DISPATCH,
+        Stage.V2_CHILD_WAIT,
+        Stage.V2_ARTIFACT_READ,
+        Stage.V2_AGGREGATION,
     )
 
 

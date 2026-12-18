@@ -14,7 +14,7 @@ from fixtures.identity_stubs import install_identity_stubs
 from fixtures.wrapper_spm import wrapper_storage_id
 from policyengine.core.scoping_strategy import RowFilterStrategy
 from policyengine_simulation_executor import artifact_keys
-from policyengine_simulation_executor.stage12_cache.levels import (
+from policyengine_simulation_executor.prebuilt_cache.levels import (
     BaselineScope,
     DatasetLevel,
     SourceFileTarget,

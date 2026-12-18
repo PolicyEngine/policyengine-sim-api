@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.46.0] - 2026-12-18
+
+### Removed
+
+- Removed the comparison of API v1 society-wide results with API v2's workers: the simulation service no longer starts a second calculation after `POST /simulate/economy/comparison`, the operator routes `POST` and `GET /internal/stage12/reports` and their `stage12:operate` permission are gone, the service no longer reads any `STAGE12_*` setting, and neither the service, the workers nor the deployment reads the comparison's database login. API v2's report coordinator now has a Modal timeout of 4,920 seconds instead of 6,900.
+
+
 ## [0.45.1] - 2026-12-16
 
 ### Fixed

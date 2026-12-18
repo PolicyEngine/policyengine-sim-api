@@ -92,7 +92,6 @@ test:
 		libs/policyengine-simulation-contract \
 		libs/policyengine-simulation-observability \
 		libs/policyengine-simulation-persistence \
-		libs/policyengine-stage12-persistence \
 		libs/policyengine-fastapi; do \
 		echo "Testing $$proj..."; \
 		(cd "$$proj" && uv sync --frozen --extra test && uv run --frozen pytest tests/ -v) || exit 1; \
