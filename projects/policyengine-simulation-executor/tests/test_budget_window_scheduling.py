@@ -13,6 +13,7 @@ import logging
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from unittest.mock import create_autospec
 from uuid import uuid4
 
 import pytest
@@ -511,14 +512,14 @@ def test_the_v2_coordinator_runs_each_call_as_a_window_year(monkeypatch) -> None
         return result
 
     monkeypatch.setattr(run_execution, "coordinate_window_year", window_year)
-    monkeypatch.setattr(
-        run_execution,
-        "coordinate_report",
-        lambda payload, context, parent, **_kwargs: {"status": "succeeded"},
+    # Takes only the real function's arguments.
+    run_report = create_autospec(
+        run_execution.coordinate_report, return_value={"status": "succeeded"}
     )
+    monkeypatch.setattr(run_execution, "coordinate_report", run_report)
 
     result = module.coordinate_report(
-        {"report": 1}, {"context": 1}, {"parent": 1}, observability_context=None
+        {"report": 1}, {"context": 1}, observability_context=None
     )
 
     assert result == {"status": "succeeded"}

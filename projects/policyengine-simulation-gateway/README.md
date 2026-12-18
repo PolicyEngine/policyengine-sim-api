@@ -198,8 +198,6 @@ Rules:
   Constituency and local-authority requests are unchanged.
 - The job reports the usual monolithic stages: `loading_data` while the
   local-area dataset loads, then `baseline`, `reform` and `outputs`.
-- The entry starts no API v2 comparison for a breakdown request (skip
-  reason `unsupported_options`).
 
 ## Budget-window batches
 

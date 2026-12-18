@@ -1,8 +1,7 @@
 """A simulation worker's inputs: the parameters it calculates from, and its context.
 
-Both the comparison path's worker and a detailed-save worker, and the
-coordinator reading a reused simulation run's output, use these, so they
-live apart from the worker's own modules.
+A simulation worker, and the coordinator reading a reused simulation run's
+output, use these, so they live apart from the worker's own modules.
 """
 
 from __future__ import annotations

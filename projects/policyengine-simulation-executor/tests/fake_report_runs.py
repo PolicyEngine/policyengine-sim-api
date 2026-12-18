@@ -119,14 +119,6 @@ def economy_aggregate(**_values):
     return aggregate_payload(result=CURRENT_SINGLE_YEAR_MACRO_RESULT)
 
 
-class ComparisonStoreNotUsed:
-    """A comparison store that fails any use: detailed-save calls write none."""
-
-    def __getattr__(self, name):
-        msg = f"a detailed-save call used the comparison store's {name}"
-        raise AssertionError(msg)
-
-
 @dataclass
 class FakeRun:
     """One report run's or simulation run's mutable columns.

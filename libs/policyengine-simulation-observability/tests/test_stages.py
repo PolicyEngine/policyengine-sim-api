@@ -30,17 +30,8 @@ def test_stage_plan_rejects_a_stage_from_another_configuration() -> None:
         annual.name(Stage.V2_AGGREGATION)
 
 
-@pytest.mark.parametrize(
-    "configuration",
-    [
-        RunConfiguration.STAGE12_SHADOW_REPORT,
-        RunConfiguration.V2_CANONICAL_REPORT,
-    ],
-)
-def test_v2_report_plans_include_output_planning_breakdown(
-    configuration: RunConfiguration,
-) -> None:
-    stages = RUN_STAGE_REGISTRY[configuration].stages
+def test_the_report_plan_includes_output_planning_breakdown() -> None:
+    stages = RUN_STAGE_REGISTRY[RunConfiguration.V2_CANONICAL_REPORT].stages
 
     assert Stage.V2_COORDINATOR_PREPARATION in stages
     assert Stage.V2_OUTPUT_PLANNING in stages
@@ -48,6 +39,41 @@ def test_v2_report_plans_include_output_planning_breakdown(
     assert Stage.V2_OUTPUT_CONFIGURATION in stages
     assert Stage.V2_OUTPUT_VARIABLE_RESOLUTION in stages
     assert Stage.V2_CHILD_INPUT_PLANNING in stages
+
+
+def test_no_plan_names_the_comparisons_stages() -> None:
+    """The comparison's own steps are gone with it (E7 · 1)."""
+    configurations = {configuration.value for configuration in RunConfiguration}
+    stage_names = {stage.value for stage in Stage}
+
+    assert "stage12_shadow_report" not in configurations
+    assert stage_names.isdisjoint(
+        {
+            "stage12_entry_dispatch",
+            "stage12_child_state_create",
+            "stage12_aggregate_artifact_write",
+            "stage12_result_comparison",
+        }
+    )
+
+
+def test_the_report_plan_lists_the_report_runs_steps_in_order() -> None:
+    report = RUN_STAGE_REGISTRY[RunConfiguration.V2_CANONICAL_REPORT]
+
+    assert report.stages == (
+        Stage.V2_COORDINATOR_EXECUTION,
+        Stage.V2_COORDINATOR_CLAIM,
+        Stage.V2_COORDINATOR_PREPARATION,
+        Stage.V2_OUTPUT_PLANNING,
+        Stage.V2_COUNTRY_MODEL_LOAD,
+        Stage.V2_OUTPUT_CONFIGURATION,
+        Stage.V2_OUTPUT_VARIABLE_RESOLUTION,
+        Stage.V2_CHILD_INPUT_PLANNING,
+        Stage.V2_CHILD_DISPATCH,
+        Stage.V2_CHILD_WAIT,
+        Stage.V2_ARTIFACT_READ,
+        Stage.V2_AGGREGATION,
+    )
 
 
 def test_annual_status_polls_measure_the_job_progress_read() -> None:

@@ -153,7 +153,7 @@ def _report_run_context() -> dict:
     return {"report_run": {"report_run_id": str(REPORT_RUN_ID)}}
 
 
-def _coordinator_call(v2_app, monkeypatch, payload: dict):
+def _coordinator_call(v2_app, monkeypatch, payload: dict, context: dict | None = None):
     """Call the coordinator; return its result, runtime identity and attributes."""
     runtime = _OperationRecordingRuntime()
     runtime_identities: list[dict] = []
@@ -166,7 +166,7 @@ def _coordinator_call(v2_app, monkeypatch, payload: dict):
         v2_app, "init_process_observability", configure_recording_runtime
     )
     result = v2_app.coordinate_report(
-        payload, _report_run_context(), observability_context=None
+        payload, context or _report_run_context(), observability_context=None
     )
     [identity] = runtime_identities
     [attributes] = runtime.operation_attributes
@@ -203,6 +203,21 @@ def test_the_coordinator_record_names_the_reports_country_region_year_and_scope(
     assert attributes["runner_name"] == "stage12"
     assert attributes["execution_mode"] == "authoritative"
     assert attributes["database_row_id"] == str(REPORT_RUN_ID)
+
+
+def test_every_coordinator_record_names_api_v2s_own_report(v2_app, monkeypatch):
+    # Nothing reads the context's field naming API v1's call any more: a call
+    # that names it still runs, and records, API v2's own report.
+    context = {
+        **_report_run_context(),
+        "production_function_call_id": "fc-api-v1-call",
+    }
+
+    _, _, attributes = _coordinator_call(
+        v2_app, monkeypatch, _report_payload(), context
+    )
+
+    assert attributes["execution_mode"] == "authoritative"
 
 
 def test_a_budget_window_years_record_names_its_report_type(v2_app, monkeypatch):

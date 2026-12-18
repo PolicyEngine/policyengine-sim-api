@@ -1,8 +1,7 @@
-"""The stored simulation, report and comparison artifacts of a comparison run."""
+"""The stored simulation outputs and aggregate results of an API v2 report."""
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -47,7 +46,7 @@ class RowIdentity(StrictContractModel):
 
 
 class SimulationArtifactDescriptor(StrictContractModel):
-    """The stored output of one simulation in a comparison run.
+    """The stored output of one simulation of a report.
 
     Points to the artifact and records the digest of the output plan it follows,
     its row identity, its bundle provenance and, for SPM calculations, the
@@ -64,22 +63,6 @@ class SimulationArtifactDescriptor(StrictContractModel):
     row_identity: RowIdentity
     bundle: BundleProvenance
     calculation_provenance: SPMProvenance | None = None
-
-
-class AggregateReportArtifactDescriptor(StrictContractModel):
-    """The stored aggregate results of a comparison run.
-
-    Records the digests of the baseline and reform artifacts the results were
-    computed from, and the bundle provenance.
-    """
-
-    contract_version: Literal[1] = 1
-    evaluation_id: UUID
-    artifact: ArtifactReference
-    aggregate_schema_version: Literal[1] = 1
-    baseline_artifact_sha256: Sha256Digest
-    reform_artifact_sha256: Sha256Digest
-    bundle: BundleProvenance
 
 
 class AggregateReportArtifactPayload(StrictContractModel):
@@ -115,70 +98,4 @@ class AggregateReportArtifactPayload(StrictContractModel):
         provenance = self.result.get("spm_provenance")
         if provenance is not None:
             SPMComparisonProvenance.model_validate(provenance)
-        return self
-
-
-class ResultDifference(StrictContractModel):
-    """One exact aggregate-result difference identified by JSON Pointer."""
-
-    path: Annotated[str, Field(max_length=4096)]
-    production_present: bool
-    stage12_present: bool
-    production_value: JsonValue = None
-    stage12_value: JsonValue = None
-    absolute_delta: float | None = None
-    relative_delta: float | None = None
-
-    @model_validator(mode="after")
-    def validate_presence(self) -> ResultDifference:
-        """Check presence flags against values, and that deltas come as a pair.
-
-        An absent side must be null, and a relative delta needs an absolute one;
-        only an absolute delta may stand alone (a zero production value).
-        """
-        if not self.production_present and not self.stage12_present:
-            msg = "a result difference must be present in at least one result"
-            raise ValueError(msg)
-        if not self.production_present and self.production_value is not None:
-            msg = "an absent production value must be null"
-            raise ValueError(msg)
-        if not self.stage12_present and self.stage12_value is not None:
-            msg = "an absent API v2 value must be null"
-            raise ValueError(msg)
-        # A zero production value has no finite relative delta, so an absolute
-        # delta with no relative delta is the only permitted partial pair.
-        if (self.absolute_delta is None) != (self.relative_delta is None) and (
-            self.absolute_delta is None or self.relative_delta is not None
-        ):
-            msg = "numeric deltas must be supplied together"
-            raise ValueError(msg)
-        return self
-
-
-class ResultComparisonArtifactPayload(StrictContractModel):
-    """Private comparison receipt without duplicate complete result objects."""
-
-    schema_version: Literal[1] = 1
-    evaluation_id: UUID
-    production_job_id: ContractText
-    compared_at: datetime
-    status: Literal["matched", "different"]
-    production_result_sha256: Sha256Digest
-    stage12_result_sha256: Sha256Digest
-    difference_count: Annotated[int, Field(ge=0)]
-    differences: tuple[ResultDifference, ...]
-
-    @model_validator(mode="after")
-    def validate_differences(self) -> ResultComparisonArtifactPayload:
-        """Require a timezone-aware timestamp and a count and status that match."""
-        if self.compared_at.tzinfo is None:
-            msg = "comparison timestamp must include a timezone"
-            raise ValueError(msg)
-        if self.difference_count != len(self.differences):
-            msg = "difference_count must equal the number of differences"
-            raise ValueError(msg)
-        expected_status = "matched" if not self.differences else "different"
-        if self.status != expected_status:
-            msg = "comparison status does not match its differences"
-            raise ValueError(msg)
         return self

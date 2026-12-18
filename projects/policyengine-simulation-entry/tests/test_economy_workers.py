@@ -228,7 +228,7 @@ def test_a_report_run_starts_the_coordinator_with_its_report_and_context(
 
     assert call_id == "fc-started"
     assert looked_up == [(worker.application_name, "coordinate_report", "staging")]
-    # No evaluation record follows the context.
+    # The call's positional arguments are the report and its context only.
     assert function.spawns == [
         (
             ({"report": "payload"}, {"report_run": "context"}),

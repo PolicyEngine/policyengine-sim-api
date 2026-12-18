@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, cast
 from uuid import UUID
 
 import pytest
+from policyengine_simulation_contract import run_contracts
 from policyengine_simulation_contract.run_contracts import (
     SIMULATION_PARQUET_PAYLOAD_CONTRACT,
     AggregateReportArtifactPayload,
@@ -103,6 +104,31 @@ def _spm_comparison() -> dict[str, JsonValue]:
             reform_receipts=(receipt,),
         ).model_dump(mode="json", by_alias=True),
     )
+
+
+# The comparison's records, statuses and files: nothing writes or reads them
+# once the comparison is deleted (E7 · 1).
+COMPARISON_CONTRACT_NAMES = (
+    "AggregateReportArtifactDescriptor",
+    "ComparisonReportPersistenceResult",
+    "ComparisonReportRecord",
+    "ComparisonRunAggregationStatus",
+    "ComparisonRunLifecycleStatus",
+    "ComparisonSimulationPersistenceResult",
+    "ComparisonSimulationRecord",
+    "ResultComparisonArtifactPayload",
+    "ResultComparisonStatus",
+    "ResultDifference",
+)
+
+
+def test_the_contract_has_no_comparison_records() -> None:
+    remaining = [
+        name for name in COMPARISON_CONTRACT_NAMES if hasattr(run_contracts, name)
+    ]
+
+    assert remaining == []
+    assert set(COMPARISON_CONTRACT_NAMES).isdisjoint(run_contracts.__all__)
 
 
 def test_output_plan_has_a_deterministic_digest() -> None:

@@ -1,4 +1,4 @@
-"""Canonical private artifact encoding and paths for API v2 comparison runs."""
+"""Canonical private artifact encoding and paths for API v2's runs."""
 
 from __future__ import annotations
 
@@ -6,23 +6,20 @@ import json
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 from policyengine_simulation_contract.run_contracts import (
     SIMULATION_PARQUET_PAYLOAD_CONTRACT,
-    AggregateReportArtifactPayload,
     ArtifactMediaType,
     ArtifactReference,
     PlannedSimulationExecutionInput,
-    ResultComparisonArtifactPayload,
     RowIdentity,
     RunCallContext,
     SimulationArtifactDescriptor,
     compute_output_plan_sha256,
-    report_run_artifact_prefix,
     require_artifact_environment,
 )
 from policyengine_simulation_contract.spm import SPMProvenance
@@ -32,7 +29,6 @@ from policyengine_simulation_executor.artifact_store import ArtifactStore
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from datetime import datetime
     from uuid import UUID
 
 SIMULATION_MEDIA_TYPE = ArtifactMediaType.PARQUET.value
@@ -54,37 +50,13 @@ def canonical_json_bytes(value: object) -> bytes:
     ).encode("utf-8")
 
 
-def comparison_run_prefix(
-    *,
-    environment: str,
-    created_at: datetime,
-    evaluation_id: UUID,
-) -> str:
-    """Return ``stage-12-runs/<environment>/<YYYY>/<MM>/<evaluation_id>`` for one run.
+def input_path(*, prefix: str, role: str, content_sha256: str) -> str:
+    """Return the key of one simulation role's planned execution input JSON.
 
-    Raises ``ValueError`` for an environment that could escape the prefix or a
-    naive ``created_at``. The contract builds the prefix, so the simulation
-    service and the coordinator name a run's artifacts alike.
+    The key names the content's SHA-256, so a call Modal restarts can store
+    other bytes beside its earlier attempt's.
     """
-    return report_run_artifact_prefix(environment, created_at, evaluation_id)
-
-
-def _content_named(name: str, content_sha256: str | None) -> str:
-    """Return ``name``, followed by ``-<content_sha256>`` when a digest is given."""
-    return name if content_sha256 is None else f"{name}-{content_sha256}"
-
-
-def input_path(*, prefix: str, role: str, content_sha256: str | None = None) -> str:
-    """Return the key of the planned execution input JSON for one simulation role.
-
-    With ``content_sha256``, the key also names the content's SHA-256.
-    """
-    return f"{prefix}/inputs/{_content_named(role, content_sha256)}.json"
-
-
-def simulation_path(*, prefix: str, role: str) -> str:
-    """Return the key of a comparison run's Parquet output for one simulation role."""
-    return f"{prefix}/simulations/{role}.parquet"
+    return f"{prefix}/inputs/{role}-{content_sha256}.json"
 
 
 def simulation_run_output_path(
@@ -107,19 +79,6 @@ def simulation_run_output_path(
         f"simulation-runs/{environment}/{country}/{simulation_run_id}/"
         f"output-{content_sha256}.parquet"
     )
-
-
-def aggregate_path(*, prefix: str, content_sha256: str | None = None) -> str:
-    """Return the key of the run's aggregate report JSON.
-
-    With ``content_sha256``, the key also names the content's SHA-256.
-    """
-    return f"{prefix}/reports/{_content_named('aggregate', content_sha256)}.json"
-
-
-def comparison_path(*, prefix: str) -> str:
-    """Return the key of the run's result-comparison report JSON."""
-    return f"{prefix}/reports/comparison.json"
 
 
 def _identifier_column(entity: str, frame: pd.DataFrame) -> str:
@@ -353,14 +312,11 @@ class RunFileStore:
     """Write-once storage for one private bucket's API v2 run artifacts.
 
     A write to a path already holding identical bytes succeeds; different
-    bytes raise ``RuntimeError``. A ``content_addressed`` store, which a
-    report run's call uses, names each input and aggregate's SHA-256 in its
-    key, so a call Modal restarts can store other bytes beside its earlier
-    attempt's, and identical bytes reuse the earlier object. Such a store is
-    given ``simulation_outputs``, the bucket that keeps the call's simulation
-    output files, whose keys always name their SHA-256; it reads from both
-    buckets. A comparison run's simulation output file has its role's fixed
-    key under the run's prefix.
+    bytes raise ``RuntimeError``. Each key names its file's SHA-256, so a
+    call Modal restarts can store other bytes beside its earlier attempt's,
+    and identical bytes reuse the earlier object. ``simulation_outputs`` is
+    the bucket that keeps the calls' simulation output files; the store
+    reads from both buckets.
     """
 
     def __init__(
@@ -368,7 +324,6 @@ class RunFileStore:
         bucket_name: str,
         *,
         store: ArtifactStore | None = None,
-        content_addressed: bool = False,
         simulation_outputs: SimulationOutputBucket | None = None,
     ) -> None:
         """Bind to ``bucket_name``, which must be non-empty (there is no default).
@@ -389,12 +344,7 @@ class RunFileStore:
             raise ValueError(msg)
         self.bucket_name = bucket_name
         self._store = store or ArtifactStore(bucket_name)
-        self._content_addressed = content_addressed
         self._simulation_outputs = simulation_outputs
-
-    def _key_digest(self, payload: bytes) -> str | None:
-        """Return the SHA-256 a content-addressed key names, else None."""
-        return sha256(payload).hexdigest() if self._content_addressed else None
 
     def _write_immutable(
         self,
@@ -423,38 +373,10 @@ class RunFileStore:
             input_path(
                 prefix=prefix,
                 role=simulation.role.value,
-                content_sha256=self._key_digest(payload),
+                content_sha256=sha256(payload).hexdigest(),
             ),
             payload,
             content_type=REPORT_MEDIA_TYPE,
-        )
-
-    def write_simulation(
-        self,
-        *,
-        prefix: str,
-        simulation: PlannedSimulationExecutionInput,
-        frames: Mapping[str, pd.DataFrame],
-        calculation_provenance: SPMProvenance | None = None,
-        uk_local_authority_metadata: UKLocalAuthorityMetadata | None = None,
-    ) -> SimulationArtifactDescriptor:
-        """Store a comparison run's output frames at its role's fixed key.
-
-        Returns the artifact's descriptor for reports. A report run's output
-        file goes to ``write_simulation_run_output`` instead.
-        """
-        payload, row_identity = serialize_simulation_frames(
-            frames,
-            calculation_provenance=calculation_provenance,
-            uk_local_authority_metadata=uk_local_authority_metadata,
-        )
-        artifact = self._write_immutable(
-            simulation_path(prefix=prefix, role=simulation.role.value),
-            payload,
-            content_type=SIMULATION_MEDIA_TYPE,
-        )
-        return _simulation_descriptor(
-            simulation, artifact, row_identity, calculation_provenance
         )
 
     def write_simulation_run_output(
@@ -506,21 +428,15 @@ class RunFileStore:
         calculation_provenance: SPMProvenance | None = None,
         uk_local_authority_metadata: UKLocalAuthorityMetadata | None = None,
     ) -> SimulationArtifactDescriptor:
-        """Store a simulation's output file where its call keeps it.
+        """Store the output file of the simulation run a worker's call names.
 
-        A worker's call that names its simulation run keeps it in the
-        simulation output bucket, under that run
-        (``write_simulation_run_output``); a comparison run keeps it under its
-        artifact prefix (``write_simulation``).
+        It goes to the simulation output bucket, under that run
+        (``write_simulation_run_output``). Raises ``ValueError``, writing
+        nothing, when the call's context names no simulation run.
         """
         if context.simulation_run_id is None:
-            return self.write_simulation(
-                prefix=context.artifact_prefix,
-                simulation=simulation,
-                frames=frames,
-                calculation_provenance=calculation_provenance,
-                uk_local_authority_metadata=uk_local_authority_metadata,
-            )
+            msg = "a simulation output belongs to the simulation run its call names"
+            raise ValueError(msg)
         return self.write_simulation_run_output(
             SimulationRunOutputLocation(
                 environment=context.environment,
@@ -530,38 +446,6 @@ class RunFileStore:
             frames=frames,
             calculation_provenance=calculation_provenance,
             uk_local_authority_metadata=uk_local_authority_metadata,
-        )
-
-    def write_aggregate(
-        self,
-        *,
-        prefix: str,
-        payload: Mapping[str, Any],
-    ) -> ArtifactReference:
-        """Validate and store the run's aggregate report."""
-        validated = AggregateReportArtifactPayload.model_validate(payload)
-        encoded = canonical_json_bytes(validated.model_dump(mode="json"))
-        return self._write_immutable(
-            aggregate_path(
-                prefix=prefix,
-                content_sha256=self._key_digest(encoded),
-            ),
-            encoded,
-            content_type=REPORT_MEDIA_TYPE,
-        )
-
-    def write_comparison(
-        self,
-        *,
-        prefix: str,
-        payload: Mapping[str, Any],
-    ) -> ArtifactReference:
-        """Validate and store the run's result-comparison report."""
-        validated = ResultComparisonArtifactPayload.model_validate(payload)
-        return self._write_immutable(
-            comparison_path(prefix=prefix),
-            canonical_json_bytes(validated.model_dump(mode="json")),
-            content_type=REPORT_MEDIA_TYPE,
         )
 
     def read(self, uri: str) -> bytes:

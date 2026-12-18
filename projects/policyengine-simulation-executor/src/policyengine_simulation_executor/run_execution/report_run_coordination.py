@@ -11,8 +11,7 @@ Each worker is given the report's own simulation and plans its outputs
 itself, so the workers start before the coordinator loads the country model
 to plan what the report reads. The coordinator then reuses the stored output
 of each simulation run that already succeeded, aggregates both outputs and
-completes the report run with its result rows. No call creates or claims an
-evaluation record.
+completes the report run with its result rows.
 
 A report run's simulation runs may be other report runs' too, so the
 coordinator never cancels a worker or fails a run for its own report run's
@@ -45,7 +44,6 @@ from policyengine_simulation_observability.stages import (
 from policyengine_simulation_persistence.worker_stores import RunStatus
 
 from .child_wait import wait_for_children
-from .coordinated_simulations import simulation_failure_attributes
 from .coordination_core import CoordinationCore
 from .dependencies import ModalChildInvoker, artifact_store
 from .failure_causes import (
@@ -59,9 +57,9 @@ from .failures import (
     FailureDetail,
     Stage12ExecutionError,
     Stage12InputError,
+    simulation_failure_attributes,
 )
 from .output_planning import side_read_plan
-from .parent_claim import validate_dispatch_context
 from .report_run_access import report_run_store
 from .report_run_recording import (
     ReportRunRecorder,
@@ -149,7 +147,7 @@ def coordinate_report_run(
         run_ids=run_ids,
         modal_call_id=invocation.invocation_id,
     )
-    artifacts = dependencies.artifacts or artifact_store(report_run=True)
+    artifacts = dependencies.artifacts or artifact_store()
     progress = StageProgress()
     tracking = StageTracking(V2_CANONICAL_REPORT_STAGES, progress, runtime)
     summary = _claim(report_run, tracking=tracking)
@@ -228,6 +226,23 @@ def _claim_failure(error: BaseException) -> FailureDetail:
         error_code="report_claim_failed",
         error_summary=f"Claiming the report run failed ({type(error).__name__}).",
     )
+
+
+def validate_dispatch_context(
+    report: ReportExecutionInput,
+    context: RunCallContext,
+    application_name: str,
+) -> None:
+    """Reject a dispatch context naming another application, worker or bundle."""
+    if application_name != context.modal_application:
+        msg = "report coordinator application differs from dispatch context"
+        raise ValueError(msg)
+    if report.baseline.bundle.policyengine_version != context.worker_version:
+        msg = "report worker version differs from dispatch context"
+        raise ValueError(msg)
+    if report.baseline.bundle.bundle_manifest_sha256 != context.bundle_manifest_sha256:
+        msg = "report bundle digest differs from dispatch context"
+        raise ValueError(msg)
 
 
 def _checked_report(

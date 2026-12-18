@@ -1,10 +1,9 @@
-"""What every report coordinator does, whatever records its runs.
+"""The seams and state of a report's coordinator, and its shared steps.
 
-A comparison-path report records its runs on the comparison path's
-evaluation records, and a detailed-save report run on the Public API's run
-tables; both plan their simulations' outputs, start their workers, wait for
-them, and aggregate the two outputs in the same way, with the seams and
-state ``CoordinationCore`` holds.
+A report run's coordinator (``report_run_coordination``) records its runs
+on API v2's run tables. ``CoordinationCore`` holds what it plans, starts,
+waits for and aggregates: the report's simulations' output plans, its
+workers' calls and outputs, and the reading and aggregation of both outputs.
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ from .aggregation import (
     validate_aligned_outputs,
     validate_uk_local_authority_metadata,
 )
-from .dependencies import ChildCall, ChildInvoker, ChildSpawnRequest, ComparisonStore
+from .dependencies import ChildCall, ChildInvoker, ChildSpawnRequest
 from .failure_causes import StageProgress, StageTracking, tracked_stage
 from .output_planning import (
     plan_simulation_input,
@@ -85,17 +84,15 @@ class CoordinatorInvocation:
 class CoordinatorDependencies:
     """Seams the coordinator uses; an unset seam selects the deployed default.
 
-    The defaults are the API v2 database store, the private artifact
-    bucket, Modal child invocation, the standard aggregate builder and output
-    plan resolution, the stored output plan of each simulation
-    (``resolve_simulation_output_plan``), no telemetry runtime, the real
-    clock and sleep, the standard child wait window, and the report run
-    store, the Cloud Storage reader of reused output files and Modal's state
-    of a call whose probe failed (``modal_call_state``), which only a call
-    that names a report run uses.
+    The defaults are the private artifact bucket, Modal child invocation,
+    the standard aggregate builder and output plan resolution, the stored
+    output plan of each simulation (``resolve_simulation_output_plan``), no
+    telemetry runtime, the real clock and sleep, the standard child wait
+    window, the report run store, the Cloud Storage reader of reused output
+    files and Modal's state of a call whose probe failed
+    (``modal_call_state``).
     """
 
-    store: ComparisonStore | None = None
     artifacts: RunFileStore | None = None
     invoker: ChildInvoker | None = None
     aggregator: Callable[..., dict[str, Any]] = build_aggregate_report
@@ -112,7 +109,7 @@ class CoordinatorDependencies:
 
 @dataclass(kw_only=True)
 class CoordinationCore:
-    """One report's inputs, resolved seams and children, shared by both coordinators."""
+    """One report's inputs, resolved seams and children."""
 
     report: ReportExecutionInput
     context: RunCallContext
@@ -127,8 +124,8 @@ class CoordinationCore:
     child_wait_deadline: float
     # Each child by role: its planned input, its started call and its
     # descriptor once finished, so a failure at any point can find the
-    # unfinished children. A report run's coordinator starts its calls
-    # before it plans, so ``calls`` may name a role ``simulations`` doesn't.
+    # unfinished children. The coordinator starts its calls before it
+    # plans, so ``calls`` may name a role ``simulations`` doesn't.
     simulations: dict[str, PlannedSimulationExecutionInput] = dataclasses.field(
         default_factory=dict
     )
@@ -225,8 +222,8 @@ class CoordinationCore:
     ) -> ChildCall:
         """Start the simulation's worker with ``context``; return its call.
 
-        ``simulation`` is sent as given: a report run's own simulation, which
-        its worker plans, or a comparison run's planned one.
+        ``simulation`` is sent as given: the report's own simulation, which
+        its worker plans.
         """
         with self.span(
             Stage.V2_CHILD_DISPATCH,

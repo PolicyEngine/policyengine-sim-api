@@ -71,10 +71,9 @@ modal-simulation-image = [
     # this directly; it is also a transitive dependency of policyengine.
     "requests>=2.32,<3",
     "pyarrow>=20,<24",
-    # The API v2 stores use SQLAlchemy ORM sessions and the shared
-    # table-model library (policyengine-simulation-persistence), whose ranges
-    # these are. They are explicit because only this group is installed in
-    # Modal.
+    # The worker stores and the table models use SQLAlchemy. Both are in the
+    # simulation persistence library, whose ranges these are. They are
+    # explicit because only this group is installed in Modal.
     "sqlalchemy>=2,<2.1",
     "psycopg[binary]>=3.2,<4",
 ]

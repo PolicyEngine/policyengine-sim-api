@@ -322,7 +322,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.persistence.deployment-uses-api-schema"
 category = "persistence"
-statement = "API v2 deployment uses the API-owned schema directly, and the API v2 runtime it deploys uses typed DML without raw SQL or schema changes."
+statement = "API v2's workers write API v1's tables with typed SQLAlchemy statements, without raw SQL or schema changes."
 rationale = "libs/policyengine-simulation-persistence/README.md#api-v2s-worker-stores"
 scope = ["projects/policyengine-simulation-entry/src/**/*.py"]
 tier = "mechanical"
@@ -331,10 +331,7 @@ autofix = false
 [rule.enforcer]
 kind = "pytest"
 project = "projects/policyengine-simulation-entry"
-nodes = [
-  "tests/test_deployment_assets.py::test_stage12_deployment_uses_the_api_owned_schema_directly",
-  "tests/test_deployment_assets.py::test_worker_stores_use_typed_dml_without_raw_sql_or_schema_changes",
-]
+nodes = ["tests/test_deployment_assets.py::test_worker_stores_use_typed_dml_without_raw_sql_or_schema_changes"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
 job = "test"
@@ -343,7 +340,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.persistence.deployment-scope"
 category = "persistence"
-statement = "Main-branch deploys roll out API v2 in both environments; an API v2-only deploy runs candidate tests and the requested promotion but never redeploys existing Modal resources or runs the existing stack's complete integration suite; the API v2 worker can request a Google OIDC token."
+statement = "Every deployment, in staging and in production, includes API v2's workers, and the job that deploys them can request a Google OIDC token."
 rationale = "docs/operations"
 scope = [".github/workflows/*.yml"]
 tier = "mechanical"
@@ -354,11 +351,8 @@ kind = "pytest"
 project = "projects/policyengine-simulation-entry"
 nodes = [
   "tests/test_deployment_assets_promotion.py::test_main_deployment_automatically_deploys_v2_workers_in_both_environments",
-  "tests/test_deployment_assets_promotion.py::test_v2_only_deployment_runs_candidate_tests_and_requested_promotion",
-  "tests/test_deployment_assets_promotion.py::test_v2_only_deployment_cannot_redeploy_existing_modal_resources",
-  "tests/test_deployment_assets_promotion.py::test_v2_only_deployment_skips_existing_stack_integration_suite",
+  "tests/test_deployment_assets_promotion.py::test_every_deployment_includes_the_api_v2_workers",
   "tests/test_deployment_assets_promotion.py::test_v2_worker_deployment_can_request_a_google_oidc_token",
-  "tests/test_deployment_assets_release_gates.py::test_v2_only_promotion_runs_whatever_the_skipped_stack_jobs",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
@@ -424,7 +418,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.workflow-shell-safety"
 category = "deployment"
-statement = "Cloud Run deployment never interpolates GitHub expressions into shell, escapes environment values, pins secret versions, stops before deploying when any runtime secret cannot be resolved, and resolves the API v2 secrets through the API v2 block's own wrapper."
+statement = "Cloud Run deployment never interpolates GitHub expressions into shell, escapes environment values, pins secret versions, and stops before deploying when any runtime secret cannot be resolved."
 rationale = "docs/operations"
 scope = [".github/workflows/*.yml", ".github/scripts/deploy-cloud-run-simulation-entry.sh"]
 tier = "mechanical"
@@ -439,7 +433,6 @@ nodes = [
   "tests/test_deployment_assets_cloud_run.py::test_cloud_run_deployment_stops_when_a_runtime_secret_cannot_be_resolved",
   "tests/test_deployment_assets_cloud_run.py::test_cloud_run_deployment_resolves_each_secret_in_its_own_assignment",
   "tests/test_deployment_assets_cloud_run.py::test_an_assignment_that_opens_with_a_resolved_secret_is_still_found",
-  "tests/test_deployment_assets_cloud_run.py::test_stage12_secrets_are_resolved_by_the_stage12_block_alone",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
@@ -547,7 +540,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.permission-enforcement-wired"
 category = "deployment"
-statement = "Simulation Entrypoint permission enforcement defaults to log-only, rejects any value other than 0 or 1, and reaches the candidate revision and every deployed authentication run."
+statement = "Simulation Entrypoint permission enforcement defaults to log-only, rejects any value other than 0 or 1, and reaches the candidate revision."
 rationale = "docs/operations"
 scope = [".github/workflows/*.yml", ".github/scripts/*.sh"]
 tier = "mechanical"
@@ -559,7 +552,7 @@ project = "projects/policyengine-simulation-entry"
 nodes = [
   "tests/test_deployment_assets_cloud_run.py::test_cloud_run_deployment_defaults_permission_enforcement_to_log_only",
   "tests/test_deployment_assets_cloud_run.py::test_cloud_run_deployment_rejects_invalid_permission_enforcement",
-  "tests/test_deployment_assets_cloud_run.py::test_permission_enforcement_reaches_candidate_and_authenticated_tests",
+  "tests/test_deployment_assets_cloud_run.py::test_permission_enforcement_reaches_candidate",
 ]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"
@@ -629,7 +622,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.deploy.numerical-sentinel-gate"
 category = "deployment"
-statement = "An existing-stack deployment computes the numerical release sentinel from the exact bundle it installs, and the candidate and stable services must reproduce it; a failing sentinel check fails its step."
+statement = "Every deployment computes the numerical release sentinel from the exact bundle it installs, and the candidate and stable services must reproduce it; a failing sentinel check fails its step."
 rationale = "docs/operations"
 scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/scripts/release-sentinel-check-*.sh", "projects/policyengine-simulation-executor/src/modal/utils/release_sentinel.py"]
 tier = "mechanical"
@@ -739,7 +732,7 @@ nodes = [
   "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_verify_and_restore_pass_the_kept_plan_to_the_publisher",
   "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_verify_and_restore_fail_when_the_publisher_fails",
   "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_restore_without_a_plan_has_nothing_to_restore",
-  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_ready_requires_the_default_job_exactly_when_v2_workers_were_requested",
+  "projects/policyengine-simulation-entry/tests/test_v2_default_scripts.py::test_ready_requires_the_default_job_to_have_succeeded",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py::test_keep_default_adds_the_worker_and_leaves_the_default",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py::test_move_default_plans_moves_and_reports_it",
   "projects/policyengine-simulation-executor/tests/test_update_v2_version_manifest_default.py::test_move_default_keeps_a_newer_default",
@@ -807,7 +800,7 @@ id = "sim.deploy.household-containers-follow-the-default"
 category = "deployment"
 statement = "Every caller of the reusable deploy sets the minimum container count and idle window of the API v2 household classes for its environment (one container and 600 seconds in production, none and 60 seconds in staging), which the v2 app reads when it is deployed; after the v2 default moves, a job of its own sets the default's household classes (or, in an app deployed before them, its household functions) to that minimum and every other deployed v2 app's household classes and functions to 0, except the app of the version before the default, which it leaves as it is because API v1 is normally on that version until it is upgraded, so a failure there never puts the previous default back."
 rationale = "projects/policyengine-simulation-executor/README.md#household-containers"
-scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/workflows/simulation-deploy.yml", ".github/workflows/stage12-deploy.yml", "projects/policyengine-simulation-executor/src/modal/v2_app.py", "projects/policyengine-simulation-executor/src/modal/v2_household_scaling.py", "projects/policyengine-simulation-executor/src/modal/utils/lower_replaced_household_containers.py"]
+scope = [".github/workflows/simulation-deploy.reusable.yml", ".github/workflows/simulation-deploy.yml", "projects/policyengine-simulation-executor/src/modal/v2_app.py", "projects/policyengine-simulation-executor/src/modal/v2_household_scaling.py", "projects/policyengine-simulation-executor/src/modal/utils/lower_replaced_household_containers.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
@@ -1413,16 +1406,16 @@ invocation = "ruff check ."
 [[rule]]
 id = "sim.quality.src-programs-ruff-exemptions"
 category = "quality"
-statement = "Programs under src (the Modal deployment utilities, and the OpenAPI and API v2 infrastructure commands) may print their output (T201), open URLs from their arguments (S310) and, for the Modal utilities run with python -m, live in a directory that isn't a package (INP001); every other ruff rule applies to them."
+statement = "Programs under src (the Modal deployment utilities and the OpenAPI commands) may print their output (T201), open URLs from their arguments (S310) and, for the Modal utilities run with python -m, live in a directory that isn't a package (INP001); every other ruff rule applies to them."
 rationale = "docs/engineering/skills/rules-registry.md#file-level-exceptions"
-scope = ["projects/policyengine-simulation-executor/src/modal/utils/*.py", "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/generate_openapi.py", "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/stage12_infrastructure.py", "projects/policyengine-simulation-gateway/src/policyengine_simulation_gateway/generate_openapi.py"]
+scope = ["projects/policyengine-simulation-executor/src/modal/utils/*.py", "projects/policyengine-simulation-entry/src/policyengine_simulation_entry/generate_openapi.py", "projects/policyengine-simulation-gateway/src/policyengine_simulation_gateway/generate_openapi.py"]
 tier = "mechanical"
 status = "enforced"
 autofix = false
 [rule.enforcer]
 kind = "ruff"
 mode = "per-file-ignore"
-pattern = "projects/*/src/{modal/utils/*,policyengine_simulation_entry/generate_openapi,policyengine_simulation_entry/stage12_infrastructure,policyengine_simulation_gateway/generate_openapi}.py"
+pattern = "projects/*/src/{modal/utils/*,policyengine_simulation_entry/generate_openapi,policyengine_simulation_gateway/generate_openapi}.py"
 codes = ["INP001", "S310", "T201"]
 [[rule.ci]]
 workflow = ".github/workflows/pr.yml"

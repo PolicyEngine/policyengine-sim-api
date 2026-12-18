@@ -15,8 +15,6 @@ from policyengine_simulation_persistence import normalized_database_url
 
 PRODUCTION_ENVIRONMENTS = frozenset({"main", "prod", "production"})
 MODAL_GATEWAY_HOST_SUFFIX = ".modal.run"
-# API v2 comparison artifacts and rows are kept for exactly this many days.
-REQUIRED_STAGE12_RETENTION_DAYS = 30
 
 
 class ConfigurationError(RuntimeError):
@@ -86,21 +84,13 @@ class Settings:
     enforce_permissions: bool = False
     connect_timeout_seconds: float = 5.0
     request_timeout_seconds: float = 25.0
-    stage12_enabled: bool = False
-    stage12_v2_manifest_name: str = V2_VERSION_MANIFEST_NAME
-    stage12_v2_manifest_environment: str = ""
-    stage12_v2_worker_version: str | None = None
-    stage12_database_url: str = ""
-    stage12_artifact_bucket: str = ""
-    stage12_retention_days: int = REQUIRED_STAGE12_RETENTION_DAYS
     # The simulation service role's URL for the database that holds the Public
     # API's tables. Empty outside deployed environments; nothing on the
-    # old-gateway or comparison paths reads it.
+    # old-gateway path reads it.
     simulation_database_url: str = ""
-    # The household routes' own v2 manifest settings, apart from the
-    # comparison's `STAGE12_V2_MANIFEST_*` ones: the Modal environment that
-    # holds the v2 workers and their manifest, and the manifest's name. Empty
-    # outside deployed environments.
+    # The v2 routes' manifest settings: the Modal environment that holds the
+    # v2 workers and their manifest, and the manifest's name. Empty outside
+    # deployed environments.
     v2_modal_environment: str = ""
     v2_manifest_name: str = V2_VERSION_MANIFEST_NAME
 
@@ -108,8 +98,9 @@ class Settings:
     def from_env(cls) -> Settings:
         """Read settings from environment variables, applying defaults.
 
-        Only STAGE12_ENABLED is checked here (it must be 0 or 1); call validate
-        for everything else. Auth is required unless explicitly disabled.
+        Only SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS is checked here (it
+        must be 0 or 1); call validate for everything else. Auth is required
+        unless explicitly disabled.
         """
         return cls(
             environment=os.getenv("APP_ENVIRONMENT", "local").lower(),
@@ -140,19 +131,6 @@ class Settings:
             request_timeout_seconds=float(
                 os.getenv("OLD_GATEWAY_REQUEST_TIMEOUT_SECONDS", "25")
             ),
-            stage12_enabled=_binary_flag("STAGE12_ENABLED"),
-            stage12_v2_manifest_name=os.getenv(
-                "STAGE12_V2_MANIFEST_NAME",
-                V2_VERSION_MANIFEST_NAME,
-            ),
-            stage12_v2_manifest_environment=os.getenv(
-                "STAGE12_V2_MANIFEST_ENVIRONMENT",
-                "",
-            ),
-            stage12_v2_worker_version=(os.getenv("STAGE12_V2_WORKER_VERSION") or None),
-            stage12_database_url=os.getenv("STAGE12_DATABASE_URL", ""),
-            stage12_artifact_bucket=os.getenv("STAGE12_ARTIFACT_BUCKET", ""),
-            stage12_retention_days=int(os.getenv("STAGE12_RETENTION_DAYS", "30")),
             simulation_database_url=os.getenv("SIMULATION_SERVICE_DATABASE_URL", ""),
             v2_modal_environment=os.getenv("SIMULATION_V2_MODAL_ENVIRONMENT", ""),
             v2_manifest_name=os.getenv(
@@ -164,17 +142,6 @@ class Settings:
     def production(self) -> bool:
         """Whether this is a production environment, where auth must stay on."""
         return self.environment in PRODUCTION_ENVIRONMENTS
-
-    @property
-    def stage12_resources_configured(self) -> bool:
-        """Whether the API v2 manifest environment, database and bucket are set."""
-        return all(
-            (
-                self.stage12_v2_manifest_environment,
-                self.stage12_database_url,
-                self.stage12_artifact_bucket,
-            )
-        )
 
     @property
     def household_calculations_configured(self) -> bool:
@@ -190,12 +157,10 @@ class Settings:
         """Raise ConfigurationError unless the service can start safely.
 
         Called from the app lifespan, so a misconfigured revision fails at
-        startup rather than on its first request. API v2 resources must be
-        configured all together or not at all.
+        startup rather than on its first request.
         """
         self._validate_caller_auth()
         self._validate_old_gateway()
-        self._validate_stage12()
         self.validate_simulation_database()
         self._validate_v2_manifest()
 
@@ -254,46 +219,6 @@ class Settings:
             MODAL_GATEWAY_HOST_SUFFIX
         ):
             msg = "OLD_GATEWAY_URL must point to the existing Modal gateway."
-            raise ConfigurationError(msg)
-
-    def _validate_stage12(self) -> None:
-        """Require separate manifest storage and all-or-nothing API v2 resources."""
-        try:
-            assert_separate_manifest_names(
-                v1_name=V1_ROUTING_STATE_NAME,
-                v2_name=self.stage12_v2_manifest_name,
-            )
-        except ValueError as error:
-            raise ConfigurationError(str(error)) from error
-        if self.stage12_retention_days != REQUIRED_STAGE12_RETENTION_DAYS:
-            msg = (
-                "STAGE12_RETENTION_DAYS must be exactly "
-                f"{REQUIRED_STAGE12_RETENTION_DAYS}."
-            )
-            raise ConfigurationError(msg)
-        required_stage12 = {
-            "STAGE12_V2_MANIFEST_ENVIRONMENT": self.stage12_v2_manifest_environment,
-            "STAGE12_DATABASE_URL": self.stage12_database_url,
-            "STAGE12_ARTIFACT_BUCKET": self.stage12_artifact_bucket,
-        }
-        configured_count = sum(bool(value) for value in required_stage12.values())
-        if configured_count not in {0, len(required_stage12)}:
-            missing_stage12 = [
-                name for name, value in required_stage12.items() if not value
-            ]
-            raise ConfigurationError(
-                "API v2 resources require: " + ", ".join(missing_stage12) + "."
-            )
-        if self.stage12_enabled and not self.stage12_resources_configured:
-            msg = (
-                "STAGE12_ENABLED=1 requires the API v2 manifest, database, "
-                "and artifact resources."
-            )
-            raise ConfigurationError(msg)
-        if self.stage12_database_url and not self.stage12_database_url.startswith(
-            "postgresql://"
-        ):
-            msg = "STAGE12_DATABASE_URL must use the canonical postgresql:// scheme."
             raise ConfigurationError(msg)
 
     def _validate_v2_manifest(self) -> None:

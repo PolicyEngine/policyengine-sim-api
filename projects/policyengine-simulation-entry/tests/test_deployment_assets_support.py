@@ -26,9 +26,6 @@ TRAFFIC_SCRIPT = (
 SMOKE_SCRIPT = (
     REPOSITORY_ROOT / ".github" / "scripts" / "cloud-run-simulation-entry-smoke.sh"
 )
-V2_WORKER_RESOURCES_SCRIPT = (
-    REPOSITORY_ROOT / ".github" / "scripts" / "validate-v2-worker-resources.sh"
-)
 CLOUD_RUN_DEPLOY_SCRIPT = (
     REPOSITORY_ROOT / ".github" / "scripts" / "deploy-cloud-run-simulation-entry.sh"
 )
@@ -55,9 +52,6 @@ STAGING_PROMOTION_FIXTURES = (
 )
 ROLLBACK_WORKFLOW = (
     REPOSITORY_ROOT / ".github" / "workflows" / "simulation-rollback.yml"
-)
-STAGE12_DEPLOY_WORKFLOW = (
-    REPOSITORY_ROOT / ".github" / "workflows" / "stage12-deploy.yml"
 )
 PUBLISH_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "publish-clients.yml"
 AUTHENTICATED_TESTS = (
@@ -493,7 +487,7 @@ def evaluate_github_expression(expression: str, context: dict, *, job_if: bool =
 
 def routing_context(**overrides):
     context = {
-        "inputs": {"deploy_existing_stack": True, "promote_entrypoint": True},
+        "inputs": {"promote_entrypoint": True},
         "github": {"run_id": "744001", "run_attempt": "1"},
         "needs": {
             "update_routing": {
@@ -614,7 +608,6 @@ def cloud_run_deploy_environment(tmp_path: Path) -> dict[str, str]:
         "REGION": "us-central1",
         "IMAGE": "us-central1-docker.pkg.dev/project/repository/image:sha",
         "TAG": "s-123",
-        "DEPLOY_STAGE12_V2": "true",
         "APP_ENVIRONMENT": "staging",
         "MODAL_ENVIRONMENT": "staging",
         "ENTRYPOINT_SERVICE": "policyengine-simulation-entry-staging",
@@ -636,9 +629,6 @@ def cloud_run_deploy_environment(tmp_path: Path) -> dict[str, str]:
         "OBSERVABILITY_TRACE_PROJECT_ID": "policyengine-observability",
         "OTEL_EXPORTER_OTLP_ENDPOINT": "https://collector.example",
         "POLICYENGINE_OTEL_GOOGLE_AUDIENCE": "https://collector.example",
-        "STAGE12_ENABLED_VALUE": "0",
-        "STAGE12_ARTIFACT_BUCKET_VALUE": "policyengine-stage12-staging",
-        "STAGE12_DATABASE_URL_SECRET_NAME": "stage12-staging-database-url",
         "MODAL_TOKEN_ID_SECRET_NAME": "modal-token-id",
         "MODAL_TOKEN_SECRET_SECRET_NAME": "modal-token-secret",
         "SIMULATION_SERVICE_DATABASE_URL_SECRET_NAME": (

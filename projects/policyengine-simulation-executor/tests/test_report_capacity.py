@@ -8,9 +8,6 @@ congressional district map runs one report per state, the 50 states and DC,
 and a budget window runs at most ``BUDGET_WINDOW_MAX_RUNNING_YEARS`` years at
 once, each year one coordinator call.
 
-Until the comparison path is removed, the comparison reports the simulation
-service starts for API v1 requests take some of the coordinator's containers.
-
 A call queued behind a function's container limit counts against its
 caller's wait. The simulation workers therefore have room for both
 simulation calls of every coordinator call; the simulation runs and cliff

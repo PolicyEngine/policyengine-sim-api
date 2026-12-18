@@ -370,10 +370,8 @@ class TestModalImageSmoke:
         sync_section = workflow[
             workflow.index(sync) : workflow.index("Synchronize Modal runtime secrets")
         ]
-        assert (
-            "if: ${{ inputs.deploy_existing_stack || inputs.deploy_v2_workers }}"
-            in sync_section
-        )
+        # Every deployment synchronizes it.
+        assert "if:" not in sync_section
 
 
 class TestSimulationDeploymentSummary:

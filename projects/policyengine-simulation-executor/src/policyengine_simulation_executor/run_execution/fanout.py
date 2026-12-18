@@ -234,7 +234,8 @@ class SegmentRunner:
     def _segment_record_keywords(self) -> dict[str, str]:
         """Return the keyword naming the simulation run, when there is one.
 
-        A comparison-path simulation and a cliff calculation record none.
+        A calculation that names no simulation run, such as a cliff
+        calculation, records none.
         """
         if self.simulation_run_id is None:
             return {}

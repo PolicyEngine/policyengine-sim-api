@@ -50,8 +50,9 @@ observability response header.
 
 ## API v2
 
-The simulation entry service dispatches the current production run and the
-API v2 report with the same `observability_id`. API v2 creates separate
+The simulation entry service's report routes take the `observability_id`
+from the caller's header, or create one, and pass it to the report run's
+coordinator in the observability context. API v2 creates separate
 functional identifiers for the report and its baseline and reform simulations.
 The coordinator passes captured context to both simulation workers. When API
 v2 runs an eligible US national report, each simulation worker passes that same
@@ -59,8 +60,7 @@ context to 20 region-group calculation calls. Baseline and reform therefore
 produce 40 region-group invocations with one `observability_id`, two
 `simulation_execution_id` values, and no additional persisted simulation
 records. The region-group index and cache outcome distinguish their structured
-logs. When API v2 becomes the authoritative runner, the same report
-identifier flow applies; only the selected functional result changes.
+logs.
 
 ## Query model
 

@@ -158,24 +158,7 @@ def test_the_expression_evaluator_refuses_what_it_cannot_read(expression):
             "false",
         ),
         (
-            {
-                "inputs__deploy_existing_stack": False,
-                "needs__integration__result": "failure",
-            },
-            False,
-            "false",
-        ),
-        (
             {"needs__update_routing__result": "skipped"},
-            False,
-            "false",
-        ),
-        # API v2 alone never publishes, even when all its gates pass.
-        (
-            {
-                "inputs__deploy_existing_stack": False,
-                "needs__update_routing__result": "skipped",
-            },
             False,
             "false",
         ),
@@ -218,9 +201,7 @@ def test_the_expression_evaluator_refuses_what_it_cannot_read(expression):
         "missing-outputs",
         "runner-lost-all-outputs",
         "equal-digests",
-        "stack-disabled",
         "routing-skipped",
-        "stage12-only",
         "attempt-2-success",
         "attempt-2-failed-gate",
         "cancelled",
@@ -270,28 +251,6 @@ def test_a_failing_sentinel_fails_its_step(tmp_path, job):
         },
     )
     assert result.returncode == 9, result.stderr
-
-
-def test_v2_only_promotion_runs_whatever_the_skipped_stack_jobs():
-    """#743 review: the explicit status function must stay active."""
-    promote = workflow_jobs(REUSABLE_DEPLOY_WORKFLOW)["promote_entrypoint"]
-    context = {
-        "inputs": {"promote_entrypoint": True, "deploy_existing_stack": False},
-        "needs": {
-            "prepare": {"result": "success"},
-            "deploy_entrypoint": {"result": "success"},
-            "deploy_executor": {"result": "skipped"},
-            "authenticated_test": {"result": "success"},
-            "sentinel_expected": {"result": "skipped"},
-            "update_routing": {"result": "skipped"},
-        },
-    }
-    assert evaluate_github_expression(promote["if"], context, job_if=True)
-    context["needs"]["authenticated_test"]["result"] = "failure"
-    assert not evaluate_github_expression(promote["if"], context, job_if=True)
-    context["needs"]["authenticated_test"]["result"] = "success"
-    context["inputs"]["promote_entrypoint"] = False
-    assert not evaluate_github_expression(promote["if"], context, job_if=True)
 
 
 def test_smoke_rejects_a_latest_wrapper_that_lags_alone(tmp_path: Path):

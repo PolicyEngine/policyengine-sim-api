@@ -119,8 +119,7 @@ Persist `observability_id` beside the functional record used by later status
 requests:
 
 - annual runs: job metadata keyed by `job_id`;
-- budget windows: seed and current batch state keyed by `batch_job_id`;
-- API v2 reports: the comparison report row keyed by `evaluation_id`.
+- budget windows: seed and current batch state keyed by `batch_job_id`.
 
 Keep this field nullable so records created before this implementation remain
 readable. Do not create replacement identifiers for those records.
@@ -150,21 +149,19 @@ operations:
 
 | Stage | Work measured |
 |---|---|
-| `stage12_coordinator_preparation` | On the comparison path, the complete interval between acquiring report execution ownership and starting child-state persistence; for a report run, planning and the check of reused outputs, after its workers start (below) |
+| `stage12_coordinator_preparation` | For a report run, planning and the check of reused outputs, after its workers start (below) |
 | `stage12_output_planning` | The complete coordinator interval that builds the shared output plan |
 | `stage12_country_model_load` | Loading the country model and its Python modules |
 | `stage12_output_configuration` | Creating planning simulations and configuring requested output groups |
 | `stage12_output_variable_resolution` | Resolving entity variables and constructing the output schema |
-| `stage12_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the child input: the input sent on the comparison path, and for a report run the coordinator's own copy, which checks the worker's output |
+| `stage12_child_input_planning` | Choosing one baseline or reform child's output plan and attaching it to the coordinator's own copy of the child input, which checks the worker's output |
 
 `stage12_child_input_planning` runs once for each simulation and includes a
-`simulation_role` attribute. Where a coordinator resolves a simulation's
-stored plan (for each child of a report run, and for every comparison-path
-report's baseline, including one that then keeps the report's plan), that
-resolution records its own `stage12_country_model_load`,
-`stage12_output_configuration` and `stage12_output_variable_resolution`
-operations inside it. The other planning operations include the `country`
-attribute.
+`simulation_role` attribute. A report run's coordinator resolves each
+child's stored plan, and that resolution records its own
+`stage12_country_model_load`, `stage12_output_configuration` and
+`stage12_output_variable_resolution` operations inside it. The other planning
+operations include the `country` attribute.
 
 A report run's coordinator starts its workers before these operations: it
 reads its simulation runs and records a `stage12_child_dispatch` span for
@@ -286,11 +283,10 @@ values API v1's `run_simulation` records use
   results, with the UK or nation result as a separate job, while an API v2
   call on that dataset computes the full report and both area levels. Run
   times grouped by `breakdown` compare different work across the two APIs.
-- **Which calls are API v2 reports:** shadow calls (`execution_mode: shadow`,
-  a second calculation of an API v1 job) and operator direct submissions
-  (`execution_mode: authoritative` with no `database_table`) carry the same
-  fields, with `single_year`. Household report runs also name
-  `database_table = report_runs`. Select API v2 report runs by the operation
+- **Which calls are API v2 reports:** every coordinator call records
+  `execution_mode: authoritative`, a value kept for log queries written while
+  the deleted comparison path also sent calls. Household report runs
+  also name `database_table = report_runs`. Select API v2 report runs by the operation
   name `stage12_coordinator_execution` together with
   `database_table = report_runs`, not by `execution_mode`.
 - **More than one record per report run:** a call that finds its report run
@@ -497,10 +493,6 @@ A later status request is a new trace. Its spans and logs share the persisted
 report must select all telemetry with that identifier and use registered stage
 names to break down elapsed time. Do not assume every status request belongs to
 the original trace tree.
-
-API v2 authoritative and shadow reports use the same `observability_id` as
-the production calculation that caused their dispatch. Their functional
-`evaluation_id` and simulation execution identifiers remain distinct.
 
 ## Failure behavior
 

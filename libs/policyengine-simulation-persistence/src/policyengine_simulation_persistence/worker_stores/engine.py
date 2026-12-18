@@ -12,19 +12,17 @@ from __future__ import annotations
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Final, Protocol
 
-from sqlalchemy import inspect, select, true
+from sqlalchemy import select, true
 
 # Every worker store connects through this library's unpooled sessions,
 # which check the URL with its one URL check.
 from policyengine_simulation_persistence.engine import (
-    create_single_connection_session_factory,
     create_unpooled_session_factory,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
 
-    from sqlalchemy.engine.reflection import Inspector
     from sqlalchemy.orm import Session, sessionmaker
 
 CONNECTION_CHECK: Final = select(true())
@@ -70,27 +68,6 @@ def create_worker_session_factory(database_url: str) -> sessionmaker[Session]:
     runs its first statement.
     """
     return create_unpooled_session_factory(database_url)
-
-
-def create_stage12_check_session_factory(
-    database_url: str,
-) -> sessionmaker[Session]:
-    """Return the session factory of the deployment check.
-
-    Its sessions and schema reads take turns on one connection, so the check
-    needs one free client slot of the database's pooler. Raises ValueError when
-    the URL is invalid. Close the connection with ``dispose_session_factory``.
-    """
-    return create_single_connection_session_factory(database_url)
-
-
-def inspect_live_schema(session_factory: sessionmaker[Session]) -> Inspector:
-    """Return an inspector of the database ``session_factory`` connects to.
-
-    It takes a connection from the factory's engine at once, and again for each
-    thing it reads. Without a pool, each of those is a new connection.
-    """
-    return inspect(session_factory.kw["bind"])
 
 
 class StoreSessions:

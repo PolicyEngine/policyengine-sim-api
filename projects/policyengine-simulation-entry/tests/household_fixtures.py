@@ -1,7 +1,7 @@
 """Test values for the household calculation routes.
 
-The household path keeps its own fixtures, apart from the API v2
-comparison path's, so neither depends on the other's.
+The household path keeps its own fixtures, so no other path's tests
+depend on them.
 """
 
 from __future__ import annotations

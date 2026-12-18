@@ -22,8 +22,8 @@ REUSABLE_DEPLOY_WORKFLOW = (
 SIMULATION_DEPLOY_WORKFLOW = (
     REPOSITORY_ROOT / ".github" / "workflows" / "simulation-deploy.yml"
 )
-STAGE12_DEPLOY_WORKFLOW = (
-    REPOSITORY_ROOT / ".github" / "workflows" / "stage12-deploy.yml"
+ROLLBACK_WORKFLOW = (
+    REPOSITORY_ROOT / ".github" / "workflows" / "simulation-rollback.yml"
 )
 
 
@@ -310,14 +310,14 @@ def test_cloud_run_deployment_workflows_share_one_concurrency_group():
     simulation_match = concurrency_pattern.search(
         SIMULATION_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
     )
-    stage12_match = concurrency_pattern.search(
-        STAGE12_DEPLOY_WORKFLOW.read_text(encoding="utf-8")
+    rollback_match = concurrency_pattern.search(
+        ROLLBACK_WORKFLOW.read_text(encoding="utf-8")
     )
 
     assert simulation_match is not None
-    assert stage12_match is not None
+    assert rollback_match is not None
     assert simulation_match.group("group") == "simulation-deploy-main"
-    assert stage12_match.group("group") == simulation_match.group("group")
+    assert rollback_match.group("group") == simulation_match.group("group")
 
 
 def test_revision_cleanup_runs_after_promoted_deployment_completion():

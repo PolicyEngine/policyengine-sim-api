@@ -14,7 +14,6 @@ import pytest
 from fake_report_runs import (
     BASELINE_RUN_ID,
     REPORT_RUN_ID,
-    ComparisonStoreNotUsed,
     FakeReportRuns,
     economy_aggregate,
     report_run_context,
@@ -112,7 +111,6 @@ def _coordinate(report_runs, invoker, artifacts, files, aggregated):
         context.model_dump(mode="json"),
         application_name=context.modal_application,
         coordinator_invocation_id=COORDINATOR_CALL_ID,
-        store=ComparisonStoreNotUsed(),
         artifacts=artifacts,
         invoker=invoker,
         aggregator=recording_aggregator,

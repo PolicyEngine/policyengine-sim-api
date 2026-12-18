@@ -70,14 +70,6 @@ def test_latest_moves_only_after_every_check_and_the_promotion():
         ),
         # Promotion was requested, so a skipped promotion is not a pass.
         ({"needs__promote_entrypoint__result": "skipped"}, False),
-        # An API v2-only deployment publishes no routing at all.
-        (
-            {
-                "inputs__deploy_existing_stack": False,
-                "needs__update_routing__result": "skipped",
-            },
-            False,
-        ),
         ({"cancelled": True}, False),
     ],
     ids=[
@@ -88,7 +80,6 @@ def test_latest_moves_only_after_every_check_and_the_promotion():
         "routes-failed",
         "no-promotion-requested",
         "promotion-skipped",
-        "stage12-only",
         "cancelled",
     ],
 )

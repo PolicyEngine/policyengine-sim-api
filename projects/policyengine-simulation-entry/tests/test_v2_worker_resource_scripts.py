@@ -1,27 +1,22 @@
-"""Checks of bounded API v2 deployment validation and its Modal secret sync."""
+"""Tests of the two scripts the deployment runs for API v2's workers' resources.
+
+``validate-v2-worker-resources.sh`` checks that the pre-provisioned Secret
+Manager secrets, Cloud Storage buckets and UK geography lookup file are usable
+with the workers' credential. ``sync-v2-worker-secrets.sh`` copies the
+bucket names and that credential into the workers' Modal secrets. Each test
+runs a script with fake gcloud and uv commands first on PATH.
+"""
 
 from __future__ import annotations
 
 import json
 import os
 import subprocess
-import sys
 import textwrap
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
 
 import pytest
 import yaml
-from policyengine_simulation_entry import stage12_infrastructure
-from policyengine_simulation_persistence.engine import (
-    SINGLE_CONNECTION_CONNECT_TIMEOUT_SECONDS,
-)
-from policyengine_simulation_persistence.worker_stores import validation
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import QueuePool
-
-if TYPE_CHECKING:
-    from collections.abc import Callable
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = REPO_ROOT / ".github/scripts/validate-v2-worker-resources.sh"
@@ -53,13 +48,9 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
     assert "STAGE12_CACHE_BUCKET" in source
     assert "V2_SIMULATION_OUTPUT_BUCKET" in source
     assert (
-        "Pre-provisioned API v2 database, secret, report storage, simulation "
-        "output storage, cache storage, and UK geography lookup access" in source
+        "Pre-provisioned API v2 secret, report storage, simulation output "
+        "storage, cache storage, and UK geography lookup access" in source
     )
-    assert "STAGE12_DATABASE_URL_SECRET_NAME" in source
-    assert "policyengine_v2_runtime" in source
-    assert r"${expected_role}\.[a-z0-9]{20}" in source
-    assert "stage12_infrastructure" in source
     assert "gcloud secrets versions list" in source
     assert "gcloud secrets versions access" in source
     assert "gcloud secrets create" not in source
@@ -82,7 +73,6 @@ def test_infrastructure_validation_is_bounded_and_valid_shell() -> None:
     assert "--from-json" in modal_sync
     assert "stage12-evaluation-runtime" in modal_sync
     assert "stage12-evaluation-gcp-credentials" in modal_sync
-    assert "STAGE12_DATABASE_URL:" in modal_sync
     assert "STAGE12_CACHE_BUCKET:" in modal_sync
     assert "V2_SIMULATION_OUTPUT_BUCKET:" in modal_sync
     assert "GOOGLE_APPLICATION_CREDENTIALS_JSON:" in modal_sync
@@ -131,19 +121,6 @@ def test_modal_secret_sync_rejects_missing_configuration() -> None:
     assert "STAGE12_GCP_PROJECT_ID is required" in result.stderr
 
 
-def test_infrastructure_validation_installs_its_locked_dependencies() -> None:
-    workflow = DEPLOY_WORKFLOW.read_text(encoding="utf-8")
-    start = workflow.index("  configure_v2_workers:")
-    section = workflow[start : workflow.index("\n  deploy_v2_workers:", start)]
-
-    assert "actions/setup-python@v6" in section
-    assert "astral-sh/setup-uv@v8.1.0" in section
-    assert "uv sync --frozen" in section
-    assert section.index("uv sync --frozen") < section.index(
-        "validate-v2-worker-resources.sh"
-    )
-
-
 PROJECT_ID = "policyengine-simulation-entry"
 MODAL_SERVICE_ACCOUNT = f"stage12-modal-staging@{PROJECT_ID}.iam.gserviceaccount.com"
 ENTRYPOINT_SERVICE_ACCOUNT = (
@@ -153,17 +130,12 @@ DEPLOY_SERVICE_ACCOUNT = f"simulation-entry-deploy@{PROJECT_ID}.iam.gserviceacco
 ARTIFACT_BUCKET = "policyengine-stage12-staging-artifacts"
 CACHE_BUCKET = "policyengine-stage12-staging-cache"
 OUTPUT_BUCKET = "policyengine-v2-staging-simulation-outputs"
-DATABASE_URL = (
-    "postgresql://policyengine_v2_runtime.abcdefghijklmnopqrst:password"
-    "@aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require"
-)
 CREDENTIALS = json.dumps(
     {"type": "service_account", "client_email": MODAL_SERVICE_ACCOUNT}
 )
 SECRET_NAMES = {
     "STAGE12_MODAL_TOKEN_ID_SECRET_NAME": "modal-token-id",
     "STAGE12_MODAL_TOKEN_SECRET_SECRET_NAME": "modal-token-secret",
-    "STAGE12_DATABASE_URL_SECRET_NAME": "stage12-staging-database-url",
     "STAGE12_GCP_CREDENTIALS_SECRET_NAME": "stage12-staging-modal-gcp-credentials",
 }
 
@@ -246,12 +218,7 @@ def _fake_command_environment(tmp_path: Path) -> dict[str, str]:
     lookup.write_text("code,name\n", encoding="utf-8")
     secrets = tmp_path / "secrets.json"
     secrets.write_text(
-        json.dumps(
-            {
-                SECRET_NAMES["STAGE12_DATABASE_URL_SECRET_NAME"]: f"{DATABASE_URL}\n",
-                SECRET_NAMES["STAGE12_GCP_CREDENTIALS_SECRET_NAME"]: CREDENTIALS,
-            }
-        ),
+        json.dumps({SECRET_NAMES["STAGE12_GCP_CREDENTIALS_SECRET_NAME"]: CREDENTIALS}),
         encoding="utf-8",
     )
     return {
@@ -292,9 +259,83 @@ def _sync_environment(tmp_path: Path) -> dict[str, str]:
     }
 
 
-def _calls(log_path: str) -> list[str]:
-    path = Path(log_path)
-    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+def _calls(log_file: str) -> list[str]:
+    log_path = Path(log_file)
+    return (
+        log_path.read_text(encoding="utf-8").splitlines() if log_path.exists() else []
+    )
+
+
+def _secrets_called(log_file: str, *command: str) -> set[str]:
+    """Return the secret names a ``gcloud secrets <command>`` call named."""
+    names = set()
+    for call in _calls(log_file):
+        words = call.split()
+        if words[: len(command)] != list(command):
+            continue
+        if "--secret" in words:
+            names.add(words[words.index("--secret") + 1])
+        else:
+            names.add(words[len(command)])
+    return names
+
+
+def test_infrastructure_validation_needs_no_database_secret(tmp_path: Path) -> None:
+    environment = _validation_environment(tmp_path)
+
+    result = _run_bash(str(SCRIPT), env=environment)
+
+    assert result.returncode == 0, result.stderr
+    gcloud_log = environment["FAKE_GCLOUD_LOG"]
+    assert _secrets_called(gcloud_log, "secrets", "versions", "list") == set(
+        SECRET_NAMES.values()
+    )
+    assert _secrets_called(gcloud_log, "secrets", "get-iam-policy") == set(
+        SECRET_NAMES.values()
+    )
+    assert _secrets_called(gcloud_log, "secrets", "versions", "access") == {
+        SECRET_NAMES["STAGE12_GCP_CREDENTIALS_SECRET_NAME"]
+    }
+    # It runs no Python program, so it installs no packages.
+    assert _calls(environment["FAKE_UV_LOG"]) == []
+
+
+def test_modal_secret_sync_gives_workers_the_buckets_and_no_database_login(
+    tmp_path: Path,
+) -> None:
+    environment = _sync_environment(tmp_path)
+
+    result = _run_bash(str(SYNC_SCRIPT), "staging", env=environment)
+
+    assert result.returncode == 0, result.stderr
+    secrets = tmp_path / "modal-secrets"
+    runtime = json.loads(
+        (secrets / "stage12-evaluation-runtime.json").read_text(encoding="utf-8")
+    )
+    assert runtime == {
+        "STAGE12_ARTIFACT_BUCKET": ARTIFACT_BUCKET,
+        "STAGE12_CACHE_BUCKET": CACHE_BUCKET,
+        "V2_SIMULATION_OUTPUT_BUCKET": OUTPUT_BUCKET,
+    }
+    credentials = json.loads(
+        (secrets / "stage12-evaluation-gcp-credentials.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert credentials == {"GOOGLE_APPLICATION_CREDENTIALS_JSON": CREDENTIALS}
+    assert _secrets_called(
+        environment["FAKE_GCLOUD_LOG"], "secrets", "versions", "access"
+    ) == {SECRET_NAMES["STAGE12_GCP_CREDENTIALS_SECRET_NAME"]}
+
+
+def test_infrastructure_validation_job_installs_no_python_packages() -> None:
+    jobs = yaml.safe_load(DEPLOY_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["configure_v2_workers"]["steps"]
+
+    actions = [step["uses"].partition("@")[0] for step in steps if "uses" in step]
+    assert "actions/setup-python" not in actions
+    assert "astral-sh/setup-uv" not in actions
+    assert not [step for step in steps if "uv " in step.get("run", "")]
 
 
 def test_infrastructure_validation_writes_a_canary_to_the_output_bucket(
@@ -365,36 +406,6 @@ def test_infrastructure_validation_requires_the_output_bucket(tmp_path: Path) ->
     assert _calls(environment["FAKE_GCLOUD_LOG"]) == []
 
 
-def test_modal_secret_sync_gives_workers_the_simulation_output_bucket(
-    tmp_path: Path,
-) -> None:
-    environment = _sync_environment(tmp_path)
-
-    result = _run_bash(str(SYNC_SCRIPT), "staging", env=environment)
-
-    assert result.returncode == 0, result.stderr
-    secrets = tmp_path / "modal-secrets"
-    runtime = json.loads(
-        (secrets / "stage12-evaluation-runtime.json").read_text(encoding="utf-8")
-    )
-    assert runtime == {
-        "STAGE12_DATABASE_URL": DATABASE_URL,
-        "STAGE12_ARTIFACT_BUCKET": ARTIFACT_BUCKET,
-        "STAGE12_CACHE_BUCKET": CACHE_BUCKET,
-        "V2_SIMULATION_OUTPUT_BUCKET": OUTPUT_BUCKET,
-    }
-    credentials = json.loads(
-        (secrets / "stage12-evaluation-gcp-credentials.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    assert credentials == {"GOOGLE_APPLICATION_CREDENTIALS_JSON": CREDENTIALS}
-    assert all(
-        call.endswith("--env staging --force")
-        for call in _calls(environment["FAKE_UV_LOG"])
-    )
-
-
 def test_modal_secret_sync_requires_the_simulation_output_bucket(
     tmp_path: Path,
 ) -> None:
@@ -423,240 +434,3 @@ def test_both_v2_deploy_steps_receive_the_simulation_output_bucket() -> None:
         assert step["env"]["V2_SIMULATION_OUTPUT_BUCKET"] == (
             "${{ vars.V2_SIMULATION_OUTPUT_BUCKET }}"
         )
-
-
-def _prepare_the_check_command(tmp_path, monkeypatch) -> list[object]:
-    """Prepare the command's arguments; return the factories it disposes of."""
-    url_file = tmp_path / "database-url"
-    url_file.write_text("postgresql://role@database.example/postgres\n")
-    monkeypatch.setattr(
-        "sys.argv",
-        [
-            "stage12_infrastructure",
-            "--database-url-file",
-            str(url_file),
-            "--expected-role",
-            "policyengine_v2_runtime",
-            "--environment",
-            "staging",
-        ],
-    )
-    disposed: list[object] = []
-    monkeypatch.setattr(
-        stage12_infrastructure, "dispose_session_factory", disposed.append
-    )
-    return disposed
-
-
-def test_the_deployment_check_shares_one_connection_of_the_given_url(
-    tmp_path, monkeypatch, capsys
-) -> None:
-    disposed = _prepare_the_check_command(tmp_path, monkeypatch)
-    checked: list[tuple[object, dict[str, str]]] = []
-    monkeypatch.setattr(
-        stage12_infrastructure,
-        "validate_runtime_database",
-        lambda session_factory, **options: checked.append((session_factory, options)),
-    )
-
-    stage12_infrastructure.main()
-
-    [(session_factory, options)] = checked
-    assert isinstance(session_factory, sessionmaker)
-    engine = session_factory.kw["bind"]
-    assert engine.url.host == "database.example"
-    assert engine.url.username == "role"
-    assert isinstance(engine.pool, QueuePool)
-    assert engine.pool.size() == 1
-    assert options == {
-        "expected_role": "policyengine_v2_runtime",
-        "environment": "staging",
-    }
-    assert disposed == [session_factory]
-    assert "role=policyengine_v2_runtime" in capsys.readouterr().out
-
-
-def test_a_failed_deployment_check_closes_its_connection(tmp_path, monkeypatch) -> None:
-    disposed = _prepare_the_check_command(tmp_path, monkeypatch)
-
-    def refuse(_session_factory, **_options) -> None:
-        message = "runtime role lacks SELECT"
-        raise stage12_infrastructure.Stage12RuntimeAccessError(message)
-
-    monkeypatch.setattr(stage12_infrastructure, "validate_runtime_database", refuse)
-
-    with pytest.raises(SystemExit, match="runtime role lacks SELECT"):
-        stage12_infrastructure.main()
-
-    assert len(disposed) == 1
-
-
-class RecordedTimer:
-    """Stands in for ``threading.Timer``, recording how the command uses it."""
-
-    created: ClassVar[list[RecordedTimer]] = []
-
-    def __init__(self, interval: float, function: Callable[[], None]) -> None:
-        self.interval = interval
-        self.function = function
-        self.daemon = False
-        self.started = False
-        self.cancelled = False
-        self.created.append(self)
-
-    def start(self) -> None:
-        self.started = True
-
-    def cancel(self) -> None:
-        self.cancelled = True
-
-
-@pytest.mark.parametrize("check_passes", [True, False])
-def test_the_check_time_limit_ends_with_the_command(
-    tmp_path, monkeypatch, check_passes
-) -> None:
-    _prepare_the_check_command(tmp_path, monkeypatch)
-    monkeypatch.setattr(RecordedTimer, "created", [])
-    monkeypatch.setattr(stage12_infrastructure.threading, "Timer", RecordedTimer)
-
-    def dispose_while_the_limit_runs(_session_factory) -> None:
-        [timer] = RecordedTimer.created
-        assert not timer.cancelled
-
-    monkeypatch.setattr(
-        stage12_infrastructure, "dispose_session_factory", dispose_while_the_limit_runs
-    )
-
-    def finish_the_check(_session_factory, **_options) -> None:
-        [timer] = RecordedTimer.created
-        assert timer.started
-        assert not timer.cancelled
-        if not check_passes:
-            message = "runtime role lacks SELECT"
-            raise stage12_infrastructure.Stage12RuntimeAccessError(message)
-
-    monkeypatch.setattr(
-        stage12_infrastructure, "validate_runtime_database", finish_the_check
-    )
-
-    if check_passes:
-        stage12_infrastructure.main()
-    else:
-        with pytest.raises(SystemExit):
-            stage12_infrastructure.main()
-
-    [timer] = RecordedTimer.created
-    assert timer.interval == stage12_infrastructure.CHECK_TIME_LIMIT_SECONDS
-    assert timer.daemon is True
-    assert timer.cancelled
-
-
-def _run_a_stalled_check_command(
-    tmp_path, *, before_the_command: str = ""
-) -> subprocess.CompletedProcess[str]:
-    """Run the real command in a process whose check blocks forever."""
-    url_file = tmp_path / "database-url"
-    url_file.write_text("postgresql://role@database.example/postgres\n")
-    program = "\n".join(
-        [
-            "import os",
-            "import sys",
-            "import threading",
-            "from policyengine_simulation_entry import (",
-            "    stage12_infrastructure as command,",
-            ")",
-            before_the_command,
-            "command.CHECK_TIME_LIMIT_SECONDS = 0.2",
-            "command.TIME_LIMIT_MESSAGE_WAIT_SECONDS = 0.2",
-            "command.validate_runtime_database = (",
-            "    lambda _session_factory, **_options: threading.Event().wait()",
-            ")",
-            "sys.argv = [",
-            '    "stage12_infrastructure",',
-            '    "--database-url-file",',
-            f"    {str(url_file)!r},",
-            '    "--expected-role",',
-            '    "policyengine_v2_runtime",',
-            '    "--environment",',
-            '    "staging",',
-            "]",
-            "command.main()",
-        ]
-    )
-    return subprocess.run(
-        [sys.executable, "-c", program],
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-
-
-def test_a_stalled_deployment_check_ends_the_real_process(tmp_path) -> None:
-    # A connection that goes silent blocks its reader with no error to handle,
-    # so the limit must end the process while the main thread is still blocked.
-    result = _run_a_stalled_check_command(tmp_path)
-
-    assert result.returncode == 1
-    assert "did not finish within 0.2 seconds" in result.stderr
-
-
-def test_the_time_limit_ends_the_process_when_standard_error_is_full(
-    tmp_path,
-) -> None:
-    fill_standard_error = textwrap.dedent(
-        """
-        reader, writer = os.pipe()
-        os.set_blocking(writer, False)
-        try:
-            while True:
-                os.write(writer, b"x" * 4096)
-        except BlockingIOError:
-            pass
-        os.set_blocking(writer, True)
-        os.dup2(writer, 2)
-        """
-    )
-
-    result = _run_a_stalled_check_command(
-        tmp_path, before_the_command=fill_standard_error
-    )
-
-    assert result.returncode == 1
-
-
-def test_the_time_limit_ends_the_process_when_its_message_cannot_be_written(
-    monkeypatch,
-) -> None:
-    class ClosedStream:
-        def write(self, _text: str) -> int:
-            raise BrokenPipeError
-
-        def flush(self) -> None:
-            raise BrokenPipeError
-
-    exit_statuses: list[int] = []
-    monkeypatch.setattr(stage12_infrastructure.sys, "stderr", ClosedStream())
-    monkeypatch.setattr(stage12_infrastructure.os, "_exit", exit_statuses.append)
-
-    stage12_infrastructure._end_the_stalled_check()
-
-    assert exit_statuses == [1]
-
-
-def test_the_time_limit_leaves_room_for_every_attempt_of_every_step() -> None:
-    # The driver gives each address of the host name the full connect timeout,
-    # and the database pooler's host names resolve to as many as three. This
-    # counts one connection per attempt, what a lost or refused connection costs.
-    addresses = 4
-    steps = 4
-    waits = sum(
-        validation.FIRST_RETRY_DELAY_SECONDS * 2**attempt
-        for attempt in range(validation.STEP_ATTEMPTS - 1)
-    )
-    connecting = (
-        validation.STEP_ATTEMPTS * addresses * SINGLE_CONNECTION_CONNECT_TIMEOUT_SECONDS
-    )
-    time_needed = steps * (connecting + waits)
-
-    assert time_needed < stage12_infrastructure.CHECK_TIME_LIMIT_SECONDS

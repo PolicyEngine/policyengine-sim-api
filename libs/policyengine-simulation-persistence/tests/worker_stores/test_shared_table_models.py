@@ -1,9 +1,8 @@
 """The Modal worker role's stores use the simulation service's table models.
 
 ``policyengine-simulation-persistence`` holds the one set of models of the
-Public API's run tables, which the CI comparison checks against the tables the
-Public API's migration chain builds. This library keeps only the comparison
-path's own tables (``tables.py``) until that path is removed.
+Public API's run tables, which a CI job checks against the tables the Public
+API's migration chain builds. This library declares no table model itself.
 """
 
 from __future__ import annotations
@@ -39,16 +38,12 @@ from policyengine_simulation_persistence.worker_stores import (
     household_report_run_store,
     report_run_result,
     report_run_store,
-    store,
 )
 from policyengine_simulation_persistence.worker_stores import engine as worker_engine
 from policyengine_simulation_persistence.worker_stores.report_run_store import (
     RUN_MODELS,
     RunKind,
     RunStatus,
-)
-from policyengine_simulation_persistence.worker_stores.tables import (
-    metadata as comparison_metadata,
 )
 from sqlalchemy import Table
 
@@ -66,9 +61,7 @@ def test_the_run_stores_write_the_shared_run_table_models() -> None:
     assert RUN_MODELS[RunKind.SIMULATION_RUN] is shared_tables.SimulationRun
     assert RUN_MODELS[RunKind.HOUSEHOLD_JOB] is shared_tables.HouseholdJob
     assert RUN_MODELS[RunKind.CLIFF_RESULT] is shared_tables.CliffImpact
-    assert (
-        RUN_MODELS[RunKind.HOUSEHOLD_RUN_CALCULATION] is HouseholdRunCalculation
-    )
+    assert RUN_MODELS[RunKind.HOUSEHOLD_RUN_CALCULATION] is HouseholdRunCalculation
     assert cliff_result_store.CliffImpact is shared_tables.CliffImpact
     assert report_run_store.BudgetWindowRun is shared_tables.BudgetWindowRun
 
@@ -87,16 +80,12 @@ def test_the_household_report_store_writes_the_shared_run_table_models() -> None
     )
 
 
-def test_every_table_the_library_names_is_shared_or_a_comparison_table() -> None:
-    """The library declares no model of a Public API run or result table itself.
-
-    Its only tables of its own are the comparison path's, in ``tables.py``.
-    """
+def test_every_table_the_library_names_is_a_shared_table() -> None:
+    """The library declares no model of a table itself."""
     shared_models = (
         *service_metadata.tables.values(),
         *result_metadata.tables.values(),
     )
-    comparison_tables = tuple(comparison_metadata.tables.values())
     worker_stores = policyengine_simulation_persistence.worker_stores
     for module_info in pkgutil.iter_modules(worker_stores.__path__):
         module = importlib.import_module(f"{worker_stores.__name__}.{module_info.name}")
@@ -104,9 +93,35 @@ def test_every_table_the_library_names_is_shared_or_a_comparison_table() -> None
             table = getattr(value, "__table__", value)
             if not isinstance(table, Table):
                 continue
-            assert _is_one_of(table, shared_models) or _is_one_of(
-                table, comparison_tables
-            ), f"{module_info.name}.{name} models {table.name} itself"
+            assert _is_one_of(table, shared_models), (
+                f"{module_info.name}.{name} models {table.name} itself"
+            )
+
+
+# The comparison's store, its two tables and its database checks: nothing
+# writes or reads them once the comparison is deleted (E7 · 1).
+COMPARISON_MODULES = ("orm_base", "store", "tables", "validation", "validators")
+COMPARISON_EXPORTS = (
+    "Stage12PersistenceStore",
+    "Stage12RuntimeAccessError",
+    "create_stage12_check_session_factory",
+    "validate_runtime_database",
+)
+
+
+def test_the_library_has_no_comparison_store_tables_or_checks() -> None:
+    modules = {
+        module_info.name
+        for module_info in pkgutil.iter_modules(
+            policyengine_simulation_persistence.worker_stores.__path__
+        )
+    }
+
+    assert modules.isdisjoint(COMPARISON_MODULES)
+    assert set(COMPARISON_EXPORTS).isdisjoint(
+        policyengine_simulation_persistence.worker_stores.__all__
+    )
+    assert not hasattr(worker_engine, "inspect_live_schema")
 
 
 def test_every_result_row_goes_in_a_shared_result_table_model() -> None:
@@ -142,8 +157,7 @@ def test_the_stores_connect_with_the_service_librarys_one_engine_helper() -> Non
         worker_engine.create_unpooled_session_factory
         is engine.create_unpooled_session_factory
     )
-    assert not hasattr(store, "normalized_database_url")
-    for store_module in (store, report_run_store, budget_window_store):
+    for store_module in (report_run_store, budget_window_store):
         assert not hasattr(store_module, "create_unpooled_session_factory")
 
 

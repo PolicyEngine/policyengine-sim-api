@@ -1,18 +1,22 @@
-"""Tests for the aggregate report an API v2 coordinator writes."""
+"""Tests for the aggregate report an API v2 coordinator builds and records."""
 
 from __future__ import annotations
 
-import json
-from hashlib import sha256
 from types import SimpleNamespace
-from uuid import uuid4
 
 import pandas as pd
 import pytest
-from fake_stores import FakeArtifacts, FakeStore, simulation_frames
+from fake_report_runs import (
+    BASELINE_RUN_ID,
+    FakeReportRuns,
+    report_run_planned_simulation,
+    simulation_run_context,
+)
+from fake_stores import FakeArtifacts, simulation_frames
 from fixtures.macro_output import CURRENT_SINGLE_YEAR_MACRO_RESULT
 from policyengine_simulation_contract.macro_output import SingleYearMacroOutput
 from policyengine_simulation_contract.run_contracts import (
+    AggregateReportArtifactPayload,
     ReportExecutionInput,
     SimulationRole,
 )
@@ -22,18 +26,15 @@ from policyengine_simulation_executor.run_execution import (
     _build_spm_result,
     build_aggregate_report,
     run_single_simulation,
-    simulation_input_sha256,
 )
+from policyengine_simulation_persistence.worker_stores import RunStatus
 from run_execution_support import (
     EVALUATION_ID,
     UK_LOCAL_AREA_REVISION,
     UK_RELEASE_DATA_VERSION,
     bundle_provenance,
     install_uk_release_bundle,
-    invocation_context,
-    planned_simulation,
     report_execution_input,
-    simulation_execution_input,
     spm_calculation_provenance,
 )
 
@@ -245,7 +246,7 @@ def _uk_report() -> ReportExecutionInput:
     return ReportExecutionInput.model_validate(report_payload)
 
 
-def test_uk_aggregate_without_spm_provenance_is_written(monkeypatch) -> None:
+def test_uk_aggregate_without_spm_provenance_is_accepted(monkeypatch) -> None:
     from policyengine_simulation_executor import simulation_output_builder
 
     report = _uk_report()
@@ -289,14 +290,9 @@ def test_uk_aggregate_without_spm_provenance_is_written(monkeypatch) -> None:
         ),
     )
     assert aggregate["result"]["spm_provenance"] is None
-
-    aggregate_reference = artifacts.write_aggregate(
-        prefix=invocation_context().artifact_prefix, payload=aggregate
-    )
-
-    stored_aggregate = artifacts.read(aggregate_reference.uri)
-    assert aggregate_reference.content_sha256 == sha256(stored_aggregate).hexdigest()
-    assert json.loads(stored_aggregate)["result"]["spm_provenance"] is None
+    # A report run checks its aggregate against the payload model it records.
+    recorded = AggregateReportArtifactPayload.model_validate(aggregate)
+    assert recorded.result["spm_provenance"] is None
 
 
 @pytest.mark.parametrize(
@@ -604,31 +600,33 @@ def test_v2_labels_a_uk_local_area_report_as_api_v1s_breakdown_run_does(
     assert reported_data_version("uk", dataset, region=region) == breakdown_label
 
 
-def test_single_worker_rejects_combined_baseline_and_reform_input() -> None:
-    payload = planned_simulation(SimulationRole.BASELINE).model_dump(mode="json")
+def test_a_worker_given_combined_baseline_and_reform_input_fails_its_run() -> None:
+    report_runs = FakeReportRuns()
+    payload = report_run_planned_simulation(SimulationRole.BASELINE).model_dump(
+        mode="json"
+    )
     payload["baseline"] = {}
     payload["reform"] = {}
+    calculated = []
 
-    with pytest.raises(ValueError, match="cannot contain baseline or reform"):
+    def recording_calculator(simulation):
+        calculated.append(simulation)
+        return simulation_frames()
+
+    with pytest.raises(RuntimeError, match="execution failed"):
         run_single_simulation(
             payload,
-            invocation_context().model_dump(mode="json"),
+            simulation_run_context().model_dump(mode="json"),
             required_country="us",
+            modal_call_id="fc-baseline-worker",
             dependencies=SimulationWorkerDependencies(
-                store=FakeStore(),
+                report_runs=report_runs,
                 artifacts=FakeArtifacts(),
-                calculator=lambda _: simulation_frames(),
+                calculator=recording_calculator,
             ),
         )
 
-
-def test_simulation_input_digest_excludes_temporary_record_identifiers() -> None:
-    original = simulation_execution_input(SimulationRole.BASELINE)
-    recreated = original.model_copy(
-        update={
-            "evaluation_id": uuid4(),
-            "simulation_execution_id": uuid4(),
-        }
-    )
-
-    assert simulation_input_sha256(original) == simulation_input_sha256(recreated)
+    assert calculated == []
+    run = report_runs.simulation_runs[BASELINE_RUN_ID]
+    assert run.status is RunStatus.FAILED
+    assert "cannot contain baseline or reform" in run.error_message

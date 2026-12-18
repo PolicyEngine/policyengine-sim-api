@@ -3,13 +3,7 @@
 from __future__ import annotations
 
 from typing import Literal, TypedDict
-from uuid import UUID
 
-from policyengine_simulation_contract.run_contracts import (
-    ComparisonReportRecord,
-    ComparisonRunLifecycleStatus,
-    ComparisonSimulationRecord,
-)
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -80,7 +74,6 @@ class RequestIdentifiers(TypedDict, total=False):
 
     job_id: str
     batch_job_id: str
-    evaluation_id: str
 
 
 class BackendTelemetryAttributes(TypedDict, total=False):
@@ -96,27 +89,6 @@ class BackendTelemetryAttributes(TypedDict, total=False):
     job_state: BackendJobState
 
 
-# TEMPORARY(API v2 comparison): Remove these operator-only HTTP models when Stage 14
-# replaces the comparison tables with authoritative report submission and polling.
-class TemporaryStage12SubmissionResponse(BaseModel):
-    """Acknowledgement for one temporary direct API v2 report submission."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    evaluation_id: UUID
-    status: ComparisonRunLifecycleStatus
-    poll_url: str
-
-
-class TemporaryStage12ReportResponse(BaseModel):
-    """Temporary parent and child execution metadata; never report contents."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
-    report: ComparisonReportRecord
-    simulations: tuple[ComparisonSimulationRecord, ...]
-
-
 class SimulationDatabaseReadiness(BaseModel):
     """The simulation service's database, as the readiness check found it.
 
@@ -127,7 +99,8 @@ class SimulationDatabaseReadiness(BaseModel):
     The route is public, so it names neither the failure nor the missing
     privileges; the service's log does. A check that reached the database
     answers for 30 seconds, so the answer may be that old; a failed check isn't
-    reused. Neither changes ``status``.
+    reused. Neither changes ``status``: no old-gateway route uses this
+    database.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)

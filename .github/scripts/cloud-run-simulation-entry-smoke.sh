@@ -11,7 +11,7 @@ expected_revision="${2:-}"
 previous_revision="${3:-}"
 # Release identity, checked against /versions, whose route maps hold versions
 # as `latest` and app names under each version key. The expectations are all
-# or nothing: EXPECTED_IDENTITY=required (existing-stack deployments) demands
+# or nothing: EXPECTED_IDENTITY=required (every deployment) demands
 # every one, and setting any one demands the rest, so a missing value can
 # never silently weaken the check.
 # - EXPECTED_POLICYENGINE_VERSION: that policyengine.py version has a route

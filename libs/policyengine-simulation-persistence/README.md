@@ -12,9 +12,7 @@ the run tables and the result tables through the worker stores in
 `worker_stores/`, which import these models and connect as the Modal worker
 role (`policyengine_v2_modal_worker`). The v1 `run_simulation` code (the old
 gateway and `src/modal/app.py` with its modules) imports none of this
-library. The temporary comparison tables have
-their own models in the worker stores, until the comparison path is
-removed.
+library.
 
 ## Sessions
 
@@ -27,15 +25,12 @@ prepare server-side statements, so the same URL works through Supabase's
 session and transaction poolers. A malformed URL raises `ValueError` without
 repeating the URL, which holds a password.
 
-`create_unpooled_session_factory` builds the sessions the v2 Modal calls and
-the comparison path use, from the same URL check: it keeps no pool, so each
-operation's session ends with its connection and a call that spends most of
-its life calculating holds no pooler slot, and it waits 10 seconds to connect.
-The worker stores' `create_worker_session_factory` returns these.
-`create_single_connection_session_factory` keeps one connection that its
-sessions and schema reads take turns on, for a short task such as the API v2
-deployment check. `dispose_session_factory` closes a factory's pooled
-connections.
+`create_unpooled_session_factory` builds the sessions the v2 Modal calls
+use, from the same URL check: it keeps no pool, so each operation's session
+ends with its connection and a call that spends most of its life calculating
+holds no pooler slot, and it waits 10 seconds to connect. The worker
+stores' `create_worker_session_factory` returns these.
+`dispose_session_factory` closes a factory's pooled connections.
 
 `create_session_factory` turns an engine into a `sessionmaker`, for tests that
 build their own engine. Attributes keep their values after the transaction
@@ -454,7 +449,7 @@ in `tests/public_api_keys.py`, each by its own table, its name and the table
 it names, so a key dropped, added, renamed, moved or pointed at another table
 shows even if the models follow it. The job then gives the Modal worker role
 a login on its database (`.github/scripts/public-api-schema-worker-login.sh`)
-and runs the worker stores' tests, whose stores write these tables as
+and runs the tests of the worker stores, which write these tables as
 that role. Last, it requires the pinned commit to be on the Public API's
 `master` branch, so the models only ever describe a chain the Public API has
 merged.
@@ -468,9 +463,7 @@ Public API squashes or rebases the pull request instead, its head never
 reaches `master`, so move the pin to the commit that landed. The pin may
 also move to a later merged commit that alters no modelled table. Every
 run and result table sim writes is modelled here, so a change to any of them
-moves the pin with this library's models; only the temporary comparison
-path's `stage12_evaluation_*` tables, which the worker stores model and
-check before each deploy, are outside this comparison.
+moves the pin with this library's models.
 
 **Keeping it current.** A sim pull request that changes the models moves the
 pin in the same change. The `Public API schema drift` workflow runs the same
@@ -546,18 +539,15 @@ reports whether any privilege is missing, and logs the names.
 
 ## API v2's worker stores
 
-Transactional DML for two sets of tables, both owned by `policyengine-api`,
-which keeps the SQLModel definitions, Alembic revisions and live schema. This
-package never changes a schema.
+Transactional DML for the Public API's run tables, owned by
+`policyengine-api`, which keeps the SQLModel definitions, Alembic revisions
+and live schema. This package never changes a schema.
 
 The models of the Public API's run and result tables are this library's
 (`policyengine_simulation_persistence.tables` and `.result_tables`), which CI
 compares with the tables the Public API's chain builds; the worker stores
 import them, and their sessions come from this library's
-`create_unpooled_session_factory`. Their only models of their own are the
-comparison path's tables, the mapped classes `ComparisonReport` and
-`ComparisonSimulation` in `worker_stores/tables.py`, on `ComparisonBase` in
-`worker_stores/orm_base.py`.
+`create_unpooled_session_factory`. They declare no table model of their own.
 
 Every store runs each operation on one ORM `Session` from the factory it is
 given, or that `create_worker_session_factory` builds from its URL (`engine.py`).
@@ -567,15 +557,6 @@ opener repeats it after an `OperationalError`, so a retry can't repeat anything
 the operation wrote: its statements and COMMIT run after the opener returns,
 and their failures are raised without a retry.
 
-The deployment check (`validate_runtime_database`) holds one connection at a
-time and repeats a step after a connection failure, up to five attempts, since
-each step only reads or rolls back what it wrote. The deployment command gives
-it `create_stage12_check_session_factory`, whose one-connection pool lets the
-role check, every schema read and the rolled-back writes share one connection,
-and ends the process with a failure if the check runs for 15 minutes.
-
-- **The API v2 comparison tables** (`Stage12PersistenceStore`): temporary
-  state of the comparison path, removed with it.
 - **The Public API's run tables** (`ReportRunStore`): `report_runs`, which
   names its baseline and reform simulation runs and holds the SPM receipts
   and data version, `simulation_runs`, the result tables, the

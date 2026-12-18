@@ -43,7 +43,6 @@ def _report_run_store(
     return RunFileStore(
         ARTIFACT_BUCKET,
         store=artifact_objects or InMemoryObjectStore(),
-        content_addressed=True,
         simulation_outputs=SimulationOutputBucket(
             OUTPUT_BUCKET, store=output_objects or InMemoryObjectStore()
         ),
@@ -122,9 +121,7 @@ def test_a_restarted_simulation_run_keeps_each_different_output_apart() -> None:
 
 def test_a_store_without_a_simulation_output_bucket_refuses_a_run_output() -> None:
     artifact_objects = InMemoryObjectStore()
-    store = RunFileStore(
-        ARTIFACT_BUCKET, store=artifact_objects, content_addressed=True
-    )
+    store = RunFileStore(ARTIFACT_BUCKET, store=artifact_objects)
 
     with pytest.raises(ValueError, match="simulation output bucket"):
         store.write_simulation_run_output(
@@ -191,25 +188,19 @@ def test_the_store_keeps_a_report_runs_output_with_its_simulation_run() -> None:
     assert artifact_objects.objects == {}
 
 
-def test_the_store_keeps_a_comparison_runs_output_under_its_prefix() -> None:
+def test_the_store_refuses_an_output_for_a_call_naming_no_simulation_run() -> None:
     artifact_objects = InMemoryObjectStore()
     output_objects = InMemoryObjectStore()
-    # An output bucket is configured, but a comparison run never uses it.
-    store = RunFileStore(
-        ARTIFACT_BUCKET,
-        store=artifact_objects,
-        simulation_outputs=SimulationOutputBucket(OUTPUT_BUCKET, store=output_objects),
-    )
+    store = _report_run_store(artifact_objects, output_objects)
 
-    descriptor = store.write_simulation_output(
-        invocation_context(),
-        simulation=planned_simulation(SimulationRole.BASELINE),
-        frames=simulation_frames(),
-    )
+    with pytest.raises(ValueError, match="the simulation run its call names"):
+        store.write_simulation_output(
+            invocation_context(),
+            simulation=planned_simulation(SimulationRole.BASELINE),
+            frames=simulation_frames(),
+        )
 
-    path = f"{invocation_context().artifact_prefix}/simulations/baseline.parquet"
-    assert descriptor.artifact.uri == f"gs://{ARTIFACT_BUCKET}/{path}"
-    assert list(artifact_objects.objects) == [path]
+    assert artifact_objects.objects == {}
     assert output_objects.objects == {}
 
 
@@ -226,12 +217,12 @@ def in_memory_buckets(monkeypatch) -> dict[str, InMemoryObjectStore]:
     return buckets
 
 
-def test_a_report_run_store_writes_run_outputs_to_the_configured_bucket(
+def test_the_artifact_store_writes_run_outputs_to_the_configured_bucket(
     monkeypatch, in_memory_buckets
 ) -> None:
     monkeypatch.setenv("V2_SIMULATION_OUTPUT_BUCKET", OUTPUT_BUCKET)
 
-    store = artifact_store(report_run=True)
+    store = artifact_store()
     output = store.write_simulation_run_output(
         LOCATION,
         simulation=planned_simulation(SimulationRole.BASELINE),
@@ -242,31 +233,17 @@ def test_a_report_run_store_writes_run_outputs_to_the_configured_bucket(
     )
 
     assert output.artifact.uri.startswith(f"gs://{OUTPUT_BUCKET}/simulation-runs/")
-    # A report run's store still names each artifact's digest in its key.
+    # The store names each artifact's digest in its key.
     assert planned_input.uri.endswith(f"-{planned_input.content_sha256}.json")
     assert set(in_memory_buckets) == {ARTIFACT_BUCKET, OUTPUT_BUCKET}
 
 
-def test_a_report_run_store_without_the_output_bucket_variable_fails(
+def test_the_artifact_store_without_the_output_bucket_variable_fails(
     monkeypatch, in_memory_buckets
 ) -> None:
     monkeypatch.delenv("V2_SIMULATION_OUTPUT_BUCKET", raising=False)
 
     with pytest.raises(ValueError, match="V2_SIMULATION_OUTPUT_BUCKET"):
-        artifact_store(report_run=True)
+        artifact_store()
 
     assert in_memory_buckets == {}
-
-
-def test_a_comparison_store_needs_no_simulation_output_bucket(
-    monkeypatch, in_memory_buckets
-) -> None:
-    monkeypatch.delenv("V2_SIMULATION_OUTPUT_BUCKET", raising=False)
-
-    store = artifact_store()
-    planned_input = store.write_input(
-        prefix=PREFIX, simulation=planned_simulation(SimulationRole.BASELINE)
-    )
-
-    assert planned_input.uri == f"gs://{ARTIFACT_BUCKET}/{PREFIX}/inputs/baseline.json"
-    assert set(in_memory_buckets) == {ARTIFACT_BUCKET}

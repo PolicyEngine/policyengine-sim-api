@@ -11,8 +11,9 @@ simulation submission or polling contracts.
 - The Cloud Run Simulation Entrypoint keeps its current production adapter,
   which forwards submissions and polls to the existing Modal HTTP routing
   service. Responses from that path remain authoritative.
-- A separate comparison-run adapter reads only a separately stored v2 version
-  manifest and invokes separately named v2 Modal functions directly.
+- API v2's household, report and simulation routes read only a separately
+  stored v2 version manifest and call separately named v2 Modal functions
+  directly.
 - Invocation context carries both the logical deployment environment used for
   records and artifact paths (`staging` or `production`) and the Modal
   environment used for function lookup (`staging` or `main`). Production child
@@ -32,9 +33,7 @@ simulation submission or polling contracts.
   years each, and 37 other reports. Each country-specific single-simulation
   function has 236, both simulations of every coordinator call; the
   simulation runs and cliff calculations the simulation service starts
-  directly share those containers. Until the comparison path is removed,
-  the comparison reports the simulation service starts for API v1
-  requests share the coordinator's containers as well. The separate US
+  directly share those containers. The separate US
   region-group function has 1,000: 50 split US simulation calls at once,
   from reports, direct runs and cliff calculations alike, which is the
   segments of 25 US national reports when nothing else is split. Beyond
@@ -43,28 +42,25 @@ simulation submission or polling contracts.
   These are per-function limits, not one shared quota.
 - API v2 owns its partition, request and result models, orchestration, merge,
   and cache implementation. It does not import the corresponding v1 modules.
-- The v2 functions write canonical private artifacts and use a shared
-  SQLAlchemy Core package to persist temporary comparison state directly.
-  They do not create production simulations, reports, report runs, or user
-  associations.
+- The v2 functions write canonical private artifacts and record their
+  results in API v1's run and result tables through the shared SQLAlchemy
+  persistence package (see "Detailed-save calls on the run tables"). They do
+  not create user associations.
 
 The existing Modal routing service, its versioned executor applications, and
 its v1 routing manifest remain deployed and unchanged throughout this change.
 
 ## Cross-repository ownership
 
-`PolicyEngine/policyengine-api` is the only schema authority for the temporary
-comparison tables. Their physical `stage12_evaluation_*` names and
-`evaluation_id` column remain unchanged until Stage 14. This repository owns
-the strict runtime request, artifact, and data-transfer models used by the
-API v2 workers. Changes that affect both repositories require coordinated review;
-no generated cross-repository contract file is checked in or consumed at
-runtime. This repository must not define SQLModel tables or an Alembic
-migration for the comparison records. It contains synchronized SQLAlchemy Core
-table mappings and parameterized DML only; raw SQL, SQLAlchemy textual SQL,
-DBAPI cursor execution, runtime DDL, metadata creation, and a competing
-migration chain are prohibited. Deployment validation compares those mappings
-with the live API-owned schema.
+`PolicyEngine/policyengine-api` is the only schema authority for the tables
+the API v2 workers use. This repository owns the strict runtime request,
+artifact, and data-transfer models used by the API v2 workers. Changes that
+affect both repositories require coordinated review; no generated
+cross-repository contract file is checked in or consumed at runtime. This
+repository must not define SQLModel tables or an Alembic migration. It
+contains SQLAlchemy mapped classes and typed statements only; raw SQL,
+SQLAlchemy textual SQL, DBAPI cursor execution, runtime DDL, metadata
+creation, and a competing migration chain are prohibited.
 
 ## Release and deployment constraints
 
@@ -92,24 +88,6 @@ with the live API-owned schema.
   `STAGE12_CACHE_BUCKET`. Its object keys and manifest namespace are separate
   from the v1 precompute store. The same restricted worker credential can
   create, read, and delete objects in this cache bucket.
-- `STAGE12_DATABASE_URL` is delivered from the environment-specific Secret
-  Manager resource named by `STAGE12_DATABASE_URL_SECRET_NAME`. It authenticates
-  as the existing shared `policyengine_v2_runtime` account; API v2 does not
-  create or require a separate PostgreSQL role. The stored URL uses the
-  canonical `postgresql://` scheme, and the persistence package selects the
-  psycopg 3 driver internally.
-- `STAGE12_ENABLED` is the only setting that turns the comparison's runs on
-  or off. Missing or `0` disables automatic runs and rejects new direct
-  comparison submissions. `1`
-  enables every supported newly accepted annual society-wide report, except
-  US state requests (see "Initial flow" below), and the authenticated direct
-  submission route. Any other value prevents service
-  startup. Changing the setting requires a Cloud Run deployment. There is no
-  percentage, request-bucket, shared runtime-control document, or
-  partial-dataset mode.
-- The separately named Modal application and v2 manifest remain deployed when
-  `STAGE12_ENABLED=0`. The authenticated status route remains available for
-  inspecting existing runs whenever the API v2 resources are configured.
 
 Any genuinely one-time provisioning sequence must be implemented in a bounded
 disposable script before execution and removed after the resulting state is
@@ -127,40 +105,24 @@ automation or infrastructure configuration:
 | Build and deploy each versioned v2 Modal application | Simulation deployment workflow |
 | Build and verify the API v2 dataset and baseline cache | Simulation deployment workflow |
 | Create or update the separate v2 manifest storage object | V2 manifest publisher |
-| Configure the v2 manifest reader and `STAGE12_ENABLED` | Cloud Run deployment workflow |
+| Configure the v2 manifest reader | Cloud Run deployment workflow |
 | Create the private report-artifact, simulation output and cache buckets and their policies | Infrastructure configuration |
-| Ensure the existing API v2 runtime identity has comparison-row database access | API infrastructure configuration |
-| Deliver the existing shared runtime database secret to Cloud Run and Modal | Simulation deployment workflow |
+| Deliver the simulation service role's database secret to Cloud Run | Simulation deployment workflow |
 | Grant private-object access only to the Modal runtime | Infrastructure configuration |
 | Attach named runtime secrets without exposing their values | Simulation deployment workflow |
-| Disable or restore automatic API v2 invocation | Cloud Run deployment workflow |
 | Recreate any API v2 service or storage resource after loss | The same deployment and infrastructure automation |
 
-When a deployment requests the API v2 resources, the ordinary integration
-and promotion jobs wait for storage configuration, v2 worker validation, and
-separate v2 manifest publication to succeed. A failed API v2 deployment
-therefore prevents promotion of a Cloud Run revision configured to use it.
+Every deployment's integration and promotion jobs wait for storage
+configuration, v2 worker validation, and separate v2 manifest publication to
+succeed. A failed API v2 deployment therefore prevents promotion of the
+Cloud Run revision.
 
-Every merge to `main` requests the API v2 resources in both the `beta` and
-`prod` jobs. Each job validates its pre-provisioned environment-specific
-resources, deploys and validates the separate v2 Modal application, publishes
-the separate v2 manifest, and deploys an API v2-configured Cloud Run revision.
-The `prod` job runs only after `beta` succeeds. The `beta` and `prod` GitHub
-environments each provide `STAGE12_ENABLED`; both values are initially `0`, so
-deploying API v2 does not copy production-path submissions until an operator
-changes the applicable value to `1` and deploys Cloud Run. Production
-prerequisites must therefore be provisioned and verified before merging;
-missing production prerequisites are a deployment failure, not a reason to
-omit API v2 from the `prod` job.
-
-This automatic production deployment creates or updates a dormant API v2
-runtime: the separate Modal application, v2 manifest, runtime configuration,
-and temporary authenticated direct endpoint are present for later updates and
-qualification. With `STAGE12_ENABLED=0`, it does not send ordinary production
-calculations to the API v2 report coordinator or single-simulation workers,
-and it rejects new direct API v2 submissions.
-The promoted Cloud Run revision continues forwarding those calculations to the
-existing Modal HTTP routing service and existing executors.
+Every deployment, in both the `beta` and `prod` jobs, validates its
+pre-provisioned environment-specific resources, deploys and validates the
+separate v2 Modal application, publishes the separate v2 manifest, and deploys
+a Cloud Run revision that reads it. The `prod` job runs only after `beta`
+succeeds. Production prerequisites must therefore be provisioned and verified
+before merging; missing production prerequisites are a deployment failure.
 
 Existing environment, domain, and production-service resources are inputs to
 API v2 rather than resources this change provisions. If implementation later
@@ -169,61 +131,22 @@ until its bounded disposable script, target checks, secret references, and
 verification output have been reviewed. The script is removed only after the
 created state is independently verified.
 
-## Initial flow
+## Deployment validation
 
-The initial comparison flow is `POST /simulate/economy/comparison` for reviewed
-annual society-wide comparison inputs. The production request is forwarded
-unchanged. Only a newly accepted supported production job may create one
-corresponding comparison run; polls, cached results, and repeated submissions
-that resolve the same production job do not create another comparison.
-
-US state requests (a `state/*` region, in any case, or a bare two-letter code,
-which the runtime reads as a state) get no shadow comparison, even when the
-adapter supports them. The app will run every state for a nationwide report's
-congressional district view, so comparing them would start two simulations per
-state, and the comparison is being replaced, so state results are no longer compared
-with production. The entry logs
-`stage12_comparison_run_skipped` with reason `excluded_us_state_region`, and
-only for state requests the adapter would otherwise have compared. Knowing
-that needs the worker bundle, so the check runs after the v2 manifest is read:
-a state request whose manifest read fails or passes the five-second wait logs
-that failure instead, as any other request would. US
-national, congressional district and place requests, and every UK request
-the adapter supports, are still compared. The operator direct-submission
-route still accepts state regions.
-
-The Simulation Entrypoint, Modal report coordinator, and single-simulation
-functions use each environment's existing `policyengine_v2_runtime` PostgreSQL
-credential. They share one SQLAlchemy Core persistence package for the two
-temporary tables. `policyengine-api` remains the sole owner of the canonical
-SQLModel definitions and Alembic chain; the simulation repository owns no DDL
-and introduces no persistence HTTP routes.
-
-Before deploying, the simulation workflow obtains the shared runtime URL from
-Secret Manager, verifies the expected `policyengine_v2_runtime` identity and
-permissions, inspects the complete temporary schema against the declared
-SQLAlchemy mappings, and runs a rolled-back insert/read/update/delete canary. It
-also verifies required Secret Manager access and performs separate
-create/read/delete checks in the private report-artifact, simulation output and
-cache buckets. The temporary objects are deleted in the normal path and by exit
-cleanup after a failure.
-
-The current Public API omits `data` for the certified default dataset. The v2
-adapter therefore resolves an absent `data` field to the exact default dataset
-in the selected `.py` bundle. An explicit `data` value is eligible only when it
-identifies an artifact declared by that same bundle. The request model converts
-the Public API's `_telemetry` field to `telemetry`; the adapter accepts that
-correlation metadata but does not include it in either simulation input.
+Before deploying, the simulation workflow verifies required Secret Manager
+access and performs separate create/read/delete checks in the private
+report-artifact, simulation output and cache buckets. The temporary objects
+are deleted in the normal path and by exit cleanup after a failure.
 
 ## Where output files are kept
 
 | Files | Bucket, named by the GitHub environment variable | Object key | Retention |
 | --- | --- | --- | --- |
-| Every artifact of a comparison run; the planned inputs of a detailed-save call | `STAGE12_ARTIFACT_BUCKET`: `policyengine-stage12-staging-artifacts`, `policyengine-stage12-production-artifacts` | `<artifact_prefix>/...`; a comparison run's prefix is `stage-12-runs/<environment>/<YYYY>/<MM>/<evaluation_id>` | Deleted 30 days after it is written |
+| The planned inputs of a detailed-save call | `STAGE12_ARTIFACT_BUCKET`: `policyengine-stage12-staging-artifacts`, `policyengine-stage12-production-artifacts` | `<artifact_prefix>/...` | Deleted 30 days after it is written |
 | The simulation output files of a detailed-save call | `V2_SIMULATION_OUTPUT_BUCKET`: `policyengine-v2-staging-simulation-outputs`, `policyengine-v2-production-simulation-outputs` | `simulation-runs/<environment>/<country>/<simulation_run_id>/output-<SHA-256>.parquet` | Never deleted; moved to Coldline 90 days after it is written |
 
-A detailed-save call names the Public API's runs instead of evaluation records
-(see "Detailed-save calls on the run tables"). Each of its workers writes its
+A detailed-save call names API v1's runs (see "Detailed-save calls on the run
+tables"). Each of its workers writes its
 simulation output file to the simulation output bucket, keyed by its
 simulation run, and records that URI as its simulation run's `output_uri`. The
 coordinator reads the file back from there to aggregate it, and a later report
@@ -236,7 +159,7 @@ A detailed-save coordinator or worker without `V2_SIMULATION_OUTPUT_BUCKET`
 fails with a `ValueError` naming the variable before it claims anything; it
 never writes the file to the artifact bucket, which would delete it after 30
 days, and the store refuses a simulation output bucket equal to the artifact
-bucket. Comparison runs never read the variable.
+bucket.
 
 The deployment's API v2 secret-sync step copies the environment's
 `V2_SIMULATION_OUTPUT_BUCKET` GitHub variable into the
@@ -255,8 +178,7 @@ variable. The workers write both buckets with the same
 
 A report run reaches the v2 application of the .py version its request names.
 API v1 names none yet when this is written, and such a request reaches the
-application that the manifest's default version names; an API v2 comparison
-reaches that one, or the one `STAGE12_V2_WORKER_VERSION` pins. An application's
+application that the manifest's default version names. An application's
 name comes from its .py version alone, and a deployment runs `modal deploy` before its
 checks, so it replaces an application of the same .py version in place before
 any check. That gives these cases:
@@ -293,11 +215,9 @@ must treat a run whose file is gone as not reusable.
 
 ## Detailed-save calls on the run tables
 
-The detailed-save API's reports and simulations are calculated on the Public
-API's run tables alone, as the Modal worker role: no detailed-save call
-creates or claims a `stage12_evaluation_*` record. Only comparison-path calls,
-which pass an evaluation record, write those, until the comparison path is
-removed. The household functions work the same way on `household_jobs`.
+The detailed-save API's reports and simulations are calculated on API v1's run
+tables alone, as the Modal worker role. The household functions work the same
+way on `household_jobs`.
 
 **A report run.** The simulation service finds or creates by definition key,
 in one transaction, the `simulations` and `reports` rows, a `simulation_runs`
@@ -306,8 +226,7 @@ or a run of the same simulation on the same versions that it joins, which may
 have succeeded already), and the `report_runs` row naming both (pending, with
 no `modal_call_id`, or a run on the same versions that it joins). For a report
 run it created, it then starts the manifest's `report_coordinator_callable`
-(`coordinate_report`) with two arguments and no evaluation record; a joined
-report run gets no call:
+(`coordinate_report`) with two arguments; a joined report run gets no call:
 
 - the report input, a `ReportExecutionInput` whose `evaluation_id` is the report
   run's ID and whose baseline and reform `simulation_execution_id`s are their
@@ -440,21 +359,7 @@ reads is read with them as zeros. A run that succeeded before this rule, under
 a report's plan, is reused when it holds what the new report reads from it,
 and refused (`reused_simulation_output_incompatible`) otherwise. The
 precomputed US baselines are planned the same way, so a report run's
-current-law baseline finds its precomputed files. A comparison-path call (a
-shadow comparison with a production job, or the operator-only
-`POST /internal/stage12/reports`) gives its baseline the baseline's stored plan
-too whenever that plan holds what the report reads from the baseline
-(`side_read_plan`), so its current-law US national baseline finds them as
-well; it is aggregated as a report run's side is, with any response it doesn't
-store read as zeros. Its reform, and the baseline of a report reading columns
-the stored plan lacks, such as the cliff columns of `include_cliffs: true`,
-keep the report's plan. A US national baseline is split into region groups
-from its own plan, so a comparison report whose reform turns a labour-supply
-response on, and whose baseline's own policy turns none on, now splits its
-baseline into 20 segments and calculates its reform in one container. A
-current-law baseline's segments are then found in the precomputed files when
-the report's year and SPM selection are ones the precompute stores; any other
-such baseline calculates all 20 region groups.
+current-law baseline finds its precomputed files.
 
 **Shared simulation runs.** Identical requests share simulation runs, so a
 report run may name a run another report run's worker is calculating (C1 · 24,
@@ -507,10 +412,10 @@ anything: their `coordinate_report` requires an evaluation record, and their
 context model refuses `simulation_run_id`. Modal accepts the call, which fails
 at once, and the run stays pending with its call recorded until the sweep fails
 it (`modal_call_ended`), at least ten minutes after its creation. A call
-reaches such an application only while the request, the manifest's default or
-`STAGE12_V2_WORKER_VERSION` names one: during the deployment of this change,
-if it adds a newer .py version, until it moves the default to it, or while a
-request or the pinned version names an older application. The release validation calls the worker images' validation
+reaches such an application only while the request or the manifest's default
+names one: during the deployment of this change, if it adds a newer .py
+version, until it moves the default to it, or while a request names an older
+application. The release validation calls the worker images' validation
 functions and the household functions, not the coordinator or the economy
 workers, so it does not catch such a mismatch; a staging economy report run on
 each staging deployment would.
@@ -579,9 +484,8 @@ the wait counting against their simulation worker's timeout.
 ## Report output planning
 
 The Modal report coordinator resolves one immutable, strongly typed output
-plan for the complete API v2 report: the comparison-path coordinator before
-starting either child simulation, and a report run's coordinator after
-starting its workers, which plan their own outputs. The
+plan for the complete API v2 report after starting its workers, which plan
+their own outputs. The
 plan records the requested aggregate profile, whether cliff analysis was
 requested, whether either policy activates labor-supply responses, and the
 required columns for every country-model entity.
@@ -594,22 +498,19 @@ Planning never loads a dataset or executes a simulation. The former
 `variables=("*",)` internal marker is not an output expansion mechanism and is
 no longer used.
 
-The comparison-path coordinator gives the reform child the report's output
-plan, and the baseline child either the same plan or, when it holds every
-column the report reads from the baseline, the baseline's stored plan (see
-"What a simulation run stores"); a report run's coordinator gives each child
-its simulation alone, and the child plans its stored plan itself
+A report run's coordinator gives each child its simulation alone, and the
+child plans its stored plan itself
 (`resolve_simulation_output_plan`), which the coordinator also resolves for
 that side. Each child adds its plan's additional variables before calling
 `Simulation.ensure()`, then verifies that every planned entity and column is
 present before writing its Parquet artifact. The artifact descriptor records a
 digest of the plan. After both calls complete, the coordinator checks each
-artifact's plan digest against the plan its child was given, or, for a
-report run, the stored plan it resolved for that side, and validates
+artifact's plan digest against the stored plan it resolved for that side,
+and validates
 both loaded Parquet schemas against the report's plan, with any labour-supply
 response a side doesn't store read as zeros, before it runs aggregate
 calculations. Extra columns are permitted; missing planned columns
-fail the temporary API v2 report without affecting the production result.
+fail the report run.
 
 The plan distinguishes calculated variables from columns copied directly from
 the source dataset. UK geographic reports require the household columns that
@@ -622,13 +523,10 @@ otherwise validation fails before geographic aggregation begins.
 The exception is a UK national or nation-level report whose bundle routes
 constituency and local-authority regions to another dataset. Its national
 dataset may carry no area codes, so the plan copies none, and its aggregate
-leaves the constituency and local-authority breakdowns out. The production
-national run leaves them out too: both decide with
-`uk_area_breakdowns_omitted`, so their results still compare. Production
+leaves the constituency and local-authority breakdowns out. API v1's national
+run leaves them out too: both decide with `uk_area_breakdowns_omitted`. API v1
 computes those breakdowns in a separate `breakdown: "local_areas"` request on
-the routed dataset. The entry adapts no such request into an API v2 report
-(skip reason `unsupported_options`), so the shadow comparison does not cover
-the breakdown numbers.
+the routed dataset.
 
 A UK-wide or nation report on that routed dataset, the local-area dataset, is
 an ordinary detailed-save report: the simulation service names that dataset in
@@ -704,8 +602,8 @@ This resource ownership is temporary. A future boundary version must add its
 codes to the common names file, add a distinct code file, and register a typed
 detector definition. Results carry no map positions, which the app draws from
 its own layout files, and Stage 14 or later work should remove these temporary
-executor resources when the authoritative v2 report architecture supersedes
-the comparison.
+executor resources when the authoritative v2 report architecture replaces
+them.
 
 ## US segmentation and baseline cache
 
@@ -721,10 +619,8 @@ is (`should_segment_cliff_calculation`), and its cliff gap and share are taken
 from the merged rows. `segmented=true` is accepted, but it does not override
 those numerical eligibility conditions. A US national simulation run
 started on its own (role `standalone`) is segmented by the same rule. It never
-uses the precomputed baseline files, which serve only a report's
-current-law baseline planned as its simulation run stores its output (a
-report run's, or a comparison-path report's that reads no column the stored
-plan lacks), so it calculates all 20 region groups.
+uses the precomputed baseline files, which serve only a report run's
+current-law baseline, so it calculates all 20 region groups.
 
 The API v2 coordinator still persists only two logical simulation records:
 one baseline and one reform. Each eligible logical simulation call performs
@@ -742,7 +638,7 @@ logical baseline or reform simulation
         +---- write one logical simulation artifact and update one record
 ```
 
-Region-group calls do not write temporary database rows or private report
+Region-group calls do not write database rows or private report
 artifacts. They return compressed, dtype-preserving data to their logical
 simulation parent. The parent validates the result role, partition index,
 region membership, content digest, entity schemas, column dtypes, and unique
@@ -751,52 +647,38 @@ that logical simulation. The parent makes a best-effort cancellation request
 for every calculation call that it already started.
 
 The report coordinator observes baseline and reform together rather than
-blocking on one role first. On the first failure, it copies the failed
-simulation's `error_code` and safe `error_summary` to the report, records the
-unresolved peer as `failed` with `simulation_cancelled` and the summary
-"Cancelled after the baseline simulation failed." (or reform), and completes
-the report as failed without waiting for the peer calculation. An unsegmented
-peer is also cancelled through Modal. A segmented peer checks its persisted
-simulation status during bounded waits; after seeing the cancellation, it
+blocking on one role first. On the first failure, it fails the report run
+with the failed simulation run's own recorded failure, without waiting for the
+other worker. It never cancels a worker: a report run's simulation runs may be
+other report runs' too, so a started worker finishes its run, whose output
+later reports reuse. A segmented worker checks its simulation run during
+bounded waits; once the run was failed, or no longer records its call, it
 cancels all region-group calls it owns and exits. Modal does not cancel
-spawned calls recursively, so the coordinator cancels a segmented peer through
-Modal only if it could not write the cancellation record. Only a `running`
-record changes, so a simulation that already succeeded or failed keeps its
-outcome, and atomic status replacement prevents a late calculation result from
-replacing the cancellation record.
+spawned calls recursively.
 
 Both simulations share one 4,800-second wait window, the longest simulation
 worker timeout. It opens when the coordinator starts, so the coordinator's own
-setup, including loading the country model and dispatching both simulations,
-comes out of that window and not out of the time it needs afterwards. When the
-window closes, the report fails with `simulation_wait_timeout`, and each
-unfinished simulation is cancelled in the same way. The coordinator's
-6,900-second Modal timeout is that window plus up to 900 seconds for the
-production-result wait plus 1,200 seconds to aggregate, write artifacts, and
-record the outcome. The 1,200 seconds hold two artifact writes whose requests
-all stall (540 seconds each; see `worker_timeouts`) and 120 seconds of other
-work.
+setup, including loading the country model and starting both workers, comes
+out of that window and not out of the time it needs afterwards. When the
+window closes, the report run fails with `simulation_wait_timeout`, and the
+unfinished workers are left to finish their runs. The coordinator's
+4,920-second Modal timeout is that window plus 120 seconds to read and check
+both outputs, aggregate them and record the outcome (see `worker_timeouts`).
 
-If the coordinator itself fails after starting a simulation, for example while
-recording a later dispatch or attaching a started call's invocation
-identifier, it cancels every started, unfinished simulation in the same way,
-with the summary "Cancelled after the coordinator failed.". The report keeps
-the coordinator's original failure.
+If the coordinator itself fails after starting a worker, it fails the report
+run with its own failure and leaves the started workers to finish.
 
-Errors while reading or updating simulation records never replace the failure
+Errors while reading or updating a simulation run never replace the failure
 that caused them. If the coordinator cannot read or update the failed
-simulation's own record, or record a peer's cancellation, it logs that error
-with the report and simulation identifiers and the error type, but not the
-error's message. The report still records the simulation's failure, the
-failed simulation is never recorded as cancelled, and its peers are still
-cancelled with the reason "Cancelled after the baseline simulation failed."
-(or reform).
+worker's simulation run, it logs that error with the report run and
+simulation run identifiers and the error type, but not the error's message,
+and the report run still records the worker's failure.
 
 Typed input failures, including invalid policy periods and SPM selection
 errors, retain their code and bounded message through the segment, simulation,
 and report layers. Unexpected exceptions are logged with their complete stack
 trace and persisted as their redacted cause followed by the correlation ID,
-for example `OperationalError in stage12_child_state_create: ...
+for example `OperationalError in stage12_coordinator_claim: ...
 (correlation_id=...)`. Redaction is described in the executor's
 `run_execution.failure_causes` module; the cause is shortened, never the
 correlation ID, to fit the 512-character summary. The coordinator and
@@ -856,10 +738,7 @@ requires each to load its precomputed file without recalculation.
 Manifest schema version 2 records, for each country a worker application
 serves, whether it is economy-capable (it has a single-simulation worker, so
 its reports may be given to the report coordinator) and which function
-calculates its households. The Simulation Entrypoint's comparison adapter
-skips any country the manifest does not mark as economy-capable, with the
-reason `unsupported_country`, so the coordinator receives only those
-countries' reports.
+calculates its households.
 
 Readers released before a schema change reject fields they do not know, and the
 manifest is published before the Cloud Run revision that reads it is promoted.
@@ -936,7 +815,8 @@ A rollback to code released before region datasets has one window: the older
 worker is deployed before its publish job runs, and until that publish the
 region dataset copy still matches, so updated entry services keep sending
 regional provenance for state and district runs, which the older worker refuses.
-Only API v2 comparison runs fail in that window, never production responses;
+Only API v2's state and district runs fail in that window, never API v1's
+responses;
 if the older deploy's validation fails, the window lasts until a later publish.
 To avoid it, delete the `active-schema-2` and `active-with-region-datasets` keys
 from the `simulation-api-v2-version-manifest` Modal Dict before deploying the
@@ -1135,211 +1015,8 @@ validation like any other validation failure: the manifest is not published,
 and, as described under "Release and deployment constraints", the deployment
 does not promote the new Simulation Entrypoint revision.
 
-## Temporary direct runner endpoint
-
-> **Temporary API v2 interface:** The authenticated routes in this section
-> exist only for controlled direct invocation and inspection while the v2
-> computation path is non-serving. Remove them during Stage 14 when
-> authoritative v2 report submission and polling use the production
-> `simulations`, `reports`, and `report_runs` records. They are intentionally
-> excluded from the generated OpenAPI document and clients.
-
-The existing Cloud Run Simulation Entrypoint exposes these operator-only routes:
-
-- `POST /internal/stage12/reports` creates one direct API v2 report execution;
-- `GET /internal/stage12/reports/{evaluation_id}` reads its temporary parent and
-  child execution metadata.
-
-Both routes enforce the Simulation Entrypoint's existing bearer authentication
-and require the `stage12:operate` permission. Missing permissions are only
-logged until `SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS=1`; see the
-entrypoint's `DEPLOYMENT.md`.
-`POST /internal/stage12/reports` accepts new work only when
-`STAGE12_ENABLED=1`; with a missing or zero value it returns HTTP 503 without
-creating a parent record or invoking Modal. The status route remains available
-whenever the API v2 resources are configured so authorized operators can
-inspect runs that were already submitted.
-
-The direct submission does not call the existing production computation and
-does not keep a Cloud Run request open while calculations run:
-
-```text
-authenticated caller
-        |
-        | POST /internal/stage12/reports
-        v
-Cloud Run Simulation Entrypoint
-        | validate request
-        | resolve separate v2 manifest
-        | prepare parent metadata in memory
-        | request a Modal coordinator invocation
-        | wait at most five seconds for Modal's acknowledgement
-        |
-        +------> return the temporary evaluation_id
-        |
-        v
-Modal report coordinator
-        | atomically create or resolve the temporary parent row
-        | stop if another invocation already owns the same logical run
-        |
-        +------> baseline logical simulation call ------> 20 region-group calls
-        |
-        +------> reform logical simulation call --------> 20 region-group calls
-        |
-        +------> write aggregate artifact and durable state
-
-authenticated caller
-        |
-        | GET /internal/stage12/reports/{evaluation_id}
-        v
-Cloud Run Simulation Entrypoint
-        |
-        | typed SQLAlchemy Core read
-        v
-API-owned temporary PostgreSQL tables
-```
-
-The Modal report coordinator waits for the child Modal calls. Cloud Run does
-not poll a Modal `FunctionCall`; the client polls Cloud Run, and Cloud Run reads
-the durable state directly from the API-owned temporary tables through the
-shared typed persistence package.
-
-Example submission:
-
-```bash
-curl -X POST "${SIMULATION_ENTRYPOINT_URL}/internal/stage12/reports" \
-  -H "Authorization: Bearer ${SIMULATION_ENTRYPOINT_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -H "X-PolicyEngine-Request-ID: stage12-manual-example" \
-  --data '{
-    "country": "us",
-    "scope": "macro",
-    "region": "us",
-    "time_period": "2026",
-    "segmented": true,
-    "baseline": {},
-    "reform": {
-      "gov.irs.credits.ctc.amount.base[0].amount": {
-        "2026-01-01.2100-12-31": 3000
-      }
-    }
-  }'
-```
-
-Policy values may be scalars, ISO effective-date mappings, or frontend interval
-mappings in `YYYY-MM-DD.YYYY-MM-DD` form. A bare year such as `"2026"` is not
-a valid effective-period key.
-
-The `segmented` field is optional. Omitting it uses segmentation when the
-request meets the eligibility conditions above. `false` explicitly selects the
-single-container path. `true` requests segmentation but still falls back to
-the single-container path when the output requirements are not eligible.
-
-An accepted request returns `202` and `Retry-After: 1` without waiting for the
-calculations or for the coordinator's first database write:
-
-```json
-{
-  "evaluation_id": "00000000-0000-0000-0000-000000000001",
-  "status": "running",
-  "poll_url": "/internal/stage12/reports/00000000-0000-0000-0000-000000000001"
-}
-```
-
-Each POST intentionally creates a new execution. After receiving the
-`evaluation_id`, callers use the GET route for all subsequent status checks.
-An immediate first GET can return `404` with `Retry-After: 1` while the Modal
-coordinator is starting and has not created the parent row; callers must bound
-retries because the same status also represents an identifier that does not
-exist.
-While the report is pending or running, GET returns `202` and `Retry-After: 5`;
-completed, failed, incomplete, or skipped states return `200`. The response
-contains the complete temporary parent and child execution metadata, including
-private artifact references and digests, but never returns artifact contents.
-For a failed report, the parent record contains the originating safe failure;
-the failed simulation contains the same values, and a peer stopped because of
-that failure is `failed` with `simulation_cancelled`; its `error_summary`
-gives the reason.
-Cloud Run therefore requires no additional object-storage permission for this
-interface.
-
-## Automatic execution, result comparison, and rollback
-
-The deployment workflow passes the environment-specific `STAGE12_ENABLED`
-GitHub variable to Cloud Run. Set the `beta` value to `1` and deploy to enable
-staging after qualification. Set it back to `0` and deploy to stop new
-automatic and direct staging runs. Production uses the same explicit
-deployment sequence with the `prod` variable. Changing this value does not
-deploy or remove Modal workers, does not make existing run metadata
-unavailable, and does not change the existing production forwarding
-configuration.
-
-When enabled, a successful production submission causes the Simulation
-Entrypoint to derive a deterministic temporary evaluation identifier from the
-production job and selected v2 release, prepare the parent metadata in memory,
-and request an invocation of the already-deployed Modal report coordinator.
-Cloud Run performs no API v2 persistence write on this submission path. It waits
-only for Modal to acknowledge the invocation, for at most five seconds. There
-is no process-local queue. An acknowledgement failure or timeout is logged, and
-the unchanged production response is returned.
-
-The Modal report coordinator asks the API's canonical service to atomically
-create or resolve the parent record before starting child work. Repeated
-production submissions can request more than one coordinator invocation, but
-the deterministic evaluation identifier and database uniqueness constraint
-make them one logical API v2 run. A later
-coordinator that finds the run already active or complete exits without
-starting child simulations. Unsupported automatic inputs, and US state
-requests (see "Initial flow"), are logged with a bounded reason and are not
-persisted.
-
-The report coordinator starts baseline and reform as independent Modal calls,
-observes both until they succeed, and derives the API v2 aggregate. It then restores the
-production Modal function call by the retained production job identifier and
-waits up to 15 minutes for that production call to finish. It compares both
-complete aggregate result objects exactly. The private
-`reports/comparison.json` receipt contains:
-
-- the SHA-256 digest of each complete result object;
-- every differing scalar leaf, addressed by JSON Pointer;
-- presence and both values for each difference; and
-- absolute and relative deltas when both values are numeric.
-
-The receipt does not duplicate either complete result object. Its URI, digest,
-schema version, completion time, and status are written to the temporary parent
-row. Comparison retrieval, calculation, artifact, or persistence failure cannot
-change the already-successful API v2 aggregate and cannot affect the existing
-production result. The comparison is attempted once for each API v2
-execution. A failed comparison is final for that execution, and ordinary or
-repeated production submissions do not retry it. Any future operator-initiated
-comparison retry requires a separately reviewed entry point and state
-transition. Direct API v2-only runs have no production result and keep
-comparison status `not_requested`.
+## Retention
 
 The artifact bucket deletes private API v2 objects after 30 days. The
 simulation output bucket deletes nothing (see "Where output files are kept").
-This application registers no periodic cleanup function and does not delete the
-temporary PostgreSQL rows. Those rows remain restricted operational history
-until Stage 14 removes the temporary schema.
-
-Household computation, public response fields, public identifiers, and
-production persistence are outside this companion change; budget windows on
-the detailed-save path are described under "Budget windows" above.
-
-## Numerical qualification
-
-The executor provides `src.modal.utils.qualify_stage12_parity` for a controlled
-calculation. It accepts the existing combined request and the corresponding
-canonical report input. The command runs the existing combined executor with
-its private microdata export, starts the two v2 single-simulation calculations,
-compares every entity, row identity, column, dtype, and value, rebuilds the v2
-aggregate, and compares every aggregate field. Differences fail qualification
-with only a bounded code and field path; calculation values are not included in
-the diagnostic or receipt. Numerical tolerances default to zero and can be
-introduced only for explicit field paths through a reviewed JSON file.
-For an eligible US national input, the API v2 side of qualification executes
-and merges all 20 region groups separately for both baseline and reform. This
-checks the partition and merge numerically in addition to comparing the final
-entity tables and aggregate report with the existing combined executor. Inputs
-that are not eligible for segmentation continue through the single-container
-API v2 calculation.
+This application registers no periodic cleanup function.

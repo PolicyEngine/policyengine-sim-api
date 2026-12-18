@@ -6,14 +6,15 @@ import importlib
 import sys
 
 import pytest
-from child_call_support import (
-    ScriptedChildInvoker,
-    assert_cancelled,
-    coordinate_with,
-    report_with_segmentation,
-    role_simulation_id,
+from child_call_support import ScriptedChildInvoker
+from fake_report_runs import (
+    REPORT_RUN_ID,
+    FakeReportRuns,
+    economy_aggregate,
+    report_run_context,
+    report_run_input,
 )
-from fake_stores import FakeStore
+from fake_stores import FakeArtifacts
 from fixtures.fake_modal import install_fake_modal
 from policyengine_simulation_contract.simulation_worker_classes import (
     worker_class_name,
@@ -21,11 +22,13 @@ from policyengine_simulation_contract.simulation_worker_classes import (
 from policyengine_simulation_executor.run_execution import (
     coordination as coordination_module,
 )
-from policyengine_simulation_executor.run_execution.comparison import (
-    PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS,
+from policyengine_simulation_executor.worker_timeouts import (
+    REPORT_FINISHING_OWN_WORK_SECONDS,
 )
-from policyengine_simulation_executor.worker_timeouts import REPORT_FINISHING_SECONDS
-from run_execution_support import report_execution_input, shared_output_plan
+from policyengine_simulation_persistence.worker_stores import RunStatus
+from run_execution_support import coordinate_report, shared_output_plan
+
+COORDINATOR_CALL_ID = "fc-coordinator"
 
 
 class SteppedClock:
@@ -51,10 +54,27 @@ def _declared_modal_timeouts(monkeypatch):
     }
 
 
-# After the child window closes and the production-result wait ends, the
-# coordinator still has to read both simulation artifacts, aggregate, write its
-# artifacts, and record the outcome before Modal stops it.
-MINIMUM_FINISHING_SECONDS = REPORT_FINISHING_SECONDS
+def _coordinate(report_runs, invoker, *, clock, output_plan_resolver, sleep):
+    context = report_run_context()
+    return coordinate_report(
+        report_run_input().model_dump(mode="json"),
+        context.model_dump(mode="json"),
+        application_name=context.modal_application,
+        coordinator_invocation_id=COORDINATOR_CALL_ID,
+        artifacts=FakeArtifacts(),
+        invoker=invoker,
+        aggregator=economy_aggregate,
+        report_runs=report_runs,
+        output_plan_resolver=output_plan_resolver,
+        monotonic=clock.monotonic,
+        sleep=sleep,
+    )
+
+
+# After the child window closes, the coordinator still has to read both
+# simulation outputs, aggregate them and record the outcome before Modal
+# stops it.
+MINIMUM_FINISHING_SECONDS = REPORT_FINISHING_OWN_WORK_SECONDS
 
 
 def test_declared_modal_timeouts_fit_the_shared_wait_window(monkeypatch) -> None:
@@ -78,9 +98,7 @@ def test_declared_modal_timeouts_fit_the_shared_wait_window(monkeypatch) -> None
     assert all(window_seconds >= timeout for timeout in child_worker_timeouts.values())
     assert (
         declared_timeouts["coordinate_report"]
-        >= window_seconds
-        + PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS
-        + MINIMUM_FINISHING_SECONDS
+        >= window_seconds + MINIMUM_FINISHING_SECONDS
     )
 
 
@@ -99,16 +117,15 @@ def test_child_wait_window_opens_when_the_coordinator_starts(
         clock.advance(setup_seconds)
         return shared_output_plan()
 
-    store = FakeStore()
+    report_runs = FakeReportRuns()
     invoker = ScriptedChildInvoker(clock=clock)
 
     with pytest.raises(RuntimeError, match="API v2 report coordination failed"):
-        coordinate_with(
-            report_execution_input(),
-            store,
+        _coordinate(
+            report_runs,
             invoker,
+            clock=clock,
             output_plan_resolver=slow_output_planning,
-            monotonic=clock.monotonic,
             sleep=clock.advance,
         )
 
@@ -120,17 +137,14 @@ def test_child_wait_window_opens_when_the_coordinator_starts(
     assert window_closed_after == pytest.approx(window_seconds)
     assert probed_at[-1] - probed_at[0] == pytest.approx(window_seconds - setup_seconds)
     assert (
-        declared_timeouts["coordinate_report"]
-        - window_closed_after
-        - PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS
+        declared_timeouts["coordinate_report"] - window_closed_after
         >= MINIMUM_FINISHING_SECONDS
     )
-    assert store.parent.error_code == "simulation_wait_timeout"
-    for role in ("baseline", "reform"):
-        assert_cancelled(
-            store.children[role_simulation_id(role)],
-            after=f"the {window_seconds:g}-second wait window closed",
-        )
+    run = report_runs.report_runs[REPORT_RUN_ID]
+    assert run.status is RunStatus.FAILED
+    assert run.error_message.startswith("simulation_wait_timeout: ")
+    # Each worker is left to finish its run, which other reports reuse.
+    assert [call.cancel_count for call in invoker.calls.values()] == [0, 0]
 
 
 def test_exhausted_wait_window_gives_the_children_no_extra_time() -> None:
@@ -141,19 +155,19 @@ def test_exhausted_wait_window_gives_the_children_no_extra_time() -> None:
         clock.advance(window_seconds + 60.0)
         return shared_output_plan()
 
-    store = FakeStore()
+    report_runs = FakeReportRuns()
     invoker = ScriptedChildInvoker(clock=clock)
 
     with pytest.raises(RuntimeError, match="API v2 report coordination failed"):
-        coordinate_with(
-            report_with_segmentation(segmented=False),
-            store,
+        _coordinate(
+            report_runs,
             invoker,
+            clock=clock,
             output_plan_resolver=setup_that_uses_the_whole_window,
-            monotonic=clock.monotonic,
             sleep=lambda _: pytest.fail("an exhausted window must not wait"),
         )
 
     assert [len(call.probed_at) for call in invoker.calls.values()] == [1, 1]
-    assert [call.cancel_count for call in invoker.calls.values()] == [1, 1]
-    assert store.parent.error_code == "simulation_wait_timeout"
+    assert [call.cancel_count for call in invoker.calls.values()] == [0, 0]
+    run = report_runs.report_runs[REPORT_RUN_ID]
+    assert run.error_message.startswith("simulation_wait_timeout: ")
