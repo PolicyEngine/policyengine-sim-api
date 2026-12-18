@@ -22,6 +22,24 @@ Credential values belong in the cloud secret store. They must not be committed
 to the repository or stored as plain GitHub variables. The deployment workflow
 receives only the configuration needed to reference those protected resources.
 
+### Google Cloud login rule
+
+GitHub jobs sign in to Google Cloud through workload identity federation, as
+the deploy service account. Google Cloud's rule for that login accepts a job
+only when it runs from `main`, in the `beta` or `prod` environment, and is
+defined in one of these workflow files:
+
+- `.github/workflows/simulation-deploy.reusable.yml`
+- `.github/workflows/simulation-rollback.yml`
+
+The rule names the file that defines the job: for a job in a reusable
+workflow, the reusable file, not the workflow that calls it. An authorized
+operator keeps the rule in Google Cloud, outside this repository. So before
+another workflow file signs in, or one of these is renamed, the operator
+changes the rule, and the pull request changes this list. A test in
+`tests/test_simulation_rollback.py` compares the list with the workflows that
+sign in, but it can't read the rule.
+
 ## Simulation database
 
 The simulation service connects to the Postgres database that holds the
@@ -229,6 +247,24 @@ previous revision recorded before deployment and fails visibly.
 After a successful promotion and deployment, the workflow deletes the
 service's older revisions. It keeps only the promoted revision and the one it
 replaced, which `simulation-rollback.yml` can route back to.
+
+To roll back a finished release, start `simulation-rollback.yml` from `main`
+with `target` and either `deploy_run_id` or `policyengine_version`, and with
+`entrypoint_revision` to move Cloud Run traffic back too. Before it changes
+anything, the run signs in to Google Cloud and reads the service's URL and
+current revision. It stops, with Modal routing and Cloud Run traffic as they
+were, when the sign-in or the read fails, when the service has no URL, or when
+`entrypoint_revision` is given and no single revision serves all traffic. It
+then restores Modal routing, moves the traffic when `entrypoint_revision` is
+given, and checks that the stable URL serves the restored release. A step that
+fails after the routing change doesn't undo it.
+
+While the Google Cloud login fails, a finished release can't be rolled back,
+its Modal routing included: only the deployment and rollback workflows may
+write routing. A run with `resolve_pending_publication`, which undoes only an
+unfinished routing publication, doesn't sign in to Google Cloud. The
+executor's README, under "Routing publication and rollback", describes the
+three kinds of restore.
 
 The deployment workflow can also be started manually, but only a run from
 `main` can deploy staging. The `beta` environment doesn't restrict which branch
