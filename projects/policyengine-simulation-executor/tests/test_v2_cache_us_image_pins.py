@@ -22,7 +22,11 @@ baseline per state file, listed as ``state_baseline`` entries that the 3 and
 60 counts leave out. The deploying machine passes ``state_baselines: True``,
 and the step then requires one state baseline for each state file's year and
 state; the deploy-time check also loads the first year's first state
-baseline. Everything pinned before that date is unchanged.
+baseline. Everything pinned before that date was unchanged by it.
+
+On 2026-12-18 (task 4.1 · 3) the 20 region groups were divided again for a
+larger national build, so the partition digest the deploy-time check returns
+was recorded again.
 """
 
 from __future__ import annotations

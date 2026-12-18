@@ -14,7 +14,9 @@ pins hold however the lookup is implemented:
   On 2026-12-10 (task 2.1 · 4) a current-law single state on the
   state-level dataset began to get one, keyed on its state year file, as
   the v2 cache began to precompute state baselines; the group identities
-  are unchanged;
+  were unchanged. On 2026-12-18 (task 4.1 · 3) the 20 region groups were
+  divided again for a larger national build, so the identity pinned for the
+  first group was recorded again;
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.
@@ -218,7 +220,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(list(US_REGION_GROUPS[0]), year=2028))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-10b3e998a57c0266"
+        assert built.arguments["id"] == "stage12-bl1-73225230217c96db"
 
     @pytest.mark.parametrize(
         "run",

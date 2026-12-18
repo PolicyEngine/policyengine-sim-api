@@ -57,18 +57,18 @@ US_SEGMENTED_WORKER_OWN_WORK_SECONDS = 120
 # region-group calls, merges their results and writes its output file. Its
 # output file is a resumable upload; its input file, the planned request, is
 # small and sent in one request, but both writes are counted as resumable
-# uploads, a deliberate margin of 540 s: 3,600 s + 120 s + 2 x 1,080 s =
-# 5,880 s. That
-# holds the worker's own worst case when its region-group calls start at
-# once, as they do while at most 50 split US simulation calls run together,
-# from reports, direct runs and cliff calculations alike
-# (`SEGMENT_WORKER_RESOURCES`); beyond that a region-group call waits for a
-# free container, and the wait comes out of this time. In a report the
-# coordinator's child-wait window (below) opens before the worker starts, so
-# the coordinator's setup and the worker's time queued in Modal also come out
-# of it: about 61 s are left for them when the region-group calls and both
-# writes take their longest. A UK worker's longest call from 2026-10-29 to
-# 2026-11-27 took 421 s, so 3,000 s holds it and two writes.
+# uploads, a deliberate margin of 540 s:
+# 3,600 s + 120 s + 2 x 1,080 s = 5,880 s. That holds the worker's own worst
+# case when its region-group calls start at once, as they do while at most 50
+# split US simulation calls run together, from reports, direct runs and cliff
+# calculations alike (`SEGMENT_WORKER_RESOURCES`); beyond that a region-group
+# call waits for a free container, and the wait comes out of this time. In a
+# report the coordinator's child-wait window (below) opens before the worker
+# starts, so the coordinator's setup and the worker's time queued in Modal
+# also come out of it. When the region-group calls and both writes take their
+# longest, about 600 s are left for them: the 540 s margin, and about 60 s of
+# the 120 s above. A UK worker's longest call from 2026-10-29 to 2026-11-27
+# took 421 s, so 3,000 s holds it and two writes.
 US_SIMULATION_TIMEOUT_SECONDS = (
     US_SEGMENT_TIMEOUT_SECONDS
     + US_SEGMENTED_WORKER_OWN_WORK_SECONDS
