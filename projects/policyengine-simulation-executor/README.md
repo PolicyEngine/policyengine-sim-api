@@ -135,7 +135,8 @@ GitHub stops listing an attempt's artifact once the job that uploaded it
 reruns; the restore accepts such a missing plan only when the plans published
 before and after it show its change undone, and otherwise refuses rather than
 stopping short. Leave `resolve_pending_publication=false` in both
-modes. Read-only `--print-pending-plan --environment staging|main` also displays the
+modes. Both sign in to Google Cloud and read the stable Cloud Run service
+before they change routing, and change nothing if either fails. Read-only `--print-pending-plan --environment staging|main` also displays the
 durable plan without changing routing.
 
 ## v2 default version

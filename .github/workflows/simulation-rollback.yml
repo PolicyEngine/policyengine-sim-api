@@ -3,7 +3,9 @@ name: Roll back Simulation API
 # Undo a release's Modal routing, or route unpinned requests back to a
 # policyengine.py release that is already published, optionally move Cloud
 # Run entrypoint traffic back to a retained revision, then verify the stable
-# service serves the restored release.
+# service serves the restored release. Except with resolve_pending_publication,
+# which uses no Google Cloud service, the run first signs in to Google Cloud
+# and reads the stable service, and changes nothing if either fails.
 #
 # Three ways to restore routing (give exactly one):
 # - resolve_pending_publication: print and restore the unfinished publication
@@ -118,6 +120,23 @@ jobs:
           pattern: routing-*plan-${{ inputs.target }}-*
           path: ${{ runner.temp }}/routing-plans
 
+      # Before any change, so that a refused sign-in, or an account that cannot
+      # read the service, stops the rollback with routing as it was. Google
+      # Cloud's login rule names this workflow file (see DEPLOYMENT.md).
+      - uses: google-github-actions/auth@v2
+        if: ${{ !inputs.resolve_pending_publication }}
+        with:
+          workload_identity_provider: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        if: ${{ !inputs.resolve_pending_publication }}
+
+      - name: Resolve the stable service
+        if: ${{ !inputs.resolve_pending_publication }}
+        id: service
+        run: .github/scripts/rollback-stable-service-state.sh
+
       - name: Restore Modal routing
         if: ${{ !inputs.resolve_pending_publication }}
         working-directory: projects/policyengine-simulation-executor
@@ -143,20 +162,6 @@ jobs:
           MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
           MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
         run: ../../.github/scripts/rollback-read-release-identity.sh
-
-      - uses: google-github-actions/auth@v2
-        if: ${{ !inputs.resolve_pending_publication }}
-        with:
-          workload_identity_provider: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_WIF_PROVIDER }}
-          service_account: ${{ secrets.SIMULATION_ENTRYPOINT_GCP_DEPLOY_SERVICE_ACCOUNT }}
-
-      - uses: google-github-actions/setup-gcloud@v2
-        if: ${{ !inputs.resolve_pending_publication }}
-
-      - name: Resolve the stable service
-        if: ${{ !inputs.resolve_pending_publication }}
-        id: service
-        run: .github/scripts/rollback-stable-service-state.sh
 
       - name: Restore entrypoint traffic
         if: ${{ inputs.entrypoint_revision != '' }}
