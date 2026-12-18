@@ -4,8 +4,9 @@ name: Roll back Simulation API
 # policyengine.py release that is already published, optionally move Cloud
 # Run entrypoint traffic back to a retained revision, then verify the stable
 # service serves the restored release. Except with resolve_pending_publication,
-# which uses no Google Cloud service, the run first signs in to Google Cloud
-# and reads the stable service, and changes nothing if either fails.
+# which uses no Google Cloud service, the run signs in to Google Cloud and
+# reads the stable service before it changes anything, and stops if either
+# fails.
 #
 # Three ways to restore routing (give exactly one):
 # - resolve_pending_publication: print and restore the unfinished publication
@@ -120,9 +121,9 @@ jobs:
           pattern: routing-*plan-${{ inputs.target }}-*
           path: ${{ runner.temp }}/routing-plans
 
-      # Before any change, so that a refused sign-in, or an account that cannot
-      # read the service, stops the rollback with routing as it was. Google
-      # Cloud's login rule names this workflow file (see DEPLOYMENT.md).
+      # Before any change, so that a refused sign-in or a failed read of the
+      # service stops the rollback with routing as it was. Google Cloud's login
+      # rule must name this workflow file (see DEPLOYMENT.md).
       - uses: google-github-actions/auth@v2
         if: ${{ !inputs.resolve_pending_publication }}
         with:

@@ -251,14 +251,17 @@ replaced, which `simulation-rollback.yml` can route back to.
 To roll back a finished release, start `simulation-rollback.yml` from `main`
 with `target` and either `deploy_run_id` or `policyengine_version`, and with
 `entrypoint_revision` to move Cloud Run traffic back too. Before it changes
-anything, the run signs in to Google Cloud and reads the service's current
-revision and URL. If either fails, it stops, with Modal routing and Cloud Run
-traffic as they were. It then restores Modal routing, moves the traffic when
-`entrypoint_revision` is given, and checks that the stable URL serves the
-restored release. A step that fails after the routing change doesn't undo it.
+anything, the run signs in to Google Cloud and reads the service's URL and
+current revision. It stops, with Modal routing and Cloud Run traffic as they
+were, when the sign-in or the read fails, when the service has no URL, or when
+`entrypoint_revision` is given and no single revision serves all traffic. It
+then restores Modal routing, moves the traffic when `entrypoint_revision` is
+given, and checks that the stable URL serves the restored release. A step that
+fails after the routing change doesn't undo it.
 
-Such a rollback therefore can't restore Modal routing while the Google Cloud
-login fails. A run with `resolve_pending_publication`, which undoes only an
+While the Google Cloud login fails, a finished release can't be rolled back,
+its Modal routing included: only the deployment and rollback workflows may
+write routing. A run with `resolve_pending_publication`, which undoes only an
 unfinished routing publication, doesn't sign in to Google Cloud. The
 executor's README, under "Routing publication and rollback", describes the
 three kinds of restore.

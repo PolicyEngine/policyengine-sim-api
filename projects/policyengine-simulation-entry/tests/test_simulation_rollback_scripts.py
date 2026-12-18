@@ -4,9 +4,8 @@ Each step of simulation-rollback.yml that restores routing, reads the restored
 release, resolves the stable service, restores entrypoint traffic or verifies
 the result runs one of these scripts. Each test runs a script with fake uv,
 gcloud or sibling scripts (jq is real) and asserts on the exact calls,
-$GITHUB_OUTPUT and exit status, so the steps keep behaving as the inline shell
-they replaced. test_simulation_rollback.py covers how the routing restore
-reads the deployment run's kept plans.
+$GITHUB_OUTPUT and exit status. test_simulation_rollback.py covers the order of
+the steps and how the routing restore reads the deployment run's kept plans.
 """
 
 from __future__ import annotations
