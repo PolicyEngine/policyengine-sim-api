@@ -25,6 +25,7 @@ from policyengine_simulation_contract.run_contracts import (
     ReportExecutionInput,
     ReportOutputRequirements,
     SimulationExecutionInput,
+    SimulationRole,
 )
 from policyengine_simulation_observability.stages import Stage
 
@@ -55,6 +56,14 @@ UK_GEOGRAPHIC_DATASET_VARIABLES: dict[str, tuple[str, ...]] = {
 # turns none on (``labor_supply_response_columns``).
 LABOR_SUPPLY_COPIED_INPUTS: dict[str, dict[str, tuple[str, ...]]] = {
     "us": {"person": ("self_employment_income", "weekly_hours_worked")},
+}
+# The parameters that only set how people respond to a reform, by country. The
+# US model measures each response against current law, so a simulation that
+# sets nothing else has current law's figures and no response
+# (``current_law_equivalent``). The UK's are not listed: that has not been
+# checked for the UK model.
+LABOR_SUPPLY_SETTINGS_PREFIXES: dict[str, str] = {
+    "us": "gov.simulation.labor_supply_responses.",
 }
 _PY_LABOR_SUPPLY_COLUMNS: dict[str, dict[str, list[str]]] = {
     "us": US_ACTIVE_LSR_VARIABLES,
@@ -292,10 +301,14 @@ def with_zero_labor_supply_responses(
     read_plan: OutputPlan,
     stored_plan: OutputPlan,
 ) -> Mapping[str, pd.DataFrame]:
-    """Return a side's frames with the responses the report reads and it doesn't store.
+    """Return ``frames`` with the responses ``read_plan`` names and they don't hold.
 
-    Each such response column the report's plan names is added as zeros;
-    ``frames`` itself is returned when there is none to add.
+    Each such response column is added as zeros; ``frames`` itself is returned
+    when there is none to add. A report reads a side's file this way, whose
+    stored plan is ``stored_plan``. A worker that calculated current law for a
+    labour-supply-only baseline (``current_law_equivalent``) completes its
+    run's file this way: ``read_plan`` is the run's own plan, and
+    ``stored_plan`` is current law's.
     """
     if not _reads_unstored_responses(read_plan, stored_plan):
         return frames
@@ -319,7 +332,7 @@ def with_zero_labor_supply_responses(
 
 
 def _reads_unstored_responses(read_plan: OutputPlan, stored_plan: OutputPlan) -> bool:
-    """Whether the report reads labour-supply responses the side doesn't store."""
+    """Whether ``read_plan`` has labour-supply responses and ``stored_plan`` none."""
     return (
         read_plan.requirements.labor_supply_response_active
         and not stored_plan.requirements.labor_supply_response_active
@@ -394,8 +407,7 @@ def resolve_cliff_output_plan(
     labour-supply response, US budget or area columns: a policy's response
     changes its net incomes, and so its cliffs, whether or not its columns
     are stored. The requirements record whether the simulation's own policy
-    turns a response on, so ``should_segment_cliff_calculation`` splits the
-    calculation into region groups exactly when the run's own is split.
+    turns a response on.
     """
     country = simulation.geography.country
     stage_attributes = {"country": country}
@@ -474,6 +486,32 @@ def plan_simulation_input(
             "output_plan": output_plan.model_dump(mode="json"),
         }
     )
+
+
+def current_law_equivalent(
+    simulation: SimulationExecutionInput,
+    planner: Callable[[SimulationExecutionInput], OutputPlan],
+) -> PlannedSimulationExecutionInput | None:
+    """Return the current-law input with ``simulation``'s figures, or None.
+
+    A US baseline whose policy sets labour-supply parameters and nothing else
+    is current law, with no response. Its run calculates this input instead,
+    planned by ``planner`` as current law's own run is, so it reads the
+    precomputed current-law baselines. None for any other simulation, current
+    law itself included.
+    """
+    prefix = LABOR_SUPPLY_SETTINGS_PREFIXES.get(simulation.geography.country)
+    if (
+        prefix is None
+        or simulation.role is not SimulationRole.BASELINE
+        or not simulation.policy
+        or not all(name.startswith(prefix) for name in simulation.policy)
+    ):
+        return None
+    current_law = SimulationExecutionInput.model_validate(
+        {**simulation.model_dump(mode="json", exclude={"output_plan"}), "policy": {}}
+    )
+    return plan_simulation_input(current_law, planner(current_law))
 
 
 def apply_output_plan(

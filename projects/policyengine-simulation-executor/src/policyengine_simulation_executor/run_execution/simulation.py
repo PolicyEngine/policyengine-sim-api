@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -44,8 +44,10 @@ from .local_area_datasets import (
 )
 from .output_planning import (
     apply_output_plan,
+    current_law_equivalent,
     resolve_simulation_output_plan,
     validate_output_frames,
+    with_zero_labor_supply_responses,
 )
 from .partition import should_segment_simulation
 from .report_run_access import report_run_store
@@ -462,9 +464,42 @@ def _run_named_simulation_run(
         recorder=recorder,
         artifact_storage=dependencies.artifacts or artifact_store(),
         planner=dependencies.output_plan_resolver,
-        calculate=partial(_calculate, dependencies=dependencies),
+        calculate=partial(_calculate_run, dependencies=dependencies),
         output_files=dependencies.output_files or CloudStorageOutputFiles(),
         runtime=runtime,
+    )
+
+
+def _calculate_run(
+    simulation: PlannedSimulationExecutionInput,
+    dependencies: SimulationWorkerDependencies,
+    *,
+    progress: StageProgress,
+    stage_span: Callable[[Stage], AbstractContextManager[object]],
+    cancellation_requested: Callable[[], bool],
+) -> SimulationCalculation:
+    """Calculate a simulation run, from current law when it has the same figures.
+
+    A baseline that only sets labour-supply parameters is calculated as
+    current law (``current_law_equivalent``), and the responses its own plan
+    stores are added as zeros, so its file holds the same columns either way.
+    """
+    calculate = partial(
+        _calculate,
+        dependencies=dependencies,
+        progress=progress,
+        stage_span=stage_span,
+        cancellation_requested=cancellation_requested,
+    )
+    current_law = current_law_equivalent(simulation, dependencies.output_plan_resolver)
+    if current_law is None:
+        return calculate(simulation)
+    calculated = calculate(current_law)
+    return replace(
+        calculated,
+        frames=with_zero_labor_supply_responses(
+            calculated.frames, simulation.output_plan, current_law.output_plan
+        ),
     )
 
 

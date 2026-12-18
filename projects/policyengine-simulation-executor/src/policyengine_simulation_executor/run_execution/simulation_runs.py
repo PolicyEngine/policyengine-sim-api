@@ -70,7 +70,7 @@ logger = logging.getLogger(__name__)
 
 
 class PlannedCalculation(Protocol):
-    """Calculates a planned simulation; ``simulation._calculate`` implements it."""
+    """Calculates a run's simulation; ``simulation._calculate_run`` implements it."""
 
     def __call__(
         self,
