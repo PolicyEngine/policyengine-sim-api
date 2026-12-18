@@ -35,6 +35,7 @@ from policyengine_simulation_contract.run_contracts import (
 )
 from policyengine_simulation_executor.run_execution.output_planning import (
     LABOR_SUPPLY_COPIED_INPUTS,
+    current_law_equivalent,
     labor_supply_response_columns,
     plan_simulation_input,
     resolve_report_output_plan,
@@ -226,3 +227,45 @@ def test_a_us_national_simulation_of_a_cliff_report_keeps_its_region_split() -> 
     )
 
     assert should_segment_simulation(planned) is True
+
+
+@pytest.mark.parametrize(
+    ("country", "role", "other_values"),
+    [
+        (
+            "us",
+            SimulationRole.BASELINE,
+            {"gov.irs.credits.ctc.phase_out.amount": 65},
+        ),
+        (
+            "us",
+            SimulationRole.BASELINE,
+            {"gov.simulation.capital_gains_responses.elasticity": -0.6},
+        ),
+        ("us", SimulationRole.REFORM, {}),
+        ("uk", SimulationRole.BASELINE, {}),
+    ],
+    ids=["another-reform", "capital-gains-response", "reform-side", "uk"],
+)
+def test_only_a_us_baseline_of_labour_supply_settings_alone_is_current_law(
+    country, role, other_values
+) -> None:
+    simulation = _simulation(
+        country, role, policy={**LABOR_SUPPLY_POLICIES[country], **other_values}
+    )
+
+    assert (
+        current_law_equivalent(
+            simulation, lambda _: pytest.fail("planned as current law")
+        )
+        is None
+    )
+
+
+def test_a_current_law_baseline_needs_no_equivalent() -> None:
+    assert (
+        current_law_equivalent(
+            _simulation("us"), lambda _: pytest.fail("planned as current law")
+        )
+        is None
+    )

@@ -369,7 +369,14 @@ reads is read with them as zeros. A run that succeeded before this rule, under
 a report's plan, is reused when it holds what the new report reads from it,
 and refused (`reused_simulation_output_incompatible`) otherwise. The
 precomputed US baselines are planned the same way, so a report run's
-current-law baseline finds its precomputed files.
+current-law baseline finds its precomputed files. A US baseline whose policy
+sets labour-supply parameters and nothing else finds them too. The country
+model measures each response against current law, so such a baseline has
+current law's figures and no response. Its worker calculates current law, as
+planned for an empty policy (`current_law_equivalent`), and adds the response
+columns its own stored plan names, as zeros, so its file holds the same columns
+as before. A baseline that sets any other parameter, and every UK baseline, is
+calculated with its own policy.
 
 **Shared simulation runs.** Identical requests share simulation runs, so a
 report run may name a run another report run's worker is calculating (C1 · 24,
@@ -632,7 +639,9 @@ from the merged rows. `segmented=true` is accepted, but it does not override
 those eligibility conditions. A US national simulation run
 started on its own (role `standalone`) is segmented by the same rule. It never
 uses the precomputed baseline files, which serve only a report run's
-current-law baseline, so it calculates all 20 region groups.
+current-law baseline, so it calculates all 20 region groups. A US baseline that
+sets only labour-supply parameters counts as current law here ("What a
+simulation run stores", above).
 
 The API v2 coordinator still persists only two logical simulation records:
 one baseline and one reform. Each eligible logical simulation call performs
