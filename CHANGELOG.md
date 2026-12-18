@@ -10,6 +10,14 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.46.1] - 2026-12-18
+
+### Changed
+
+- Removed the rule that forbade agents to merge a pull request with `gh pr merge --admin` or GitHub's option to bypass rules. GitHub's own branch rules don't change.
+- Name API v2's worker modules, classes, functions, scripts, workflow jobs and rules after what they do, and move the workers' database stores into `policyengine-simulation-persistence`.
+
+
 ## [0.46.0] - 2026-12-18
 
 ### Removed
