@@ -20,7 +20,6 @@ from policyengine_simulation_executor.stage12_runtime.budget_window_scheduling i
 )
 from policyengine_stage12_persistence import RunStatus, YearToStart
 from stage12_fake_report_runs import (
-    ComparisonStoreNotUsed,
     FakeReportRuns,
     FakeRun,
     economy_aggregate,
@@ -95,7 +94,6 @@ def test_the_coordinator_claims_and_calculates_the_started_year(monkeypatch) -> 
         context,
         application_name=report_run_context().modal_application,
         coordinator_invocation_id=NEXT_YEAR_CALL_ID,
-        store=ComparisonStoreNotUsed(),
         artifacts=artifacts,
         invoker=RunWorkerInvoker(report_runs, artifacts),
         aggregator=economy_aggregate,

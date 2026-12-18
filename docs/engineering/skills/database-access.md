@@ -9,8 +9,9 @@ tables, or changes a database schema.
 
 - **Connections go through SQLAlchemy.** Code connects to databases only
   through SQLAlchemy engines and connections, never by importing a database
-  driver directly. Select the driver in the URL's driver name instead, as the
-  Stage 12 store does with `postgresql+psycopg`.
+  driver directly. Select the driver in the URL's driver name instead, as
+  `policyengine-simulation-persistence`'s `engine.py` does with
+  `postgresql+psycopg`.
 - **Runtime code never changes the schema.** Schema changes happen only
   through Alembic migrations, never through `create_all`, `drop_all`,
   `Table.create`, `Table.drop`, SQLAlchemy DDL statements or DDL text in
@@ -45,17 +46,14 @@ What the ORM means here:
   and its key targets describe some of the same tables, and `CatalogBase` for
   the PostgreSQL catalog tables the privilege check reads. A key to another
   base's table names that class's attribute, such as `ReportRun.id`.
-  `policyengine-stage12-persistence` has `ComparisonBase`. Constraints and
-  indexes go in `__table_args__` under API v1's names. Use SQLAlchemy's own
-  ORM, not SQLModel.
+  Constraints and indexes go in `__table_args__` under API v1's names. Use
+  SQLAlchemy's own ORM, not SQLModel.
 - **Sessions:** only a library's `engine.py` creates or holds an `Engine`, and
   no public function there returns one or a `Connection`. It hands out a
   `sessionmaker` with `expire_on_commit=False`:
   `create_simulation_session_factory` for the simulation service's connection
-  pool, `create_unpooled_session_factory` for the v2 Modal calls and
-  `create_single_connection_session_factory` for a short task that should take
-  one pooler slot, all from a database URL. `dispose_session_factory` closes a
-  factory's connections.
+  pool and `create_unpooled_session_factory` for the v2 Modal calls, both from
+  a database URL. `dispose_session_factory` closes a factory's connections.
   Everything else receives a `sessionmaker` or a `Session`, and runs a
   transaction as `with session_factory.begin() as session:`, or as `with
   bounded_session(session_factory, statement_timeout_milliseconds=...) as
@@ -82,14 +80,6 @@ What the ORM means here:
   reaches its Core table.
 - **PostgreSQL's catalog** is read through mapped classes too: `PgClass`,
   `PgNamespace` and `PgAttribute` in `catalog_tables.py`.
-- **Schema inspection**, for the deployment check that compares the live
-  schema with the models, reads the live schema through
-  `inspect_live_schema(session_factory)` in the Stage 12 library's `engine.py`,
-  which needs no Connection. An inspector on an engine takes a connection for
-  each read, so the check's factory has a one-connection pool
-  (`create_single_connection_session_factory`). It reads the models' columns
-  and keys from their mappers (`inspect(Model).columns`, `.primary_key`) and
-  `__table_args__`, none of which is reported.
 
 `projects/policyengine-simulation-entry/tests/test_orm_only.py` runs the checks
 in `orm_access_support.py` over the same files as the guard below. They look
@@ -167,8 +157,6 @@ policyengine-api's Alembic migrations own every table this repository uses,
 and this repository has no migration chain of its own
 (`sim.stage12.no-migration-chain`):
 
-- the Stage 12 comparison tables, whose live schema deployment validation
-  compares with the Stage 12 library's SQLAlchemy mappings.
 - the tables the simulation service writes (`simulations`, `reports`,
   `simulation_runs`, `report_runs`, `budget_window_runs`, `household_jobs`,
   `cliff_impacts`, `household_run_variables` and

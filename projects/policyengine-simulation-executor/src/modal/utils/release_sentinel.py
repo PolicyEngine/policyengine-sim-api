@@ -36,7 +36,10 @@ from dataclasses import dataclass, field
 from http import HTTPStatus
 from importlib import metadata
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from policyengine_observability import ObservabilityRuntime
 
 SCHEMA = "policyengine-sim-api.release-sentinel/v1"
 
@@ -158,15 +161,38 @@ def _bundle_identity() -> dict[str, Any]:
     }
 
 
+def _local_observability_runtime() -> ObservabilityRuntime:
+    """Create a runtime for the in-process runs that sends nothing anywhere."""
+    from policyengine_observability import (  # noqa: PLC0415  # loaded only for the expected command; the tests patch this function
+        DeploymentIdentity,
+        LoggingConfig,
+        ObservabilityConfig,
+        ObservabilityRuntime,
+        OTelConfig,
+        ServiceIdentity,
+    )
+
+    return ObservabilityRuntime(
+        ObservabilityConfig(
+            service=ServiceIdentity(
+                name="policyengine-release-sentinel",
+                namespace="policyengine.simulation-v2",
+                version="local",
+                role="release_sentinel",
+            ),
+            deployment=DeploymentIdentity(environment="local", platform="local"),
+            logging=LoggingConfig(destinations=()),
+            otel=OTelConfig(enabled=False),
+        )
+    )
+
+
 def _local_runner() -> Callable[[dict[str, Any]], Mapping[str, Any]]:
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # loads the policyengine runtime only for the expected command; the tests patch it
         run_simulation_impl,
     )
-    from policyengine_simulation_executor.stage12_qualification import (  # noqa: PLC0415  # loads the policyengine runtime only for the expected command; the tests patch it
-        _local_qualification_runtime,
-    )
 
-    runtime = _local_qualification_runtime()
+    runtime = _local_observability_runtime()
     return lambda payload: run_simulation_impl(payload, runtime=runtime)
 
 

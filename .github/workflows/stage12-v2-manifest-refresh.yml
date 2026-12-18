@@ -27,8 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Modal environments simulation-deploy.yml and stage12-deploy.yml
-        # publish the manifest to.
+        # The Modal environments simulation-deploy.yml publishes the manifest
+        # to.
         modal_environment: [staging, main]
     defaults:
       run:

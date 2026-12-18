@@ -157,7 +157,8 @@ def test_a_report_run_is_named_by_its_run_ids_with_no_evaluation_record() -> Non
     context = Stage12InvocationContext.model_validate(calculation.context)
     assert context.report_run == RUN_IDS
     assert context.simulation_run_id is None
-    assert context.production_function_call_id is None
+    # Workers that no longer know the field refuse it, even as null.
+    assert "production_function_call_id" not in calculation.context
     assert (context.environment, context.modal_environment, context.request_id) == (
         "staging",
         "staging",

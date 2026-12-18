@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 REFRESH_WORKFLOW = WORKFLOWS_DIRECTORY / "stage12-v2-manifest-refresh.yml"
-STAGE12_DEPLOY_WORKFLOW = WORKFLOWS_DIRECTORY / "stage12-deploy.yml"
 REFRESH_SCRIPT = "stage12-v2-manifest-refresh.sh"
 EXECUTOR_DIRECTORY = REPOSITORY_ROOT / "projects" / "policyengine-simulation-executor"
 V1_ROUTING_CLI = "src.modal.utils.update_version_registry"
@@ -59,12 +58,11 @@ def _deployed_modal_environments() -> set[str]:
             if not str(job.get("uses", "")).endswith(REUSABLE_DEPLOY_WORKFLOW.name):
                 continue
             callers.append(workflow_path.name)
-            arguments = job.get("with") or {}
-            if arguments.get("deploy_stage12_v2"):
-                environments.add(arguments["modal_environment"])
-    # The scan must find the known callers, so that a renamed reusable
+            # Every deployment publishes the v2 manifest.
+            environments.add(job["with"]["modal_environment"])
+    # The scan must find the known caller, so that a renamed reusable
     # workflow cannot make it pass by finding nothing.
-    assert {DEPLOY_WORKFLOW.name, STAGE12_DEPLOY_WORKFLOW.name} <= set(callers)
+    assert DEPLOY_WORKFLOW.name in callers
     return environments
 
 

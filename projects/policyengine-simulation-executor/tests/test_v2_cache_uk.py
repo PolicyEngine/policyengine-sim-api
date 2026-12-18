@@ -48,8 +48,6 @@ from policyengine_simulation_contract.stage12_execution import (
     DatasetPopulationInput,
     DatasetProvenance,
     GeographySelection,
-    ReportAggregate,
-    ReportExecutionInput,
     SimulationExecutionInput,
     SimulationRole,
 )
@@ -84,11 +82,7 @@ from policyengine_simulation_executor.stage12_runtime.local_area_datasets import
 )
 from policyengine_simulation_executor.stage12_runtime.output_planning import (
     plan_simulation_input,
-    resolve_report_output_plan,
     resolve_simulation_output_plan,
-)
-from policyengine_simulation_executor.stage12_runtime.report_coordination import (
-    ReportCoordination,
 )
 from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
     simulation_runtime_params,
@@ -324,36 +318,6 @@ class TestUkKeys:
         assert identity is not None
         assert identity.simulation_id == planned.simulation_id
         assert identity.store_path == planned.path
-
-    def test_a_local_area_reports_coordinator_planned_baseline_gets_the_planned_id(
-        self, uk_plan
-    ):
-        planned = _entry(_planned(uk_plan), "baseline", 2026, DENSE_FOLDER)
-        baseline = _uk_simulation(dataset=DENSE_DATASET)
-        reform = _uk_simulation(
-            dataset=DENSE_DATASET,
-            role=SimulationRole.REFORM,
-            policy={
-                "gov.hmrc.income_tax.rates.uk[0].rate": {"2026-01-01.2100-12-31": 0.21}
-            },
-        )
-        report = ReportExecutionInput(
-            evaluation_id=baseline.evaluation_id,
-            baseline=baseline,
-            reform=reform,
-            requested_aggregates=tuple(ReportAggregate),
-        )
-        # The coordinator gives the baseline its stored plan when that plan
-        # holds what the report reads (``ReportCoordination.child_output_plan``).
-        coordinator = SimpleNamespace(stored_output_plan=resolve_simulation_output_plan)
-        child_plan = ReportCoordination.child_output_plan(
-            coordinator, baseline, resolve_report_output_plan(report)
-        )
-
-        identity = _worker_identity(plan_simulation_input(baseline, child_plan))
-
-        assert identity is not None
-        assert identity.simulation_id == planned.simulation_id
 
     def test_a_group_of_nations_gets_a_fixed_id_but_no_precomputed_file(self, uk_plan):
         plan = _planned(uk_plan)

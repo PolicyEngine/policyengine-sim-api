@@ -62,7 +62,7 @@ permissions:
   contents: read
 
 concurrency:
-  # Serialize routing writes with both deployment workflows, including restores.
+  # Serialize routing writes with the deployment workflow, including restores.
   group: simulation-deploy-main
   cancel-in-progress: false
 

@@ -39,8 +39,8 @@ fetch layer below.
 
 ## Routing publication and rollback
 
-Routing writes run only through `simulation-deploy.yml`, `stage12-deploy.yml`,
-or `simulation-rollback.yml` in `PolicyEngine/policyengine-sim-api`. These
+Routing writes run only through `simulation-deploy.yml` or
+`simulation-rollback.yml` in `PolicyEngine/policyengine-sim-api`. These
 workflows share the repository-wide `simulation-deploy-main` concurrency group
 with `cancel-in-progress: false`, which serializes publication and restoration.
 The routing CLI and library check the GitHub Actions repository and caller workflow
@@ -142,8 +142,8 @@ durable plan without changing routing.
 
 Stage 12 keeps its own manifest of deployed v2 workers, in the separate
 `simulation-api-v2-version-manifest` Modal Dict, and the Simulation Entrypoint
-resolves each Stage 12 report through the manifest's `default_version` unless
-`STAGE12_V2_WORKER_VERSION` pins one. A deployment that publishes Stage 12
+resolves each Stage 12 report through the manifest's `default_version`. A
+deployment that publishes Stage 12
 changes the manifest twice (rule `sim.deploy.stage12-default-moves-after-checks`),
 with its own mechanism, separate from the v1 routing jobs above:
 
@@ -268,8 +268,7 @@ while no deployment is running:
 4. Reruns the failed jobs.
 
 Other earlier workers' entries are not restored, so a request that names one of
-them, or pins it through `STAGE12_V2_WORKER_VERSION`, fails until it is
-published again.
+them fails until it is published again.
 
 The plan is kept as the `stage12-v2-default-plan-<environment>-<attempt>`
 artifact whenever the move step ran, including a move that stopped part-way;
@@ -326,8 +325,8 @@ doesn't answer within 3,000 seconds (the classes' shortest time limit, which
 Modal also applies to a container's start), answers in another form or names a
 .py version other than the bundle's. Since each call holds its container for 300 seconds, a container
 has to start within 2,700 seconds for its call to answer in time. A `no_snapshot` answer, or fewer than six containers answering a
-class, prints a GitHub warning and doesn't fail it. Every deployment of the v2
-workers runs it, `stage12-deploy.yml`'s included. A container placed later on
+class, prints a GitHub warning and doesn't fail it. Every deployment runs it.
+A container placed later on
 another machine type still takes a snapshot of its own. The 18 calls' 300-second holds
 cost about $0.70 a deployment at Modal's list price, an estimate that leaves
 out the time each container takes to start and its idle time before Modal
@@ -596,24 +595,22 @@ For an eligible US national report, the coordinator starts baseline and reform
 as separate logical simulations. Each logical simulation starts 20 calls to
 `SimulationSegmentWorkerUS.run_single_simulation_segment_us`, then validates and concatenates their
 dtype-preserving entity tables. This produces 40 region-group calculation
-invocations per report while retaining two simulation records and two private
-simulation artifacts. `segmented=false`, US subnational requests, UK requests,
+invocations per report while keeping two simulation runs and two output
+files. `segmented=false`, US subnational requests, UK requests,
 cliff analysis, and labor-supply-response calculations use the
 single-container Stage 12 path. A simulation run's own cliff calculation (a
 worker call whose context names its cliff result) is split into the same 20
 region groups whenever the run's own calculation is: its cliff gap and share
 are weighted sums of the merged person rows.
 
-A comparison run keeps both simulation output files in the Stage 12 artifact
-bucket (`STAGE12_ARTIFACT_BUCKET`), which deletes every object 30 days after it
-is written. A detailed-save worker, whose call names its simulation run,
-writes its file to the simulation output bucket (`V2_SIMULATION_OUTPUT_BUCKET`)
-instead, under
+A worker, whose call names its simulation run, writes its file to the
+simulation output bucket (`V2_SIMULATION_OUTPUT_BUCKET`), under
 `simulation-runs/<environment>/<country>/<simulation_run_id>/output-<SHA-256>.parquet`,
 and records that URI as its simulation run's `output_uri`. That bucket deletes
 nothing; its lifecycle moves an object to Coldline after 90 days. Its planned
-input stays in the artifact bucket. See "Where output files are kept" and
-"Detailed-save calls on the run tables" in
+input goes to the Stage 12 artifact bucket (`STAGE12_ARTIFACT_BUCKET`), which
+deletes every object 30 days after it is written. See "Where output files are
+kept" and "Detailed-save calls on the run tables" in
 `docs/migration/stage-12-modal-worker-foundation.md`.
 
 After dispatching both logical simulations, the coordinator checks both Modal
@@ -621,18 +618,14 @@ calls with nonblocking result probes on every polling pass. It does not wait
 for baseline before checking reform. Both simulations share one 4,800-second
 wait window, the longest simulation worker timeout, that opens when the
 coordinator starts, so coordinator setup comes out of that window. The first
-failed simulation supplies the report's `error_code` and safe `error_summary`.
-When a simulation fails, when the window closes, or when the coordinator
-itself fails after starting a simulation, the coordinator records every
-started, unfinished simulation as `failed` with `simulation_cancelled` and a
-summary that gives the reason, then stops it. Only a `running` record changes,
-so a simulation that already succeeded or failed keeps its outcome. An
-unsegmented simulation is cancelled through Modal. A segmented simulation
-reads its cancelled record, cancels the region-group calls it owns, and exits
-without overwriting the record; it is cancelled through Modal only if that
-record could not be written. An error while reading or updating a simulation
-record is logged with its identifiers and never replaces the failure that
-caused it. Expected input failures retain their typed code and message.
+failed simulation supplies the report run's failure. When a simulation fails,
+when the window closes, or when the coordinator itself fails after starting a
+worker, the coordinator fails its report run and leaves every started worker
+to finish its simulation run, since other report runs may name that run and
+reuse its output. A segmented worker stops the region-group calls it owns once
+its simulation run was failed or no longer records its call. An error while
+reading or updating a simulation run is logged with its identifiers and never
+replaces the failure that caused it. Expected input failures retain their typed code and message.
 Unexpected exceptions are reported once, in full, and persisted as their
 redacted cause (type, stage, simulation role and redacted message) followed
 by the same correlation ID.

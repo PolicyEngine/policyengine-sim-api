@@ -13,9 +13,8 @@ from typing import TYPE_CHECKING, Protocol
 
 from policyengine_simulation_observability.stages import Stage
 
-from .coordinated_simulations import cancellation
 from .failure_recording import report_original_failure
-from .failures import Stage12ExecutionError, Stage12FailureDetail
+from .failures import Stage12ExecutionError, Stage12FailureDetail, cancellation
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -84,8 +83,7 @@ class WaitingCoordination(Protocol):
     def cancel_children(self, roles: set[str], detail: Stage12FailureDetail) -> None:
         """Handle the started, unfinished children of ``roles`` after a failure.
 
-        A comparison-path coordinator records each failed and stops it; a
-        report run's coordinator leaves each to finish, since other report
+        A report run's coordinator leaves each to finish, since other report
         runs may name its run.
         """
         ...

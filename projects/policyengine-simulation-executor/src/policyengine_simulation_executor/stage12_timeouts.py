@@ -66,9 +66,9 @@ US_SIMULATION_TIMEOUT_SECONDS = (
 UK_SIMULATION_TIMEOUT_SECONDS = 3_000
 
 # One child-wait window opens when `coordinate_report` starts. It covers
-# coordinator setup (claiming, output planning including the country model
-# load, child-state creation, retained-artifact reads and dispatch) and the
-# concurrent wait for both simulations, so setup time shortens the children's
+# coordinator setup (claiming the report run, starting the workers, output
+# planning including the country model load and reading stored outputs) and
+# the concurrent wait for both simulations, so setup time shortens the children's
 # window instead of the time left after it. The window equals the longest
 # simulation worker timeout, so the coordinator only stops waiting for a worker
 # early by its own setup time and the time the worker spent queued in Modal.
@@ -78,32 +78,20 @@ SIMULATION_WAIT_TIMEOUT_SECONDS = max(
     UK_SIMULATION_TIMEOUT_SECONDS,
 )
 
-# An automatic (shadow) report then waits up to 15 minutes for the production
-# result it compares against.
-PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS = 900
-
 # Time a coordinator keeps after its child wait to read and validate both
-# simulation artifacts, aggregate, compare and record the outcome or failure,
-# besides its waits and artifact writes. In production from 2026-11-18 to
-# 2026-11-29 the reading, validating, aggregating and recording took at most
-# 13 s; that figure leaves out the comparison, which runs in the same step as
-# the wait for the production result and is quick. The two artifact reads keep
-# the storage library's defaults (60 s per request, retries until 120 s), so
-# a read whose requests all stall can take about 180 s; this allowance holds
-# one such read, not two.
+# simulation outputs, aggregate them and record the outcome or failure. It
+# writes no file then: the result goes to the result tables. In production
+# from 2026-11-18 to 2026-11-29 the reading, validating, aggregating and
+# recording took at most 13 s. The two output reads keep the storage
+# library's defaults (60 s per request, retries until 120 s), so a read whose
+# requests all stall can take about 180 s, longer than this allowance: Modal
+# then stops the coordinator, and the stuck-run sweep
+# (``stage12_runtime.run_sweep``) fails its report run.
 REPORT_FINISHING_OWN_WORK_SECONDS = 120
 
-# Time left after both waits to do that work and write the aggregate and
-# comparison artifacts: 120 s + 2 x 540 s = 1,200 s.
-REPORT_FINISHING_SECONDS = (
-    REPORT_FINISHING_OWN_WORK_SECONDS + 2 * ARTIFACT_WRITE_SECONDS
-)
-
-# 4,800 s + 900 s + 1,200 s = 6,900 s.
+# 4,800 s + 120 s = 4,920 s.
 COORDINATOR_TIMEOUT_SECONDS = (
-    SIMULATION_WAIT_TIMEOUT_SECONDS
-    + PRODUCTION_RESULT_WAIT_TIMEOUT_SECONDS
-    + REPORT_FINISHING_SECONDS
+    SIMULATION_WAIT_TIMEOUT_SECONDS + REPORT_FINISHING_OWN_WORK_SECONDS
 )
 
 # The household functions' Modal timeout: three times the Public API's

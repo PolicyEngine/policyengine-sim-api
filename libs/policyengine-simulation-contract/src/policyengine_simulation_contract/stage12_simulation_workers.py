@@ -12,9 +12,9 @@ a memory snapshot with the country's models already loaded:
   one region group of a segmented US simulation, in its own container pool.
 
 Each method has the name the worker had as a plain Modal function. That name
-is stored data: the v2 version manifest's ``single_simulation_callable``, the
-coordinator's context and the comparison-run rows all hold it. So callers keep
-the stored name and look its class up here.
+is stored data: the v2 version manifest's ``single_simulation_callable`` and
+the coordinator's context hold it. So callers keep the stored name and look
+its class up here.
 
 Callers start the workers only through these classes. Apps deployed before the
 classes, such as older .py versions' apps, define the workers only as plain

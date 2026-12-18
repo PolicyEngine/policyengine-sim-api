@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 from io import BytesIO
 from unittest.mock import patch
-from uuid import UUID
 
 import numpy as np
 import pandas as pd
@@ -25,7 +23,6 @@ from policyengine_simulation_contract.stage12_execution import (
 )
 from policyengine_simulation_executor.stage12_artifacts import (
     Stage12ArtifactStore,
-    comparison_run_prefix,
     deserialize_calculation_provenance,
     deserialize_simulation_frames,
     deserialize_uk_local_authority_metadata,
@@ -182,17 +179,6 @@ def test_duplicate_entity_identifiers_are_rejected() -> None:
         serialize_simulation_frames(frames)
 
 
-def test_private_layout_is_environment_and_date_scoped() -> None:
-    prefix = comparison_run_prefix(
-        environment="staging",
-        created_at=datetime(2026, 9, 14, tzinfo=UTC),
-        evaluation_id=UUID("00000000-0000-0000-0000-000000000001"),
-    )
-    assert prefix == (
-        "stage-12-runs/staging/2026/09/00000000-0000-0000-0000-000000000001"
-    )
-
-
 def test_immutable_retry_accepts_identical_bytes_and_rejects_other_bytes() -> None:
     objects = InMemoryObjectStore()
     store = Stage12ArtifactStore("private-stage12", store=objects)
@@ -203,13 +189,3 @@ def test_immutable_retry_accepts_identical_bytes_and_rejects_other_bytes() -> No
 
     with pytest.raises(RuntimeError, match="other data"):
         store._write_immutable("path", b"different", content_type="application/json")
-
-
-def test_aggregate_write_rejects_an_undeclared_payload_shape() -> None:
-    store = Stage12ArtifactStore("private-stage12", store=InMemoryObjectStore())
-
-    with pytest.raises(ValueError, match="evaluation_id"):
-        store.write_aggregate(
-            prefix="stage-12-runs/staging/2026/09/comparison-run-1",
-            payload={"result": {}},
-        )

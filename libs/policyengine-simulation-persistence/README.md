@@ -12,9 +12,7 @@ the run tables and the result tables through
 `libs/policyengine-stage12-persistence`, whose stores import these models and
 connect as the Modal worker role (`policyengine_v2_modal_worker`). The v1
 `run_simulation` code (the old gateway and `src/modal/app.py` with its
-modules) imports neither library. The temporary Stage 12 comparison tables
-are not modelled here: the Stage 12 library keeps them until the comparison
-path is removed.
+modules) imports neither library.
 
 ## Sessions
 
@@ -27,15 +25,12 @@ prepare server-side statements, so the same URL works through Supabase's
 session and transaction poolers. A malformed URL raises `ValueError` without
 repeating the URL, which holds a password.
 
-`create_unpooled_session_factory` builds the sessions the v2 Modal calls and
-the comparison path use, from the same URL check: it keeps no pool, so each
-operation's session ends with its connection and a call that spends most of
-its life calculating holds no pooler slot, and it waits 10 seconds to connect.
-The Stage 12 library's `create_stage12_session_factory` returns these.
-`create_single_connection_session_factory` keeps one connection that its
-sessions and schema reads take turns on, for a short task such as the Stage 12
-deployment check. `dispose_session_factory` closes a factory's pooled
-connections.
+`create_unpooled_session_factory` builds the sessions the v2 Modal calls
+use, from the same URL check: it keeps no pool, so each operation's session
+ends with its connection and a call that spends most of its life calculating
+holds no pooler slot, and it waits 10 seconds to connect. The Stage 12
+library's `create_stage12_session_factory` returns these.
+`dispose_session_factory` closes a factory's pooled connections.
 
 `create_session_factory` turns an engine into a `sessionmaker`, for tests that
 build their own engine. Attributes keep their values after the transaction
@@ -468,9 +463,7 @@ Public API squashes or rebases the pull request instead, its head never
 reaches `master`, so move the pin to the commit that landed. The pin may
 also move to a later merged commit that alters no modelled table. Every
 run and result table sim writes is modelled here, so a change to any of them
-moves the pin with this library's models; only the temporary comparison
-path's `stage12_evaluation_*` tables, which the Stage 12 library models and
-checks before each deploy, are outside this comparison.
+moves the pin with this library's models.
 
 **Keeping it current.** A sim pull request that changes the models moves the
 pin in the same change. The `Public API schema drift` workflow runs the same

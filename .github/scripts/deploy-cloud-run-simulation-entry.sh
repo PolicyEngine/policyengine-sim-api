@@ -70,22 +70,11 @@ add_runtime_secret() {
   runtime_secrets+=("${variable_name}=${resolved_reference}")
 }
 
-# The Stage 12 comparison path's own copy of add_runtime_secret, so the
-# Stage 12 block resolves its secrets through a wrapper of its own and the
-# wrapper is removed with it. Both still call resolve_secret_reference.
-add_stage12_runtime_secret() {
-  local variable_name="$1"
-  local resolved_reference
-  resolved_reference="$(resolve_secret_reference "$2")"
-  runtime_secrets+=("${variable_name}=${resolved_reference}")
-}
-
 required_variables=(
   PROJECT_ID
   REGION
   IMAGE
   TAG
-  DEPLOY_STAGE12_V2
   APP_ENVIRONMENT
   MODAL_ENVIRONMENT
   ENTRYPOINT_SERVICE
@@ -112,8 +101,6 @@ for variable_name in "${required_variables[@]}"; do
   require_environment_variable "${variable_name}"
 done
 
-[[ "${DEPLOY_STAGE12_V2}" == "true" || "${DEPLOY_STAGE12_V2}" == "false" ]] \
-  || fail "DEPLOY_STAGE12_V2 must be true or false"
 case "${APP_ENVIRONMENT}:${MODAL_ENVIRONMENT}" in
   staging:staging | production:main) ;;
   *) fail "APP_ENVIRONMENT and MODAL_ENVIRONMENT do not describe a supported deployment" ;;
@@ -142,34 +129,15 @@ export SIMULATION_ENTRYPOINT_ENFORCE_PERMISSIONS_VALUE="${SIMULATION_ENTRYPOINT_
 
 add_runtime_secret OLD_GATEWAY_AUTH_CLIENT_SECRET \
   "${OLD_GATEWAY_AUTH_CLIENT_SECRET_SECRET_NAME}"
-# The simulation service role's URL for the database that holds the Public
-# API's tables, on every deploy whatever the Stage 12 setting.
+# The simulation service role's URL for the database that holds API v1's
+# tables.
 add_runtime_secret SIMULATION_SERVICE_DATABASE_URL \
   "${SIMULATION_SERVICE_DATABASE_URL_SECRET_NAME}"
 # The Modal token the household routes call the v2 workers' household
-# functions with, on every deploy whatever the Stage 12 setting. The Modal
-# client reads it from MODAL_TOKEN_ID and MODAL_TOKEN_SECRET, so the Stage 12
-# comparison path, in the same process, uses this mount too.
+# functions with. The Modal client reads it from MODAL_TOKEN_ID and
+# MODAL_TOKEN_SECRET.
 add_runtime_secret MODAL_TOKEN_ID "${MODAL_TOKEN_ID_SECRET_NAME}"
 add_runtime_secret MODAL_TOKEN_SECRET "${MODAL_TOKEN_SECRET_SECRET_NAME}"
-
-if [[ "${DEPLOY_STAGE12_V2}" == "true" ]]; then
-  stage12_variables=(
-    STAGE12_ENABLED_VALUE
-    STAGE12_ARTIFACT_BUCKET_VALUE
-    STAGE12_DATABASE_URL_SECRET_NAME
-  )
-  for variable_name in "${stage12_variables[@]}"; do
-    require_environment_variable "${variable_name}"
-  done
-  [[ "${STAGE12_ENABLED_VALUE}" == "0" || "${STAGE12_ENABLED_VALUE}" == "1" ]] \
-    || fail "STAGE12_ENABLED_VALUE must be 0 or 1"
-  [[ "${STAGE12_ARTIFACT_BUCKET_VALUE}" =~ ^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$ ]] \
-    || fail "STAGE12_ARTIFACT_BUCKET_VALUE is invalid"
-  validate_secret_reference "${STAGE12_DATABASE_URL_SECRET_NAME}"
-
-  add_stage12_runtime_secret STAGE12_DATABASE_URL "${STAGE12_DATABASE_URL_SECRET_NAME}"
-fi
 
 runtime_environment_file="${RUNNER_TEMP}/simulation-entry-runtime-environment.yaml"
 trap 'rm -f "${runtime_environment_file}"' EXIT
@@ -194,16 +162,8 @@ jq -n '
     OTEL_TRACES_SAMPLER_ARG: "1.0",
     POLICYENGINE_OTEL_GOOGLE_AUDIENCE: env.POLICYENGINE_OTEL_GOOGLE_AUDIENCE,
     SIMULATION_V2_MODAL_ENVIRONMENT: env.MODAL_ENVIRONMENT,
-    SIMULATION_V2_MANIFEST_NAME: "simulation-api-v2-version-manifest",
-    STAGE12_ENABLED: (
-      if env.DEPLOY_STAGE12_V2 == "true" then env.STAGE12_ENABLED_VALUE else "0" end
-    )
+    SIMULATION_V2_MANIFEST_NAME: "simulation-api-v2-version-manifest"
   }
-  + if env.DEPLOY_STAGE12_V2 == "true" then {
-      STAGE12_V2_MANIFEST_NAME: "simulation-api-v2-version-manifest",
-      STAGE12_V2_MANIFEST_ENVIRONMENT: env.MODAL_ENVIRONMENT,
-      STAGE12_ARTIFACT_BUCKET: env.STAGE12_ARTIFACT_BUCKET_VALUE
-    } else {} end
 ' > "${runtime_environment_file}"
 
 runtime_secrets_csv="$(IFS=,; printf '%s' "${runtime_secrets[*]}")"
