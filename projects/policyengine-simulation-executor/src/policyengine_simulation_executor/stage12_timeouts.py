@@ -37,8 +37,8 @@ ARTIFACT_WRITE_SECONDS = UPLOAD_RETRY_DEADLINE_SECONDS + UPLOAD_REQUEST_TIMEOUT_
 # A larger file, a resumable upload, takes twice that, since its opening
 # request and its file request each get the deadline: 2 x 540 s = 1,080 s.
 # US workers write one: unsegmented US workers for US local areas, and the
-# segmented US workers for US national runs, whose files are over 8 MiB (about
-# 11 MB) with the national build of about 100,000 households.
+# segmented US workers for US national runs, whose output files are over
+# 8 MiB (about 11 MB) with the national build of about 100,000 households.
 RESUMABLE_ARTIFACT_WRITE_SECONDS = 2 * ARTIFACT_WRITE_SECONDS
 
 # Modal timeout of one region-group call of a segmented US simulation.
@@ -46,14 +46,19 @@ US_SEGMENT_TIMEOUT_SECONDS = 3_600
 
 # Time a segmented US worker keeps for its own work: loading, dispatching its
 # region-group calls and merging their results. In production from 2026-11-18
-# to 2026-11-29 it took at most 59 s, outside the region-group wait and the
-# two write spans (which also hold the output file's serialization).
+# to 2026-11-29, on the national build of 57,240 households, it took at most
+# 59 s, outside the region-group wait and the two write spans (which also hold
+# the output file's serialization). Merging grows with the households, so
+# measure it again on the larger build.
 US_SEGMENTED_WORKER_OWN_WORK_SECONDS = 120
 
 # Modal timeouts of the simulation workers that the report coordinator starts.
 # A segmented US worker (US national) writes its input file, starts 20
-# region-group calls, merges their results and writes its output file, both
-# files as resumable uploads: 3,600 s + 120 s + 2 x 1,080 s = 5,880 s. That
+# region-group calls, merges their results and writes its output file. Its
+# output file is a resumable upload; its input file, the planned request, is
+# small and sent in one request, but both writes are counted as resumable
+# uploads, a deliberate margin of 540 s: 3,600 s + 120 s + 2 x 1,080 s =
+# 5,880 s. That
 # holds the worker's own worst case when its region-group calls start at
 # once, as they do while at most 50 split US simulation calls run together,
 # from reports, direct runs and cliff calculations alike

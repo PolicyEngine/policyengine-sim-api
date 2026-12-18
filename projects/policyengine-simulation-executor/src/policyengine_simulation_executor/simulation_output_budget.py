@@ -157,12 +157,13 @@ def build_budgetary_impact(
     accounts: ``gov_tax``, which counts employer National Insurance, and the
     government's spending (``UK_SPENDING_TERMS``). Other countries total the
     household variables ``budget_total_variables`` names. A column a
-    simulation's output lacks is calculated by policyengine's
-    ``ChangeAggregate``, never taken as zero. ``budgetary_impact`` is the tax
-    revenue change minus the benefit spending change. State income tax is only
-    modelled for the US; elsewhere its impact is 0.0. A household count
-    outside the country's plausible range raises
-    ``ImplausibleEntityCountError``.
+    simulation's output lacks is never taken as zero: it goes to
+    policyengine's ``ChangeAggregate``, as for every other figure, which
+    raises its error for a variable the run didn't output.
+    ``budgetary_impact`` is the tax revenue change minus the benefit spending
+    change. State income tax is only modelled for the US; elsewhere its
+    impact is 0.0. A household count outside the country's plausible range
+    raises ``ImplausibleEntityCountError``.
     """
     tax_variable, benefit_variable = budget_total_variables(country)
     if country.lower() == "us":

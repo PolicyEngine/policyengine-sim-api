@@ -22,6 +22,7 @@ from policyengine_simulation_contract.stage12_execution import (
     SimulationRole,
     Stage12OutputPlan,
 )
+from policyengine_simulation_executor.simulation_output_budget import US_TAX_TERMS
 from policyengine_simulation_executor.stage12_runtime.output_planning import (
     apply_output_plan,
     resolve_cliff_output_plan,
@@ -143,6 +144,17 @@ def test_us_plan_adds_budget_variables_to_the_country_defaults() -> None:
     assert {"federal_benefit_cost", "state_benefit_cost"}.issubset(
         _additional_variables(plan, "person")
     )
+
+
+def test_us_plans_hold_every_term_of_the_tax_figure() -> None:
+    report = _report()
+
+    for plan in (
+        resolve_report_output_plan(report),
+        resolve_simulation_output_plan(report.baseline),
+    ):
+        for entity, variable in US_TAX_TERMS:
+            assert variable in _variables(plan, entity)
 
 
 def _route_uk_area_regions(monkeypatch, *, routed: bool) -> None:

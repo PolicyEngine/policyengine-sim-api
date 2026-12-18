@@ -155,6 +155,44 @@ def test_us_tax_revenue_impact_counts_federal_employer_payroll_tax():
     assert budget.state_tax_revenue_impact == 0.0
 
 
+def test_us_employer_payroll_tax_is_summed_with_the_peoples_own_weights():
+    # Two people in the first household and one in the second, each weighted
+    # differently from their household.
+    def simulation(household_tax, employer_social_security_tax):
+        household = weighted_entity_frame(
+            {
+                "household_weight": [1.0, 2.0],
+                "household_net_income": [100.0, 200.0],
+                "household_tax": household_tax,
+                "household_benefits": [0.0, 0.0],
+                "household_state_income_tax": [0.0, 0.0],
+            }
+        )
+        person = weighted_entity_frame(
+            {
+                "person_weight": [3.0, 5.0, 7.0],
+                "employer_social_security_tax": employer_social_security_tax,
+                "employer_medicare_tax": [0.0, 0.0, 0.0],
+                "employer_federal_unemployment_tax": [0.0, 0.0, 0.0],
+            },
+            entity="person",
+        )
+        return SimpleNamespace(
+            output_dataset=SimpleNamespace(
+                data=SimpleNamespace(household=household, person=person)
+            )
+        )
+
+    budget = build_budgetary_impact(
+        "us",
+        simulation([20.0, 40.0], [10.0, 10.0, 10.0]),
+        simulation([21.0, 42.0], [11.0, 12.0, 14.0]),
+    )
+
+    # Households: 1 x 1 + 2 x 2. People: 3 x 1 + 5 x 2 + 7 x 4.
+    assert budget.tax_revenue_impact == pytest.approx(5.0 + 41.0)
+
+
 def test_uk_tax_revenue_impact_is_unchanged_by_the_us_terms():
     # The UK model has no such variables; a frame that held changing ones
     # would still not move the UK's figure, which reads gov_tax alone.

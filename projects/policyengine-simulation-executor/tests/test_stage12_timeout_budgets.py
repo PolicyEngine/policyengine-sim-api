@@ -6,9 +6,9 @@ so a write whose requests all stall while sending takes up to the sum of the
 two (issue #1145). The workers and the coordinator write two such files after
 waits that can last their whole length, so each Modal timeout must hold those
 waits, the function's own work and two longest writes. A file over 8 MiB, such
-as a US nationwide worker's, is sent as a resumable upload, whose opening
-request and file request each get the deadline, so its longest write is twice
-as long.
+as a US nationwide worker's output file, is sent as a resumable upload, whose
+opening request and file request each get the deadline, so its longest write
+is twice as long.
 
 The own-work figures were measured in production from 2026-11-18 to
 2026-11-29 (Cloud Trace, 100 segmented US workers and 61 coordinators).
@@ -60,8 +60,9 @@ def test_a_segmented_us_worker_has_room_for_its_calls_and_two_longest_writes(
     timeouts = _function_timeouts(monkeypatch)
 
     # With the national build of about 100,000 households a US nationwide
-    # output file is about 11 MB, over the 8 MiB a single request sends, so
-    # both its writes are resumable uploads.
+    # output file is about 11 MB, over the 8 MiB a single request sends, so it
+    # is a resumable upload. Its input file is small, but both writes are
+    # counted as resumable uploads, for margin.
     assert timeouts["run_single_simulation_us"] >= (
         timeouts["run_single_simulation_segment_us"]
         + LONGEST_SEGMENTED_US_WORKER_OWN_WORK_SECONDS

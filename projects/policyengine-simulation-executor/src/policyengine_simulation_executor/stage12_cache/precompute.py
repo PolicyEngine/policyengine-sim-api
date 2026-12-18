@@ -292,10 +292,10 @@ def _baseline_line(entry: BaselinePlanEntry, result: BaselineBuildResult) -> str
     that build names it, counted from 1 (``group 1 of 20``), followed by its
     ``segment_index``; a state by its code; a whole dataset by its level.
     """
-    if result.segment_index is not None:
+    if entry.segment_index is not None:
         where = (
-            f"group {result.segment_index + 1} of {len(US_REGION_GROUPS)} "
-            f"segment_index={result.segment_index}"
+            f"group {entry.segment_index + 1} of {len(US_REGION_GROUPS)} "
+            f"segment_index={entry.segment_index}"
         )
     elif entry.state_code is not None:
         where = f"state {entry.state_code}"
