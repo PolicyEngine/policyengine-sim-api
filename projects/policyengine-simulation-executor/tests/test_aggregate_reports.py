@@ -217,6 +217,200 @@ def test_aggregate_stand_ins_keep_bounded_policy_end_dates(monkeypatch) -> None:
         assert value.end_date == datetime.strptime(stop, "%Y-%m-%d"), role
 
 
+def _us_report(*, region: str) -> ReportExecutionInput:
+    """Return a US report on ``region`` whose two sides are both current law."""
+    report = report_execution_input()
+    geography = report.baseline.geography.model_copy(update={"region": region})
+    return report.model_copy(
+        update={
+            "baseline": report.baseline.model_copy(update={"geography": geography}),
+            "reform": report.reform.model_copy(
+                update={"geography": geography, "policy": {}}
+            ),
+        }
+    )
+
+
+def _reported_income_tenths(
+    monkeypatch,
+    *,
+    report: ReportExecutionInput,
+    households: dict[SimulationRole, pd.DataFrame],
+) -> dict[SimulationRole, list[int]]:
+    """Return each side's ``household_income_decile`` as the report builder reads it."""
+    from policyengine_simulation_executor import simulation_output_builder
+
+    _install_release_bundle(monkeypatch)
+    group_entities = {
+        "us": ("marital_unit", "family", "spm_unit", "tax_unit"),
+        "uk": ("benunit",),
+    }[report.baseline.geography.country]
+    other_entities = {
+        entity: pd.DataFrame({f"{entity}_id": [1]})
+        for entity in ("person", *group_entities)
+    }
+    observed = {}
+
+    class CapturingBuilder:
+        def __init__(self, **values):
+            observed.update(values)
+
+        def serialize(self):
+            return {}
+
+    monkeypatch.setattr(
+        simulation_output_builder, "SimulationOutputBuilder", CapturingBuilder
+    )
+    artifacts = FakeArtifacts()
+    retained = {
+        role: RetainedSimulationOutput(
+            {**other_entities, "household": households[role]},
+            artifacts.add_simulation(side),
+        )
+        for role, side in (
+            (SimulationRole.BASELINE, report.baseline),
+            (SimulationRole.REFORM, report.reform),
+        )
+    }
+
+    build_aggregate_report(
+        report=report,
+        baseline=retained[SimulationRole.BASELINE],
+        reform=retained[SimulationRole.REFORM],
+    )
+
+    return {
+        role: observed[role.value]
+        .output_dataset.data.household["household_income_decile"]
+        .tolist()
+        for role in households
+    }
+
+
+def _two_part_households(
+    incomes: list[float], *, tenths_within_parts: list[int]
+) -> pd.DataFrame:
+    """Return seven households joined from two parts, the first four from one.
+
+    Weighted by household weight and size they stand for 8, 10, 15, 10, 4, 20
+    and 33 people, 100 in all.
+    """
+    return pd.DataFrame(
+        {
+            "household_id": [1, 2, 3, 4, 5, 6, 7],
+            "household_weight": [4.0, 10.0, 5.0, 10.0, 4.0, 10.0, 11.0],
+            "household_count_people": [2, 1, 3, 1, 1, 2, 3],
+            "household_net_income": incomes,
+            "household_income_decile": tenths_within_parts,
+        }
+    )
+
+
+def test_a_whole_us_report_ranks_income_tenths_over_the_country(monkeypatch) -> None:
+    # Each part's household with a negative income is in no tenth (-1), and its
+    # highest income is in the part's own tenth of 10.
+    stored = {
+        SimulationRole.BASELINE: [-1, 5, 8, 10, 1, 5, 10],
+        SimulationRole.REFORM: [-1, 10, 6, 8, 1, 5, 10],
+    }
+    households = {
+        SimulationRole.BASELINE: _two_part_households(
+            [-500.0, 10_000.0, 20_000.0, 30_000.0, 15_000.0, 40_000.0, 50_000.0],
+            tenths_within_parts=stored[SimulationRole.BASELINE],
+        ),
+        # The reform moves the second household from $10,000 to $45,000.
+        SimulationRole.REFORM: _two_part_households(
+            [-500.0, 45_000.0, 20_000.0, 30_000.0, 15_000.0, 40_000.0, 50_000.0],
+            tenths_within_parts=stored[SimulationRole.REFORM],
+        ),
+    }
+
+    whole_us = _reported_income_tenths(
+        monkeypatch, report=_us_report(region="us"), households=households
+    )
+    one_state = _reported_income_tenths(
+        monkeypatch, report=_us_report(region="state/ca"), households=households
+    )
+
+    # The people in households with the same or a lower income, of 100, put a
+    # household in its tenth. In the baseline these are 8, 18, 37, 47, 22, 67
+    # and 100 people, and in the reform 8, 67, 27, 37, 12, 57 and 100.
+    assert whole_us == {
+        SimulationRole.BASELINE: [-1, 2, 4, 5, 3, 7, 10],
+        SimulationRole.REFORM: [-1, 7, 3, 4, 2, 6, 10],
+    }
+    assert one_state == stored
+    # The stored tables are another report's too.
+    for role, tenths in stored.items():
+        assert households[role]["household_income_decile"].tolist() == tenths
+
+
+def test_the_ranking_matches_the_country_models_income_tenths(monkeypatch) -> None:
+    """A whole-US report puts households in the installed US model's tenths."""
+    from policyengine_us import Simulation
+
+    year = report_execution_input().baseline.year
+    sizes = [1, 4, 2, 3, 1, 5, 2, 1, 3, 2, 4, 1]
+    weights = [900.0, 1_250.5, 310.0, 75.25, 2_000.0, 640.0] * 2
+    # Two households share an income, one has none and one has a negative one.
+    incomes = [52_000.0, 31_500.5, -2_400.0, 0.0, 18_250.0, 97_000.0]
+    incomes += [31_500.5, 210_000.0, 64_300.0, 12_000.0, 45_750.25, 8_100.0]
+    members = {
+        f"household_{household}": [
+            f"person_{household}_{person}" for person in range(size)
+        ]
+        for household, size in enumerate(sizes)
+    }
+    units = {name: {"members": people} for name, people in members.items()}
+    model = Simulation(
+        situation={
+            "people": {
+                person: {"age": {year: 40}}
+                for people in members.values()
+                for person in people
+            },
+            "families": units,
+            "tax_units": units,
+            "spm_units": units,
+            "households": {
+                name: {
+                    **units[name],
+                    "household_weight": {year: weight},
+                    "household_net_income": {year: income},
+                }
+                for name, weight, income in zip(units, weights, incomes, strict=True)
+            },
+        }
+    )
+    columns = ("household_weight", "household_count_people", "household_net_income")
+    household = pd.DataFrame(
+        {
+            "household_id": range(len(sizes)),
+            **{column: model.calculate(column, year) for column in columns},
+            # No household's own tenth, so every one has to be ranked.
+            "household_income_decile": 0,
+        }
+    )
+    assert household["household_net_income"].tolist() == incomes
+    assert household["household_count_people"].tolist() == sizes
+    model_tenths = model.calculate("household_income_decile", year).tolist()
+    assert -1 in model_tenths
+
+    reported = _reported_income_tenths(
+        monkeypatch,
+        report=_us_report(region="us"),
+        households={
+            SimulationRole.BASELINE: household,
+            SimulationRole.REFORM: household,
+        },
+    )
+
+    assert reported == {
+        SimulationRole.BASELINE: model_tenths,
+        SimulationRole.REFORM: model_tenths,
+    }
+
+
 def _uk_report() -> ReportExecutionInput:
     uk_bundle = bundle_provenance().model_copy(
         update={
@@ -244,6 +438,28 @@ def _uk_report() -> ReportExecutionInput:
             }
         )
     return ReportExecutionInput.model_validate(report_payload)
+
+
+def test_a_uk_wide_report_keeps_its_stored_income_tenths(monkeypatch) -> None:
+    # A UK simulation isn't split, so the UK model has ranked every household.
+    household = _two_part_households(
+        [-500.0, 10_000.0, 20_000.0, 30_000.0, 15_000.0, 40_000.0, 50_000.0],
+        tenths_within_parts=[-1, 5, 8, 10, 1, 5, 10],
+    )
+
+    reported = _reported_income_tenths(
+        monkeypatch,
+        report=_uk_report(),
+        households={
+            SimulationRole.BASELINE: household,
+            SimulationRole.REFORM: household,
+        },
+    )
+
+    assert reported == {
+        SimulationRole.BASELINE: [-1, 5, 8, 10, 1, 5, 10],
+        SimulationRole.REFORM: [-1, 5, 8, 10, 1, 5, 10],
+    }
 
 
 def test_uk_aggregate_without_spm_provenance_is_accepted(monkeypatch) -> None:

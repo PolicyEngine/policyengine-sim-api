@@ -277,7 +277,7 @@ def test_a_cliff_plan_records_a_labour_supply_response_without_its_columns() -> 
     plan = resolve_cliff_output_plan(simulation)
 
     # The response changes the policy's net incomes, and so its cliffs; its
-    # own columns aren't needed. The flag keeps the run's own split rule.
+    # own columns aren't needed.
     assert plan.requirements.labor_supply_response_active is True
     assert "income_elasticity_lsr" not in _additional_variables(plan, "person")
 

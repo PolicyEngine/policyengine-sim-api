@@ -35,6 +35,7 @@ from policyengine_simulation_contract.run_contracts import (
 )
 from policyengine_simulation_executor.run_execution.output_planning import (
     LABOR_SUPPLY_COPIED_INPUTS,
+    current_law_equivalent,
     labor_supply_response_columns,
     plan_simulation_input,
     resolve_report_output_plan,
@@ -226,3 +227,69 @@ def test_a_us_national_simulation_of_a_cliff_report_keeps_its_region_split() -> 
     )
 
     assert should_segment_simulation(planned) is True
+
+
+@pytest.mark.parametrize(
+    ("country", "role", "policy"),
+    [
+        (
+            "us",
+            SimulationRole.BASELINE,
+            {
+                **LABOR_SUPPLY_POLICIES["us"],
+                "gov.irs.credits.ctc.phase_out.amount": 65,
+            },
+        ),
+        (
+            "us",
+            SimulationRole.BASELINE,
+            {
+                **LABOR_SUPPLY_POLICIES["us"],
+                "gov.simulation.capital_gains_responses.elasticity": -0.6,
+            },
+        ),
+        ("us", SimulationRole.REFORM, LABOR_SUPPLY_POLICIES["us"]),
+        ("us", SimulationRole.STANDALONE, LABOR_SUPPLY_POLICIES["us"]),
+        # .py accepts this spelling for the UK too.
+        (
+            "uk",
+            SimulationRole.BASELINE,
+            {"gov.simulation.labor_supply_responses.income_elasticity": 0.1},
+        ),
+        ("us", SimulationRole.BASELINE, {}),
+    ],
+    ids=[
+        "another-reform",
+        "capital-gains-response",
+        "reform-side",
+        "started-on-its-own",
+        "uk",
+        "current-law-itself",
+    ],
+)
+def test_only_a_us_baseline_of_labour_supply_settings_alone_is_current_law(
+    country, role, policy
+) -> None:
+    assert (
+        current_law_equivalent(
+            _simulation(country, role, policy=policy),
+            lambda _: pytest.fail("planned as current law"),
+        )
+        is None
+    )
+
+
+def test_the_current_law_equivalent_changes_only_the_policy() -> None:
+    simulation = _simulation(
+        "us",
+        policy=LABOR_SUPPLY_POLICIES["us"],
+        options={"spm": {"geography_kind": "national"}},
+    )
+
+    current_law = current_law_equivalent(simulation, resolve_simulation_output_plan)
+
+    assert current_law is not None
+    assert current_law.model_dump(exclude={"output_plan"}) == {
+        **simulation.model_dump(),
+        "policy": {},
+    }

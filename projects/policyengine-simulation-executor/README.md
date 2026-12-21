@@ -603,10 +603,13 @@ as separate logical simulations. Each logical simulation starts 20 calls to
 `SimulationSegmentWorkerUS.run_single_simulation_segment_us`, then validates and concatenates their
 dtype-preserving entity tables. This produces 40 region-group calculation
 invocations per report while keeping two simulation runs and two output
-files. `segmented=false`, US subnational requests, UK requests,
-cliff analysis, and labor-supply-response calculations use the
-single-container API v2 path. A simulation run's own cliff calculation (a
-worker call whose context names its cliff result) is split into the same 20
+files. `segmented=false`, US subnational requests, UK requests, and cliff
+analysis use the single-container API v2 path. A calculation with a
+labor-supply response is split like any other, because each person's response
+depends only on their own household. A US baseline that sets only labor-supply
+parameters is calculated as current law, with zero responses, so it reads the
+precomputed baselines where they exist. A simulation run's own cliff calculation
+(a worker call whose context names its cliff result) is split into the same 20
 region groups whenever the run's own calculation is: its cliff gap and share
 are weighted sums of the merged person rows.
 
