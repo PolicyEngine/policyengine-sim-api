@@ -226,6 +226,20 @@ def test_a_uk_part_refuses_a_household_whose_constituency_is_in_no_part() -> Non
         _require_uk_part_data(_uk_simulation(CONSTITUENCY_PART), household)
 
 
+def test_the_check_reads_the_parts_the_table_lists_when_it_runs(monkeypatch) -> None:
+    # A constituency is in a part once the parts table names it, as a
+    # local-area partition task 4.3 · 1a may add would; the check reads the
+    # table each time it runs, as the split does.
+    from policyengine_simulation_executor.prebuilt_cache import partition
+
+    monkeypatch.setitem(
+        partition.UK_REGION_GROUPS, "local_area", (("constituency/E99999999",),)
+    )
+    household = _households(constituency_code_oa=["E14001063", "E99999999"])
+
+    _require_uk_part_data(_uk_simulation(CONSTITUENCY_PART), household)
+
+
 def test_a_part_whose_plan_already_stores_a_part_column_is_checked() -> None:
     # Were total_wealth one of the UK plan's own columns, a part's plan would
     # hold it as the plan does, and the part is still checked.

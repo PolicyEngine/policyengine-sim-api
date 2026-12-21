@@ -260,7 +260,8 @@ def test_the_v2_snapshot_hook_configures_no_observability(monkeypatch) -> None:
     for method_name in WORKER_METHOD_NAMES:
         _worker_class(v2_app, method_name)().load_country_models()
 
-    assert preloads == ["ran", "ran", "ran"]
+    # One preload for each worker class's hook.
+    assert preloads == ["ran"] * len(WORKER_METHOD_NAMES)
 
 
 def test_each_restored_v2_container_draws_its_own_random_numbers(monkeypatch) -> None:
