@@ -15,6 +15,7 @@ from policyengine_simulation_contract.run_contracts import (
 from pydantic import PrivateAttr
 
 from policyengine_simulation_executor.prebuilt_cache.cache_levels import (
+    DATASET_KEYED_LEVELS,
     WHOLE_DATASET_LEVELS,
     cache_baseline_levels,
 )
@@ -64,13 +65,15 @@ def qualifying_cache_identity(
     which enters the identity. Then:
 
     * for a country whose cache covers whole-dataset levels (the UK's
-      ``national`` and ``local_area``), a run at one of them is keyed on the
-      year file of the dataset it reads, its region code or its group's
-      codes, and its scope's key: none for the UK-wide run, on the default
-      or the dense local-area dataset, whose baselines the cache
-      precomputes; a group of nations' strategy key, which gets a fixed ID
-      but no precomputed file. Nations, one-nation local-area runs and other
-      runs get no scope from their handler, so no identity;
+      ``national`` and ``local_area``), a run at one of them or at its part
+      level (``region_group``) is keyed on the year file of the dataset it
+      reads, its region code or its group's codes, and its scope's key: none
+      for the UK-wide run, on the default or the dense local-area dataset,
+      whose baselines the cache precomputes; a group's strategy key for a
+      part of a UK-wide run, on either dataset, whose baselines the cache
+      precomputes too, or a group of nations, which gets a fixed ID but no
+      precomputed file. Nations, one-nation local-area runs and other runs
+      get no scope from their handler, so no identity;
     * otherwise a run with a region group needs a group that lists only
       states, at the group level, and a scope key; it is keyed on the
       default dataset's year file;
@@ -137,10 +140,11 @@ def _whole_dataset_identity(
     run: RunScope,
     spm: Mapping[str, Any] | None,
 ) -> BaselineCacheIdentity | None:
-    """Return the identity of a run at a whole-dataset level, or None.
+    """Return the identity of a run at a whole-dataset level or a part, or None.
 
-    The run's level must be ``national`` or ``local_area`` and one the cache
-    precomputes baselines for, and its handler must give it a scope. The
+    The run's level must be ``national``, ``local_area`` or ``region_group``
+    (``DATASET_KEYED_LEVELS``) and one the cache precomputes baselines for,
+    and its handler must give it a scope. The
     identity is keyed on the year file of the dataset the run reads
     (``run.dataset``), so the default and the dense dataset's UK-wide
     baselines get different IDs. A lookup that fails, the year file's
@@ -156,7 +160,7 @@ def _whole_dataset_identity(
         level = prebuilt.level_of(run)
         if (
             level is None
-            or level not in WHOLE_DATASET_LEVELS
+            or level not in DATASET_KEYED_LEVELS
             or level not in cache_baseline_levels(run.country)
         ):
             return None

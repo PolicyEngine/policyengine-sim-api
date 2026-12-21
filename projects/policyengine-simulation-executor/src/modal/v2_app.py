@@ -87,6 +87,7 @@ from src.modal.v2_snapshot_warm_up import warm_up_first_calculation
 from src.modal.v2_worker_resources import (
     HOUSEHOLD_WORKER_RESOURCES,
     SEGMENT_WORKER_RESOURCES,
+    UK_SEGMENT_WORKER_RESOURCES,
     UK_SIMULATION_WORKER_RESOURCES,
     US_SIMULATION_WORKER_RESOURCES,
 )
@@ -204,6 +205,11 @@ _SEGMENT_WORKER_OPTIONS: dict[str, Any] = {
     "image": us_worker_image,
     "secrets": worker_secrets,
 }
+_UK_SEGMENT_WORKER_OPTIONS: dict[str, Any] = {
+    **UK_SEGMENT_WORKER_RESOURCES,
+    "image": uk_worker_image,
+    "secrets": worker_secrets,
+}
 _US_SIMULATION_WORKER_OPTIONS: dict[str, Any] = {
     **US_SIMULATION_WORKER_RESOURCES,
     "image": us_worker_image,
@@ -217,19 +223,21 @@ _UK_SIMULATION_WORKER_OPTIONS: dict[str, Any] = {
 
 
 @stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
-def _run_single_simulation_segment_us(
+def _run_single_simulation_segment(
+    country: str,
     payload: dict,
     *,
     observability_context: dict | None = None,
     simulation_run_id: str | None = None,
 ) -> dict:
-    """Calculate one US region-group segment and return its artifact descriptor.
+    """Calculate one region-group segment of a ``country`` simulation; return it.
 
+    It logs under ``policyengine-v2-economy-<country>-segment-worker``.
     ``simulation_run_id`` names the detailed-save simulation run the segment
     calculates part of, for its telemetry only.
     """
     runtime = init_process_observability(
-        service_name="policyengine-v2-economy-us-segment-worker",
+        service_name=f"policyengine-v2-economy-{country}-segment-worker",
         service_role="v2_economy_segment_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
@@ -352,8 +360,25 @@ def _run_single_simulation_uk(
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
         service_version=RESOLVED_BUNDLE.bundle.policyengine_version,
     )
+
+    # Read inside ``try``, so the runtime is shut down whatever happens.
+    simulation_run_id = None
+
+    def segmented_calculator(
+        simulation: PlannedSimulationExecutionInput,
+        cancellation_requested: Callable[[], bool],
+    ) -> SimulationCalculation:
+        return run_execution.run_segmented_simulation(
+            simulation,
+            app_name=APP_NAME,
+            runtime=runtime,
+            cancellation_requested=cancellation_requested,
+            simulation_run_id=simulation_run_id,
+        )
+
     try:
         modal_call_id = modal.current_function_call_id()
+        simulation_run_id = run_execution.simulation_run_named_by(context)
         propagated = normalize_observability_context(observability_context)
         with runtime.operation(
             V2_SIMULATION_STAGES.name(Stage.V2_SIMULATION_EXECUTION),
@@ -373,7 +398,8 @@ def _run_single_simulation_uk(
                 context,
                 required_country="uk",
                 dependencies=run_execution.SimulationWorkerDependencies(
-                    runtime=runtime
+                    segmented_calculator=segmented_calculator,
+                    runtime=runtime,
                 ),
                 modal_call_id=modal_call_id,
             )
@@ -464,8 +490,36 @@ class SimulationSegmentWorkerUS(_V2CountryModelsLoadedBeforeSnapshot):
         observability_context: dict | None = None,
         simulation_run_id: str | None = None,
     ) -> dict:
-        """Calculate one segment (see ``_run_single_simulation_segment_us``)."""
-        return _run_single_simulation_segment_us(
+        """Calculate one segment (see ``_run_single_simulation_segment``)."""
+        return _run_single_simulation_segment(
+            "us",
+            payload,
+            observability_context=observability_context,
+            simulation_run_id=simulation_run_id,
+        )
+
+
+@app.cls(**_UK_SEGMENT_WORKER_OPTIONS, enable_memory_snapshot=True)
+class SimulationSegmentWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
+    """Calculates the parts of UK-wide simulations calculated in parts.
+
+    The UK counterpart of ``SimulationSegmentWorkerUS``: its own container
+    pool, on the UK worker image, with the UK models in its snapshot.
+    """
+
+    snapshot_countries = ("uk",)
+
+    @modal.method()
+    def run_single_simulation_segment_uk(
+        self,
+        payload: dict,
+        *,
+        observability_context: dict | None = None,
+        simulation_run_id: str | None = None,
+    ) -> dict:
+        """Calculate one part (see ``_run_single_simulation_segment``)."""
+        return _run_single_simulation_segment(
+            "uk",
             payload,
             observability_context=observability_context,
             simulation_run_id=simulation_run_id,
@@ -494,7 +548,11 @@ class SimulationWorkerUS(_V2CountryModelsLoadedBeforeSnapshot):
 
 @app.cls(**_UK_SIMULATION_WORKER_OPTIONS, enable_memory_snapshot=True)
 class SimulationWorkerUK(_V2CountryModelsLoadedBeforeSnapshot):
-    """Calculates UK simulations, cliff calculations included."""
+    """Calculates UK simulations, cliff calculations included.
+
+    A UK-wide simulation the split rule accepts is calculated in parts on
+    ``SimulationSegmentWorkerUK`` (``run_execution.run_segmented_simulation``).
+    """
 
     snapshot_countries = ("uk",)
 

@@ -10,6 +10,8 @@ a memory snapshot with the country's models already loaded:
   service for standalone simulation runs and cliff calculations.
 - ``SimulationSegmentWorkerUS.run_single_simulation_segment_us`` calculates
   one region group of a segmented US simulation, in its own container pool.
+- ``SimulationSegmentWorkerUK.run_single_simulation_segment_uk`` calculates
+  one part of a UK-wide simulation calculated in parts, in its own pool.
 
 Each method has the name the worker had as a plain Modal function. That name
 is stored data: the v2 version manifest's ``single_simulation_callable`` and
@@ -27,12 +29,15 @@ from types import MappingProxyType
 
 SEGMENT_WORKER_CLASS = "SimulationSegmentWorkerUS"
 SEGMENT_WORKER_METHOD = "run_single_simulation_segment_us"
+UK_SEGMENT_WORKER_CLASS = "SimulationSegmentWorkerUK"
+UK_SEGMENT_WORKER_METHOD = "run_single_simulation_segment_uk"
 
 _WORKER_CLASS_BY_METHOD = MappingProxyType(
     {
         "run_single_simulation_us": "SimulationWorkerUS",
         "run_single_simulation_uk": "SimulationWorkerUK",
         SEGMENT_WORKER_METHOD: SEGMENT_WORKER_CLASS,
+        UK_SEGMENT_WORKER_METHOD: UK_SEGMENT_WORKER_CLASS,
     }
 )
 

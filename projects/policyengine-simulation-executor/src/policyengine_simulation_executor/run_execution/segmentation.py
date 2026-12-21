@@ -14,7 +14,7 @@ from policyengine_simulation_executor.run_files import (
     serialize_simulation_frames,
 )
 
-from .output_planning import validate_output_frames
+from .output_planning import segment_part_output_plan, validate_output_frames
 from .partition import NATIONAL_PARTITION_GROUP_COUNT, segment_region_groups
 from .segment_contracts import SegmentInput, SegmentResult
 from .simulation import SimulationCalculation, calculate_simulation_frames
@@ -56,13 +56,24 @@ def build_segment_inputs(
 
 
 def _scoped_simulation(segment: SegmentInput) -> PlannedSimulationExecutionInput:
+    """Return the segment's simulation: its region group, and the part output plan.
+
+    The part plan (``segment_part_output_plan``) adds the columns the report
+    reads to recalculate the country's population-wide columns after the
+    merge; the precompute plans each part's current-law result with it too.
+    """
     options = {
         key: value
         for key, value in segment.simulation.options.items()
         if key != "segmented"
     }
     options["region_group"] = list(segment.region_codes)
-    return segment.simulation.model_copy(update={"options": options})
+    return segment.simulation.model_copy(
+        update={
+            "options": options,
+            "output_plan": segment_part_output_plan(segment.simulation.output_plan),
+        }
+    )
 
 
 def calculate_segment(

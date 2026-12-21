@@ -59,6 +59,8 @@ class DatasetLevel(StrEnum):
     DISTRICT = "district"
     NATION = "nation"
     LOCAL_AREA = "local_area"
+    # A part of a UK-wide run: a group of regions, on either UK dataset.
+    REGION_GROUP = "region_group"
 
 
 def prebuilt_folder(country: str, dataset: str, subset_code: str | None = None) -> str:

@@ -10,6 +10,7 @@ from typing import Any
 
 from policyengine_simulation_executor.worker_timeouts import (
     HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
+    UK_SEGMENT_TIMEOUT_SECONDS,
     UK_SIMULATION_TIMEOUT_SECONDS,
     US_SEGMENT_TIMEOUT_SECONDS,
     US_SIMULATION_TIMEOUT_SECONDS,
@@ -29,6 +30,17 @@ SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
     # reports, direct runs and cliff calculations alike: the segments of 25
     # US national reports when nothing else is split. A segment queued
     # behind this limit counts against its simulation worker's timeout.
+    "max_containers": 1000,
+}
+# A part of a UK-wide simulation calculated in parts, in its own container
+# pool: one core and the US segment's container limit. The memory request is
+# the US segment's until task 4.3 · 1's measurement of the largest UK part
+# replaces it.
+UK_SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
+    "cpu": 1.0,
+    "memory": 12288,
+    "timeout": UK_SEGMENT_TIMEOUT_SECONDS,
+    "retries": 0,
     "max_containers": 1000,
 }
 US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {

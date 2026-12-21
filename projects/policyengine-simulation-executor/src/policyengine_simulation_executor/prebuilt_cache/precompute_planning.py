@@ -35,6 +35,7 @@ from policyengine_simulation_executor.run_execution.local_area_datasets import (
 from policyengine_simulation_executor.run_execution.output_planning import (
     plan_simulation_input,
     resolve_simulation_output_plan,
+    segment_part_output_plan,
 )
 from policyengine_simulation_executor.run_execution.partition import US_REGION_GROUPS
 from policyengine_simulation_executor.run_execution.worker_inputs import (
@@ -298,11 +299,23 @@ def scoped_planned_simulation(
     *,
     reform: bool = False,
     country: CountryId = "us",
+    dataset_name: str | None = None,
 ) -> PlannedSimulationExecutionInput:
-    """Return the year's planned baseline, or reform, scoped to one region group."""
-    baseline, reform_input = _planned_pair(year, country)
+    """Return the year's planned baseline, or reform, scoped to one region group.
+
+    It is one part of the country's run as its part worker calculates it, so
+    it has the part output plan (``segment_part_output_plan``). The run is on
+    the default dataset, or on ``dataset_name``, as for a UK-wide run on the
+    dense local-area dataset.
+    """
+    baseline, reform_input = _planned_pair(year, country, dataset_name=dataset_name)
     selected = reform_input if reform else baseline
-    return selected.model_copy(update={"options": {"region_group": list(group)}})
+    return selected.model_copy(
+        update={
+            "options": {"region_group": list(group)},
+            "output_plan": segment_part_output_plan(selected.output_plan),
+        }
+    )
 
 
 def state_planned_simulation(
@@ -338,28 +351,42 @@ def planned_region_simulation(
     return reform_input if reform else baseline
 
 
-def planned_simulation(
+def planned_simulation(  # noqa: PLR0913  # the year, level and regions, then keyword-only choices
     year: int,
     level: DatasetLevel | str,
     region_codes: tuple[str, ...],
     *,
     reform: bool = False,
     country: CountryId = "us",
+    dataset_name: str | None = None,
 ) -> PlannedSimulationExecutionInput:
     """Return the planned baseline, or reform, of a group, state or whole dataset.
 
     A ``state_group`` level scopes the country to ``region_codes``; a
-    ``state`` level plans its one region. A ``national`` or ``local_area``
+    ``region_group`` level (a part of a UK-wide run) does too, on
+    ``dataset_name``, the dataset of the part's year file, which it requires.
+    A ``state`` level plans its one region. A ``national`` or ``local_area``
     level plans the whole country, as a UK-wide report sends it, on the
     dataset of the level's year file: the default dataset, or the dense
     dataset a local-area report names. Raises ``RuntimeError`` for a level
     the v2 cache has no key for, and ``ValueError`` for a state level given
-    other than one region, or a whole-dataset level given other than the
-    country.
+    other than one region, a whole-dataset level given other than the
+    country, or a part given no dataset.
     """
     if DatasetLevel(level) is DatasetLevel.STATE_GROUP:
         return scoped_planned_simulation(
             year, region_codes, reform=reform, country=country
+        )
+    if DatasetLevel(level) is DatasetLevel.REGION_GROUP:
+        if dataset_name is None:
+            msg = f"A {level} baseline names the dataset of its year file"
+            raise ValueError(msg)
+        return scoped_planned_simulation(
+            year,
+            region_codes,
+            reform=reform,
+            country=country,
+            dataset_name=dataset_name,
         )
     if DatasetLevel(level) is DatasetLevel.STATE:
         if len(region_codes) != 1:
@@ -385,12 +412,14 @@ def baseline_identity(
     *,
     country: CountryId = "us",
     level: DatasetLevel | str = DatasetLevel.STATE_GROUP,
+    dataset_name: str | None = None,
 ) -> tuple[PlannedSimulationExecutionInput, BaselineCacheIdentity]:
     """Return a planned baseline and the identity its worker reads it under.
 
     ``region_codes`` are a region group's codes, a state's one region code
     with ``level`` ``state``, or the country's code with a whole-dataset
-    level. The region and dataset are resolved, and the identity given, by
+    level; a part's (``region_group``) are its group's, on ``dataset_name``.
+    The region and dataset are resolved, and the identity given, by
     the rules the worker applies to the same request (``run_dataset_selection``
     and ``qualifying_cache_identity``), so the precompute writes each
     baseline under the name the worker looks it up by. Raises
@@ -398,7 +427,9 @@ def baseline_identity(
     """
     from policyengine_simulation_executor.spm import normalize_runtime_spm
 
-    simulation = planned_simulation(year, level, region_codes, country=country)
+    simulation = planned_simulation(
+        year, level, region_codes, country=country, dataset_name=dataset_name
+    )
     params = simulation_runtime_params(simulation)
     country_module = _country_module(country)
     region = resolve_region(
@@ -538,7 +569,8 @@ def _baseline_entries(
 
     Each level's baselines follow in its handler's order: for the US the
     region groups, then the states; for the UK the UK-wide run on the
-    national year file, then on the local-area one. A state's baseline is
+    national year file, then on the local-area one, then the parts of a
+    UK-wide run on each of those year files. A state's baseline is
     keyed on, and sits beside, its state year file, so the cache must build
     state year files to plan one; a whole-dataset baseline likewise sits
     beside its dataset's year file.
@@ -554,6 +586,8 @@ def _baseline_entries(
             entries.extend(
                 _whole_dataset_baseline_entries(prebuilt, level, year, store, country)
             )
+        elif level is DatasetLevel.REGION_GROUP:
+            entries.extend(_part_baseline_entries(prebuilt, year, store, country))
         else:
             msg = (
                 f"The {prebuilt.country} cache has no v2 cache key for {level} "
@@ -586,6 +620,65 @@ def _group_baseline_entries(
                 path=identity.store_path,
                 filename=identity.filename,
                 folder=target.year_file.folder,
+                simulation_id=identity.simulation_id,
+                output_plan_sha256=compute_output_plan_sha256(simulation.output_plan),
+                exists=store.exists(identity.store_path),
+            )
+        )
+    return entries
+
+
+def _part_baseline_entries(
+    prebuilt: CountryPrebuilt,
+    year: int,
+    store: PrebuiltCacheStore,
+    country: CountryId,
+) -> list[BaselinePlanEntry]:
+    """Plan each part's current-law result for ``year``, beside its year file.
+
+    The parts of a UK-wide run on each dataset it is split on, in the part
+    level handler's order; each part's ``segment_index`` is its place among
+    its own dataset's parts. Raises ``RuntimeError`` when the cache builds no
+    year file of the part's dataset, or a part's identity names another year
+    file than its target's.
+    """
+    entries = []
+    next_index_by_folder: dict[str, int] = {}
+    for target in prebuilt.handlers[DatasetLevel.REGION_GROUP].baseline_targets(year):
+        year_file = target.year_file
+        if year_file.level not in cache_year_file_levels(prebuilt.country):
+            msg = (
+                f"The {prebuilt.country} cache's part results need its "
+                f"{year_file.level} year files, which it does not build"
+            )
+            raise RuntimeError(msg)
+        group = tuple(target.request["region_group"])
+        simulation, identity = baseline_identity(
+            year,
+            group,
+            country=country,
+            level=DatasetLevel.REGION_GROUP,
+            dataset_name=year_file.dataset,
+        )
+        if identity.dataset != whole_year_file_identity(year_file):
+            msg = (
+                f"The planned {prebuilt.country} {year} part result for "
+                f"{list(group)} is not keyed on its year file in {year_file.folder}"
+            )
+            raise RuntimeError(msg)
+        segment_index = next_index_by_folder.get(year_file.folder, 0)
+        next_index_by_folder[year_file.folder] = segment_index + 1
+        entries.append(
+            BaselinePlanEntry(
+                country=prebuilt.country,
+                year=year,
+                level=DatasetLevel.REGION_GROUP.value,
+                segment_index=segment_index,
+                region_codes=group,
+                digest=identity.digest,
+                path=identity.store_path,
+                filename=identity.filename,
+                folder=year_file.folder,
                 simulation_id=identity.simulation_id,
                 output_plan_sha256=compute_output_plan_sha256(simulation.output_plan),
                 exists=store.exists(identity.store_path),
@@ -706,7 +799,8 @@ def plan_artifacts_impl(bucket: str, country: str = "us") -> PrecomputePlan:
     handlers of the levels the cache covers (``cache_levels``). The plan also
     records whether a passing determinism check exists for these baselines.
     The partition digest is the US region groups' for a cache with group
-    baselines, and an empty list's otherwise.
+    baselines, the UK's parts' (each split dataset's in turn) for one with
+    part results, and an empty list's otherwise.
     """
     prebuilt = country_prebuilt(country)
     required_baseline_levels(country)
@@ -730,15 +824,28 @@ def plan_artifacts_impl(bucket: str, country: str = "us") -> PrecomputePlan:
         baselines=tuple(baselines),
         state_datasets=tuple(state_datasets),
         bundle=_bundle_identity(bundle_country(country)),
-        partition_sha256=canonical_digest(
-            {
-                "groups": [list(group) for group in US_REGION_GROUPS]
-                if DatasetLevel.STATE_GROUP in cache_baseline_levels(country)
-                else []
-            }
-        ),
+        partition_sha256=canonical_digest({"groups": _planned_groups(prebuilt)}),
         determinism_verified=store.exists(determinism_record_path(baselines, country)),
     )
+
+
+def _planned_groups(prebuilt: CountryPrebuilt) -> list[list[str]]:
+    """Return the region groups whose current-law results the cache precomputes.
+
+    The US region groups, or the UK's parts on each dataset they split, read
+    from the first year's targets; none for a cache without either level.
+    """
+    baseline_levels = cache_baseline_levels(prebuilt.country)
+    if DatasetLevel.STATE_GROUP in baseline_levels:
+        return [list(group) for group in US_REGION_GROUPS]
+    if DatasetLevel.REGION_GROUP in baseline_levels:
+        return [
+            list(target.request["region_group"])
+            for target in prebuilt.handlers[DatasetLevel.REGION_GROUP].baseline_targets(
+                prebuilt.years[0]
+            )
+        ]
+    return []
 
 
 def expected_cache_contents(country: str) -> dict[str, Any]:

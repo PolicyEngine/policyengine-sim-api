@@ -39,3 +39,29 @@ US_REGION_GROUPS: tuple[tuple[str, ...], ...] = (
     ("state/ne", "state/nj"),
     ("state/ma", "state/ok"),
 )
+
+# The parts of a UK-wide run, by the kind of dataset it is calculated on:
+# ``default`` (the UK-wide dataset, whose parts name the UK's 12 regions as
+# ``region/<NAME>`` codes) or ``local_area`` (the dataset the release routes
+# UK area regions to, whose parts are groups of ``constituency/<code>``
+# codes). Task 4.3 · 1 measures which datasets to split and into which parts;
+# a dataset kind without an entry is never split, and no part result of it is
+# precomputed (``levels_uk``).
+UK_REGION_GROUPS: dict[str, tuple[tuple[str, ...], ...]] = {}
+
+# Parameter prefixes whose reforms keep a UK-wide run whole: policyengine-uk
+# 3.0.1 totals these over every household simulated (the employer National
+# Insurance incidence and the budget contributions under
+# ``gov.contrib.policyengine``, and the spending scaled by
+# ``policyengine_uk/reforms/policyengine/adjust_budgets.py``), so a part
+# would get another total than the whole run. Searched for sums, medians,
+# quantiles, ranks and cumulative sums over every household in the whole
+# package; the only other such columns are the income and wealth tenths and
+# relative poverty, which a report calculates again after the merge.
+UK_UNSPLIT_POLICY_PREFIXES: tuple[str, ...] = (
+    "gov.contrib.policyengine.budget",
+    "gov.contrib.policyengine.employer_ni",
+    "gov.dfe.education_spending",
+    "gov.dft.spending",
+    "gov.dhsc.spending",
+)
