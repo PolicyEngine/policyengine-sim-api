@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import modal
 from policyengine_simulation_contract.simulation_worker_classes import (
-    SEGMENT_WORKER_METHOD,
+    SEGMENT_WORKER_METHOD_BY_COUNTRY,
 )
 from policyengine_simulation_observability.stages import (
     V2_SIMULATION_STAGES,
@@ -20,7 +20,7 @@ from policyengine_simulation_executor.simulation_runtime import _country_module
 
 from .failure_recording import FailureSite, report_failure
 from .failures import RunCancelledError, RunExecutionError
-from .partition import segment_region_groups_for_model
+from .partition import segment_dataset_kind, segment_region_groups_for_model
 from .segmentation import build_segment_inputs, merge_segment_results
 from .worker_lookup import deployed_worker
 
@@ -67,8 +67,17 @@ class SegmentRunnerSeams:
     poll_interval_max_seconds: float = POLL_INTERVAL_MAX_SECONDS
 
 
+def _segment_worker_method(country: str) -> str:
+    """Return the method that calculates one part of a ``country`` simulation."""
+    method_name = SEGMENT_WORKER_METHOD_BY_COUNTRY.get(country)
+    if method_name is None:
+        msg = f"API v2 has no segment worker for {country!r} simulations"
+        raise ValueError(msg)
+    return method_name
+
+
 class SegmentRunner:
-    """Start, collect, and merge the 20 parts of one logical simulation."""
+    """Start, collect, and merge the parts of one logical simulation."""
 
     def __init__(  # noqa: PLR0913  # the simulation, then keyword-only app, runtime, cancellation, run and seams
         self,
@@ -80,11 +89,13 @@ class SegmentRunner:
         simulation_run_id: UUID | None = None,
         seams: SegmentRunnerSeams | None = None,
     ) -> None:
-        """Take the segment worker's method from its Modal class in ``app_name``.
+        """Take the simulation's country's segment worker method from ``app_name``.
 
-        Its containers restore from a memory snapshot with the US models
-        loaded (``deployed_worker``). Modal looks the class up when ``run``
-        spawns the first segment, so an app without it fails there.
+        The method is the country's entry in
+        ``SEGMENT_WORKER_METHOD_BY_COUNTRY``, a method of its Modal class,
+        whose containers restore from a memory snapshot with the country's
+        models loaded (``deployed_worker``). Modal looks the class up when
+        ``run`` spawns the first segment, so an app without it fails there.
 
         ``cancellation_requested`` is checked between polls. Each segment's
         call is passed ``simulation_run_id``, the detailed-save simulation run
@@ -104,7 +115,9 @@ class SegmentRunner:
             else None
         )
         self.child_function = deployed_worker(
-            seams.modal_module, app_name, SEGMENT_WORKER_METHOD
+            seams.modal_module,
+            app_name,
+            _segment_worker_method(simulation.geography.country),
         )
 
     def _groups(self) -> list[list[str]]:
@@ -114,6 +127,7 @@ class SegmentRunner:
         return segment_region_groups_for_model(
             country,
             _country_module(country).model,
+            segment_dataset_kind(self.simulation),
         )
 
     def run(self) -> SimulationCalculation:

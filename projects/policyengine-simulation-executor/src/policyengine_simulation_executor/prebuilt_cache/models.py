@@ -6,6 +6,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .partition import MAX_SEGMENT_COUNT
+
 # The plan's baseline levels: the 20 groups of states a segmented nationwide
 # US run splits into, single states on their state year files, and the UK-wide
 # run on the default (national) and on the dense local-area dataset's year file.
@@ -90,7 +92,7 @@ class BaselinePlanEntry(StrictCacheModel):
     level: Literal["state_group", "state", "national", "local_area"] = (
         GROUP_BASELINE_LEVEL
     )
-    segment_index: Annotated[int, Field(ge=0, lt=20)] | None = None
+    segment_index: Annotated[int, Field(ge=0, lt=MAX_SEGMENT_COUNT)] | None = None
     region_codes: Annotated[tuple[str, ...], Field(min_length=1)]
     state_code: str | None = None
     digest: str

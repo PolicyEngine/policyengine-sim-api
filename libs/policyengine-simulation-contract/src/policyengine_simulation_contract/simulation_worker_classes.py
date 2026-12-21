@@ -28,6 +28,10 @@ from types import MappingProxyType
 SEGMENT_WORKER_CLASS = "SimulationSegmentWorkerUS"
 SEGMENT_WORKER_METHOD = "run_single_simulation_segment_us"
 
+# The method that calculates one part of a split simulation, by the
+# simulation's country.
+SEGMENT_WORKER_METHOD_BY_COUNTRY = MappingProxyType({"us": SEGMENT_WORKER_METHOD})
+
 _WORKER_CLASS_BY_METHOD = MappingProxyType(
     {
         "run_single_simulation_us": "SimulationWorkerUS",
