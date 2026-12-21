@@ -242,6 +242,36 @@ def test_eligibility_matches_the_supported_national_shape() -> None:
     )
 
 
+def test_a_country_without_parts_is_refused_before_its_dataset_is_read(
+    monkeypatch,
+) -> None:
+    # A UK simulation's dataset kind reads the installed bundle; with no UK
+    # parts, building its parts refuses it without reading the bundle.
+    from policyengine_simulation_executor.run_execution import local_area_datasets
+
+    bundle_reads: list[str] = []
+
+    def record_bundle_read() -> bool:
+        bundle_reads.append("uk_area_regions_routed")
+        return False
+
+    monkeypatch.setattr(
+        local_area_datasets, "uk_area_regions_routed", record_bundle_read
+    )
+    simulation = planned_simulation(SimulationRole.BASELINE)
+    uk_simulation = simulation.model_copy(
+        update={
+            "geography": simulation.geography.model_copy(
+                update={"country": "uk", "region": "uk"}
+            )
+        }
+    )
+
+    with pytest.raises(ValueError, match="no national partition"):
+        build_segment_inputs(uk_simulation)
+    assert bundle_reads == []
+
+
 def test_builds_twenty_single_policy_segment_inputs() -> None:
     simulation = planned_simulation(SimulationRole.REFORM)
 
