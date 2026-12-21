@@ -141,7 +141,7 @@ def test_a_uk_part_refuses_data_with_a_household_whose_total_is_zero() -> None:
 def test_a_uk_region_part_refuses_a_household_in_no_region() -> None:
     household = _households(region=["NORTH_EAST", "UNKNOWN"])
 
-    with pytest.raises(ValueError, match=r"1 household .* 'UNKNOWN'"):
+    with pytest.raises(ValueError, match=r"1 household .*\('UNKNOWN'\)"):
         _require_uk_part_data(_uk_simulation(REGION_PART), household)
 
 

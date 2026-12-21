@@ -369,7 +369,7 @@ def detect_uk_local_authority_metadata(
     """
     if country != "uk":
         return None
-    household_frame = _uk_household_frame(dataset)
+    household_frame = uk_household_frame(dataset)
     if "la_code_oa" not in household_frame:
         if uk_area_codes_required(region_code):
             raise ValueError(_MISSING_AREA_CODES)
@@ -417,7 +417,7 @@ def detect_uk_area_dataset_metadata(
     run before it simulates anything on a dataset its area outputs cannot
     read.
     """
-    household_frame = _uk_household_frame(dataset)
+    household_frame = uk_household_frame(dataset)
     for column in UK_AREA_DATASET_COLUMNS:
         if column not in household_frame:
             msg = (
@@ -431,7 +431,12 @@ def detect_uk_area_dataset_metadata(
     )
 
 
-def _uk_household_frame(dataset: object) -> pd.DataFrame:
+def uk_household_frame(dataset: object) -> pd.DataFrame:
+    """Return a loaded UK dataset's household table.
+
+    Raises ``TypeError`` for a dataset with no entity tables and
+    ``ValueError`` for one with no household table.
+    """
     data = getattr(dataset, "data", None)
     entity_data = getattr(data, "entity_data", None)
     if not isinstance(entity_data, Mapping):

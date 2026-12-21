@@ -54,6 +54,7 @@ from .report_run_access import report_run_store
 from .report_run_recording import SimulationRunRecorder
 from .reused_outputs import CloudStorageOutputFiles
 from .simulation_runs import run_simulation_run
+from .uk_part_data import require_uk_part_data
 from .worker_inputs import simulation_runtime_params
 
 if TYPE_CHECKING:
@@ -222,6 +223,49 @@ def _require_loaded_dataset_matches_provenance(
     raise RuntimeError(msg)
 
 
+def _load_run_dataset(
+    simulation: PlannedSimulationExecutionInput,
+    params: dict[str, Any],
+    *,
+    region: RegionResolution,
+    dataset_selection: DatasetSelection,
+    country_module: ModuleType,
+) -> Dataset:
+    """Load a calculation's dataset, from its prebuilt year file when there is one.
+
+    A part of a split UK-wide run is then checked for the UK totals and
+    regions its households need, before they are filtered to its own
+    (``require_uk_part_data``).
+    """
+    from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
+        _load_dataset,
+        resolve_data_folder,
+    )
+
+    # Read through the module, so tests can replace the lookup.
+    prebuilt = levels.prebuilt_dataset_folder(
+        levels.RunScope(
+            country=simulation.geography.country,
+            year=simulation.year,
+            region=region,
+            dataset=dataset_selection,
+        ),
+        resolve_data_folder(),
+    )
+    dataset = load_with_download_retry(
+        partial(
+            _load_dataset,
+            params,
+            selection=dataset_selection,
+            country_module=country_module,
+            data_folder=None if prebuilt is None else prebuilt.folder,
+        ),
+        dataset_name=dataset_selection.name,
+    )
+    require_uk_part_data(simulation, dataset, dataset_name=dataset_selection.name)
+    return dataset
+
+
 def calculate_simulation_frames(
     simulation: PlannedSimulationExecutionInput,
     *,
@@ -248,9 +292,7 @@ def calculate_simulation_frames(
     params = simulation_runtime_params(simulation)
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
         _country_module,
-        _load_dataset,
         normalise_policy,
-        resolve_data_folder,
         resolve_region,
         setup_gcp_credentials,
     )
@@ -273,25 +315,12 @@ def calculate_simulation_frames(
             )
         _require_loaded_dataset_matches_provenance(simulation, dataset_selection)
         with stage_span(Stage.DATASET_LOAD):
-            # Read through the module, so tests can replace the lookup.
-            prebuilt = levels.prebuilt_dataset_folder(
-                levels.RunScope(
-                    country=country,
-                    year=simulation.year,
-                    region=region,
-                    dataset=dataset_selection,
-                ),
-                resolve_data_folder(),
-            )
-            dataset = load_with_download_retry(
-                partial(
-                    _load_dataset,
-                    params,
-                    selection=dataset_selection,
-                    country_module=country_module,
-                    data_folder=None if prebuilt is None else prebuilt.folder,
-                ),
-                dataset_name=dataset_selection.name,
+            dataset = _load_run_dataset(
+                simulation,
+                params,
+                region=region,
+                dataset_selection=dataset_selection,
+                country_module=country_module,
             )
         uk_local_authority_metadata = (
             detect_uk_run_dataset_metadata(

@@ -490,6 +490,24 @@ def _entity_plans(
     return tuple(entities)
 
 
+def plans_segment_part_columns(plan: OutputPlan) -> bool:
+    """Whether ``plan`` stores every part column of its country, as a part's does.
+
+    ``segment_part_output_plan`` adds them as additional variables, so a
+    simulation planned as a part of a split one holds them all. False for a
+    country without ``SEGMENT_PART_COLUMNS``.
+    """
+    part_columns = SEGMENT_PART_COLUMNS.get(plan.country)
+    if not part_columns:
+        return False
+    entities = {entity_plan.entity: entity_plan for entity_plan in plan.entities}
+    return all(
+        entity in entities
+        and set(columns) <= set(entities[entity].additional_variables)
+        for entity, columns in part_columns.items()
+    )
+
+
 def segment_part_output_plan(plan: OutputPlan) -> OutputPlan:
     """Return the output plan each part of a split simulation planned by ``plan`` uses.
 
