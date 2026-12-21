@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.46.4] - 2026-12-21
+
+### Fixed
+
+- The rollback workflow, `simulation-rollback.yml`, can finish a rollback that uses `deploy_run_id` or `policyengine_version`. Google Cloud's login rule refused that workflow file, so such a run would have changed Modal routing and then failed before it moved Cloud Run traffic or checked the result. The rule now accepts the file, and the workflow signs in to Google Cloud and reads the stable service before it changes anything, so a run that can't sign in stops with routing as it was. While that login fails, only `resolve_pending_publication` still works.
+
+
 ## [0.46.3] - 2026-12-21
 
 ### Fixed
