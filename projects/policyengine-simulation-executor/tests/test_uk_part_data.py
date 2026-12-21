@@ -6,9 +6,13 @@ sector wealth and of its consumption (``shareholding``, ``consumption_share``,
 (``policyengine_uk.utils.uk_totals``), and, on any household that carries
 none, by the weighted total of the households simulated. A part simulates
 only its own households, so on data without the totals each part would hand
-its households the whole UK's corporate taxes. And a part on the UK-wide
-dataset keeps the households of its regions, so a household of no region
-would be in no part.
+its households the whole UK's corporate taxes. A part keeps the households
+of its regions or constituencies, so a household of no region, or of a
+constituency .py does not register, would be in no part. The report ranks
+the merged households in ascending ``household_id``, so the data must list
+them in that order. And ``attends_private_school`` and
+``months_since_last_birthday`` are calculated over every household unless the
+data stores them.
 """
 
 from __future__ import annotations
@@ -30,7 +34,9 @@ from run_execution_support import bundle_provenance, planned_simulation
 UK_DATASET = "populace_uk_2024"
 UK_DATASET_URI = f"hf://policyengine/populace-uk/{UK_DATASET}.h5@revision"
 REGION_PART = ("region/NORTH_EAST", "region/WALES")
-CONSTITUENCY_PART = ("constituency/E14001063", "constituency/W07000112")
+CONSTITUENCIES = ("E14001063", "W07000112")
+CONSTITUENCY_PART = tuple(f"constituency/{code}" for code in CONSTITUENCIES)
+STORED_PERSON_COLUMNS = ("attends_private_school", "months_since_last_birthday")
 
 
 def _uk_total_columns(key: str | None = None) -> list[str]:
@@ -54,6 +60,7 @@ def _households(**columns: list) -> pd.DataFrame:
         "household_id": [1, 2],
         "household_weight": [1.0, 1.0],
         "region": ["NORTH_EAST", "WALES"],
+        "constituency_code_oa": list(CONSTITUENCIES),
         **{column: [1_000.0, 1_000.0] for column in _uk_total_columns()},
     }
     household.update(columns)
@@ -64,9 +71,47 @@ def _without_uk_totals() -> pd.DataFrame:
     return _households().drop(columns=_uk_total_columns())
 
 
-def _dataset(household: pd.DataFrame) -> SimpleNamespace:
-    """Return a loaded dataset holding ``household`` as its household table."""
-    return SimpleNamespace(data=SimpleNamespace(entity_data={"household": household}))
+def _people(*, without: str | None = None) -> pd.DataFrame:
+    """Return one person in each household, with the columns a part needs stored."""
+    person = {
+        "person_id": [1, 2],
+        "person_household_id": [1, 2],
+        "attends_private_school": [False, False],
+        "months_since_last_birthday": [3.0, 9.0],
+    }
+    if without is not None:
+        del person[without]
+    return pd.DataFrame(person)
+
+
+def _dataset(
+    household: pd.DataFrame, person: pd.DataFrame | None = None
+) -> SimpleNamespace:
+    """Return a loaded dataset holding ``household`` and ``person`` tables."""
+    return SimpleNamespace(
+        data=SimpleNamespace(
+            entity_data={
+                "household": household,
+                "person": _people() if person is None else person,
+            }
+        )
+    )
+
+
+def _uk_country_module(constituencies: tuple[str, ...] = CONSTITUENCIES):
+    """Return a UK country module whose model registers ``constituencies``."""
+
+    def get_by_type(region_type: str) -> list[SimpleNamespace]:
+        if region_type != "constituency":
+            return []
+        return [
+            SimpleNamespace(code=f"constituency/{code}", region_type="constituency")
+            for code in constituencies
+        ]
+
+    return SimpleNamespace(
+        model=SimpleNamespace(region_registry=SimpleNamespace(get_by_type=get_by_type))
+    )
 
 
 def _uk_simulation(
@@ -105,13 +150,24 @@ def _uk_simulation(
 
 
 def _require_uk_part_data(
-    simulation: PlannedSimulationExecutionInput, household: pd.DataFrame
+    simulation: PlannedSimulationExecutionInput,
+    household: pd.DataFrame,
+    *,
+    person: pd.DataFrame | None = None,
+    country_module: object | None = None,
 ) -> None:
     from policyengine_simulation_executor.run_execution.uk_part_data import (
         require_uk_part_data,
     )
 
-    require_uk_part_data(simulation, _dataset(household), dataset_name=UK_DATASET)
+    require_uk_part_data(
+        simulation,
+        _dataset(household, person),
+        dataset_name=UK_DATASET,
+        country_module=_uk_country_module()
+        if country_module is None
+        else country_module,
+    )
 
 
 @pytest.mark.parametrize("part", [REGION_PART, CONSTITUENCY_PART])
@@ -176,6 +232,70 @@ def test_only_a_uk_part_needs_the_uk_totals(simulation) -> None:
     household = _without_uk_totals().assign(region=["NORTH_EAST", "UNKNOWN"])
 
     _require_uk_part_data(simulation, household)
+
+
+@pytest.mark.parametrize("part", [REGION_PART, CONSTITUENCY_PART])
+def test_a_uk_part_refuses_households_out_of_id_order(part) -> None:
+    # The report calculates the merged tenths in ascending household_id, as
+    # the model ranks a whole run's households in the order the data lists.
+    household = _households().iloc[::-1].reset_index(drop=True)
+
+    with pytest.raises(ValueError, match="ascending household_id"):
+        _require_uk_part_data(_uk_simulation(part), household)
+
+
+@pytest.mark.parametrize("column", STORED_PERSON_COLUMNS)
+def test_a_uk_part_refuses_data_without_a_stored_person_column(column: str) -> None:
+    with pytest.raises(ValueError, match=rf"no {column} column"):
+        _require_uk_part_data(
+            _uk_simulation(REGION_PART), _households(), person=_people(without=column)
+        )
+
+
+def test_a_constituency_part_refuses_a_household_in_no_registered_constituency() -> (
+    None
+):
+    # A constituency .py does not register is in no part, and nor are its
+    # households.
+    country_module = _uk_country_module(constituencies=CONSTITUENCIES[:1])
+
+    with pytest.raises(ValueError, match=r"1 household .*\('W07000112'\)"):
+        _require_uk_part_data(
+            _uk_simulation(CONSTITUENCY_PART),
+            _households(),
+            country_module=country_module,
+        )
+
+
+def test_a_part_whose_plan_already_stores_a_part_column_is_checked() -> None:
+    # Were total_wealth one of the UK plan's own columns, a part's plan would
+    # hold it as the plan does, and the part is still checked.
+    simulation = _uk_simulation()
+    plan = simulation.output_plan
+    entities = [
+        entity_plan.model_copy(
+            update={
+                "materialized_variables": tuple(
+                    sorted({*entity_plan.materialized_variables, "total_wealth"})
+                )
+            }
+        )
+        if entity_plan.entity == "household"
+        else entity_plan
+        for entity_plan in plan.entities
+    ]
+    whole_plan = type(plan).model_validate(
+        plan.model_copy(update={"entities": tuple(entities)}).model_dump()
+    )
+    part = simulation.model_copy(
+        update={
+            "options": {**simulation.options, "region_group": list(REGION_PART)},
+            "output_plan": segment_part_output_plan(whole_plan),
+        }
+    )
+
+    with pytest.raises(ValueError, match="no UK total of corporate_sector_wealth"):
+        _require_uk_part_data(part, _without_uk_totals())
 
 
 def test_a_uk_part_on_data_without_uk_totals_fails_before_simulating(
