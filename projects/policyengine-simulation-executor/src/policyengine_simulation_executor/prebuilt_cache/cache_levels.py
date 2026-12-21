@@ -16,8 +16,9 @@ first: the v2 snapshot warm-up calculates the first level's first target,
 which must be a region group. For the UK it is the UK-wide run on each of its
 two whole-dataset year files: the default (national) dataset's, and the
 dense dataset's that the release routes constituencies and local authorities
-to, which a UK-wide local-area report reads; then each part a UK-wide run on
-either dataset is calculated in, on the same year files. Groups of nations
+to, which a UK-wide local-area report reads; then each part a UK-wide run is
+calculated in, on the year file of each dataset with parts (today the default
+one). Groups of nations
 get a fixed ID from the part level without a precomputed file; the four
 nations, one-nation local-area runs and reforms get none.
 

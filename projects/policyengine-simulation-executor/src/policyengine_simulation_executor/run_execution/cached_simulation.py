@@ -70,8 +70,8 @@ def qualifying_cache_identity(
       reads, its region code or its group's codes, and its scope's key: none
       for the UK-wide run, on the default or the dense local-area dataset,
       whose baselines the cache precomputes; a group's strategy key for a
-      part of a UK-wide run, on either dataset, whose baselines the cache
-      precomputes too, or a group of nations, which gets a fixed ID but no
+      part of a UK-wide run, on a dataset with parts, whose baselines the
+      cache precomputes too, or a group of nations, which gets a fixed ID but no
       precomputed file. Nations, one-nation local-area runs and other runs
       get no scope from their handler, so no identity;
     * otherwise a run with a region group needs a group that lists only
