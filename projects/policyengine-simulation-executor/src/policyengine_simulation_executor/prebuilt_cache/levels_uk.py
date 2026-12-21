@@ -63,6 +63,8 @@ if TYPE_CHECKING:
 
     from policyengine.core import Simulation
 
+    from policyengine_simulation_executor.prebuilt_cache.partition import DatasetKind
+
 logger = logging.getLogger(__name__)
 
 UK = "uk"
@@ -73,8 +75,8 @@ _NATION_PREFIX = "country/"
 UK_WIDE_BASELINE_LABEL = "UK-wide"
 # The kinds of dataset a UK-wide run is split on, as ``UK_REGION_GROUPS`` keys
 # them, in the order their parts' results are planned.
-DEFAULT_DATASET_KIND = "default"
-LOCAL_AREA_DATASET_KIND = "local_area"
+DEFAULT_DATASET_KIND: DatasetKind = "default"
+LOCAL_AREA_DATASET_KIND: DatasetKind = "local_area"
 
 
 def _default_dataset() -> str:
@@ -313,7 +315,7 @@ class UkRegionGroupHandler(_UkLevel):
         local-area dataset's on its year file, when the bundle routes area
         regions to one. A dataset kind without parts has none.
         """
-        year_files = [
+        year_files: list[tuple[DatasetKind, YearFileTarget]] = [
             (
                 DEFAULT_DATASET_KIND,
                 _whole_dataset_year_file(

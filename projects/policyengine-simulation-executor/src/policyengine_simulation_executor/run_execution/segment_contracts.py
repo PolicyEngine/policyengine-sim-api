@@ -16,6 +16,14 @@ from policyengine_simulation_executor.prebuilt_cache.partition import (
     MAX_SEGMENT_COUNT,
 )
 
+from .partition import (
+    country_has_segment_parts,
+    region_type_of_segment_code,
+    segment_dataset_kind,
+    segment_region_groups,
+    segment_region_types,
+)
+
 
 class _StrictSegmentModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -32,24 +40,43 @@ class SegmentInput(_StrictSegmentModel):
     @field_validator("region_codes")
     @classmethod
     def require_unique_region_codes(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        """Reject repeated region codes and codes that are not US states."""
+        """Reject repeated region codes."""
         if len(value) != len(set(value)):
             msg = "segment region codes must be unique"
-            raise ValueError(msg)
-        if any(not code.startswith("state/") for code in value):
-            msg = "segment region codes must identify state regions"
             raise ValueError(msg)
         return value
 
     @model_validator(mode="after")
-    def require_us_simulation(self) -> SegmentInput:
-        """Accept only US simulations, of any role.
+    def require_a_part_of_the_simulations_country(self) -> SegmentInput:
+        """Accept a simulation of any role whose country and dataset kind have parts.
 
         A report's baseline or reform, or a simulation run started on its
-        own, is segmented in the same way.
+        own, is split in the same way. Each region code must be of a type the
+        country's parts on that dataset may hold (``SEGMENT_REGION_TYPE``).
+        A country with no parts is refused before its dataset kind is read,
+        since for a UK simulation that reads the installed bundle.
         """
-        if self.simulation.geography.country != "us":
-            msg = "API v2 segments currently support only the US"
+        country = self.simulation.geography.country
+        if not country_has_segment_parts(country):
+            msg = f"API v2 has no parts for {country!r} simulations"
+            raise ValueError(msg)
+        dataset_kind = segment_dataset_kind(self.simulation)
+        region_types = segment_region_types(country, dataset_kind)
+        if segment_region_groups(country, dataset_kind) is None or region_types is None:
+            msg = (
+                f"API v2 has no parts for {country!r} simulations "
+                f"on the {dataset_kind} dataset"
+            )
+            raise ValueError(msg)
+        allowed_types, _ = region_types
+        if any(
+            region_type_of_segment_code(code) not in allowed_types
+            for code in self.region_codes
+        ):
+            msg = (
+                "segment region codes must identify "
+                f"{' or '.join(allowed_types)} regions"
+            )
             raise ValueError(msg)
         return self
 
