@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.46.3] - 2026-12-21
+
+### Fixed
+
+- API v2 calculates a whole-US report with labour supply dynamics in the 20 parts it uses for every other whole-US report, and the cliffs of its simulations too, so the report finishes instead of stopping after 4,800 seconds. A US baseline that sets only labour supply dynamics reads the stored current-law baselines where they exist, with zero responses, because the US model measures each response against current law. The labour supply figures by income tenth of a whole-US report rank households over the whole country; other figures by income tenth already did. UK reports don't change.
+
+
 ## [0.46.2] - 2026-12-18
 
 ### Changed
