@@ -59,7 +59,8 @@ class DatasetLevel(StrEnum):
     DISTRICT = "district"
     NATION = "nation"
     LOCAL_AREA = "local_area"
-    # A part of a UK-wide run: a group of regions, on either UK dataset.
+    # A UK run scoped to a group of regions: a part of a UK-wide run, on a
+    # dataset with parts, or a group of nations.
     REGION_GROUP = "region_group"
 
 

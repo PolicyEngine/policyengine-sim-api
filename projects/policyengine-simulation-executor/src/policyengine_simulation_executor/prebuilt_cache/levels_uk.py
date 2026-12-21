@@ -293,11 +293,13 @@ class UkLocalAreaHandler(_UkLevel):
 
 
 class UkRegionGroupHandler(_UkLevel):
-    """A part of a UK-wide run: a group of regions on the default or routed dataset.
+    """A UK run scoped to a group of regions: a part, or a group of nations.
 
-    It reads the whole year file of its dataset, which the national or the
-    local-area level builds, and gets a fixed ID keyed on its group's filter,
-    as a group of nations always has. A group of nations is such a run too.
+    A part is one of a UK-wide run's parts, on a dataset with parts in
+    ``UK_REGION_GROUPS`` (today the UK-wide one only); the level takes such a
+    run on either dataset. It reads the whole year file of its dataset, which
+    the national or the local-area level builds, and gets a fixed ID keyed on
+    its group's filter, as a group of nations always has.
     """
 
     level = DatasetLevel.REGION_GROUP
@@ -396,8 +398,9 @@ def uk_level_of(run: RunScope) -> DatasetLevel | None:
     """Return a UK run's level: part, local area, national, nation, or None.
 
     A dataset other than the default that the bundle does not route area
-    regions to has no level. A run scoped to a group of regions is a part, on
-    either dataset. Otherwise the local-area dataset comes first, because a
+    regions to has no level. A run scoped to a group of regions has the part
+    level, on either dataset, though only a dataset with parts has part
+    results. Otherwise the local-area dataset comes first, because a
     breakdown run's region is ``uk`` or a nation.
     """
     if not run.dataset.is_default and run.dataset.name != _routed_area_dataset_name():

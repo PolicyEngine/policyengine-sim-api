@@ -340,7 +340,7 @@ seconds for its call to answer in time. A `no_snapshot` answer, or fewer than si
 class, prints a GitHub warning and doesn't fail it. Every deployment runs it.
 A container placed later on
 another machine type still takes a snapshot of its own. The 24 calls' 300-second holds
-cost about $0.78 a deployment at Modal's list price, an estimate that leaves
+cost about $0.76 a deployment at Modal's list price, an estimate that leaves
 out the time each container takes to start and its idle time before Modal
 stops it.
 
@@ -634,7 +634,7 @@ in ascending `household_id`; and a constituency one of the parts names. A
 part fails on any other data. The API v2 cache
 precomputes each part's current-law result beside its dataset's year file,
 and both it and the deployed worker's check calculate parts the same way, so
-a release without these columns stops the cache build. A calculation with a
+a release that fails any of these checks stops the cache build. A calculation with a
 labor-supply response is split like any other, because each person's response
 depends only on their own household. A US baseline that sets only labor-supply
 parameters is calculated as current law, with zero responses, so it reads the
@@ -714,18 +714,20 @@ The same app builds the UK cache when given `--country uk`
 deploy job runs after the US build. For each UK precompute year it publishes
 two year files, the default dataset's and the dense dataset's that the
 release routes constituency and local-authority regions to, and the UK-wide
-current-law baseline computed on each: six year files and six baselines for
-2026 to 2028. They are listed in a manifest of their own, which names `uk`,
+current-law baseline computed on each, and the current-law result of each of
+the UK-wide dataset's 20 parts beside its year file: six year files, six
+UK-wide baselines and 60 part results for 2026 to 2028. They are listed in a manifest of their own, which names `uk`,
 and the deploy job passes its digest as `PREBUILT_UK_CACHE_MANIFEST_DIGEST`.
 The UK worker image downloads and verifies them into
 `prebuilt/uk/<dataset>/all/`, checking the manifest against that variable.
 The UK worker's deploy check loads both 2026 UK-wide baselines, the
-national one and then the dense one, as cache hits, and the release
+national one and then the dense one, then the first part's 2026 result on
+each dataset with parts, as cache hits, and the release
 validation requires the UK worker to report that digest
 (`--uk-cache-manifest-sha256`). The v2 version manifest still records only
 the US cache. At run time a UK-wide current-law baseline, on either dataset,
-gets the ID its precomputed file is stored under; a group of nations gets a
-fixed ID with no precomputed file; the four nations, one-nation local-area
+and a part's current-law calculation get the ID their precomputed file is
+stored under; a group of nations gets a fixed ID with no precomputed file; the four nations, one-nation local-area
 runs and reforms keep random IDs. The UK worker's snapshot hook runs one
 warm-up calculation: Northern Ireland's 2026 reform with income tax's basic
 rate at 21%, on the default dataset's year file the image holds.
@@ -735,8 +737,8 @@ file causes a normal calculation, and a file missing planned output columns is
 recalculated. Only empty-policy baseline calculations at a level
 `cache_levels.py` lists are eligible to read it: a group of states against
 the bundle's default dataset, a single state on its state year file (the
-state-level dataset), or a UK-wide run on the UK default or dense dataset,
-whose cache identity names that year file's identity. Reform calculations
+state-level dataset), a UK-wide run on the UK default or dense dataset, or a
+part of a UK-wide run, whose cache identity names that year file's identity. Reform calculations
 never read a baseline file.
 
 ## Observability

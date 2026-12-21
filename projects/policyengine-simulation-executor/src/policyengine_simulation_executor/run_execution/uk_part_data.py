@@ -60,14 +60,6 @@ UK_PART_STORED_PERSON_COLUMNS = ("attends_private_school", "months_since_last_bi
 _CONSTITUENCY_CODE_PREFIX = "constituency/"
 # The household column .py filters a constituency by.
 _CONSTITUENCY_COLUMN = "constituency_code_oa"
-# Every constituency a part of a UK-wide run names.
-_PART_CONSTITUENCIES = frozenset(
-    code.removeprefix(_CONSTITUENCY_CODE_PREFIX)
-    for parts in UK_REGION_GROUPS.values()
-    for part in parts
-    for code in part
-    if code.startswith(_CONSTITUENCY_CODE_PREFIX)
-)
 # How many of the values outside the parts an error names.
 _NAMED_VALUES = 5
 
@@ -100,7 +92,23 @@ def require_uk_part_data(
     _require_stored_person_columns(uk_entity_frame(dataset, "person"), dataset_name)
     _require_households_in_id_order(household, dataset_name)
     _require_every_household_in(
-        household, _CONSTITUENCY_COLUMN, _PART_CONSTITUENCIES, dataset_name
+        household, _CONSTITUENCY_COLUMN, _part_constituencies(), dataset_name
+    )
+
+
+def _part_constituencies() -> frozenset[str]:
+    """Return every constituency a part of a UK-wide run names, on any dataset.
+
+    Read from ``UK_REGION_GROUPS`` each call, as the split reads it. Each
+    split dataset's parts hold every constituency .py registers
+    (``tests/test_uk_parts.py``), so this is each dataset's set too.
+    """
+    return frozenset(
+        code.removeprefix(_CONSTITUENCY_CODE_PREFIX)
+        for parts in UK_REGION_GROUPS.values()
+        for part in parts
+        for code in part
+        if code.startswith(_CONSTITUENCY_CODE_PREFIX)
     )
 
 
