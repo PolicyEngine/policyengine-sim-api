@@ -26,10 +26,13 @@ split.
 from __future__ import annotations
 
 from types import MappingProxyType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+# The kind of dataset a run is calculated on, as the tables below key it.
+type DatasetKind = Literal["default", "local_area"]
 
 US_REGION_GROUPS: tuple[tuple[str, ...], ...] = (
     ("state/hi", "state/ia", "state/wi"),
@@ -59,16 +62,16 @@ US_REGION_GROUPS: tuple[tuple[str, ...], ...] = (
 MAX_SEGMENT_COUNT = 20
 
 # The parts of a national run, by country and dataset kind.
-SEGMENT_REGION_GROUPS: Mapping[tuple[str, str], tuple[tuple[str, ...], ...]] = (
+SEGMENT_REGION_GROUPS: Mapping[tuple[str, DatasetKind], tuple[tuple[str, ...], ...]] = (
     MappingProxyType({("us", "default"): US_REGION_GROUPS})
 )
 
 # By country and dataset kind: the region types a part's codes may have (the
 # text before a code's first ``/``), and the one type whose registered regions
 # that no part names join the last part, or None when none join it.
-SEGMENT_REGION_TYPE: Mapping[tuple[str, str], tuple[tuple[str, ...], str | None]] = (
-    MappingProxyType({("us", "default"): (("state",), "state")})
-)
+SEGMENT_REGION_TYPE: Mapping[
+    tuple[str, DatasetKind], tuple[tuple[str, ...], str | None]
+] = MappingProxyType({("us", "default"): (("state",), "state")})
 
 # Parameter prefixes whose reforms are never split, by country: a simulation
 # whose policy sets a parameter that starts with one is calculated whole.

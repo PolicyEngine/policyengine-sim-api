@@ -17,7 +17,11 @@ from policyengine_simulation_executor.run_files import (
 )
 
 from .output_planning import validate_output_frames
-from .partition import segment_dataset_kind, segment_region_groups
+from .partition import (
+    country_has_segment_parts,
+    segment_dataset_kind,
+    segment_region_groups,
+)
 from .segment_contracts import SegmentInput, SegmentResult
 from .simulation import SimulationCalculation, calculate_simulation_frames
 
@@ -42,10 +46,15 @@ def build_segment_inputs(
     """Build one immutable single-policy input per region group.
 
     ``groups`` replaces the run's parts, read by its country and dataset kind,
-    and must hold as many groups as they do.
+    and must hold as many groups as they do. A country with no parts is
+    refused before its dataset kind is read, since for a UK simulation that
+    reads the installed bundle.
     """
-    run_groups = segment_region_groups(
-        simulation.geography.country, segment_dataset_kind(simulation)
+    country = simulation.geography.country
+    run_groups = (
+        segment_region_groups(country, segment_dataset_kind(simulation))
+        if country_has_segment_parts(country)
+        else None
     )
     selected = groups or run_groups
     if not selected or run_groups is None:
@@ -229,9 +238,9 @@ def _decode_segments_in_order(
     Each result must exist and name the simulation's role and its segment's
     region group.
     """
-    decoded = _DecodedSegments(
-        frames=[], calculation_provenance=[], uk_local_authority_metadata=[]
-    )
+    frames: list[dict[str, pd.DataFrame]] = []
+    calculation_provenance: list[SPMProvenance | None] = []
+    uk_local_authority_metadata: list[UKLocalAuthorityMetadata | None] = []
     for segment in expected:
         result = by_index.get(segment.segment_index)
         if result is None:
@@ -243,14 +252,18 @@ def _decode_segments_in_order(
         if result.region_codes != segment.region_codes:
             msg = "API v2 segment result names another region group"
             raise ValueError(msg)
-        decoded.frames.append(deserialize_simulation_frames(result.parquet_payload))
-        decoded.calculation_provenance.append(
+        frames.append(deserialize_simulation_frames(result.parquet_payload))
+        calculation_provenance.append(
             deserialize_calculation_provenance(result.parquet_payload)
         )
-        decoded.uk_local_authority_metadata.append(
+        uk_local_authority_metadata.append(
             deserialize_uk_local_authority_metadata(result.parquet_payload)
         )
-    return decoded
+    return _DecodedSegments(
+        frames=frames,
+        calculation_provenance=calculation_provenance,
+        uk_local_authority_metadata=uk_local_authority_metadata,
+    )
 
 
 def _merge_entity_frames(

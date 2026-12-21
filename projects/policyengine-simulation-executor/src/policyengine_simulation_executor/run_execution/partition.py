@@ -28,6 +28,10 @@ if TYPE_CHECKING:
         SimulationExecutionInput,
     )
 
+    from policyengine_simulation_executor.prebuilt_cache.partition import (
+        DatasetKind,
+    )
+
 __all__ = [
     "DEFAULT_DATASET_KIND",
     "LOCAL_AREA_DATASET_KIND",
@@ -42,11 +46,11 @@ __all__ = [
     "should_segment_simulation",
 ]
 
-DEFAULT_DATASET_KIND = "default"
-LOCAL_AREA_DATASET_KIND = "local_area"
+DEFAULT_DATASET_KIND: DatasetKind = "default"
+LOCAL_AREA_DATASET_KIND: DatasetKind = "local_area"
 
 
-def segment_dataset_kind(simulation: SimulationExecutionInput) -> str:
+def segment_dataset_kind(simulation: SimulationExecutionInput) -> DatasetKind:
     """Return the kind of dataset ``simulation`` is calculated on, as the tables key it.
 
     ``local_area`` for a UK or nation run on the local-area dataset, and
@@ -67,7 +71,7 @@ def country_has_segment_parts(country: str) -> bool:
 
 
 def segment_region_groups(
-    country: str, dataset_kind: str = DEFAULT_DATASET_KIND
+    country: str, dataset_kind: DatasetKind = DEFAULT_DATASET_KIND
 ) -> list[list[str]] | None:
     """Return a mutable copy of the parts of ``country``'s runs on ``dataset_kind``.
 
@@ -80,7 +84,7 @@ def segment_region_groups(
 
 
 def segment_region_types(
-    country: str, dataset_kind: str = DEFAULT_DATASET_KIND
+    country: str, dataset_kind: DatasetKind = DEFAULT_DATASET_KIND
 ) -> tuple[tuple[str, ...], str | None] | None:
     """Return the region types parts of ``country`` on ``dataset_kind`` may hold.
 
@@ -99,7 +103,7 @@ def region_type_of_segment_code(code: str) -> str | None:
 
 
 def segment_region_groups_for_model(
-    country: str, model: object, dataset_kind: str = DEFAULT_DATASET_KIND
+    country: str, model: object, dataset_kind: DatasetKind = DEFAULT_DATASET_KIND
 ) -> list[list[str]]:
     """Return the parts, retaining newly registered regions of the joining type.
 

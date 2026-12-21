@@ -96,6 +96,7 @@ class SegmentRunner:
         whose containers restore from a memory snapshot with the country's
         models loaded (``deployed_worker``). Modal looks the class up when
         ``run`` spawns the first segment, so an app without it fails there.
+        A country with no entry raises ``ValueError`` here.
 
         ``cancellation_requested`` is checked between polls. Each segment's
         call is passed ``simulation_run_id``, the detailed-save simulation run
