@@ -727,13 +727,27 @@ def _installed_uk_cache(data_folder):
     return sha256(payload).hexdigest(), plan
 
 
-def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
-    monkeypatch, tmp_path
-) -> None:
-    # On each dataset a UK-wide run is split on (the UK-wide dataset only),
-    # the first part's current-law result is probed after the UK-wide ones.
-    from policyengine_simulation_executor import worker_validation as module
+# A made-up partition of the local-area dataset: whether it is split, and
+# into which parts, is task 4.3 · 1a's measurement.
+MADE_UP_LOCAL_AREA_PARTS = (("constituency/E14001063",), ("constituency/W07000112",))
 
+
+@pytest.mark.parametrize(
+    "local_area_parts",
+    [None, MADE_UP_LOCAL_AREA_PARTS],
+    ids=["UK-wide-dataset-split", "local-area-dataset-split-too"],
+)
+def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
+    monkeypatch, tmp_path, local_area_parts
+) -> None:
+    # On each dataset a UK-wide run is split on, the first part's current-law
+    # result is probed after the UK-wide ones: the UK-wide dataset's, and the
+    # local-area dataset's when it has parts.
+    from policyengine_simulation_executor import worker_validation as module
+    from policyengine_simulation_executor.prebuilt_cache import partition
+
+    if local_area_parts is not None:
+        monkeypatch.setitem(partition.UK_REGION_GROUPS, "local_area", local_area_parts)
     install_v2_cache_uk_inputs(monkeypatch)
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
     digest, plan = _installed_uk_cache(tmp_path)
@@ -774,6 +788,8 @@ def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
         first_result("local_area", uk_inputs.DENSE_FOLDER),
         first_result("region_group", uk_inputs.NATIONAL_FOLDER),
     ]
+    if local_area_parts is not None:
+        probes.append(first_result("region_group", uk_inputs.DENSE_FOLDER))
     assert None not in probes, "the plan has no UK parts"
     assert checked_files == [
         str(tmp_path / probe.folder / probe.filename) for probe in probes
@@ -791,6 +807,11 @@ def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
         (2026, "uk", uk_inputs.DEFAULT_DATASET, None, {}),
         (2026, "uk", uk_inputs.DENSE_DATASET, None, {}),
         (2026, "uk", uk_inputs.DEFAULT_DATASET, list(probes[2].region_codes), {}),
+        *(
+            [(2026, "uk", uk_inputs.DENSE_DATASET, list(local_area_parts[0]), {})]
+            if local_area_parts is not None
+            else []
+        ),
     ]
     assert summary == {
         "manifest_sha256": digest,

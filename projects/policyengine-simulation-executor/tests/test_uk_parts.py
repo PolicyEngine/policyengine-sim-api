@@ -32,6 +32,8 @@ def _uk_wide_parts() -> tuple[tuple[str, ...], ...]:
 
 
 def test_only_the_uk_wide_dataset_is_split() -> None:
+    # Task 4.3 · 1a measures the local-area dataset in 40 parts; until it
+    # says to split it, it has none.
     assert set(UK_REGION_GROUPS) == {"default"}
 
 
@@ -45,30 +47,33 @@ def test_the_uk_wide_dataset_is_split_into_20_groups_of_constituencies() -> None
         assert all(code.startswith(CONSTITUENCY_PREFIX) for code in part)
 
 
+@pytest.mark.parametrize("dataset_kind", sorted(UK_REGION_GROUPS))
 def test_the_parts_hold_each_constituency_py_registers_once(
-    uk_country_module,
+    uk_country_module, dataset_kind: str
 ) -> None:
     # No region type joins the last part, so a constituency a later .py
-    # registers would be in no part; this fails first.
+    # registers would be in no part; this fails first. It holds for each
+    # dataset that is split, as each part's data check assumes.
     registered = [
         region.code
         for region in uk_country_module.model.region_registry.get_by_type(
             "constituency"
         )
     ]
-    codes = [code for part in _uk_wide_parts() for code in part]
+    codes = [code for part in UK_REGION_GROUPS[dataset_kind] for code in part]
 
     assert len(codes) == len(set(codes))
     assert sorted(codes) == sorted(registered)
 
 
+@pytest.mark.parametrize("dataset_kind", sorted(UK_REGION_GROUPS))
 def test_each_part_keeps_the_households_of_its_constituencies(
-    monkeypatch, uk_country_module
+    monkeypatch, uk_country_module, dataset_kind: str
 ) -> None:
     monkeypatch.setattr(
         region_resolution, "resolve_dataset_reference", lambda _country: "uk-data"
     )
-    parts = _uk_wide_parts()
+    parts = UK_REGION_GROUPS[dataset_kind]
     assert parts
 
     for part in parts:

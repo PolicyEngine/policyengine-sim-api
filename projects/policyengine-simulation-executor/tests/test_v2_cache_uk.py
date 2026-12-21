@@ -570,6 +570,66 @@ class TestUkParts:
         assert uk_inputs.cache_bucket.objects[entry.path] == b"UK-wide part"
 
 
+# A made-up partition of the local-area dataset: whether it is split, and
+# into which parts, is task 4.3 · 1a's measurement.
+MADE_UP_LOCAL_AREA_PARTS = (("constituency/E14001063",), ("constituency/W07000112",))
+
+
+class TestUkLocalAreaParts:
+    """The code a local-area partition would use, with a made-up one."""
+
+    def test_a_local_area_part_is_planned_and_computed_beside_its_year_file(
+        self, uk_inputs, monkeypatch, tmp_path
+    ):
+        monkeypatch.setitem(
+            segment_tables.UK_REGION_GROUPS, "local_area", MADE_UP_LOCAL_AREA_PARTS
+        )
+        plan = _planned(outcome_of(lambda: precompute.plan_artifacts_impl(BUCKET, UK)))
+        local_area_entries = [
+            entry for entry in _part_entries(plan) if entry.folder == DENSE_FOLDER
+        ]
+        assert [
+            (entry.year, entry.segment_index, entry.region_codes)
+            for entry in local_area_entries
+        ] == [
+            (year, index, part)
+            for year in YEARS
+            for index, part in enumerate(MADE_UP_LOCAL_AREA_PARTS)
+        ]
+        # Each year's parts follow its UK-wide results, the UK-wide
+        # dataset's parts first.
+        assert [
+            (entry.level, entry.folder)
+            for entry in plan.baselines
+            if entry.year == 2026 and entry.level == PART_LEVEL
+        ] == [(PART_LEVEL, NATIONAL_FOLDER)] * len(_uk_parts("default")) + [
+            (PART_LEVEL, DENSE_FOLDER)
+        ] * len(MADE_UP_LOCAL_AREA_PARTS)
+
+        year_file = _entry(plan, "dataset", 2026, DENSE_FOLDER)
+        entry = local_area_entries[0]
+        uk_inputs.cache_bucket.store(year_file.path, b"dense year file")
+        monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
+        calculated = []
+
+        def calculate(simulation, **_options):
+            calculated.append(simulation)
+            folder = tmp_path / DENSE_FOLDER
+            assert (folder / year_file.filename).read_bytes() == b"dense year file"
+            _write_file(folder / entry.filename, b"dense part")
+            return SimpleNamespace(cache_outcome="miss", frames={})
+
+        monkeypatch.setattr(worker_simulation, "calculate_simulation_frames", calculate)
+
+        result = outcome_of(lambda: precompute.compute_baseline_impl(BUCKET, entry))
+
+        assert len(calculated) == 1, result
+        (simulation,) = calculated
+        assert simulation.options == {"region_group": list(entry.region_codes)}
+        assert simulation.bundle.dataset.identity == DENSE_DATASET
+        assert uk_inputs.cache_bucket.objects[entry.path] == b"dense part"
+
+
 class _RecordedCachedSimulation:
     """Stands in for ``CachedSimulation``: records what it was built with."""
 
