@@ -304,8 +304,9 @@ class UkRegionGroupHandler(_UkLevel):
     """
 
     level = DatasetLevel.REGION_GROUP
-    # Reported only by a run of a dataset other than the default: for this
-    # level, a part on the local-area dataset.
+    # Reported only by a run of a dataset other than the default
+    # (``levels.prebuilt_dataset_folder``): for this level, a part on the
+    # local-area dataset.
     baked_dataset_source = BAKED_LOCAL_AREA_DATASET_SOURCE
 
     def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:

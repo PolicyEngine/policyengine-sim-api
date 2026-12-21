@@ -399,4 +399,9 @@ def prebuilt_dataset_folder(run: RunScope, data_folder: str) -> PrebuiltFolder |
         return None
     if handler is None or folder is None:
         return None
-    return PrebuiltFolder(folder=folder, dataset_source=handler.baked_dataset_source)
+    # A run of the default dataset reports no source, whatever its level: the
+    # UK part level serves both UK datasets.
+    return PrebuiltFolder(
+        folder=folder,
+        dataset_source=None if run.dataset.is_default else handler.baked_dataset_source,
+    )
