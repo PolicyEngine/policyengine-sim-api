@@ -224,7 +224,15 @@ def _worker_identity(simulation):
 
 
 def _entry(plan: PrecomputePlan, kind: str, year: int, folder: str):
-    entries = plan.datasets if kind == "dataset" else plan.baselines
+    """Return the year file, or the UK-wide result, planned in ``folder``.
+
+    The parts' results share their year file's folder, so they are left out.
+    """
+    entries = (
+        plan.datasets
+        if kind == "dataset"
+        else [entry for entry in plan.baselines if entry.level != PART_LEVEL]
+    )
     (found,) = [
         entry for entry in entries if entry.year == year and entry.folder == folder
     ]
