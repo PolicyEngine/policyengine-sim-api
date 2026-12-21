@@ -730,8 +730,8 @@ def _installed_uk_cache(data_folder):
 def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
     monkeypatch, tmp_path
 ) -> None:
-    # On each dataset a UK-wide run is split on, the first part's current-law
-    # result is probed after the UK-wide ones.
+    # On each dataset a UK-wide run is split on (the UK-wide dataset only),
+    # the first part's current-law result is probed after the UK-wide ones.
     from policyengine_simulation_executor import worker_validation as module
 
     install_v2_cache_uk_inputs(monkeypatch)
@@ -773,7 +773,6 @@ def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
         first_result("national", uk_inputs.NATIONAL_FOLDER),
         first_result("local_area", uk_inputs.DENSE_FOLDER),
         first_result("region_group", uk_inputs.NATIONAL_FOLDER),
-        first_result("region_group", uk_inputs.DENSE_FOLDER),
     ]
     assert None not in probes, "the plan has no UK parts"
     assert checked_files == [
@@ -792,7 +791,6 @@ def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
         (2026, "uk", uk_inputs.DEFAULT_DATASET, None, {}),
         (2026, "uk", uk_inputs.DENSE_DATASET, None, {}),
         (2026, "uk", uk_inputs.DEFAULT_DATASET, list(probes[2].region_codes), {}),
-        (2026, "uk", uk_inputs.DENSE_DATASET, list(probes[3].region_codes), {}),
     ]
     assert summary == {
         "manifest_sha256": digest,

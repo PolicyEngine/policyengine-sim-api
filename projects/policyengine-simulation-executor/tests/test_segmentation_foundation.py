@@ -104,24 +104,11 @@ def test_segment_input_rejects_duplicate_or_non_state_regions() -> None:
 
 UK_NATIONAL_DATASET = "microcosm_uk_2024_25"
 UK_LOCAL_AREA_DATASET = "microcosm_uk_2024_25_dense"
-# The dataset kind of each UK dataset a UK-wide run is split on.
+# Each UK dataset, by its dataset kind.
 UK_DATASET_KINDS = {"default": UK_NATIONAL_DATASET, "local_area": UK_LOCAL_AREA_DATASET}
-# The twelve values of the UK model's ``region`` variable a household can
-# hold: the nine English regions, then Wales, Scotland and Northern Ireland.
-UK_REGION_NAMES = (
-    "NORTH_EAST",
-    "NORTH_WEST",
-    "YORKSHIRE",
-    "EAST_MIDLANDS",
-    "WEST_MIDLANDS",
-    "EAST_OF_ENGLAND",
-    "LONDON",
-    "SOUTH_EAST",
-    "SOUTH_WEST",
-    "WALES",
-    "SCOTLAND",
-    "NORTHERN_IRELAND",
-)
+# The dataset kinds a UK-wide run is split on (task 4.3 · 1): the UK-wide
+# dataset only.
+UK_SPLIT_DATASET_KINDS = ("default",)
 # The two household columns a UK part stores beyond the UK output plan, which
 # its merge reads to calculate the household wealth tenth and the relative
 # poverty line after housing costs over every household.
@@ -173,12 +160,12 @@ def _uk_parts(dataset_kind: str) -> list[list[str]]:
     return [list(part) for part in tables.get(("uk", dataset_kind), ())]
 
 
-@pytest.mark.parametrize("dataset_kind", sorted(UK_DATASET_KINDS))
+@pytest.mark.parametrize("dataset_kind", UK_SPLIT_DATASET_KINDS)
 def test_uk_wide_runs_split_on_each_split_dataset(
     monkeypatch, dataset_kind: str
 ) -> None:
-    # A UK-wide simulation, on the default dataset or the local-area one, is
-    # calculated in that dataset's parts, as a whole-US simulation is.
+    # A UK-wide simulation on the UK-wide dataset is calculated in its 20
+    # groups of constituencies, as a whole-US simulation is in its parts.
     _route_uk_area_regions(monkeypatch)
     simulation = _uk_simulation(dataset=UK_DATASET_KINDS[dataset_kind])
     parts = _uk_parts(dataset_kind)
@@ -194,22 +181,32 @@ def test_uk_wide_runs_split_on_each_split_dataset(
     assert len(codes) == len(set(codes))
 
 
-def test_the_uk_default_datasets_parts_hold_each_region_once() -> None:
-    # Every household of the default dataset is in one of the twelve
-    # regions, so the parts together hold each of them exactly once.
-    codes = [code for part in _uk_parts("default") for code in part]
+def test_a_uk_wide_run_on_the_local_area_dataset_stays_whole(monkeypatch) -> None:
+    # The local-area dataset's slowest part took more than half its whole
+    # run (task 4.3 · 1), so it has no parts and is calculated whole.
+    _route_uk_area_regions(monkeypatch)
+    simulation = _uk_simulation(dataset=UK_LOCAL_AREA_DATASET)
 
-    assert sorted(codes) == sorted(f"region/{name}" for name in UK_REGION_NAMES)
+    assert _uk_parts("local_area") == []
+    assert should_segment_cliff_calculation(simulation) is False
+    assert should_segment_simulation(simulation) is False
 
 
-def test_the_uk_local_area_datasets_parts_are_groups_of_constituencies() -> None:
-    parts = _uk_parts("local_area")
-    codes = [code for part in parts for code in part]
+def test_the_uk_parts_are_constituency_groups_the_model_adds_nothing_to() -> None:
+    # The parts name constituencies only, and no region type joins the last
+    # part, so the parts for the installed model are the table's.
+    from importlib import import_module
 
-    assert parts
+    model = import_module("policyengine.tax_benefit_models.uk").model
+    parts = _uk_parts("default")
+
+    assert segment_tables.SEGMENT_REGION_TYPE[("uk", "default")] == (
+        ("constituency",),
+        None,
+    )
+    assert ("uk", "local_area") not in segment_tables.SEGMENT_REGION_TYPE
     assert len(parts) <= segment_tables.MAX_SEGMENT_COUNT
-    assert all(code.startswith("constituency/") for code in codes)
-    assert len(codes) == len(set(codes))
+    assert segment_region_groups_for_model("uk", model, "default") == parts
 
 
 @pytest.mark.parametrize(

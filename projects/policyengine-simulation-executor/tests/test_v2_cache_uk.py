@@ -103,20 +103,19 @@ YEARS = (2026, 2027, 2028)
 BASELINE_FILENAME = re.compile(r"^baseline-1-[0-9a-f]{16}\.h5$")
 UK_DIGEST_VARIABLE = "PREBUILT_UK_CACHE_MANIFEST_DIGEST"
 NATIONS_GROUP = ["country/england", "country/wales"]
-# Each dataset a UK-wide run is split on: its kind, and the year file's folder.
-PART_DATASETS = (
-    ("default", DEFAULT_DATASET, NATIONAL_FOLDER),
-    ("local_area", DENSE_DATASET, DENSE_FOLDER),
-)
+# Each dataset a UK-wide run is split on: its kind, and the year file's
+# folder. Task 4.3 · 1 split the UK-wide dataset only.
+PART_DATASETS = (("default", DEFAULT_DATASET, NATIONAL_FOLDER),)
 PART_LEVEL = "region_group"
 # The household columns a UK part stores beyond the UK output plan.
 UK_PART_COLUMNS = ("equiv_hbai_household_net_income_ahc", "total_wealth")
 
 
 def _uk_parts(dataset_kind: str) -> list[tuple[str, ...]]:
-    """Return the UK's parts on a dataset kind, or none before the UK has any."""
-    tables = getattr(segment_tables, "SEGMENT_REGION_GROUPS", {})
-    return [tuple(part) for part in tables.get(("uk", dataset_kind), ())]
+    """Return the UK's parts on a dataset kind, as the prebuilt cache plans them."""
+    return [
+        tuple(part) for part in segment_tables.UK_REGION_GROUPS.get(dataset_kind, ())
+    ]
 
 
 def _part_count() -> int:
@@ -468,6 +467,8 @@ class TestUkParts:
             assert BASELINE_FILENAME.match(entry.filename), entry.filename
             assert entry.path == f"baselines/uk/{entry.digest}/{entry.filename}"
         assert len({entry.digest for entry in part_entries}) == len(part_entries)
+        # The local-area dataset is not split, so none is beside its year file.
+        assert {entry.folder for entry in part_entries} == {NATIONAL_FOLDER}
         # Each year's parts follow its UK-wide results.
         assert [entry.level for entry in plan.baselines if entry.year == 2026] == [
             "national",
@@ -498,25 +499,16 @@ class TestUkParts:
             assert identity.store_path == planned[index].path
             assert identity.payload["region_codes"] == list(parts[index])
 
-    @pytest.mark.parametrize(
-        ("region_codes", "dataset"),
-        [
-            (("region/WALES",), DEFAULT_DATASET),
-            (("constituency/E14001063",), DENSE_DATASET),
-        ],
-    )
-    def test_a_planned_part_result_is_checked_as_a_part(
-        self, uk_inputs, region_codes, dataset
-    ):
+    def test_a_planned_part_result_is_checked_as_a_part(self, uk_inputs):
         # The precompute, and the deployed worker's probe, calculate each
         # part's current-law result as a part, so on data without the UK
         # totals it fails as the part run would.
         planned = precompute_planning.planned_simulation(
             2026,
             DatasetLevel.REGION_GROUP,
-            region_codes,
+            _uk_parts("default")[0],
             country=UK,
-            dataset_name=dataset,
+            dataset_name=DEFAULT_DATASET,
         )
         without_uk_totals = SimpleNamespace(
             data=SimpleNamespace(entity_data={"household": {"household_id": [1]}})
@@ -524,10 +516,7 @@ class TestUkParts:
 
         with pytest.raises(ValueError, match="no UK total of corporate_sector_wealth"):
             require_uk_part_data(
-                planned,
-                without_uk_totals,
-                dataset_name=dataset,
-                country_module=None,
+                planned, without_uk_totals, dataset_name=DEFAULT_DATASET
             )
 
     def test_a_reforms_part_keeps_a_random_id(self, uk_inputs):
@@ -540,27 +529,27 @@ class TestUkParts:
 
         assert _worker_identity(_part_simulation(reform, 0)) is None
 
-    def test_a_dense_part_is_computed_beside_the_dense_year_file(
+    def test_a_part_is_computed_beside_the_uk_wide_year_file(
         self, uk_inputs, uk_plan, monkeypatch, tmp_path
     ):
         plan = _planned(uk_plan)
-        year_file = _entry(plan, "dataset", 2026, DENSE_FOLDER)
+        year_file = _entry(plan, "dataset", 2026, NATIONAL_FOLDER)
         (entry,) = [
             entry
             for entry in _part_entries(plan)
             if entry.year == 2026
-            and entry.folder == DENSE_FOLDER
+            and entry.folder == NATIONAL_FOLDER
             and entry.segment_index == 0
         ]
-        uk_inputs.cache_bucket.store(year_file.path, b"dense year file")
+        uk_inputs.cache_bucket.store(year_file.path, b"UK-wide year file")
         monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
         calculated = []
 
         def calculate(simulation, **_options):
             calculated.append(simulation)
-            folder = tmp_path / DENSE_FOLDER
-            assert (folder / year_file.filename).read_bytes() == b"dense year file"
-            _write_file(folder / entry.filename, b"dense part")
+            folder = tmp_path / NATIONAL_FOLDER
+            assert (folder / year_file.filename).read_bytes() == b"UK-wide year file"
+            _write_file(folder / entry.filename, b"UK-wide part")
             return SimpleNamespace(cache_outcome="miss", frames={})
 
         monkeypatch.setattr(worker_simulation, "calculate_simulation_frames", calculate)
@@ -572,13 +561,13 @@ class TestUkParts:
         assert simulation.geography == GeographySelection(country=UK, region=UK)
         assert simulation.options == {"region_group": list(entry.region_codes)}
         assert simulation.policy == {}
-        assert simulation.bundle.dataset.identity == DENSE_DATASET
+        assert simulation.bundle.dataset.identity == DEFAULT_DATASET
         household = {
             plan_entity.entity: plan_entity
             for plan_entity in simulation.output_plan.entities
         }["household"]
         assert set(UK_PART_COLUMNS) <= set(household.additional_variables)
-        assert uk_inputs.cache_bucket.objects[entry.path] == b"dense part"
+        assert uk_inputs.cache_bucket.objects[entry.path] == b"UK-wide part"
 
 
 class _RecordedCachedSimulation:

@@ -234,9 +234,9 @@ class TestLevelOfARun:
         )
 
     def test_a_uk_group_is_a_part_run_on_either_dataset(self, monkeypatch):
-        # A group of nations or regions on the default dataset reads the
-        # national year file, and one of constituencies on the routed dataset
-        # the dense one; both keep a fixed ID keyed on the group's filter.
+        # A group of nations on the default dataset reads the national year
+        # file, and one of constituencies on the routed dataset the dense
+        # one; both keep a fixed ID keyed on the group's filter.
         from policyengine_simulation_executor import uk_local_authority_metadata
 
         monkeypatch.setattr(
@@ -247,7 +247,7 @@ class TestLevelOfARun:
         uk_default = DatasetSelection("enhanced_frs", "hf://uk", is_default=True)
         dense = DatasetSelection("microcosm_dense", "hf://dense", is_default=False)
         regions = RegionResolution(
-            code="region_group/country/england+region/WALES",
+            code="region_group/country/england+country/wales",
             scoping_strategy=RegionGroupStrategy(
                 members=[
                     RowFilterStrategy(variable_name="region", variable_value="ENGLAND"),

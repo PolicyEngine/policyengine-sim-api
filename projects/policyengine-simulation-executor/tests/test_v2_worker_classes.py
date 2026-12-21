@@ -95,10 +95,10 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
         "run_single_simulation_segment_uk": {
             "image": v2_app.uk_worker_image,
             # One UK part in one process, as a US part. Its memory is the
-            # largest part's peak measured in task 4.3 · 1, with a quarter
-            # more, rounded up to a multiple of 4,096 MiB.
+            # largest part's peak measured in task 4.3 · 1 (3,472 MiB), with a
+            # quarter more, rounded up to a multiple of 4,096 MiB.
             "cpu": 1.0,
-            "memory": 12288,
+            "memory": 8192,
             "timeout": 3600,
             "retries": 0,
             "max_containers": 1000,
