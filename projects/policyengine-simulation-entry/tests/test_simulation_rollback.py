@@ -3,6 +3,8 @@
 Invariants:
 - no rollback input is interpolated into shell source; each reaches the
   scripts through the environment and is validated before anything changes;
+- a rollback signs in to Google Cloud and reads the stable service before it
+  changes Modal routing, so a refusal there leaves routing as it was;
 - rollbacks share the deployments' concurrency group, so one never races a
   release;
 - exactly one restore mode is given: a deployment run whose kept routing plan
@@ -32,6 +34,9 @@ VALIDATOR = (
 )
 RESTORE_ROUTING_SCRIPT = (
     REPOSITORY_ROOT / ".github" / "scripts" / "rollback-restore-routing.sh"
+)
+DEPLOYMENT_GUIDE = (
+    REPOSITORY_ROOT / "projects" / "policyengine-simulation-entry" / "DEPLOYMENT.md"
 )
 
 
@@ -185,6 +190,47 @@ def test_rollback_validates_first_and_verifies_last():
     # Each attempt keeps a routes plan and, once latest moved, a latest plan.
     assert download["with"]["pattern"] == "routing-*plan-${{ inputs.target }}-*"
     assert validate < steps.index(download) < restore
+
+
+def test_rollback_signs_in_and_reads_the_service_before_changing_routing():
+    """A refused sign-in after the routing change would leave a rollback half done.
+
+    The sign-in action fails when Google Cloud's login rule refuses the
+    workflow. Reading the stable service is the first call made as the deploy
+    service account, so it fails when that account can't be used.
+    """
+    steps = _rollback_steps()
+    sign_in = _step_index(steps, "google-github-actions/auth@")
+    set_up_gcloud = _step_index(steps, "google-github-actions/setup-gcloud@")
+    read_service = _step_index(steps, "gcloud run services describe")
+    restore = _step_index(steps, "--restore-plan")
+    assert sign_in < set_up_gcloud < read_service < restore
+
+
+def test_the_guide_lists_every_workflow_that_signs_in_to_google_cloud():
+    """Google Cloud refuses a workflow file that its login rule doesn't name.
+
+    The rule is kept outside this repository, so a new workflow that signs in
+    must be added to the rule and to the guide's list of the files it names.
+    """
+    import yaml
+
+    signing_in = {
+        path.name
+        for pattern in ("*.yml", "*.yaml")
+        for path in ROLLBACK_WORKFLOW.parent.glob(pattern)
+        for job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("uses", "").startswith("google-github-actions/auth@")
+    }
+    guide = DEPLOYMENT_GUIDE.read_text(encoding="utf-8")
+    _, heading, after_heading = guide.partition("\n### Google Cloud login rule\n")
+    assert heading, "the guide has no Google Cloud login rule section"
+    section = re.split(r"\n##+ ", after_heading, maxsplit=1)[0]
+    listed = set(
+        re.findall(r"^- `\.github/workflows/([^`]+)`", section, flags=re.MULTILINE)
+    )
+    assert listed == signing_in
 
 
 def test_operator_recovery_prints_the_journal_then_restores_without_artifacts():

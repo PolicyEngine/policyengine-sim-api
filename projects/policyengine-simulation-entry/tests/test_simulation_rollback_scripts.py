@@ -1,12 +1,11 @@
 """Tests for the scripts the manual rollback workflow runs.
 
-Each step of simulation-rollback.yml that restores routing, reads the restored
-release, resolves the stable service, restores entrypoint traffic or verifies
+Each step of simulation-rollback.yml that resolves the stable service, restores
+routing, reads the restored release, restores entrypoint traffic or verifies
 the result runs one of these scripts. Each test runs a script with fake uv,
 gcloud or sibling scripts (jq is real) and asserts on the exact calls,
-$GITHUB_OUTPUT and exit status, so the steps keep behaving as the inline shell
-they replaced. test_simulation_rollback.py covers how the routing restore
-reads the deployment run's kept plans.
+$GITHUB_OUTPUT and exit status. test_simulation_rollback.py covers the order of
+the steps and how the routing restore reads the deployment run's kept plans.
 """
 
 from __future__ import annotations
@@ -281,39 +280,47 @@ def test_stable_service_fails_when_the_service_cannot_be_described(fakes, tmp_pa
     assert _github_output(tmp_path) == ""
 
 
-@pytest.mark.parametrize(
-    ("service_json", "outputs"),
-    [
-        (
-            _service_json(
-                [
-                    {"revisionName": "entry-00001-one", "percent": 50},
-                    {"revisionName": "entry-00002-two", "percent": 50},
-                ]
-            ),
-            f"url={STABLE_URL}\nrevision=\n",
-        ),
-        (
-            _service_json(
-                [{"revisionName": "entry-00001-old", "percent": 100}], url=None
-            ),
-            "url=null\nrevision=entry-00001-old\n",
-        ),
-    ],
-    ids=["split-traffic", "no-url"],
-)
-def test_stable_service_records_what_jq_prints_when_a_value_is_missing(
-    fakes, tmp_path, service_json, outputs
-):
-    """As in the inline step it replaced, a jq failure inside echo does not stop it.
+SPLIT_TRAFFIC = [
+    {"revisionName": "entry-00001-one", "percent": 50},
+    {"revisionName": "entry-00002-two", "percent": 50},
+]
 
-    The step records an empty revision or a null URL and succeeds; the
-    verification step that reads them is what fails.
-    """
+
+def test_stable_service_fails_when_the_service_has_no_url(fakes, tmp_path):
+    """The step runs before any change, so the rollback stops with none made."""
+    service_json = _service_json(
+        [{"revisionName": "entry-00001-old", "percent": 100}], url=None
+    )
+
     result = _stable_service(fakes, tmp_path, service_json)
 
+    assert result.returncode == 1
+    assert f"{SERVICE} has no URL" in result.stderr
+    assert _github_output(tmp_path) == ""
+
+
+def test_stable_service_fails_on_split_traffic_when_traffic_is_to_move(fakes, tmp_path):
+    """The traffic step needs the one revision it replaces, so stop before it."""
+    result = _stable_service(
+        fakes,
+        tmp_path,
+        _service_json(SPLIT_TRAFFIC),
+        ENTRYPOINT_REVISION="entry-00001-one",
+    )
+
+    assert result.returncode == 1
+    assert "no single revision serving all of its traffic" in result.stderr
+    assert _github_output(tmp_path) == ""
+
+
+def test_stable_service_allows_split_traffic_when_traffic_stays(fakes, tmp_path):
+    """A rollback of Modal routing alone needs no current revision."""
+    result = _stable_service(
+        fakes, tmp_path, _service_json(SPLIT_TRAFFIC), ENTRYPOINT_REVISION=""
+    )
+
     assert result.returncode == 0, result.stderr
-    assert _github_output(tmp_path) == outputs
+    assert _github_output(tmp_path) == f"url={STABLE_URL}\nrevision=\n"
 
 
 # --- Restore entrypoint traffic and verify: scripts that call a sibling -----
