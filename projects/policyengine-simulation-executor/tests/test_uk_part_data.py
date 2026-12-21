@@ -227,9 +227,9 @@ def test_a_uk_part_refuses_a_household_whose_constituency_is_in_no_part() -> Non
 
 
 def test_the_check_reads_the_parts_the_table_lists_when_it_runs(monkeypatch) -> None:
-    # A constituency is in a part once the parts table names it, as a
-    # local-area partition task 4.3 · 1a may add would; the check reads the
-    # table each time it runs, as the split does.
+    # A constituency is in a part once the parts table names it, as a later
+    # partition might; the check reads the table each time it runs, as the
+    # split does.
     from policyengine_simulation_executor.prebuilt_cache import partition
 
     monkeypatch.setitem(
