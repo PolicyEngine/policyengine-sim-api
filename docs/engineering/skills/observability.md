@@ -338,11 +338,13 @@ Two attributes are set on the operation of each call of:
   `run_budget_window_batch`, in `src/modal/app.py`;
 - the v2 app's simulation workers (the
   `SimulationWorkerUS.run_single_simulation_us`,
-  `SimulationWorkerUK.run_single_simulation_uk` and
-  `SimulationSegmentWorkerUS.run_single_simulation_segment_us` methods), in
+  `SimulationWorkerUK.run_single_simulation_uk`,
+  `SimulationSegmentWorkerUS.run_single_simulation_segment_us` and
+  `SimulationSegmentWorkerUK.run_single_simulation_segment_uk` methods), in
   `src/modal/v2_app.py`. Their records come from the services
-  `policyengine-v2-economy-us-worker`, `policyengine-v2-economy-uk-worker` and
-  `policyengine-v2-economy-us-segment-worker`;
+  `policyengine-v2-economy-us-worker`, `policyengine-v2-economy-uk-worker`,
+  `policyengine-v2-economy-us-segment-worker` and
+  `policyengine-v2-economy-uk-segment-worker`;
 - the v2 app's household calculations (the
   `HouseholdWorkerUS.calculate_household_us` and
   `HouseholdWorkerUK.calculate_household_uk` methods), in

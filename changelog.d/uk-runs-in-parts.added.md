@@ -6,4 +6,7 @@ over all households after the merge, so its figures equal a whole run's.
 Nations, constituencies, local authorities and reforms of parameters the UK
 model totals over everyone keep running whole. API v2's prebuilt cache holds
 each part's current-law result, and the UK simulation worker's time limit
-rises from 3,000 to 4,800 seconds.
+rises from 3,000 to 4,800 seconds. Each deployment's step that takes the
+worker classes' memory snapshots also calls the UK part class six times (24
+calls, about $0.78 at list price), and now waits up to 3,600 seconds, the
+part classes' time limit, instead of 3,000.

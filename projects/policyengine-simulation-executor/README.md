@@ -322,8 +322,9 @@ So right after the release validation, the `deploy_v2_workers` job's step
 `src/modal/utils/take_v2_worker_snapshots.py` (through
 `.github/scripts/take-v2-worker-snapshots.sh`) against the app the
 deployment just deployed. It calls `describe_container_start` six times on
-each of `SimulationWorkerUS`, `SimulationWorkerUK` and
-`SimulationSegmentWorkerUS`, all 18 calls at once. The method calculates
+each of `SimulationWorkerUS`, `SimulationWorkerUK`,
+`SimulationSegmentWorkerUS` and `SimulationSegmentWorkerUK`, all 24 calls at
+once. The method calculates
 nothing: it holds its container for 300 seconds, so the other calls of its
 class need containers of their own, then answers the container's
 `MODAL_TASK_ID`, how it started (`took_snapshot`, `restored_from_snapshot` or
@@ -331,14 +332,15 @@ class need containers of their own, then answers the container's
 version. It writes no record and takes no container call number.
 
 The step prints each answer, and fails the deployment when a call fails,
-doesn't answer within 3,000 seconds (the classes' shortest time limit, which
-Modal also applies to a container's start), answers in another form or names a
-.py version other than the bundle's. Since each call holds its container for 300 seconds, a container
-has to start within 2,700 seconds for its call to answer in time. A `no_snapshot` answer, or fewer than six containers answering a
+doesn't answer within 3,600 seconds (the classes' shortest time limit, the
+part workers', which Modal also applies to a container's start), answers in
+another form or names a .py version other than the bundle's. Since each call
+holds its container for 300 seconds, a container has to start within 3,300
+seconds for its call to answer in time. A `no_snapshot` answer, or fewer than six containers answering a
 class, prints a GitHub warning and doesn't fail it. Every deployment runs it.
 A container placed later on
-another machine type still takes a snapshot of its own. The 18 calls' 300-second holds
-cost about $0.70 a deployment at Modal's list price, an estimate that leaves
+another machine type still takes a snapshot of its own. The 24 calls' 300-second holds
+cost about $0.78 a deployment at Modal's list price, an estimate that leaves
 out the time each container takes to start and its idle time before Modal
 stops it.
 
@@ -606,8 +608,27 @@ as separate logical simulations. Each logical simulation starts 20 calls to
 `SimulationSegmentWorkerUS.run_single_simulation_segment_us`, then validates and concatenates their
 dtype-preserving entity tables. This produces 40 region-group calculation
 invocations per report while keeping two simulation runs and two output
-files. `segmented=false`, US subnational requests, UK requests, and cliff
-analysis use the single-container API v2 path. A calculation with a
+files. `segmented=false`, US subnational requests, and cliff analysis use the
+single-container API v2 path.
+
+A UK-wide simulation is split the same way on each UK dataset that
+`prebuilt_cache/partition.py`'s `UK_REGION_GROUPS` lists parts for (the
+UK-wide dataset, whose parts name the UK's 12 regions as `region/<NAME>`
+codes, and the local-area dataset, whose parts are groups of
+`constituency/<code>` codes), with each part calculated by
+`SimulationSegmentWorkerUK.run_single_simulation_segment_uk`. A part keeps
+the households of its codes: a constituency's through the row filter .py
+gives it, and a region's through a row filter on the UK model's `region`
+variable, which `region_resolution.py` builds itself because .py lists only
+the four nations as UK regions. Each part's output plan adds two
+household columns, `equiv_hbai_household_net_income_ahc` and
+`total_wealth`. A national UK report then calculates the household income
+and wealth tenths and both relative poverty flags again over every household,
+with policyengine-uk's own formulas, so its figures equal a whole run's.
+Nations, constituencies, local authorities and reforms of parameters under
+`UK_UNSPLIT_POLICY_PREFIXES`, which the UK model totals over every household,
+are calculated whole. The API v2 cache precomputes each part's current-law
+result beside its dataset's year file. A calculation with a
 labor-supply response is split like any other, because each person's response
 depends only on their own household. A US baseline that sets only labor-supply
 parameters is calculated as current law, with zero responses, so it reads the
