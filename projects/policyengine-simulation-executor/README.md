@@ -611,16 +611,13 @@ invocations per report while keeping two simulation runs and two output
 files. `segmented=false`, US subnational requests, and cliff analysis use the
 single-container API v2 path.
 
-A UK-wide simulation is split the same way on each UK dataset that
-`prebuilt_cache/partition.py`'s `UK_REGION_GROUPS` lists parts for (the
-UK-wide dataset, whose parts name the UK's 12 regions as `region/<NAME>`
-codes, and the local-area dataset, whose parts are groups of
-`constituency/<code>` codes), with each part calculated by
+A UK-wide simulation on the UK-wide dataset is split the same way, into the
+20 groups of `constituency/<code>` codes that `prebuilt_cache/partition.py`'s
+`UK_REGION_GROUPS` lists, with each part calculated by
 `SimulationSegmentWorkerUK.run_single_simulation_segment_uk`. A part keeps
-the households of its codes: a constituency's through the row filter .py
-gives it, and a region's through a row filter on the UK model's `region`
-variable, which `region_resolution.py` builds itself because .py lists only
-the four nations as UK regions. Each part's output plan adds two
+the households of its constituencies, through the row filter .py gives each
+constituency. The local-area dataset has no parts, so a UK local-area report
+is calculated whole. Each part's output plan adds two
 household columns, `equiv_hbai_household_net_income_ahc` and
 `total_wealth`. A national UK report then calculates the household income
 and wealth tenths and both relative poverty flags again over every household,
@@ -633,8 +630,8 @@ the parts and the merge rely on: on every household, the UK totals of
 corporate sector wealth and consumption, which policyengine-uk would otherwise
 take from the households simulated; the stored person columns
 `attends_private_school` and `months_since_last_birthday`; households listed
-in ascending `household_id`; and a region, or a constituency .py registers,
-for each part's codes. A part fails on any other data. The API v2 cache
+in ascending `household_id`; and a constituency one of the parts names. A
+part fails on any other data. The API v2 cache
 precomputes each part's current-law result beside its dataset's year file,
 and both it and the deployed worker's check calculate parts the same way, so
 a release without these columns stops the cache build. A calculation with a

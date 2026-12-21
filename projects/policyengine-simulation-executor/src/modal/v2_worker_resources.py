@@ -33,12 +33,13 @@ SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
     "max_containers": 1000,
 }
 # A part of a UK-wide simulation calculated in parts, in its own container
-# pool: one core and the US segment's container limit. The memory request is
-# the US segment's until task 4.3 · 1's measurement of the largest UK part
-# replaces it.
+# pool: one core and the US segment's container limit. Its memory is the
+# largest part's peak in task 4.3 · 1 (3,472 MiB, model loading and the
+# warm-up calculation included), with a quarter more, rounded up to a
+# multiple of 4,096 MiB.
 UK_SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
     "cpu": 1.0,
-    "memory": 12288,
+    "memory": 8192,
     "timeout": UK_SEGMENT_TIMEOUT_SECONDS,
     "retries": 0,
     "max_containers": 1000,

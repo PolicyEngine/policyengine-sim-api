@@ -14,12 +14,13 @@ fixed ID keyed to that year file. Nations, one-nation breakdowns and single
 constituency and local-authority runs precompute no baseline.
 
 A run scoped to a group of regions is a part of a UK-wide run calculated in
-parts (API v2's ``run_execution.partition``): on the default dataset a group
-of the UK's regions or nations, reading the national year file; on the
-dataset area regions are routed to, a group of constituencies, reading that
-dataset's year file. Each gets a fixed ID keyed on its group's filter, and API
-v2's cache precomputes the current-law result of each part in
-``partition.UK_REGION_GROUPS`` beside its year file. The run_simulation app's
+parts (API v2's ``run_execution.partition``), or a group of nations requested
+as it is, reading the year file of its dataset: the national one, or that of
+the dataset area regions are routed to. Each gets a fixed ID keyed on its
+group's filter, and API v2's cache precomputes the current-law result of each
+part in ``partition.UK_REGION_GROUPS`` beside its year file: today the UK-wide
+dataset's 20 groups of constituencies, since the local-area dataset has no
+parts. The run_simulation app's
 precompute builds none: its settings (``uk_prebuilt().baseline_levels``) leave
 the level out.
 """

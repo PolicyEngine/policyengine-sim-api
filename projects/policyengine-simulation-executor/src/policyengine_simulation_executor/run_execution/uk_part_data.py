@@ -12,19 +12,20 @@ the households simulated, and what the merge relies on:
   consumption). ``shareholding``, ``consumption_share`` and ``carbon_tax``
   divide by these totals, and, on a household whose total is 0, by the
   weighted total of the households simulated, which in a part is the part's
-  own. On the 2026-11-07 release, which carries none, Wales calculated alone
-  took £36.2bn of business rates for 2026, against £1.57bn in a UK-wide run.
+  own. On the 2026-11-07 release, which carries none, Wales's households
+  calculated alone took £36.2bn of business rates for 2026, against £1.57bn
+  in a UK-wide run.
 - Stored person columns ``attends_private_school`` and
   ``months_since_last_birthday``, whose formulas place each person within
   everyone simulated.
 - Households listed in ascending ``household_id``: the model ranks a whole
   run's households in the order the data lists them, and the report ranks
   the merged households in ascending ``household_id``.
-- For a part that names regions (``region/<NAME>``, the parts of the UK-wide
-  dataset), one of the UK's 12 regions on every household; for a part that
-  names constituencies, a constituency .py registers on every household. The
-  parts hold every region, and every registered constituency, so a household
-  of any other value would be in no part.
+- On every household, a ``constituency_code_oa`` that one of the UK's parts
+  names (``prebuilt_cache.partition.UK_REGION_GROUPS``). A part keeps the
+  households of its constituencies, so a household of any other constituency,
+  such as one a later .py registers, would be in no part, and the merged run
+  would leave it out.
 
 A whole run sums its own households, which are all of them, and a group of
 regions requested as it is, such as a group of nations, keeps the model's
@@ -33,13 +34,12 @@ behaviour, so neither is checked.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from policyengine_simulation_executor.region_resolution import (
-    UK_REGION_CODE_PREFIX,
-    UK_REGION_NAMES,
+from policyengine_simulation_executor.prebuilt_cache.partition import (
+    UK_REGION_GROUPS,
 )
 from policyengine_simulation_executor.uk_local_authority_metadata import (
     uk_entity_frame,
@@ -60,6 +60,14 @@ UK_PART_STORED_PERSON_COLUMNS = ("attends_private_school", "months_since_last_bi
 _CONSTITUENCY_CODE_PREFIX = "constituency/"
 # The household column .py filters a constituency by.
 _CONSTITUENCY_COLUMN = "constituency_code_oa"
+# Every constituency a part of a UK-wide run names.
+_PART_CONSTITUENCIES = frozenset(
+    code.removeprefix(_CONSTITUENCY_CODE_PREFIX)
+    for parts in UK_REGION_GROUPS.values()
+    for part in parts
+    for code in part
+    if code.startswith(_CONSTITUENCY_CODE_PREFIX)
+)
 # How many of the values outside the parts an error names.
 _NAMED_VALUES = 5
 
@@ -69,14 +77,12 @@ def require_uk_part_data(
     dataset: object,
     *,
     dataset_name: str,
-    country_module: Any,  # noqa: ANN401  # .py's country module, as simulation_runtime loads it
 ) -> None:
     """Refuse to calculate a part of a UK-wide run on data it would get wrong.
 
     ``dataset`` is the part's loaded dataset, before its households are
-    filtered, and ``country_module`` .py's UK module, whose model registers
-    the constituencies. Raises ``ValueError`` naming ``dataset_name`` when the
-    data lacks anything the module docstring lists. Returns without reading
+    filtered. Raises ``ValueError`` naming ``dataset_name`` when the data
+    lacks anything the module docstring lists. Returns without reading
     ``dataset`` for any simulation other than a UK part: a UK simulation with
     a region group whose output plan stores the part columns
     (``segment_part_output_plan``).
@@ -93,21 +99,9 @@ def require_uk_part_data(
     _require_uk_totals(household, dataset_name)
     _require_stored_person_columns(uk_entity_frame(dataset, "person"), dataset_name)
     _require_households_in_id_order(household, dataset_name)
-    codes = [str(code) for code in region_group]
-    if any(code.startswith(UK_REGION_CODE_PREFIX) for code in codes):
-        _require_every_household_in(
-            household, "region", sorted(UK_REGION_NAMES), dataset_name
-        )
-    if any(code.startswith(_CONSTITUENCY_CODE_PREFIX) for code in codes):
-        registered = [
-            str(region.code).removeprefix(_CONSTITUENCY_CODE_PREFIX)
-            for region in country_module.model.region_registry.get_by_type(
-                "constituency"
-            )
-        ]
-        _require_every_household_in(
-            household, _CONSTITUENCY_COLUMN, registered, dataset_name
-        )
+    _require_every_household_in(
+        household, _CONSTITUENCY_COLUMN, _PART_CONSTITUENCIES, dataset_name
+    )
 
 
 def _require_uk_totals(household: pd.DataFrame, dataset_name: str) -> None:
@@ -167,7 +161,7 @@ def _require_households_in_id_order(household: pd.DataFrame, dataset_name: str) 
 def _require_every_household_in(
     household: pd.DataFrame,
     column: str,
-    allowed: list[str],
+    allowed: frozenset[str],
     dataset_name: str,
 ) -> None:
     """Require every household's ``column`` to be one of ``allowed``.
@@ -180,12 +174,11 @@ def _require_every_household_in(
             "of a UK-wide run on it keep their households by"
         )
         raise ValueError(msg)
-    allowed_values = set(allowed)
     values = [
         value.decode() if isinstance(value, bytes) else str(value)
         for value in household[column].tolist()
     ]
-    outside = [value for value in values if value not in allowed_values]
+    outside = [value for value in values if value not in allowed]
     if outside:
         named = ", ".join(repr(value) for value in sorted(set(outside))[:_NAMED_VALUES])
         noun = "household" if len(outside) == 1 else "households"

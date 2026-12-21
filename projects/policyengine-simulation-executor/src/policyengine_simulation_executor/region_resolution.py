@@ -24,29 +24,6 @@ if TYPE_CHECKING:
 # A bare two-letter US region is a state code, such as "ca".
 _US_STATE_CODE_LENGTH = 2
 
-# A UK part on the UK-wide dataset names one of the UK's 12 regions as
-# ``region/<NAME>``, with <NAME> a value of policyengine-uk's ``region``
-# variable other than UNKNOWN. .py lists only the four nations as UK regions,
-# so ``_resolve_region_group`` resolves these codes itself, to the row filter
-# on ``region`` that .py's own ``country/england`` uses.
-UK_REGION_CODE_PREFIX = "region/"
-UK_REGION_NAMES = frozenset(
-    {
-        "NORTH_EAST",
-        "NORTH_WEST",
-        "YORKSHIRE",
-        "EAST_MIDLANDS",
-        "WEST_MIDLANDS",
-        "EAST_OF_ENGLAND",
-        "LONDON",
-        "SOUTH_EAST",
-        "SOUTH_WEST",
-        "WALES",
-        "SCOTLAND",
-        "NORTHERN_IRELAND",
-    }
-)
-
 
 @dataclass(frozen=True)
 class RegionResolution:
@@ -234,9 +211,7 @@ def _resolve_region_group(
 
     The strategy scopes a single simulation to the union of the members.
     Members must be row-filter regions (states/CDs) so national weights are
-    preserved (INV-5); the group filters the national dataset. A UK code the
-    model does not list may name one of the UK's 12 regions
-    (``UK_REGION_CODE_PREFIX``), resolved to a row filter on ``region``.
+    preserved (INV-5); the group filters the national dataset.
     """
     from policyengine.core.scoping_strategy import (  # noqa: PLC0415  # this module keeps policyengine out of its module-level imports (see its docstring)
         RegionGroupStrategy,
@@ -255,14 +230,8 @@ def _resolve_region_group(
     for code in codes:
         region = country_module.model.get_region(code)
         if region is None:
-            uk_region_name = _uk_region_name(country, code)
-            if uk_region_name is None:
-                msg = f"Unsupported {country.upper()} region in group: {code}"
-                raise ValueError(msg)
-            members.append(
-                RowFilterStrategy(variable_name="region", variable_value=uk_region_name)
-            )
-            continue
+            msg = f"Unsupported {country.upper()} region in group: {code}"
+            raise ValueError(msg)
         scoping_strategy = getattr(region, "scoping_strategy", None)
         if not isinstance(scoping_strategy, RowFilterStrategy):
             msg = (
@@ -278,14 +247,6 @@ def _resolve_region_group(
         dataset_reference=resolve_dataset_reference(country),
         scoping_strategy=RegionGroupStrategy(members=members),
     )
-
-
-def _uk_region_name(country: str, code: str) -> str | None:
-    """Return the UK region a ``region/<NAME>`` code names, or None for any other."""
-    if country != "uk" or not code.startswith(UK_REGION_CODE_PREFIX):
-        return None
-    name = code.removeprefix(UK_REGION_CODE_PREFIX)
-    return name if name in UK_REGION_NAMES else None
 
 
 def require_local_area_breakdown(params: dict[str, Any], *, country: str) -> None:

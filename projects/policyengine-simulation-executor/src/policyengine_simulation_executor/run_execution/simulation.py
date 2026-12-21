@@ -233,8 +233,8 @@ def _load_calculation_dataset(
 ) -> Dataset:
     """Load a calculation's dataset, from its prebuilt year file when there is one.
 
-    A part of a split UK-wide run is then checked for the UK totals and
-    regions its households need, before they are filtered to its own
+    A part of a split UK-wide run is then checked for what its households
+    need from the whole dataset, before they are filtered to its own
     (``require_uk_part_data``).
     """
     from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime helpers
@@ -262,12 +262,7 @@ def _load_calculation_dataset(
         ),
         dataset_name=dataset_selection.name,
     )
-    require_uk_part_data(
-        simulation,
-        dataset,
-        dataset_name=dataset_selection.name,
-        country_module=country_module,
-    )
+    require_uk_part_data(simulation, dataset, dataset_name=dataset_selection.name)
     return dataset
 
 
