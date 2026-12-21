@@ -12,6 +12,10 @@ from policyengine_simulation_contract.run_contracts import (
 )
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from policyengine_simulation_executor.prebuilt_cache.partition import (
+    MAX_SEGMENT_COUNT,
+)
+
 
 class _StrictSegmentModel(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -22,7 +26,7 @@ class SegmentInput(_StrictSegmentModel):
 
     schema_version: Literal[1] = 1
     simulation: PlannedSimulationExecutionInput
-    segment_index: Annotated[int, Field(ge=0, lt=20)]
+    segment_index: Annotated[int, Field(ge=0, lt=MAX_SEGMENT_COUNT)]
     region_codes: Annotated[tuple[str, ...], Field(min_length=1)]
 
     @field_validator("region_codes")
@@ -54,7 +58,7 @@ class SegmentResult(_StrictSegmentModel):
     """Compressed, dtype-preserving output from one segment calculation."""
 
     schema_version: Literal[1] = 1
-    segment_index: Annotated[int, Field(ge=0, lt=20)]
+    segment_index: Annotated[int, Field(ge=0, lt=MAX_SEGMENT_COUNT)]
     role: SimulationRole
     region_codes: Annotated[tuple[str, ...], Field(min_length=1)]
     parquet_payload: Annotated[bytes, Field(min_length=1)]

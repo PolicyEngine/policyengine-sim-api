@@ -17,10 +17,9 @@ which must be a region group. For the UK it is the UK-wide run on each of its
 two whole-dataset year files: the default (national) dataset's, and the
 dense dataset's that the release routes constituencies and local authorities
 to, which a UK-wide local-area report reads; then each part a UK-wide run is
-calculated in, on the year file of each dataset with parts (today the default
-one). Groups of nations
-get a fixed ID from the part level without a precomputed file; the four
-nations, one-nation local-area runs and reforms get none.
+calculated in, on the year file of its dataset (both datasets have parts).
+Groups of nations get a fixed ID from the part level without a precomputed
+file; the four nations, one-nation local-area runs and reforms get none.
 
 Every function reads the settings when called, so tests can replace them.
 """

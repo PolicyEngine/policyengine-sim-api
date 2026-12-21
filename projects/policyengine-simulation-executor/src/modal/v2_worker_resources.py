@@ -34,9 +34,11 @@ SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
 }
 # A part of a UK-wide simulation calculated in parts, in its own container
 # pool: one core and the US segment's container limit. Its memory is the
-# largest part's peak in task 4.3 · 1 (3,472 MiB, model loading and the
+# largest part's peak on either dataset (4,440 MiB, a local-area part in task
+# 4.3 · 1a; 3,472 MiB on the UK-wide dataset in 4.3 · 1; model loading and the
 # warm-up calculation included), with a quarter more, rounded up to a
-# multiple of 4,096 MiB.
+# multiple of 4,096 MiB. A local-area report starts 40 part containers for
+# each side calculated in parts, so 1,000 holds several reports at once.
 UK_SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
     "cpu": 1.0,
     "memory": 8192,

@@ -611,13 +611,14 @@ invocations per report while keeping two simulation runs and two output
 files. `segmented=false`, US subnational requests, and cliff analysis use the
 single-container API v2 path.
 
-A UK-wide simulation on the UK-wide dataset is split the same way, into the
-20 groups of `constituency/<code>` codes that `prebuilt_cache/partition.py`'s
-`UK_REGION_GROUPS` lists, with each part calculated by
-`SimulationSegmentWorkerUK.run_single_simulation_segment_uk`. A part keeps
-the households of its constituencies, through the row filter .py gives each
-constituency. The local-area dataset has no parts, so a UK local-area report
-is calculated whole. Each part's output plan adds two
+A UK-wide simulation is split the same way, into the groups of
+`constituency/<code>` codes that `prebuilt_cache/partition.py`'s
+`UK_REGION_GROUPS` lists for its dataset: 20 on the UK-wide dataset, and 40
+on the local-area dataset a UK local-area report reads. Each part is
+calculated by `SimulationSegmentWorkerUK.run_single_simulation_segment_uk`,
+and keeps the households of its constituencies, through the row filter .py
+gives each constituency. A part's index is below `MAX_SEGMENT_COUNT`, the
+longest list's length (40); a whole-US run keeps its 20 parts. Each part's output plan adds two
 household columns, `equiv_hbai_household_net_income_ahc` and
 `total_wealth`. A national UK report then calculates the household income
 and wealth tenths and both relative poverty flags again over every household,
@@ -714,9 +715,10 @@ The same app builds the UK cache when given `--country uk`
 deploy job runs after the US build. For each UK precompute year it publishes
 two year files, the default dataset's and the dense dataset's that the
 release routes constituency and local-authority regions to, and the UK-wide
-current-law baseline computed on each, and the current-law result of each of
-the UK-wide dataset's 20 parts beside its year file: six year files, six
-UK-wide baselines and 60 part results for 2026 to 2028. They are listed in a manifest of their own, which names `uk`,
+current-law baseline computed on each, and the current-law result of each
+part beside its dataset's year file: six year files, six UK-wide baselines
+and 180 part results (20 and 40 parts a year) for 2026 to 2028. They are
+listed in a manifest of their own, which names `uk`,
 and the deploy job passes its digest as `PREBUILT_UK_CACHE_MANIFEST_DIGEST`.
 The UK worker image downloads and verifies them into
 `prebuilt/uk/<dataset>/all/`, checking the manifest against that variable.

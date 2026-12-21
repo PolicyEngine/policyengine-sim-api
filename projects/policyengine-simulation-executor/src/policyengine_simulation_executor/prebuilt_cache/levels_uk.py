@@ -18,11 +18,10 @@ parts (API v2's ``run_execution.partition``), or a group of nations requested
 as it is, reading the year file of its dataset: the national one, or that of
 the dataset area regions are routed to. Each gets a fixed ID keyed on its
 group's filter, and API v2's cache precomputes the current-law result of each
-part in ``partition.UK_REGION_GROUPS`` beside its year file: today the UK-wide
-dataset's 20 groups of constituencies, since the local-area dataset has no
-parts. The run_simulation app's
-precompute builds none: its settings (``uk_prebuilt().baseline_levels``) leave
-the level out.
+part in ``partition.UK_REGION_GROUPS`` beside its year file: the UK-wide
+dataset's 20 groups of constituencies and the local-area dataset's 40. The
+run_simulation app's precompute builds none: its settings
+(``uk_prebuilt().baseline_levels``) leave the level out.
 """
 
 from __future__ import annotations
@@ -296,8 +295,8 @@ class UkRegionGroupHandler(_UkLevel):
     """A UK run scoped to a group of regions: a part, or a group of nations.
 
     A part is one of a UK-wide run's parts, on a dataset with parts in
-    ``UK_REGION_GROUPS`` (today the UK-wide one only); the level takes such a
-    run on either dataset. It reads the whole year file of its dataset, which
+    ``UK_REGION_GROUPS`` (both UK datasets). It reads the whole year file of
+    its dataset, which
     the national or the local-area level builds, and gets a fixed ID keyed on
     its group's filter, as a group of nations always has.
     """
