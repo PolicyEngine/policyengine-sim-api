@@ -44,6 +44,7 @@ from policyengine_simulation_executor import (
     uk_local_authority_metadata,
 )
 from policyengine_simulation_executor.prebuilt_cache import (
+    planned_simulations,
     precompute_baselines,
     precompute_datasets,
     precompute_planning,
@@ -188,6 +189,7 @@ def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
 
     installed_bundle = fixed_uk_installed_bundle()
     for module in (
+        planned_simulations,
         precompute_planning,
         precompute_datasets,
         precompute_baselines,
@@ -249,7 +251,12 @@ def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
             ),
         )
     )
-    for module in (precompute_planning, precompute_datasets, simulation_runtime):
+    for module in (
+        planned_simulations,
+        precompute_planning,
+        precompute_datasets,
+        simulation_runtime,
+    ):
         if hasattr(module, "_country_module"):
             monkeypatch.setattr(
                 module, "_country_module", lambda _country: country_module

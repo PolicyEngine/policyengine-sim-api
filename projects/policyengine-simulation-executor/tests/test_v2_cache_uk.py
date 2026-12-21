@@ -54,6 +54,7 @@ from policyengine_simulation_contract.run_contracts import (
 from policyengine_simulation_executor import simulation_runtime
 from policyengine_simulation_executor.prebuilt_cache import (
     levels_uk,
+    planned_simulations,
     precompute,
     precompute_baselines,
     precompute_planning,
@@ -325,7 +326,7 @@ class TestUkPlan:
             raise AssertionError(msg)
 
         monkeypatch.setattr(simulation_runtime, "_country_module", no_country_model)
-        monkeypatch.setattr(precompute_planning, "_country_module", no_country_model)
+        monkeypatch.setattr(planned_simulations, "_country_module", no_country_model)
 
         assert outcome_of(lambda: precompute.expected_cache_contents(UK)) == {
             "years": [2026, 2027, 2028],
