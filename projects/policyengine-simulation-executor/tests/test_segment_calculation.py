@@ -16,6 +16,10 @@ from policyengine_simulation_contract.spm import (
     SPMSelection,
     build_spm_provenance,
 )
+from policyengine_simulation_contract.uk_geography import (
+    UKLocalAuthorityBoundaryVersion,
+    UKLocalAuthorityMetadata,
+)
 from policyengine_simulation_executor.run_execution import (
     SegmentResult,
     SimulationCalculation,
@@ -132,6 +136,69 @@ def test_merge_rejects_missing_or_incompatible_segment_spm_receipts(
     )
 
     with pytest.raises(ValueError, match="segment calculation"):
+        merge_segment_results(simulation, results)
+
+
+LAD22_RECORD = UKLocalAuthorityMetadata(
+    boundary_version=UKLocalAuthorityBoundaryVersion.LAD22
+)
+LAD23_RECORD = UKLocalAuthorityMetadata(
+    boundary_version=UKLocalAuthorityBoundaryVersion.LAD23
+)
+
+
+def test_merge_carries_one_uk_local_authority_record() -> None:
+    # Each part's boundary record travels in its payload; parts that all hold
+    # the same one give it to the merged calculation, and parts that hold none
+    # give none.
+    simulation = planned_simulation(SimulationRole.BASELINE)
+
+    def parts_holding(record: UKLocalAuthorityMetadata | None) -> list[SegmentResult]:
+        return [
+            calculate_segment(
+                segment,
+                calculator=lambda _scoped, index=segment.segment_index: (
+                    SimulationCalculation(
+                        frames=_frames(index),
+                        uk_local_authority_metadata=record,
+                    )
+                ),
+            )
+            for segment in build_segment_inputs(simulation)
+        ]
+
+    with_record = merge_segment_results(simulation, parts_holding(LAD23_RECORD))
+    without_record = merge_segment_results(simulation, parts_holding(None))
+
+    assert with_record.uk_local_authority_metadata == LAD23_RECORD
+    assert without_record.uk_local_authority_metadata is None
+
+
+@pytest.mark.parametrize("difference", ["different", "missing"])
+def test_merge_refuses_different_uk_local_authority_records(difference: str) -> None:
+    # A part whose boundary record differs from the others', or which holds
+    # none while the others hold one, stops the merge.
+    simulation = planned_simulation(SimulationRole.BASELINE)
+    first_part_record = {"different": LAD22_RECORD, "missing": None}[difference]
+    results = []
+    for segment in build_segment_inputs(simulation):
+        payload, _ = serialize_simulation_frames(
+            _frames(segment.segment_index),
+            uk_local_authority_metadata=(
+                first_part_record if segment.segment_index == 0 else LAD23_RECORD
+            ),
+        )
+        results.append(
+            SegmentResult(
+                segment_index=segment.segment_index,
+                role=simulation.role,
+                region_codes=segment.region_codes,
+                parquet_payload=payload,
+                payload_sha256=sha256(payload).hexdigest(),
+            )
+        )
+
+    with pytest.raises(ValueError, match="UK local authority"):
         merge_segment_results(simulation, results)
 
 
