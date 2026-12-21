@@ -117,6 +117,8 @@ def test_dataset_levels():
         "district",
         "nation",
         "local_area",
+        # A part of a UK-wide run: a group of regions, on either UK dataset.
+        "region_group",
     ]
 
 
@@ -152,7 +154,10 @@ class TestCountrySettings:
             DatasetLevel.NATIONAL,
             DatasetLevel.NATION,
             DatasetLevel.LOCAL_AREA,
+            DatasetLevel.REGION_GROUP,
         }
+        # The run_simulation app's precompute never builds a part's result.
+        assert DatasetLevel.REGION_GROUP not in prebuilt.baseline_levels
 
     def test_another_country_has_no_prebuilt_files(self):
         assert levels.prebuilt_for("fr") is None
@@ -228,10 +233,21 @@ class TestLevelOfARun:
             is None
         )
 
-    def test_a_uk_group_of_nations_is_a_national_run(self):
+    def test_a_uk_group_is_a_part_run_on_either_dataset(self, monkeypatch):
+        # A group of nations or regions on the default dataset reads the
+        # national year file, and one of constituencies on the routed dataset
+        # the dense one; both keep a fixed ID keyed on the group's filter.
+        from policyengine_simulation_executor import uk_local_authority_metadata
+
+        monkeypatch.setattr(
+            uk_local_authority_metadata,
+            "routed_uk_area_dataset_name",
+            lambda: "microcosm_dense",
+        )
         uk_default = DatasetSelection("enhanced_frs", "hf://uk", is_default=True)
-        group = RegionResolution(
-            code="region_group/country/england+country/wales",
+        dense = DatasetSelection("microcosm_dense", "hf://dense", is_default=False)
+        regions = RegionResolution(
+            code="region_group/country/england+region/WALES",
             scoping_strategy=RegionGroupStrategy(
                 members=[
                     RowFilterStrategy(variable_name="region", variable_value="ENGLAND"),
@@ -239,14 +255,31 @@ class TestLevelOfARun:
                 ]
             ),
         )
-        run = _run(UK, group, uk_default)
-        handler = levels.handler_for("uk", DatasetLevel.NATIONAL)
-
-        assert levels.prebuilt_for("uk").level_of(run) == DatasetLevel.NATIONAL
-        assert handler.baseline_scope(run) == BaselineScope(
-            region=group.code, scope_key=group.scoping_strategy.cache_key
+        constituencies = RegionResolution(
+            code="region_group/constituency/E1+constituency/W2",
+            scoping_strategy=RegionGroupStrategy(
+                members=[
+                    RowFilterStrategy(
+                        variable_name="constituency_code_oa", variable_value=code
+                    )
+                    for code in ("E1", "W2")
+                ]
+            ),
         )
-        assert handler.year_file_for(run).subset is None
+        handler = levels.handler_for("uk", DatasetLevel.REGION_GROUP)
+
+        for group, dataset in ((regions, uk_default), (constituencies, dense)):
+            run = _run(UK, group, dataset)
+
+            assert levels.prebuilt_for("uk").level_of(run) == (
+                DatasetLevel.REGION_GROUP
+            )
+            assert handler.baseline_scope(run) == BaselineScope(
+                region=group.code, scope_key=group.scoping_strategy.cache_key
+            )
+            year_file = handler.year_file_for(run)
+            assert (year_file.subset, year_file.dataset) == (None, dataset.name)
+            assert year_file.folder == levels.prebuilt_folder(UK, dataset.name)
 
     def test_an_unrouted_uk_dataset_has_no_level(self, monkeypatch):
         from policyengine_simulation_executor import uk_local_authority_metadata

@@ -119,6 +119,72 @@ class TestResolveRegionGroup:
         assert isinstance(res.scoping_strategy, RegionGroupStrategy)
 
 
+class TestUkPartRegions:
+    """The UK's parts on its default dataset name its regions as ``region/<NAME>``.
+
+    The UK model lists no such region, so the simulation service resolves each
+    to the row filter on the model's ``region`` variable that the model's own
+    nations use.
+    """
+
+    def test__resolves_the_regions_the_uk_model_does_not_list(self, monkeypatch):
+        monkeypatch.setattr(
+            region_resolution, "resolve_dataset_reference", lambda _country: "uk-x"
+        )
+        uk_module = _country_module({})
+
+        resolution = region_resolution._resolve_region_group(
+            country_module=uk_module,
+            country="uk",
+            params={"region_group": ["region/LONDON", "region/NORTHERN_IRELAND"]},
+        )
+
+        assert resolution.scoping_strategy == RegionGroupStrategy(
+            members=[
+                RowFilterStrategy(variable_name="region", variable_value="LONDON"),
+                RowFilterStrategy(
+                    variable_name="region", variable_value="NORTHERN_IRELAND"
+                ),
+            ]
+        )
+        assert resolution.code == "region_group/region/LONDON+region/NORTHERN_IRELAND"
+        assert resolution.dataset_reference == "uk-x"
+
+    def test__a_region_the_uk_model_lists_keeps_the_models_filter(self, monkeypatch):
+        monkeypatch.setattr(
+            region_resolution, "resolve_dataset_reference", lambda _country: "uk-x"
+        )
+        listed = RowFilterStrategy(variable_name="region", variable_value="WALES")
+        uk_module = _country_module({"country/wales": _region_with(listed)})
+
+        resolution = region_resolution._resolve_region_group(
+            country_module=uk_module,
+            country="uk",
+            params={"region_group": ["country/wales", "region/SCOTLAND"]},
+        )
+
+        assert resolution.scoping_strategy.members == [
+            listed,
+            RowFilterStrategy(variable_name="region", variable_value="SCOTLAND"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("country", "code"),
+        [("uk", "region/ATLANTIS"), ("us", "region/LONDON")],
+    )
+    def test__refuses_another_region(self, monkeypatch, country, code):
+        monkeypatch.setattr(
+            region_resolution, "resolve_dataset_reference", lambda _country: "x"
+        )
+
+        with pytest.raises(ValueError, match="Unsupported"):
+            region_resolution._resolve_region_group(
+                country_module=_country_module({}),
+                country=country,
+                params={"region_group": [code]},
+            )
+
+
 class TestCongressionalDistrictRegions:
     def test__allows_states(self):
         assert should_build_districts("state/ca") is True

@@ -681,27 +681,31 @@ def test_uk_validation_checks_the_installed_uk_cache() -> None:
     assert result["cache"] == cache
 
 
-def _installed_uk_cache(data_folder) -> str:
-    """Install a UK cache manifest and its files; return the manifest's digest."""
+def _installed_uk_cache(data_folder):
+    """Install a manifest of every planned UK cache file, and the files.
+
+    Returns the manifest's digest and the plan it lists.
+    """
+    from policyengine_simulation_executor.prebuilt_cache import precompute
+
+    plan = precompute.plan_artifacts_impl("bucket-uk", "uk")
     artifacts = []
-    for kind in ("dataset", "baseline"):
-        for year in (2026, 2027, 2028):
-            for folder in (uk_inputs.NATIONAL_FOLDER, uk_inputs.DENSE_FOLDER):
-                filename = f"{kind}-{year}-{folder.split('/')[2]}.h5"
-                (data_folder / folder).mkdir(parents=True, exist_ok=True)
-                (data_folder / folder / filename).write_bytes(b"h5")
-                artifacts.append(
-                    {
-                        "type": kind,
-                        "path": f"{kind}s/uk/{year}/{filename}",
-                        "filename": filename,
-                        "folder": folder,
-                        "year": year,
-                        "identity_digest": f"{kind}-{year}-{folder}",
-                        "content_sha256": sha256(b"h5").hexdigest(),
-                        "size_bytes": 2,
-                    }
-                )
+    for kind, entries in (("dataset", plan.datasets), ("baseline", plan.baselines)):
+        for entry in entries:
+            (data_folder / entry.folder).mkdir(parents=True, exist_ok=True)
+            (data_folder / entry.folder / entry.filename).write_bytes(b"h5")
+            artifacts.append(
+                {
+                    "type": kind,
+                    "path": entry.path,
+                    "filename": entry.filename,
+                    "folder": entry.folder,
+                    "year": entry.year,
+                    "identity_digest": entry.digest,
+                    "content_sha256": sha256(b"h5").hexdigest(),
+                    "size_bytes": 2,
+                }
+            )
     manifest = {
         "schema": "manifest-1",
         "country": "uk",
@@ -720,17 +724,19 @@ def _installed_uk_cache(data_folder) -> str:
     }
     payload = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
     (data_folder / ".prebuilt-cache-manifest.json").write_bytes(payload)
-    return sha256(payload).hexdigest()
+    return sha256(payload).hexdigest(), plan
 
 
-def test_the_uk_cache_probes_must_load_the_uk_wide_baselines(
+def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
     monkeypatch, tmp_path
 ) -> None:
+    # On each dataset a UK-wide run is split on, the first part's current-law
+    # result is probed after the UK-wide ones.
     from policyengine_simulation_executor import worker_validation as module
 
     install_v2_cache_uk_inputs(monkeypatch)
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(tmp_path))
-    digest = _installed_uk_cache(tmp_path)
+    digest, plan = _installed_uk_cache(tmp_path)
     checked_files = []
     calculated = []
     outcomes = {uk_inputs.DEFAULT_DATASET: "hit", uk_inputs.DENSE_DATASET: "hit"}
@@ -739,6 +745,19 @@ def test_the_uk_cache_probes_must_load_the_uk_wide_baselines(
         calculated.append(simulation)
         return SimpleNamespace(
             cache_outcome=outcomes[simulation.bundle.dataset.identity]
+        )
+
+    def first_result(level: str, folder: str):
+        return next(
+            (
+                entry
+                for entry in plan.baselines
+                if entry.year == 2026
+                and entry.level == level
+                and entry.folder == folder
+                and entry.segment_index in (None, 0)
+            ),
+            None,
         )
 
     monkeypatch.setattr(
@@ -750,32 +769,36 @@ def test_the_uk_cache_probes_must_load_the_uk_wide_baselines(
 
     summary = outcome_of(lambda: module._check_installed_cache(digest, "uk"))
 
+    probes = [
+        first_result("national", uk_inputs.NATIONAL_FOLDER),
+        first_result("local_area", uk_inputs.DENSE_FOLDER),
+        first_result("region_group", uk_inputs.NATIONAL_FOLDER),
+        first_result("region_group", uk_inputs.DENSE_FOLDER),
+    ]
+    assert None not in probes, "the plan has no UK parts"
     assert checked_files == [
-        str(tmp_path / uk_inputs.NATIONAL_FOLDER / "baseline-2026-populace_uk_2024.h5"),
-        str(
-            tmp_path
-            / uk_inputs.DENSE_FOLDER
-            / "baseline-2026-populace_uk_2024_dense.h5"
-        ),
+        str(tmp_path / probe.folder / probe.filename) for probe in probes
     ], summary
     assert [
         (
             simulation.year,
             simulation.geography.region,
             simulation.bundle.dataset.identity,
-            "region_group" in simulation.options,
+            simulation.options.get("region_group"),
             simulation.policy,
         )
         for simulation in calculated
     ] == [
-        (2026, "uk", uk_inputs.DEFAULT_DATASET, False, {}),
-        (2026, "uk", uk_inputs.DENSE_DATASET, False, {}),
+        (2026, "uk", uk_inputs.DEFAULT_DATASET, None, {}),
+        (2026, "uk", uk_inputs.DENSE_DATASET, None, {}),
+        (2026, "uk", uk_inputs.DEFAULT_DATASET, list(probes[2].region_codes), {}),
+        (2026, "uk", uk_inputs.DENSE_DATASET, list(probes[3].region_codes), {}),
     ]
     assert summary == {
         "manifest_sha256": digest,
         "years": [2026, 2027, 2028],
         "dataset_count": 6,
-        "baseline_count": 6,
+        "baseline_count": len(plan.baselines),
     }
 
     outcomes[uk_inputs.DENSE_DATASET] = "miss"

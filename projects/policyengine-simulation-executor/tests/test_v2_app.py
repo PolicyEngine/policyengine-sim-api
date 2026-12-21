@@ -63,6 +63,12 @@ SIMULATION_WORKER_METHODS = (
     "run_single_simulation_us",
     "run_single_simulation_uk",
     "run_single_simulation_segment_us",
+    "run_single_simulation_segment_uk",
+)
+# The methods that calculate one part of a split simulation.
+SEGMENT_METHODS = (
+    "run_single_simulation_segment_us",
+    "run_single_simulation_segment_uk",
 )
 # The v2 app's household calculations, each a method of its country's class.
 HOUSEHOLD_METHODS = ("calculate_household_us", "calculate_household_uk")
@@ -106,7 +112,7 @@ def _invoke(
 ):
     from policyengine_simulation_executor import run_execution
 
-    if function_name == "run_single_simulation_segment_us":
+    if function_name in SEGMENT_METHODS:
 
         class Result:
             def model_dump(self, *, mode):
@@ -385,8 +391,13 @@ def test_v2_app_declares_validation_workers_and_non_http_coordinator(
     )
     assert functions["run_single_simulation_segment_us"]["timeout"] == 3600
     assert functions["run_single_simulation_segment_us"]["max_containers"] == 1000
+    assert (
+        functions["run_single_simulation_segment_uk"]["image"] is module.uk_worker_image
+    )
+    assert functions["run_single_simulation_segment_uk"]["timeout"] == 3600
+    assert functions["run_single_simulation_segment_uk"]["max_containers"] == 1000
     assert functions["run_single_simulation_us"]["timeout"] == 4800
-    assert functions["run_single_simulation_uk"]["timeout"] == 3000
+    assert functions["run_single_simulation_uk"]["timeout"] == 4800
     assert functions["run_single_simulation_us"]["max_containers"] == 236
     assert functions["run_single_simulation_uk"]["max_containers"] == 236
     assert functions["coordinate_report"]["image"] is module.coordinator_image
@@ -419,6 +430,7 @@ def test_only_report_run_writers_receive_the_modal_worker_database_secret(
     # nothing, so neither holds the database credentials.
     for other in (
         "run_single_simulation_segment_us",
+        "run_single_simulation_segment_uk",
         "validate_worker_us",
         "validate_worker_uk",
     ):
@@ -481,6 +493,7 @@ def test_the_coordinator_takes_only_the_report_and_its_context(monkeypatch) -> N
         "run_single_simulation_us",
         "run_single_simulation_uk",
         "run_single_simulation_segment_us",
+        "run_single_simulation_segment_uk",
         "coordinate_report",
     ],
 )
@@ -514,6 +527,7 @@ def test_v2_functions_propagate_identifier_and_close_runtime(
         "run_single_simulation_us",
         "run_single_simulation_uk",
         "run_single_simulation_segment_us",
+        "run_single_simulation_segment_uk",
         "coordinate_report",
     ],
 )
@@ -541,6 +555,7 @@ def test_v2_functions_close_runtime_after_application_error(
         "run_single_simulation_us",
         "run_single_simulation_uk",
         "run_single_simulation_segment_us",
+        "run_single_simulation_segment_uk",
         "coordinate_report",
     ],
 )
@@ -565,6 +580,7 @@ def test_v2_functions_return_the_result_from_the_real_operation_scope(
         "run_single_simulation_us",
         "run_single_simulation_uk",
         "run_single_simulation_segment_us",
+        "run_single_simulation_segment_uk",
         "coordinate_report",
     ],
 )
@@ -1089,6 +1105,7 @@ def test_household_functions_keep_the_runtime_open_after_an_error(
         "run_single_simulation_us",
         "run_single_simulation_uk",
         "run_single_simulation_segment_us",
+        "run_single_simulation_segment_uk",
         "coordinate_report",
     ],
 )
@@ -1180,7 +1197,7 @@ def _invoke_with_record(
         return _modal_callable(module, function_name)(
             {"role": "baseline"}, context, observability_context=None
         )
-    if call_name == "run_single_simulation_segment_us":
+    if call_name in SEGMENT_METHODS:
 
         class SegmentResult:
             def model_dump(self, *, mode):
@@ -1291,6 +1308,7 @@ def test_a_simulation_workers_record_is_the_row_its_context_names(
         ("run_single_simulation_us:cliffs", "cliff_impacts", CLIFF_RESULT_ID),
         ("run_single_simulation_uk:cliffs", "cliff_impacts", CLIFF_RESULT_ID),
         ("run_single_simulation_segment_us", "simulation_runs", SIMULATION_RUN_ID),
+        ("run_single_simulation_segment_uk", "simulation_runs", SIMULATION_RUN_ID),
         ("coordinate_report", "report_runs", REPORT_RUN_ID),
         ("calculate_household_us:job", "household_jobs", HOUSEHOLD_JOB_ID),
         ("calculate_household_uk:job", "household_jobs", HOUSEHOLD_JOB_ID),
@@ -1340,6 +1358,7 @@ def test_v2_functions_name_their_database_row_and_modal_call_in_the_operation_re
         "run_single_simulation_us",
         "run_single_simulation_uk",
         "run_single_simulation_segment_us",
+        "run_single_simulation_segment_uk",
         "coordinate_report",
         "calculate_household_us:none",
         "calculate_household_uk:none",
@@ -1409,9 +1428,14 @@ def test_a_malformed_simulation_run_id_is_left_out_of_the_operation_record(
     ],
     ids=["simulation-run", "cliff-result"],
 )
-def test_the_us_simulation_worker_passes_its_simulation_run_to_its_segments(
-    monkeypatch, context, expected_simulation_run_id
+@pytest.mark.parametrize(
+    "function_name", ["run_single_simulation_us", "run_single_simulation_uk"]
+)
+def test_the_simulation_worker_passes_its_simulation_run_to_its_segments(
+    monkeypatch, context, expected_simulation_run_id, function_name
 ) -> None:
+    # A UK-wide simulation is split as a whole-US one is, so the UK worker
+    # also hands its parts the simulation run they calculate for.
     from policyengine_simulation_executor import run_execution
 
     module = _load(monkeypatch)
@@ -1438,7 +1462,7 @@ def test_the_us_simulation_worker_passes_its_simulation_run_to_its_segments(
     )
     monkeypatch.setattr(run_execution, "run_single_simulation", run_single_simulation)
 
-    _modal_callable(module, "run_single_simulation_us")(
+    _modal_callable(module, function_name)(
         {"role": "baseline"}, context, observability_context=None
     )
 
