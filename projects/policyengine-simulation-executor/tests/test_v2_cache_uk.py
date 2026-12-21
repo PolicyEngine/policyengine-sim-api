@@ -90,6 +90,9 @@ from policyengine_simulation_executor.run_execution.segmentation import (
     build_segment_inputs,
     calculate_segment,
 )
+from policyengine_simulation_executor.run_execution.uk_part_data import (
+    require_uk_part_data,
+)
 from policyengine_simulation_executor.run_execution.worker_inputs import (
     simulation_runtime_params,
 )
@@ -494,6 +497,38 @@ class TestUkParts:
             assert identity.simulation_id == planned[index].simulation_id
             assert identity.store_path == planned[index].path
             assert identity.payload["region_codes"] == list(parts[index])
+
+    @pytest.mark.parametrize(
+        ("region_codes", "dataset"),
+        [
+            (("region/WALES",), DEFAULT_DATASET),
+            (("constituency/E14001063",), DENSE_DATASET),
+        ],
+    )
+    def test_a_planned_part_result_is_checked_as_a_part(
+        self, uk_inputs, region_codes, dataset
+    ):
+        # The precompute, and the deployed worker's probe, calculate each
+        # part's current-law result as a part, so on data without the UK
+        # totals it fails as the part run would.
+        planned = precompute_planning.planned_simulation(
+            2026,
+            DatasetLevel.REGION_GROUP,
+            region_codes,
+            country=UK,
+            dataset_name=dataset,
+        )
+        without_uk_totals = SimpleNamespace(
+            data=SimpleNamespace(entity_data={"household": {"household_id": [1]}})
+        )
+
+        with pytest.raises(ValueError, match="no UK total of corporate_sector_wealth"):
+            require_uk_part_data(
+                planned,
+                without_uk_totals,
+                dataset_name=dataset,
+                country_module=None,
+            )
 
     def test_a_reforms_part_keeps_a_random_id(self, uk_inputs):
         reform = _planned_uk_simulation(

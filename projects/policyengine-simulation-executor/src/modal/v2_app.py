@@ -186,7 +186,8 @@ def validate_worker_us() -> dict:
 @app.function(
     image=uk_worker_image,
     cpu=2.0,
-    # The cache check loads the national and the dense 2026 UK-wide baselines.
+    # The cache check loads the national and the dense 2026 UK-wide baselines,
+    # then the first part's baseline on each dataset the UK is split on.
     memory=16384,
     timeout=900,
     retries=0,

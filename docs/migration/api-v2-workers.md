@@ -637,7 +637,11 @@ each UK dataset that `UK_REGION_GROUPS` (`prebuilt_cache/partition.py`) lists
 parts for, into the UK's regions on the UK-wide dataset and groups of
 constituencies on the local-area dataset, on the `SimulationSegmentWorkerUK`
 class; UK nations, constituencies and local authorities, and reforms of
-parameters under `UK_UNSPLIT_POLICY_PREFIXES`, use the single-container path. A simulation run's own cliff
+parameters under `UK_UNSPLIT_POLICY_PREFIXES`, use the single-container path.
+A UK part is calculated only on data that carries what the split relies on
+(`run_execution/uk_part_data.py`: the UK totals on every household, two stored
+person columns, households in ascending `household_id`, and a region or
+registered constituency on every household), and fails otherwise. A simulation run's own cliff
 calculation is the exception: it is split whenever its run's own calculation
 is (`should_segment_cliff_calculation`), and its cliff gap and share are taken
 from the merged rows. `segmented=true` is accepted, but it does not override

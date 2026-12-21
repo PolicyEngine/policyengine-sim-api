@@ -277,8 +277,10 @@ class CacheManifest(StrictCacheModel):
 
     Each country's manifest is published, and its digest carried to the
     images, on its own (``store.cache_manifest_digest_env_name``).
-    ``partition_sha256`` digests the US region groups; a country without
-    region groups has the digest of an empty list.
+    ``partition_sha256`` digests the parts a national run is split into: the
+    US region groups, or the UK's planned parts (the UK-wide dataset's, then
+    the local-area dataset's); a country without parts has the digest of an
+    empty list.
     """
 
     manifest_schema: Literal["manifest-1"] = Field(

@@ -627,8 +627,17 @@ and wealth tenths and both relative poverty flags again over every household,
 with policyengine-uk's own formulas, so its figures equal a whole run's.
 Nations, constituencies, local authorities and reforms of parameters under
 `UK_UNSPLIT_POLICY_PREFIXES`, which the UK model totals over every household,
-are calculated whole. The API v2 cache precomputes each part's current-law
-result beside its dataset's year file. A calculation with a
+are calculated whole. Before a part keeps its own households,
+`run_execution/uk_part_data.py` checks that the loaded dataset carries what
+the parts and the merge rely on: on every household, the UK totals of
+corporate sector wealth and consumption, which policyengine-uk would otherwise
+take from the households simulated; the stored person columns
+`attends_private_school` and `months_since_last_birthday`; households listed
+in ascending `household_id`; and a region, or a constituency .py registers,
+for each part's codes. A part fails on any other data. The API v2 cache
+precomputes each part's current-law result beside its dataset's year file,
+and both it and the deployed worker's check calculate parts the same way, so
+a release without these columns stops the cache build. A calculation with a
 labor-supply response is split like any other, because each person's response
 depends only on their own household. A US baseline that sets only labor-supply
 parameters is calculated as current law, with zero responses, so it reads the

@@ -432,21 +432,26 @@ def detect_uk_area_dataset_metadata(
 
 
 def uk_household_frame(dataset: object) -> pd.DataFrame:
-    """Return a loaded UK dataset's household table.
+    """Return a loaded UK dataset's household table (``uk_entity_frame``)."""
+    return uk_entity_frame(dataset, "household")
+
+
+def uk_entity_frame(dataset: object, entity: str) -> pd.DataFrame:
+    """Return a loaded UK dataset's table of ``entity``.
 
     Raises ``TypeError`` for a dataset with no entity tables and
-    ``ValueError`` for one with no household table.
+    ``ValueError`` for one with no table of ``entity``.
     """
     data = getattr(dataset, "data", None)
     entity_data = getattr(data, "entity_data", None)
     if not isinstance(entity_data, Mapping):
         msg = "UK dataset contains no entity tables"
         raise TypeError(msg)
-    household = entity_data.get("household")
-    if household is None:
-        msg = "UK dataset contains no household table"
+    table = entity_data.get(entity)
+    if table is None:
+        msg = f"UK dataset contains no {entity} table"
         raise ValueError(msg)
-    return pd.DataFrame(household)
+    return pd.DataFrame(table)
 
 
 def uk_area_hdf_dataset_path(installed_default_path: str) -> str:

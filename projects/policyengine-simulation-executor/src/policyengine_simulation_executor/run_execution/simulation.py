@@ -223,7 +223,7 @@ def _require_loaded_dataset_matches_provenance(
     raise RuntimeError(msg)
 
 
-def _load_run_dataset(
+def _load_calculation_dataset(
     simulation: PlannedSimulationExecutionInput,
     params: dict[str, Any],
     *,
@@ -262,7 +262,12 @@ def _load_run_dataset(
         ),
         dataset_name=dataset_selection.name,
     )
-    require_uk_part_data(simulation, dataset, dataset_name=dataset_selection.name)
+    require_uk_part_data(
+        simulation,
+        dataset,
+        dataset_name=dataset_selection.name,
+        country_module=country_module,
+    )
     return dataset
 
 
@@ -315,7 +320,7 @@ def calculate_simulation_frames(
             )
         _require_loaded_dataset_matches_provenance(simulation, dataset_selection)
         with stage_span(Stage.DATASET_LOAD):
-            dataset = _load_run_dataset(
+            dataset = _load_calculation_dataset(
                 simulation,
                 params,
                 region=region,
