@@ -322,8 +322,9 @@ So right after the release validation, the `deploy_v2_workers` job's step
 `src/modal/utils/take_v2_worker_snapshots.py` (through
 `.github/scripts/take-v2-worker-snapshots.sh`) against the app the
 deployment just deployed. It calls `describe_container_start` six times on
-each of `SimulationWorkerUS`, `SimulationWorkerUK` and
-`SimulationSegmentWorkerUS`, all 18 calls at once. The method calculates
+each of `SimulationWorkerUS`, `SimulationWorkerUK`,
+`SimulationSegmentWorkerUS` and `SimulationSegmentWorkerUK`, all 24 calls at
+once. The method calculates
 nothing: it holds its container for 300 seconds, so the other calls of its
 class need containers of their own, then answers the container's
 `MODAL_TASK_ID`, how it started (`took_snapshot`, `restored_from_snapshot` or
@@ -331,14 +332,15 @@ class need containers of their own, then answers the container's
 version. It writes no record and takes no container call number.
 
 The step prints each answer, and fails the deployment when a call fails,
-doesn't answer within 3,000 seconds (the classes' shortest time limit, which
-Modal also applies to a container's start), answers in another form or names a
-.py version other than the bundle's. Since each call holds its container for 300 seconds, a container
-has to start within 2,700 seconds for its call to answer in time. A `no_snapshot` answer, or fewer than six containers answering a
+doesn't answer within 3,600 seconds (the classes' shortest time limit, the
+part workers', which Modal also applies to a container's start), answers in
+another form or names a .py version other than the bundle's. Since each call
+holds its container for 300 seconds, a container has to start within 3,300
+seconds for its call to answer in time. A `no_snapshot` answer, or fewer than six containers answering a
 class, prints a GitHub warning and doesn't fail it. Every deployment runs it.
 A container placed later on
-another machine type still takes a snapshot of its own. The 18 calls' 300-second holds
-cost about $0.70 a deployment at Modal's list price, an estimate that leaves
+another machine type still takes a snapshot of its own. The 24 calls' 300-second holds
+cost about $0.76 a deployment at Modal's list price, an estimate that leaves
 out the time each container takes to start and its idle time before Modal
 stops it.
 
@@ -606,8 +608,34 @@ as separate logical simulations. Each logical simulation starts 20 calls to
 `SimulationSegmentWorkerUS.run_single_simulation_segment_us`, then validates and concatenates their
 dtype-preserving entity tables. This produces 40 region-group calculation
 invocations per report while keeping two simulation runs and two output
-files. `segmented=false`, US subnational requests, UK requests, and cliff
-analysis use the single-container API v2 path. A calculation with a
+files. `segmented=false`, US subnational requests, and cliff analysis use the
+single-container API v2 path.
+
+A UK-wide simulation is split the same way, into the groups of
+`constituency/<code>` codes that `prebuilt_cache/partition.py`'s
+`UK_REGION_GROUPS` lists for its dataset: 20 on the UK-wide dataset, and 40
+on the local-area dataset a UK local-area report reads. Each part is
+calculated by `SimulationSegmentWorkerUK.run_single_simulation_segment_uk`,
+and keeps the households of its constituencies, through the row filter .py
+gives each constituency. A part's index is below `MAX_SEGMENT_COUNT`, the
+longest list's length (40); a whole-US run keeps its 20 parts. Each part's output plan adds two
+household columns, `equiv_hbai_household_net_income_ahc` and
+`total_wealth`. A national UK report then calculates the household income
+and wealth tenths and both relative poverty flags again over every household,
+with policyengine-uk's own formulas, so its figures equal a whole run's.
+Nations, constituencies, local authorities and reforms of parameters under
+`UK_UNSPLIT_POLICY_PREFIXES`, which the UK model totals over every household,
+are calculated whole. Before a part keeps its own households,
+`run_execution/uk_part_data.py` checks that the loaded dataset carries what
+the parts and the merge rely on: on every household, the UK totals of
+corporate sector wealth and consumption, which policyengine-uk would otherwise
+take from the households simulated; the stored person columns
+`attends_private_school` and `months_since_last_birthday`; households listed
+in ascending `household_id`; and a constituency one of the parts names. A
+part fails on any other data. The API v2 cache
+precomputes each part's current-law result beside its dataset's year file,
+and both it and the deployed worker's check calculate parts the same way, so
+a release that fails any of these checks stops the cache build. A calculation with a
 labor-supply response is split like any other, because each person's response
 depends only on their own household. A US baseline that sets only labor-supply
 parameters is calculated as current law, with zero responses, so it reads the
@@ -687,18 +715,21 @@ The same app builds the UK cache when given `--country uk`
 deploy job runs after the US build. For each UK precompute year it publishes
 two year files, the default dataset's and the dense dataset's that the
 release routes constituency and local-authority regions to, and the UK-wide
-current-law baseline computed on each: six year files and six baselines for
-2026 to 2028. They are listed in a manifest of their own, which names `uk`,
+current-law baseline computed on each, and the current-law result of each
+part beside its dataset's year file: six year files, six UK-wide baselines
+and 180 part results (20 and 40 parts a year) for 2026 to 2028. They are
+listed in a manifest of their own, which names `uk`,
 and the deploy job passes its digest as `PREBUILT_UK_CACHE_MANIFEST_DIGEST`.
 The UK worker image downloads and verifies them into
 `prebuilt/uk/<dataset>/all/`, checking the manifest against that variable.
 The UK worker's deploy check loads both 2026 UK-wide baselines, the
-national one and then the dense one, as cache hits, and the release
+national one and then the dense one, then the first part's 2026 result on
+each dataset with parts, as cache hits, and the release
 validation requires the UK worker to report that digest
 (`--uk-cache-manifest-sha256`). The v2 version manifest still records only
 the US cache. At run time a UK-wide current-law baseline, on either dataset,
-gets the ID its precomputed file is stored under; a group of nations gets a
-fixed ID with no precomputed file; the four nations, one-nation local-area
+and a part's current-law calculation get the ID their precomputed file is
+stored under; a group of nations gets a fixed ID with no precomputed file; the four nations, one-nation local-area
 runs and reforms keep random IDs. The UK worker's snapshot hook runs one
 warm-up calculation: Northern Ireland's 2026 reform with income tax's basic
 rate at 21%, on the default dataset's year file the image holds.
@@ -708,8 +739,8 @@ file causes a normal calculation, and a file missing planned output columns is
 recalculated. Only empty-policy baseline calculations at a level
 `cache_levels.py` lists are eligible to read it: a group of states against
 the bundle's default dataset, a single state on its state year file (the
-state-level dataset), or a UK-wide run on the UK default or dense dataset,
-whose cache identity names that year file's identity. Reform calculations
+state-level dataset), a UK-wide run on the UK default or dense dataset, or a
+part of a UK-wide run, whose cache identity names that year file's identity. Reform calculations
 never read a baseline file.
 
 ## Observability

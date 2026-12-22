@@ -19,7 +19,7 @@ from types import SimpleNamespace
 
 import pytest
 from fixtures.us_prebuilt_inputs import install_us_prebuilt_inputs
-from policyengine.core.scoping_strategy import RowFilterStrategy
+from policyengine.core.scoping_strategy import RegionGroupStrategy, RowFilterStrategy
 from policyengine_simulation_executor import (
     artifact_keys,
     precompute,
@@ -275,6 +275,21 @@ class TestReadingThePrebuiltDenseYearFile:
                     ),
                 ),
                 id="one-constituency",
+            ),
+            pytest.param(
+                RegionResolution(
+                    code="region_group/constituency/E14001063+constituency/E14001064",
+                    scoping_strategy=RegionGroupStrategy(
+                        members=[
+                            RowFilterStrategy(
+                                variable_name="constituency_code_oa",
+                                variable_value=code,
+                            )
+                            for code in ("E14001063", "E14001064")
+                        ]
+                    ),
+                ),
+                id="uk-part",
             ),
         ],
     )

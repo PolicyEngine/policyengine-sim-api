@@ -1,8 +1,9 @@
 """Tests for the deployment step that starts the v2 worker classes' containers.
 
 ``take_v2_worker_snapshots`` calls ``describe_container_start`` six times on
-each of ``SimulationWorkerUS``, ``SimulationWorkerUK`` and
-``SimulationSegmentWorkerUS`` of the app just deployed, so Modal starts their
+each of ``SimulationWorkerUS``, ``SimulationWorkerUK``,
+``SimulationSegmentWorkerUS`` and ``SimulationSegmentWorkerUK`` of the app
+just deployed, so Modal starts their
 containers, and takes their memory snapshots, before the first report. Modal
 is replaced by fake lookups: under pytest, ``import modal`` in the module
 finds ``src/modal`` (see ``[tool.pyright]`` in ``pyproject.toml``).
@@ -21,6 +22,7 @@ WORKER_CLASS_NAMES = (
     "SimulationWorkerUS",
     "SimulationWorkerUK",
     "SimulationSegmentWorkerUS",
+    "SimulationSegmentWorkerUK",
 )
 
 
@@ -166,7 +168,7 @@ def test_every_worker_class_is_called_six_times_before_any_answer_is_awaited(
         for class_name in WORKER_CLASS_NAMES
         for index in range(6)
     ]
-    # All 18 calls start before the step waits for the first answer.
+    # All 24 calls start before the step waits for the first answer.
     first_wait = next(
         position
         for position, event in enumerate(modal_fakes.events)
@@ -187,7 +189,8 @@ def test_every_worker_class_is_called_six_times_before_any_answer_is_awaited(
 def test_the_calls_share_one_deadline_of_the_classes_shortest_time_limit(
     modal_fakes, monkeypatch
 ):
-    # Each answer takes 100 seconds, so each wait gets what is left of 3,000.
+    # Each answer takes 100 seconds, so each wait gets what is left of 3,600:
+    # the part workers' time limit, since the UK worker waits for its parts.
     def answer_after_100_seconds(call):
         call.seconds_to_answer = 100.0
 
@@ -195,7 +198,7 @@ def test_the_calls_share_one_deadline_of_the_classes_shortest_time_limit(
         _change_one_call(modal_fakes, class_name, 0, answer_after_100_seconds)
     exit_status = _run_main(monkeypatch)
 
-    assert snapshots.DEADLINE_SECONDS == 3_000
+    assert snapshots.DEADLINE_SECONDS == 3_600
     assert exit_status == 0
     timeouts = [
         call.timeouts[0]
@@ -203,11 +206,12 @@ def test_the_calls_share_one_deadline_of_the_classes_shortest_time_limit(
         for call in modal_fakes.calls[class_name]
     ]
     # Only the first call of each class takes 100 seconds to answer; every
-    # call waits until the one deadline, not for 3,000 seconds of its own.
-    assert timeouts[0] == pytest.approx(3_000.0)
-    assert timeouts[6] == pytest.approx(2_900.0)
-    assert timeouts[12] == pytest.approx(2_800.0)
-    assert timeouts[17] == pytest.approx(2_700.0)
+    # call waits until the one deadline, not for 3,600 seconds of its own.
+    assert timeouts[0] == pytest.approx(3_600.0)
+    assert timeouts[6] == pytest.approx(3_500.0)
+    assert timeouts[12] == pytest.approx(3_400.0)
+    assert timeouts[18] == pytest.approx(3_300.0)
+    assert timeouts[23] == pytest.approx(3_200.0)
 
 
 @pytest.mark.parametrize("class_name", WORKER_CLASS_NAMES)
@@ -228,14 +232,14 @@ def test_a_failed_call_makes_the_exit_status_1(
     assert "container failed to start" in output
     # Every other call was still waited for and printed.
     waited = [event for event in modal_fakes.events if event[0] == "get"]
-    assert len(waited) == 18
+    assert len(waited) == 24
 
 
 def test_a_call_that_does_not_answer_by_the_deadline_makes_the_exit_status_1(
     modal_fakes, monkeypatch, capsys
 ):
     def answer_too_late(call):
-        call.seconds_to_answer = 3_001.0
+        call.seconds_to_answer = 3_601.0
 
     _change_one_call(modal_fakes, "SimulationWorkerUK", 0, answer_too_late)
 
@@ -248,10 +252,10 @@ def test_a_call_that_does_not_answer_by_the_deadline_makes_the_exit_status_1(
     # Once the deadline has passed, each later call is only polled.
     later_timeouts = [
         call.timeouts[0]
-        for class_name in ("SimulationWorkerUK", "SimulationSegmentWorkerUS")
+        for class_name in WORKER_CLASS_NAMES[1:]
         for call in modal_fakes.calls[class_name]
     ][1:]
-    assert later_timeouts == [0.0] * 11
+    assert later_timeouts == [0.0] * 17
 
 
 def test_an_answer_naming_another_py_version_makes_the_exit_status_1(

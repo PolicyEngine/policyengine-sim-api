@@ -4,11 +4,12 @@ Modal takes a class's memory snapshot only when it starts a container of the
 class, and a snapshot is specific to the machine type, so after a deployment
 the first reports would wait for Modal to load the models and take it. This
 command calls ``describe_container_start`` (in ``src/modal/v2_app.py``) six
-times on each of ``SimulationWorkerUS``, ``SimulationWorkerUK`` and
-``SimulationSegmentWorkerUS`` of the application just deployed, all 18 calls
-at once. Each call holds its container for 300 seconds before it answers, so
-the queued calls of a class need containers of their own, and each new
-container takes a snapshot or restores from one.
+times on each of ``SimulationWorkerUS``, ``SimulationWorkerUK``,
+``SimulationSegmentWorkerUS`` and ``SimulationSegmentWorkerUK`` of the
+application just deployed, all 24 calls at once. Each call holds its
+container for 300 seconds before it answers, so the queued calls of a class
+need containers of their own, and each new container takes a snapshot or
+restores from one.
 
 It waits for every answer within one deadline, prints each container's start
 and .py version, and exits 1 when a call fails, doesn't answer in time, gives
@@ -26,31 +27,39 @@ from time import monotonic
 import modal
 from policyengine_simulation_contract.simulation_worker_classes import (
     SEGMENT_WORKER_CLASS,
+    UK_SEGMENT_WORKER_CLASS,
 )
 from policyengine_simulation_executor.installed_bundle import load_installed_bundle
 from src.modal.container_calls import ContainerStart
 from src.modal.v2_worker_resources import (
     SEGMENT_WORKER_RESOURCES,
+    UK_SEGMENT_WORKER_RESOURCES,
     UK_SIMULATION_WORKER_RESOURCES,
     US_SIMULATION_WORKER_RESOURCES,
 )
 
-WORKER_CLASS_NAMES = ("SimulationWorkerUS", "SimulationWorkerUK", SEGMENT_WORKER_CLASS)
+WORKER_CLASS_NAMES = (
+    "SimulationWorkerUS",
+    "SimulationWorkerUK",
+    SEGMENT_WORKER_CLASS,
+    UK_SEGMENT_WORKER_CLASS,
+)
 CONTAINER_START_METHOD = "describe_container_start"
 # Modal's memory snapshot guide says a snapshot is specific to the machine
 # type, and that a CPU-only function needs about six snapshots for full
 # coverage.
 CALLS_PER_CLASS = 6
 # The classes' shortest time limit, which Modal also applies to a container's
-# start, since they set no startup_timeout. Each call holds its container for
-# 300 seconds before it answers, so a container has to start within 2,700
-# seconds for its call to answer in time.
+# start, since they set no startup_timeout: 3,600 seconds, the part workers'.
+# Each call holds its container for 300 seconds before it answers, so a
+# container has to start within 3,300 seconds for its call to answer in time.
 DEADLINE_SECONDS = min(
     resources["timeout"]
     for resources in (
         US_SIMULATION_WORKER_RESOURCES,
         UK_SIMULATION_WORKER_RESOURCES,
         SEGMENT_WORKER_RESOURCES,
+        UK_SEGMENT_WORKER_RESOURCES,
     )
 )
 _CONTAINER_STARTS = frozenset(start.value for start in ContainerStart)

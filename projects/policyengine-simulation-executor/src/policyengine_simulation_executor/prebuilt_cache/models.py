@@ -10,8 +10,10 @@ from .partition import MAX_SEGMENT_COUNT
 
 # The plan's baseline levels: the 20 groups of states a segmented nationwide
 # US run splits into, single states on their state year files, and the UK-wide
-# run on the default (national) and on the dense local-area dataset's year file.
+# run on the default (national) and on the dense local-area dataset's year file,
+# and the parts a UK-wide run on either of those year files splits into.
 GROUP_BASELINE_LEVEL = "state_group"
+PART_BASELINE_LEVEL = "region_group"
 STATE_BASELINE_LEVEL = "state"
 WHOLE_DATASET_BASELINE_LEVELS = frozenset({"national", "local_area"})
 
@@ -79,7 +81,10 @@ class BaselinePlanEntry(StrictCacheModel):
     ``state`` for a single state, whose only region code is that state's,
     with its ``state_code`` and no ``segment_index``; or ``national`` or
     ``local_area`` for a run of a whole dataset's year file (the UK-wide
-    run), whose only region code is the country's, with neither.
+    run), whose only region code is the country's, with neither; or
+    ``region_group`` for a part of a UK-wide run, on one of those year files,
+    with its ``segment_index`` among its dataset's parts and no
+    ``state_code``.
     ``filename`` is the name .py saves and loads, beside the year file it is
     computed on, so ``folder`` is that year file's prebuilt folder: the
     national one for a group, the state's own for a state, and for a whole
@@ -89,7 +94,7 @@ class BaselinePlanEntry(StrictCacheModel):
 
     country: str
     year: int
-    level: Literal["state_group", "state", "national", "local_area"] = (
+    level: Literal["state_group", "state", "national", "local_area", "region_group"] = (
         GROUP_BASELINE_LEVEL
     )
     segment_index: Annotated[int, Field(ge=0, lt=MAX_SEGMENT_COUNT)] | None = None
@@ -105,7 +110,7 @@ class BaselinePlanEntry(StrictCacheModel):
 
     @model_validator(mode="after")
     def _fields_match_the_level(self) -> BaselinePlanEntry:
-        if self.level == GROUP_BASELINE_LEVEL:
+        if self.level in {GROUP_BASELINE_LEVEL, PART_BASELINE_LEVEL}:
             if self.segment_index is None or self.state_code is not None:
                 msg = "a group baseline has a segment index and no state code"
                 raise ValueError(msg)
@@ -274,8 +279,10 @@ class CacheManifest(StrictCacheModel):
 
     Each country's manifest is published, and its digest carried to the
     images, on its own (``store.cache_manifest_digest_env_name``).
-    ``partition_sha256`` digests the US region groups; a country without
-    region groups has the digest of an empty list.
+    ``partition_sha256`` digests the parts a national run is split into: the
+    US region groups, or the UK's planned parts (the UK-wide dataset's, then
+    the local-area dataset's); a country without parts has the digest of an
+    empty list.
     """
 
     manifest_schema: Literal["manifest-1"] = Field(

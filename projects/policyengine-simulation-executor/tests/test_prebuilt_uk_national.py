@@ -115,6 +115,21 @@ def _group_of_nations() -> RegionResolution:
     )
 
 
+def _uk_part() -> RegionResolution:
+    """Return a part of a UK-wide run: a group of constituencies."""
+    return RegionResolution(
+        code="region_group/constituency/E14001063+constituency/E14001064",
+        scoping_strategy=RegionGroupStrategy(
+            members=[
+                RowFilterStrategy(
+                    variable_name="constituency_code_oa", variable_value=code
+                )
+                for code in ("E14001063", "E14001064")
+            ]
+        ),
+    )
+
+
 # policyengine-uk's record that a table's savings interest excludes ISA
 # interest, which .py writes as JSON beside each set of tables a UK year file
 # holds (``ISA_INCOME_CONTRACT_FILE_KEY`` and
@@ -314,6 +329,19 @@ class TestReadingThePrebuiltUkNationalYearFile:
             assert found is not None, region.code
             assert found.folder == str(uk_data_folder.national)
             assert found.dataset_source is None
+
+    def test_a_uk_part_reads_the_national_folder_and_reports_no_source(
+        self, uk_data_folder, uk_default
+    ):
+        # A part's level serves both UK datasets; on the default dataset the
+        # run reports no dataset source, as every run of that dataset does.
+        found = levels.prebuilt_dataset_folder(
+            _run(_uk_part(), uk_default), uk_data_folder.root
+        )
+
+        assert found is not None
+        assert found.folder == str(uk_data_folder.national)
+        assert found.dataset_source is None
 
     def test_a_year_without_a_prebuilt_file_reads_nothing_prebuilt(
         self, uk_data_folder, uk_default

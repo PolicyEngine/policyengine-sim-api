@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager, nullcontext
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Protocol, cast
 
 from policyengine.core import Simulation
@@ -42,6 +43,20 @@ from .local_area_datasets import calculates_on_local_area_dataset
 if TYPE_CHECKING:
     import pandas as pd
     from policyengine_simulation_contract.installed_bundle import CountryId
+
+# The columns each part of a split simulation stores beyond its simulation's
+# output plan, by country and entity: the ones a national report reads to
+# calculate the country's population-wide columns again over all its
+# households (``aggregation``) that the country's plan leaves out. Only the
+# parts' plan has them, so a whole simulation's plan, its digest and the
+# outputs stored under it are unchanged.
+SEGMENT_PART_COLUMNS: Mapping[str, Mapping[str, tuple[str, ...]]] = MappingProxyType(
+    {
+        "uk": MappingProxyType(
+            {"household": ("equiv_hbai_household_net_income_ahc", "total_wealth")}
+        ),
+    }
+)
 
 # Input-dataset columns the UK constituency and local-authority breakdowns
 # read, the same ones a routed local-area dataset is checked for as it loads.
@@ -473,6 +488,63 @@ def _entity_plans(
             )
         )
     return tuple(entities)
+
+
+def plans_segment_part_columns(plan: OutputPlan) -> bool:
+    """Whether ``plan`` stores every part column of its country, as a part's does.
+
+    ``segment_part_output_plan`` materializes each one the plan lacks, so a
+    simulation planned as a part of a split one stores them all, whichever
+    the country's own plan already did. False for a country without
+    ``SEGMENT_PART_COLUMNS``.
+    """
+    part_columns = SEGMENT_PART_COLUMNS.get(plan.country)
+    if not part_columns:
+        return False
+    entities = {entity_plan.entity: entity_plan for entity_plan in plan.entities}
+    return all(
+        entity in entities
+        and set(columns) <= set(entities[entity].materialized_variables)
+        for entity, columns in part_columns.items()
+    )
+
+
+def segment_part_output_plan(plan: OutputPlan) -> OutputPlan:
+    """Return the output plan each part of a split simulation planned by ``plan`` uses.
+
+    ``plan`` itself for a country without ``SEGMENT_PART_COLUMNS``. Otherwise
+    each listed entity also materializes its part columns as additional
+    variables (extra model outputs), except those it materializes already.
+    """
+    part_columns = SEGMENT_PART_COLUMNS.get(plan.country)
+    if not part_columns:
+        return plan
+    entities = []
+    for entity_plan in plan.entities:
+        added = [
+            column
+            for column in part_columns.get(entity_plan.entity, ())
+            if column not in entity_plan.materialized_variables
+        ]
+        if not added:
+            entities.append(entity_plan)
+            continue
+        entities.append(
+            entity_plan.model_copy(
+                update={
+                    "materialized_variables": tuple(
+                        sorted({*entity_plan.materialized_variables, *added})
+                    ),
+                    "additional_variables": tuple(
+                        sorted({*entity_plan.additional_variables, *added})
+                    ),
+                }
+            )
+        )
+    # Validated again, so a part plan holds every rule a planned one does.
+    return OutputPlan.model_validate(
+        plan.model_copy(update={"entities": tuple(entities)}).model_dump()
+    )
 
 
 def plan_simulation_input(

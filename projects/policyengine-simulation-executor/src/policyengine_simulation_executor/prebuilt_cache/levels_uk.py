@@ -1,4 +1,4 @@
-"""The UK level handlers: national, nation and local-area runs.
+"""The UK level handlers: national, nation, local-area and part runs.
 
 The UK precompute builds two whole-dataset year files for each UK year
 (2026, 2027 and 2028), the same way as the US national year file, and for
@@ -10,11 +10,18 @@ Local-area breakdowns and single constituency and local-authority runs read
 the dense dataset's year file (the dataset the bundle routes constituency
 and local-authority regions to), and the precompute computes a UK-wide
 local-area breakdown's current-law baseline on each dense year file, under a
-fixed ID keyed to that year file. Groups of nations keep a fixed ID too, but
-nothing sends them (API v1 sends only ``region``, and the UK has no
-segmented runs), so their baselines are not precomputed. Nations, one-nation
-breakdowns and single constituency and local-authority runs precompute no
-baseline.
+fixed ID keyed to that year file. Nations, one-nation breakdowns and single
+constituency and local-authority runs precompute no baseline.
+
+A run scoped to a group of regions is a part of a UK-wide run calculated in
+parts (API v2's ``run_execution.partition``), or a group of nations requested
+as it is, reading the year file of its dataset: the national one, or that of
+the dataset area regions are routed to. Each gets a fixed ID keyed on its
+group's filter, and API v2's cache precomputes the current-law result of each
+part in ``partition.UK_REGION_GROUPS`` beside its year file: the UK-wide
+dataset's 20 groups of constituencies and the local-area dataset's 40. The
+run_simulation app's precompute builds none: its settings
+(``uk_prebuilt().baseline_levels``) leave the level out.
 """
 
 from __future__ import annotations
@@ -40,6 +47,9 @@ from policyengine_simulation_executor.prebuilt_cache.levels import (
     prebuilt_year_file_folder,
     write_whole_dataset_year_files,
 )
+from policyengine_simulation_executor.prebuilt_cache.partition import (
+    UK_REGION_GROUPS,
+)
 from policyengine_simulation_executor.prebuilt_cache.state_datasets import (
     uk_year_file_reuse_problem,
 )
@@ -53,6 +63,8 @@ if TYPE_CHECKING:
 
     from policyengine.core import Simulation
 
+    from policyengine_simulation_executor.prebuilt_cache.partition import DatasetKind
+
 logger = logging.getLogger(__name__)
 
 UK = "uk"
@@ -61,6 +73,10 @@ UK = "uk"
 UK_PREBUILT_YEARS = (2026, 2027, 2028)
 _NATION_PREFIX = "country/"
 UK_WIDE_BASELINE_LABEL = "UK-wide"
+# The kinds of dataset a UK-wide run is split on, as ``UK_REGION_GROUPS`` keys
+# them, in the order their parts' results are planned.
+DEFAULT_DATASET_KIND: DatasetKind = "default"
+LOCAL_AREA_DATASET_KIND: DatasetKind = "local_area"
 
 
 def _default_dataset() -> str:
@@ -135,7 +151,7 @@ class _UkLevel:
 
 
 class UkNationalHandler(_UkLevel):
-    """A UK-wide run, or a run over a group of nations, on the default dataset."""
+    """A UK-wide run on the default dataset."""
 
     level = DatasetLevel.NATIONAL
 
@@ -177,19 +193,14 @@ class UkNationalHandler(_UkLevel):
         ]
 
     def baseline_scope(self, run: RunScope) -> BaselineScope | None:
-        """Give an unscoped UK-wide run or a group of nations a fixed ID.
-
-        A group's scope is its strategy's cache key, as it was before the
-        handlers; both read the UK national year file.
-        """
-        if not run.dataset.is_default:
+        """Give an unscoped UK-wide run on the default dataset a fixed ID."""
+        if (
+            not run.dataset.is_default
+            or run.region.code != UK
+            or run.region.scoping_strategy is not None
+        ):
             return None
-        strategy = run.region.scoping_strategy
-        if run.region.code == UK and strategy is None:
-            return BaselineScope(region="national", scope_key=None)
-        if isinstance(strategy, RegionGroupStrategy):
-            return BaselineScope(region=run.region.code, scope_key=strategy.cache_key)
-        return None
+        return BaselineScope(region="national", scope_key=None)
 
 
 class UkNationHandler(_UkLevel):
@@ -282,6 +293,75 @@ class UkLocalAreaHandler(_UkLevel):
         return BaselineScope(region="national", scope_key=None)
 
 
+class UkRegionGroupHandler(_UkLevel):
+    """A UK run scoped to a group of regions: a part, or a group of nations.
+
+    A part is one of a UK-wide run's parts, on a dataset with parts in
+    ``UK_REGION_GROUPS`` (both UK datasets). It reads the whole year file of
+    its dataset, which
+    the national or the local-area level builds, and gets a fixed ID keyed on
+    its group's filter, as a group of nations always has.
+    """
+
+    level = DatasetLevel.REGION_GROUP
+    # Reported only by a run of a dataset other than the default
+    # (``levels.prebuilt_dataset_folder``): for this level, a part on the
+    # local-area dataset.
+    baked_dataset_source = BAKED_LOCAL_AREA_DATASET_SOURCE
+
+    def baseline_targets(self, year: int) -> Sequence[BaselineTarget]:
+        """Return each part's current-law result, by dataset kind, in part order.
+
+        The default dataset's parts on its national year file first, then the
+        local-area dataset's on its year file, when the bundle routes area
+        regions to one. A dataset kind without parts has none.
+        """
+        year_files: list[tuple[DatasetKind, YearFileTarget]] = [
+            (
+                DEFAULT_DATASET_KIND,
+                _whole_dataset_year_file(
+                    DatasetLevel.NATIONAL, year, _default_dataset()
+                ),
+            ),
+            *(
+                (LOCAL_AREA_DATASET_KIND, year_file)
+                for year_file in UkLocalAreaHandler().year_file_targets(year)
+            ),
+        ]
+        return [
+            BaselineTarget(
+                country=UK,
+                level=self.level,
+                year=year,
+                request={
+                    "country": UK,
+                    "scope": "macro",
+                    "region": UK,
+                    "region_group": list(group),
+                    "time_period": year,
+                },
+                year_file=year_file,
+                label=f"UK part {index} on the {dataset_kind} dataset",
+            )
+            for dataset_kind, year_file in year_files
+            for index, group in enumerate(UK_REGION_GROUPS.get(dataset_kind, ()))
+        ]
+
+    def year_file_for(self, run: RunScope) -> YearFileTarget | None:
+        """Return the whole year file of the run's dataset: national or local-area."""
+        level = (
+            DatasetLevel.NATIONAL if run.dataset.is_default else DatasetLevel.LOCAL_AREA
+        )
+        return _whole_dataset_year_file(level, run.year, run.dataset.name)
+
+    def baseline_scope(self, run: RunScope) -> BaselineScope | None:
+        """Give a group of regions a fixed ID, keyed on its strategy's cache key."""
+        strategy = run.region.scoping_strategy
+        if not isinstance(strategy, RegionGroupStrategy):
+            return None
+        return BaselineScope(region=run.region.code, scope_key=strategy.cache_key)
+
+
 def _routed_area_dataset_name() -> str | None:
     from policyengine_simulation_executor import (  # noqa: PLC0415  # resolved per call so tests can patch the routing helper
         uk_local_authority_metadata,
@@ -317,19 +397,21 @@ def _routed_area_dataset() -> str | None:
 
 
 def uk_level_of(run: RunScope) -> DatasetLevel | None:
-    """Return a UK run's level: local area, national, nation, or None.
+    """Return a UK run's level: part, local area, national, nation, or None.
 
-    The local-area dataset comes first, because a breakdown run's region is
-    ``uk`` or a nation. A dataset other than the default that the bundle does
-    not route area regions to has no level. A group of nations reads the
-    national year file, so it is a national run.
+    A dataset other than the default that the bundle does not route area
+    regions to has no level. A run scoped to a group of regions has the part
+    level, on either dataset, though only a dataset with parts has part
+    results. Otherwise the local-area dataset comes first, because a
+    breakdown run's region is ``uk`` or a nation.
     """
+    if not run.dataset.is_default and run.dataset.name != _routed_area_dataset_name():
+        return None
+    if isinstance(run.region.scoping_strategy, RegionGroupStrategy):
+        return DatasetLevel.REGION_GROUP
     if not run.dataset.is_default:
-        routed = _routed_area_dataset_name()
-        return DatasetLevel.LOCAL_AREA if run.dataset.name == routed else None
-    if run.region.code == UK or isinstance(
-        run.region.scoping_strategy, RegionGroupStrategy
-    ):
+        return DatasetLevel.LOCAL_AREA
+    if run.region.code == UK:
         return DatasetLevel.NATIONAL
     if run.region.code.startswith(_NATION_PREFIX):
         return DatasetLevel.NATION
@@ -349,9 +431,16 @@ def uk_prebuilt() -> CountryPrebuilt:
     """Return the UK settings: national and dense year files, UK-wide baselines.
 
     The UK-wide run's baseline is precomputed on each national year file, and
-    the UK-wide local-area breakdown's on each dense year file.
+    the UK-wide local-area breakdown's on each dense year file. The part level
+    has a handler, so its runs read their year file and keep their fixed ID,
+    but no baselines here: only API v2's cache (``cache_levels``) builds them.
     """
-    handlers = (UkNationalHandler(), UkNationHandler(), UkLocalAreaHandler())
+    handlers = (
+        UkNationalHandler(),
+        UkNationHandler(),
+        UkLocalAreaHandler(),
+        UkRegionGroupHandler(),
+    )
     return CountryPrebuilt(
         country=UK,
         years=UK_PREBUILT_YEARS,

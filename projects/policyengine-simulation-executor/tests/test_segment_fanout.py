@@ -490,3 +490,75 @@ def test_segments_are_started_naming_the_simulation_run_of_their_worker(
         assert keywords.get("simulation_run_id") == expected_keyword.get(
             "simulation_run_id"
         )
+
+
+def _uk_part_frames(index: int) -> dict[str, pd.DataFrame]:
+    """Return one UK part's tables, with the two columns a UK part adds."""
+    frames = _frames(index)
+    return {
+        **frames,
+        "household": frames["household"].assign(
+            equiv_hbai_household_net_income_ahc=pd.Series(
+                [index + 0.25], dtype="float32"
+            ),
+            total_wealth=pd.Series([1_000.0 * index], dtype="float32"),
+        ),
+    }
+
+
+def test_a_uk_wide_simulation_starts_its_parts_on_the_uk_part_worker(
+    monkeypatch,
+) -> None:
+    # A UK-wide simulation is split into the UK's parts, each started on the
+    # UK part worker, and its run is recorded as a split one.
+    from policyengine_simulation_executor.run_execution import fanout
+    from test_segmentation_foundation import _uk_parts, _uk_simulation
+
+    simulation = _uk_simulation()
+    parts = _uk_parts("default")
+    assert parts, "the UK has no parts on its default dataset"
+    results = [
+        calculate_segment(
+            segment,
+            calculator=lambda _scoped, index=segment.segment_index: (
+                SimulationCalculation(frames=_uk_part_frames(index))
+            ),
+        ).model_dump(mode="python")
+        for segment in build_segment_inputs(simulation)
+    ]
+    function = FakeFunction(results, {})
+    lookups: list[tuple[str, str]] = []
+
+    class ClassLookup:
+        @staticmethod
+        def from_name(app_name, class_name):
+            lookups.append((app_name, class_name))
+            return lambda: SimpleNamespace(run_single_simulation_segment_uk=function)
+
+    # The installed UK model lists no region beyond the parts' own.
+    uk_model = SimpleNamespace(region_registry=SimpleNamespace(regions=[]))
+    monkeypatch.setattr(
+        fanout, "_country_module", lambda _country: SimpleNamespace(model=uk_model)
+    )
+    runtime = FakeRuntime()
+
+    result = SegmentRunner(
+        simulation,
+        app_name="v2-app",
+        runtime=cast("ObservabilityRuntime", runtime),
+        seams=SegmentRunnerSeams(
+            modal_module=SimpleNamespace(
+                Cls=ClassLookup,
+                exception=SimpleNamespace(NotFoundError=ClassNotDeployedError),
+            ),
+            sleep=lambda _seconds: None,
+        ),
+    ).run()
+
+    assert lookups == [("v2-app", "SimulationSegmentWorkerUK")]
+    assert [
+        list(payload["region_codes"]) for payload, _context in function.spawns
+    ] == parts
+    assert runtime.context["national_execution"] == "segmented"
+    assert runtime.context["segmented_group_count"] == len(parts)
+    assert sorted(result.frames["household"]["household_id"]) == list(range(len(parts)))

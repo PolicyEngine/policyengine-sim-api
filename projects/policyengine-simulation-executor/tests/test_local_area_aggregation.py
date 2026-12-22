@@ -404,3 +404,127 @@ def test_a_local_area_report_with_every_area_of_a_level_published_succeeds(
 
     assert result["local_authority_impact"] == [published]
     assert result["local_authority_withheld_codes"] == []
+
+
+# Twelve households, numbered in file order from 1. Two share an income and
+# three a wealth; some have negative or zero income or wealth.
+_SPLIT_SIZES = [2, 1, 3, 1, 4, 2, 1, 2, 3, 1, 2, 1]
+_SPLIT_WEIGHTS = [120.0, 300.5, 80.0, 410.0, 95.25, 150.0]
+_SPLIT_WEIGHTS += [220.0, 60.0, 175.0, 330.0, 90.0, 140.0]
+_SPLIT_INCOMES = [18_000.0, 0.0, 42_500.5, 9_000.0, 27_000.0, 61_000.0]
+_SPLIT_INCOMES += [27_000.0, -1_500.0, 33_250.0, 14_400.0, 88_000.0, 21_750.0]
+_SPLIT_INCOMES_AFTER_HOUSING = [12_500.0, -2_000.0, 35_000.0, 4_000.0, 20_500.0]
+_SPLIT_INCOMES_AFTER_HOUSING += [52_000.0, 21_000.0, -3_500.0, 26_000.0, 8_800.0]
+_SPLIT_INCOMES_AFTER_HOUSING += [79_000.0, 15_250.0]
+_SPLIT_WEALTH = [55_000.0, -4_000.0, 310_000.0, 12_000.0, 120_000.0, 120_000.0]
+_SPLIT_WEALTH += [450_000.0, 0.0, 120_000.0, 12_000.0, 900_000.0, 33_000.0]
+# The columns the UK model calculates over every household of a simulation.
+_POPULATION_COLUMNS = (
+    "household_income_decile",
+    "household_wealth_decile",
+    "in_relative_poverty_bhc",
+    "in_relative_poverty_ahc",
+)
+_STORED_HOUSEHOLD_COLUMNS = (
+    "household_id",
+    "household_weight",
+    "household_count_people",
+    "equiv_hbai_household_net_income",
+    "equiv_hbai_household_net_income_ahc",
+    "total_wealth",
+    *_POPULATION_COLUMNS,
+)
+
+
+def _uk_model_households(indices: range) -> pd.DataFrame:
+    """Return the household table the UK model calculates for these households.
+
+    One simulation of just the households at ``indices``, as a part's
+    simulation holds only its own households.
+    """
+    from policyengine_uk import Simulation
+
+    year = report_execution_input().baseline.year
+    members = {
+        index: [f"person_{index}_{person}" for person in range(_SPLIT_SIZES[index])]
+        for index in indices
+    }
+    model = Simulation(
+        situation={
+            "people": {
+                person: {"age": {year: 40}}
+                for people in members.values()
+                for person in people
+            },
+            "benunits": {
+                f"benunit_{index}": {"members": people}
+                for index, people in members.items()
+            },
+            "households": {
+                f"household_{index}": {
+                    "members": people,
+                    "household_id": {year: index + 1},
+                    "household_weight": {year: _SPLIT_WEIGHTS[index]},
+                    "equiv_hbai_household_net_income": {year: _SPLIT_INCOMES[index]},
+                    "equiv_hbai_household_net_income_ahc": {
+                        year: _SPLIT_INCOMES_AFTER_HOUSING[index]
+                    },
+                    "total_wealth": {year: _SPLIT_WEALTH[index]},
+                }
+                for index, people in members.items()
+            },
+        }
+    )
+    return pd.DataFrame(
+        {column: model.calculate(column, year) for column in _STORED_HOUSEHOLD_COLUMNS}
+    )
+
+
+@pytest.mark.filterwarnings("ignore:Accessing .values on a MicroSeries")
+def test_uk_recalculation_matches_one_simulation(monkeypatch) -> None:
+    # The same households calculated in one simulation, and as two parts
+    # whose tables are joined in part order (odd-numbered households first),
+    # as a split UK-wide run's merge joins them.
+    _route_uk_area_regions(monkeypatch)
+    whole = _uk_model_households(range(12))
+    joined = pd.concat(
+        [_uk_model_households(range(0, 12, 2)), _uk_model_households(range(1, 12, 2))],
+        ignore_index=True,
+    )
+    joined_in_file_order = joined.sort_values("household_id", ignore_index=True)
+    for column in _POPULATION_COLUMNS:
+        # Each part's model calculated these over its own households only.
+        assert joined_in_file_order[column].tolist() != whole[column].tolist()
+    monkeypatch.setattr(
+        simulation_output_builder, "SimulationOutputBuilder", _CapturingBuilder
+    )
+    report = _uk_report(region="uk", dataset=NATIONAL_DATASET)
+    frames = {
+        "person": pd.DataFrame({"person_id": [1]}),
+        "benunit": pd.DataFrame({"benunit_id": [1]}),
+        "household": joined,
+    }
+    stored = joined.copy()
+    artifacts = FakeArtifacts()
+
+    build_aggregate_report(
+        report=report,
+        baseline=RetainedSimulationOutput(
+            frames, artifacts.add_simulation(report.baseline)
+        ),
+        reform=RetainedSimulationOutput(
+            frames, artifacts.add_simulation(report.reform)
+        ),
+    )
+
+    for role in ("baseline", "reform"):
+        reported = (
+            _CapturingBuilder.built[role]
+            .output_dataset.data.household.sort_values("household_id")
+            .reset_index(drop=True)
+        )
+        for column in _POPULATION_COLUMNS:
+            assert reported[column].tolist() == whole[column].tolist(), column
+            assert reported[column].dtype == whole[column].dtype, column
+    # The stored tables are another report's too.
+    pd.testing.assert_frame_equal(frames["household"], stored)

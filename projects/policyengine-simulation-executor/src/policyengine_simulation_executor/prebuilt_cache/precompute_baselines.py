@@ -16,6 +16,7 @@ from policyengine_simulation_executor.run_execution.cached_simulation import CAC
 from .keys import collect_dataset_identity, collect_state_dataset_identity
 from .levels import DatasetLevel, handler_for
 from .models import (
+    PART_BASELINE_LEVEL,
     STATE_BASELINE_LEVEL,
     WHOLE_DATASET_BASELINE_LEVELS,
     BaselineBuildResult,
@@ -58,16 +59,21 @@ def _planned_side(
     """Return the planned baseline, or reform, of a planned baseline at its level.
 
     A group's or a state's is planned as before the UK cache; a whole
-    dataset's (the UK's) by its level handler's year file.
+    dataset's (the UK's) by its level handler's year file, and a part of a
+    UK-wide run on the dataset of the year file in its folder.
     """
     country = bundle_country(expected.country)
-    if expected.level in WHOLE_DATASET_BASELINE_LEVELS:
+    if (
+        expected.level in WHOLE_DATASET_BASELINE_LEVELS
+        or expected.level == PART_BASELINE_LEVEL
+    ):
         return planned_simulation(
             expected.year,
             expected.level,
             tuple(expected.region_codes),
             reform=reform,
             country=country,
+            dataset_name=_part_dataset_name(expected),
         )
     if expected.level == STATE_BASELINE_LEVEL:
         (region,) = expected.region_codes
@@ -79,19 +85,32 @@ def _planned_side(
     )
 
 
+def _part_dataset_name(expected: BaselinePlanEntry) -> str | None:
+    """Return the dataset of a part's year file, the one in its folder; else None."""
+    if expected.level != PART_BASELINE_LEVEL:
+        return None
+    return whole_year_file_target(
+        expected.country, expected.year, expected.folder
+    ).dataset
+
+
 def _year_file_identity(
     expected: BaselinePlanEntry,
 ) -> DatasetCacheIdentity | StateDatasetCacheIdentity:
     """Return the identity of the year file a planned baseline is computed on.
 
-    The default dataset's year file for a group; for a whole-dataset level,
-    the year file the handlers plan in the baseline's folder; for a state,
-    the state year file its handler targets. Raises ``RuntimeError`` when
-    the handlers target no such year file.
+    The default dataset's year file for a group of states; for a
+    whole-dataset level or a part of a UK-wide run, the year file the
+    handlers plan in the baseline's folder; for a state, the state year file
+    its handler targets. Raises ``RuntimeError`` when the handlers target no
+    such year file.
     """
     resolved = load_installed_bundle()
     country = bundle_country(expected.country)
-    if expected.level in WHOLE_DATASET_BASELINE_LEVELS:
+    if (
+        expected.level in WHOLE_DATASET_BASELINE_LEVELS
+        or expected.level == PART_BASELINE_LEVEL
+    ):
         return whole_year_file_identity(
             whole_year_file_target(expected.country, expected.year, expected.folder)
         )
@@ -152,6 +171,7 @@ def compute_baseline_impl(
         tuple(expected.region_codes),
         country=bundle_country(expected.country),
         level=expected.level,
+        dataset_name=_part_dataset_name(expected),
     )
     if identity.store_path != expected.path:
         msg = "planned and runtime API v2 baseline identities differ"

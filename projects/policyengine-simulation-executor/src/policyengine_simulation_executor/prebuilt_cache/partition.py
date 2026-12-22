@@ -28,6 +28,9 @@ from __future__ import annotations
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal
 
+from .uk_local_area_parts import UK_LOCAL_AREA_PARTS
+from .uk_national_parts import UK_NATIONAL_PARTS
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
@@ -57,22 +60,76 @@ US_REGION_GROUPS: tuple[tuple[str, ...], ...] = (
     ("state/ma", "state/ok"),
 )
 
-# The most parts one run may be split into, so every part's index is below it:
-# the length of the longest list in ``SEGMENT_REGION_GROUPS``.
-MAX_SEGMENT_COUNT = 20
+# The parts of a UK-wide run, by the kind of dataset it is calculated on
+# (``default``, the UK-wide dataset, or ``local_area``, the dataset the
+# release routes UK area regions to). A dataset kind without an entry is never
+# split, and no part result of it is precomputed (``levels_uk``).
+#
+# Provenance: tasks 4.3 · 1 and 4.3 · 1a measured each dataset of .py 6.25.2
+# in parts on the staging deployment; each list's module gives its figures.
+# Every household of both datasets has a ``constituency_code_oa`` .py
+# registers, so each dataset's parts are groups of constituencies: the 650
+# constituencies, the one with most households first, each to the group with
+# fewest households so far (the first such group on a tie), as
+# ``US_REGION_GROUPS`` was made, with codes sorted in each group. Each
+# dataset's parts hold each constituency .py registers exactly once, so none
+# joins the last part (``SEGMENT_REGION_TYPE``), and a part's dataset is
+# refused if any of its households is in a constituency no part names
+# (``run_execution.uk_part_data``). Rebalance only with a measured partition;
+# changing the groups changes every precomputed part result's key, not
+# results.
+UK_REGION_GROUPS: dict[DatasetKind, tuple[tuple[str, ...], ...]] = {
+    "default": UK_NATIONAL_PARTS,
+    "local_area": UK_LOCAL_AREA_PARTS,
+}
+
+# Parameter prefixes whose reforms keep a UK-wide run whole: policyengine-uk
+# 3.0.1 totals these over every household simulated (the employer National
+# Insurance incidence and the budget contributions under
+# ``gov.contrib.policyengine``, and the spending scaled by
+# ``policyengine_uk/reforms/policyengine/adjust_budgets.py``), so a part
+# would get another total than the whole run. Searched for sums, medians,
+# quantiles, ranks and cumulative sums over every household in the whole
+# package; the only other such columns are the income and wealth tenths and
+# relative poverty, which a report calculates again after the merge.
+UK_UNSPLIT_POLICY_PREFIXES: tuple[str, ...] = (
+    "gov.contrib.policyengine.budget",
+    "gov.contrib.policyengine.employer_ni",
+    "gov.dfe.education_spending",
+    "gov.dft.spending",
+    "gov.dhsc.spending",
+)
 
 # The parts of a national run, by country and dataset kind.
 SEGMENT_REGION_GROUPS: Mapping[tuple[str, DatasetKind], tuple[tuple[str, ...], ...]] = (
-    MappingProxyType({("us", "default"): US_REGION_GROUPS})
+    MappingProxyType(
+        {
+            ("us", "default"): US_REGION_GROUPS,
+            **{("uk", kind): parts for kind, parts in UK_REGION_GROUPS.items()},
+        }
+    )
 )
+
+# The most parts one run may be split into, so every part's index is below it:
+# the length of the longest list in ``SEGMENT_REGION_GROUPS``.
+MAX_SEGMENT_COUNT = max(len(parts) for parts in SEGMENT_REGION_GROUPS.values())
 
 # By country and dataset kind: the region types a part's codes may have (the
 # text before a code's first ``/``), and the one type whose registered regions
 # that no part names join the last part, or None when none join it.
 SEGMENT_REGION_TYPE: Mapping[
     tuple[str, DatasetKind], tuple[tuple[str, ...], str | None]
-] = MappingProxyType({("us", "default"): (("state",), "state")})
+] = MappingProxyType(
+    {
+        ("us", "default"): (("state",), "state"),
+        # Each UK part names constituencies, and its dataset's parts hold
+        # each one .py registers, so none joins the last part.
+        **{("uk", kind): (("constituency",), None) for kind in UK_REGION_GROUPS},
+    }
+)
 
 # Parameter prefixes whose reforms are never split, by country: a simulation
 # whose policy sets a parameter that starts with one is calculated whole.
-UNSPLIT_POLICY_PREFIXES: Mapping[str, tuple[str, ...]] = MappingProxyType({"us": ()})
+UNSPLIT_POLICY_PREFIXES: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {"us": (), "uk": UK_UNSPLIT_POLICY_PREFIXES}
+)

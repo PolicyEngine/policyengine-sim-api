@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pandas as pd
 from policyengine.core import Simulation
 from policyengine_simulation_contract.installed_bundle import region_type_of
@@ -237,13 +238,108 @@ def _with_income_deciles_ranked_over_all_households(
     }
 
 
+# The household columns each part of a UK-wide side stores beyond the UK plan
+# (``output_planning.SEGMENT_PART_COLUMNS``): a side whose stored household
+# table holds both was calculated in parts.
+_UK_PART_HOUSEHOLD_COLUMNS = ("equiv_hbai_household_net_income_ahc", "total_wealth")
+
+# policyengine-uk's relative poverty line: 60% of the person-weighted median.
+_UK_RELATIVE_POVERTY_LINE_SHARE = 0.6
+
+
+def _with_uk_population_columns_recalculated(
+    frames: Mapping[str, pd.DataFrame],
+) -> Mapping[str, pd.DataFrame]:
+    """Return one UK side's tables with its population-wide columns calculated again.
+
+    policyengine-uk 3.0.1 calculates four household columns over the
+    households it is given, so a side calculated in parts stores each part's
+    own. This applies the model's formulas to every household of the side,
+    in file order (ascending ``household_id``), on the stored values the
+    formulas read, so a whole side's tables get back the values they store:
+
+    - ``household_income_decile``: the person-weighted tenth of
+      ``equiv_hbai_household_net_income``, equal incomes sharing a rank;
+    - ``household_wealth_decile``: the person-weighted tenth of each
+      household's place in the stable order of ``total_wealth`` (equal
+      wealth ranked in file order), and -1 when wealth is negative;
+    - ``in_relative_poverty_bhc`` and ``in_relative_poverty_ahc``: income
+      before, or after, housing costs below 60% of its person-weighted
+      median.
+
+    ``frames`` itself is returned when the household table lacks either part
+    column (a side calculated whole, whose stored values are the model's
+    own), or stores none of the four.
+    """
+    from microdf import (  # noqa: PLC0415  # loaded lazily, as _dataset_from_frames loads it
+        MicroSeries,
+    )
+
+    household = frames["household"]
+    if not set(_UK_PART_HOUSEHOLD_COLUMNS) <= set(household.columns):
+        return frames
+    file_order = np.argsort(household["household_id"].to_numpy(), kind="stable")
+    in_file_order = household.iloc[file_order]
+
+    def column_values(name: str) -> np.ndarray:
+        return in_file_order[name].to_numpy()
+
+    person_weight = column_values("household_weight") * column_values(
+        "household_count_people"
+    )
+    recalculated: dict[str, np.ndarray] = {}
+    if "household_income_decile" in household.columns:
+        income = MicroSeries(
+            column_values("equiv_hbai_household_net_income"), weights=person_weight
+        )
+        recalculated["household_income_decile"] = np.asarray(income.decile_rank())
+    if "household_wealth_decile" in household.columns:
+        wealth = column_values("total_wealth")
+        wealth_rank = np.empty(len(wealth), dtype=int)
+        wealth_rank[np.argsort(wealth, kind="stable")] = np.arange(len(wealth))
+        wealth_decile = np.asarray(
+            MicroSeries(wealth_rank, weights=person_weight).decile_rank()
+        )
+        recalculated["household_wealth_decile"] = np.where(
+            wealth < 0, -1, wealth_decile
+        )
+    for flag, income_column in (
+        ("in_relative_poverty_bhc", "equiv_hbai_household_net_income"),
+        ("in_relative_poverty_ahc", "equiv_hbai_household_net_income_ahc"),
+    ):
+        if flag in household.columns:
+            income_values = column_values(income_column)
+            median_income = MicroSeries(income_values, weights=person_weight).median()
+            recalculated[flag] = income_values < (
+                median_income * _UK_RELATIVE_POVERTY_LINE_SHARE
+            )
+    if not recalculated:
+        return frames
+    in_table_order = {}
+    for column, values in recalculated.items():
+        # Each value back at its household's row, by position.
+        placed = np.empty(len(values), dtype=values.dtype)
+        placed[file_order] = values
+        in_table_order[column] = placed
+    stored_dtypes = {column: household[column].dtype for column in in_table_order}
+    return {
+        **frames,
+        "household": household.assign(**in_table_order).astype(stored_dtypes),
+    }
+
+
 # The columns a country's model calculates over the whole population, which a
 # national side calculated in parts holds for each part only, so a national
 # report calculates them again over all its households, by country.
 POPULATION_COLUMN_RECALCULATIONS: Mapping[
     str,
     Callable[[Mapping[str, pd.DataFrame]], Mapping[str, pd.DataFrame]],
-] = MappingProxyType({"us": _with_income_deciles_ranked_over_all_households})
+] = MappingProxyType(
+    {
+        "us": _with_income_deciles_ranked_over_all_households,
+        "uk": _with_uk_population_columns_recalculated,
+    }
+)
 
 
 def _with_population_columns_recalculated(
