@@ -715,6 +715,27 @@ def test_a_stored_dataset_the_bundle_lacks_is_refused() -> None:
     assert store.report_reruns == []
 
 
+def test_a_regions_default_the_bundle_lacks_is_refused_as_that_default() -> None:
+    # A record stored on its region's default reads the version's default,
+    # so the refusal names that dataset as the region's default, not as the
+    # stored record's.
+    store = FakeRerunStore(
+        report_definition=replace(STORED_REPORT, dataset_is_region_default=True),
+        catalog=replace(
+            CATALOG, dataset=CatalogDataset(id=CATALOG.dataset.id, name="cps_2019")
+        ),
+    )
+
+    with pytest.raises(EconomySubmissionRefusedError) as refused:
+        _rerun_report(rerun_service(store))
+
+    assert refused.value.code == "dataset_not_in_bundle"
+    assert refused.value.detail == (
+        f"The v2 worker for .py {POLICYENGINE_VERSION} has no dataset cps_2019, "
+        "region us's default dataset on that version."
+    )
+
+
 def test_a_database_that_cannot_be_read_is_unavailable_before_any_call() -> None:
     store = FakeRerunStore(read_failure=DATABASE_ERROR)
     caller = FakeCaller()
@@ -763,6 +784,17 @@ def test_a_report_on_its_regions_default_reads_the_versions_default() -> None:
     )
 
     _rerun_report(rerun_service(store))
+
+    ((request, _sides),) = store.rerun_reads
+    assert (request.region_code, request.dataset_name) == ("us", None)
+
+
+def test_a_window_on_its_regions_default_reads_the_versions_default() -> None:
+    store = FakeRerunStore(
+        report_definition=replace(STORED_WINDOW, dataset_is_region_default=True)
+    )
+
+    _rerun_report(rerun_service(store, advancer=FakeAdvancer(store)))
 
     ((request, _sides),) = store.rerun_reads
     assert (request.region_code, request.dataset_name) == ("us", None)

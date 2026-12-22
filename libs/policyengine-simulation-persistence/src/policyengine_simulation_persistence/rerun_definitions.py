@@ -4,6 +4,9 @@ A re-run (``economy_rerun_records``) first reads the stored record's kind,
 country, year, region code, dataset name and each simulation's policy and
 dynamic, so the request's catalog version's rows with the same code and name
 can be found, and, for a budget window, its newest calculation's years. A
+record stored on its region's default dataset names no dataset in its
+re-run (``rerun_dataset_name``), so the region's default on the request's
+version is read: .py 6.28.9 renamed the US datasets. A
 keyed budget window with no calculation yet, as a create without a run
 leaves it (D4 · 0), has its years' simulations found by their keys
 instead, so its first re-run is its first calculation.
