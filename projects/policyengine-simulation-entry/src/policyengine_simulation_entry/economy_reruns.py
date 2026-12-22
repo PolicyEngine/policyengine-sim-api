@@ -299,7 +299,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
             country=stored.country,
             policyengine_version=worker.policyengine_version,
             region_code=stored.region_code,
-            dataset_name=stored.dataset_name,
+            dataset_name=stored.rerun_dataset_name,
             year=stored.year,
         )
         # A report with no keys gets extra runs, marked forced, which
@@ -440,7 +440,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
             country=stored.country,
             policyengine_version=worker.policyengine_version,
             region_code=stored.region_code,
-            dataset_name=stored.dataset_name,
+            dataset_name=stored.rerun_dataset_name,
             year=stored.year,
         )
         inputs = await self._read_inputs(

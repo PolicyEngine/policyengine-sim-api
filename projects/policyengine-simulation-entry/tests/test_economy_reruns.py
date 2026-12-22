@@ -755,6 +755,30 @@ def test_a_rerun_whose_commit_is_unconfirmed_may_have_written_its_run() -> None:
     assert unknown.value.error_type == "OperationalError"
 
 
+def test_a_report_on_its_regions_default_reads_the_versions_default() -> None:
+    # .py 6.28.9 renamed the US datasets: a report stored on its region's
+    # default names no dataset, so the requested version's default is read.
+    store = FakeRerunStore(
+        report_definition=replace(STORED_REPORT, dataset_is_region_default=True)
+    )
+
+    _rerun_report(rerun_service(store))
+
+    ((request, _sides),) = store.rerun_reads
+    assert (request.region_code, request.dataset_name) == ("us", None)
+
+
+def test_a_simulation_on_its_regions_default_reads_the_versions_default() -> None:
+    store = FakeRerunStore(
+        simulation_definition=replace(STORED_SIMULATION, dataset_is_region_default=True)
+    )
+
+    _rerun_simulation(rerun_service(store))
+
+    ((request, _choice),) = store.simulation_reads
+    assert (request.region_code, request.dataset_name) == ("us", None)
+
+
 def test_a_simulation_is_rerun_as_a_new_run_of_it() -> None:
     store = FakeRerunStore()
     caller = FakeCaller()
