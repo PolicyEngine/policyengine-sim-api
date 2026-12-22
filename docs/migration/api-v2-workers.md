@@ -677,13 +677,13 @@ bounded waits; once the run was failed, or no longer records its call, it
 cancels all region-group calls it owns and exits. Modal does not cancel
 spawned calls recursively.
 
-Both simulations share one 4,800-second wait window, the longest simulation
+Both simulations share one 5,880-second wait window, the longest simulation
 worker timeout. It opens when the coordinator starts, so the coordinator's own
 setup, including loading the country model and starting both workers, comes
 out of that window and not out of the time it needs afterwards. When the
 window closes, the report run fails with `simulation_wait_timeout`, and the
 unfinished workers are left to finish their runs. The coordinator's
-4,920-second Modal timeout is that window plus 120 seconds to read and check
+6,000-second Modal timeout is that window plus 120 seconds to read and check
 both outputs, aggregate them and record the outcome (see `worker_timeouts`).
 
 If the coordinator itself fails after starting a worker, it fails the report

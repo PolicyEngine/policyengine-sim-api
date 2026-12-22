@@ -15,7 +15,9 @@ implemented:
   On 2026-12-10 (task 2.1 · 4) a current-law single state on the
   state-level dataset began to get one, keyed on its state year file, as
   the v2 cache began to precompute state baselines; the group identities
-  are unchanged;
+  were unchanged. On 2026-12-18 (task 4.1 · 3) the 20 region groups were
+  divided again for a larger national build, so the identity pinned for the
+  first group was recorded again;
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.

@@ -27,6 +27,11 @@ into each key took the names they have now (``manifest-1``, ``dataset-1``,
 changed, a baseline's file name became one character shorter, and so every
 digest of the manifest changed, and its pin with it. The entries and their
 order are unchanged.
+
+On 2026-12-18 (task 4.1 · 3) the 20 region groups were divided again from a
+larger national build (``prebuilt_cache.partition``), so the first group's
+baseline, the partition's digest and every manifest digest changed. The year
+files, state files and state baselines did not.
 """
 
 from __future__ import annotations
@@ -133,7 +138,7 @@ def test_the_top_level_fields(manifest_payload):
         "country": "us",
         "years": [2026, 2027, 2025],
         "partition_sha256": (
-            "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
+            "c0a5ae07eddfd39a4d2a850616d4972db78021e9a31b10d9b5c361e7a7728941"
         ),
         "bundle": {
             "bundle_manifest_sha256": "b" * 64,

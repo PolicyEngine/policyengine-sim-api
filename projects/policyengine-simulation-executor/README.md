@@ -628,7 +628,7 @@ kept" and "Detailed-save calls on the run tables" in
 
 After dispatching both logical simulations, the coordinator checks both Modal
 calls with nonblocking result probes on every polling pass. It does not wait
-for baseline before checking reform. Both simulations share one 4,800-second
+for baseline before checking reform. Both simulations share one 5,880-second
 wait window, the longest simulation worker timeout, that opens when the
 coordinator starts, so coordinator setup comes out of that window. The first
 failed simulation supplies the report run's failure. When a simulation fails,

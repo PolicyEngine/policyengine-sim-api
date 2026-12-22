@@ -29,6 +29,11 @@ names they have now (``dataset-1``, ``state-dataset-1``, ``baseline-1``,
 and ``repeat-check-1`` for the determinism record), so every digest, store
 path and simulation ID that holds one changed, and its pin with it. The
 years, the order of the entries and the inputs of each key are unchanged.
+
+On 2026-12-18 (task 4.1 · 3) the 20 region groups were divided again from a
+larger national build (``prebuilt_cache.partition``), so the group list, every
+group baseline's identity, the partition's digest and the determinism record's
+name changed. The year files, state files and state baselines did not.
 """
 
 from __future__ import annotations
@@ -67,26 +72,26 @@ OUTPUT_PLAN_SHA256 = "baeec697c2c3b88895014ccd3cdb62fd44b3c3c8a16e77658820f6fcf0
 
 # The household-balanced partition of segmented national runs, in run order.
 US_REGION_GROUPS = [
-    ["state/hi", "state/ia", "state/wi"],
-    ["state/ak", "state/ga", "state/la"],
-    ["state/al", "state/co", "state/ri"],
-    ["state/mn", "state/mo", "state/nh"],
-    ["state/az", "state/de", "state/me"],
-    ["state/ny", "state/wv"],
-    ["state/in", "state/ky", "state/md"],
-    ["state/mt", "state/sc", "state/wa"],
-    ["state/id", "state/or", "state/tn"],
-    ["state/ar", "state/nc", "state/nd"],
-    ["state/dc", "state/ks", "state/mi"],
-    ["state/ct", "state/oh", "state/vt"],
-    ["state/nv", "state/va", "state/wy"],
-    ["state/pa", "state/ut"],
-    ["state/sd", "state/tx"],
-    ["state/ca"],
     ["state/il", "state/ms"],
-    ["state/fl", "state/nm"],
-    ["state/ne", "state/nj"],
-    ["state/ma", "state/ok"],
+    ["state/oh", "state/wv"],
+    ["state/ks", "state/pa"],
+    ["state/tx"],
+    ["state/ut", "state/wa", "state/wy"],
+    ["state/ia", "state/ny"],
+    ["state/me", "state/nm", "state/tn"],
+    ["state/ga", "state/id", "state/vt"],
+    ["state/md", "state/ri", "state/va"],
+    ["state/de", "state/in", "state/sc"],
+    ["state/mo", "state/mt", "state/wi"],
+    ["state/al", "state/hi", "state/mn"],
+    ["state/fl", "state/nd"],
+    ["state/ky", "state/nc", "state/sd"],
+    ["state/ar", "state/dc", "state/ma"],
+    ["state/ak", "state/mi", "state/nv"],
+    ["state/la", "state/nh", "state/or"],
+    ["state/az", "state/co", "state/ct"],
+    ["state/ne", "state/nj", "state/ok"],
+    ["state/ca"],
 ]
 
 
@@ -226,7 +231,7 @@ class TestUsPlan:
         assert rows[0] == [
             2026,
             0,
-            ["state/hi", "state/ia", "state/wi"],
+            ["state/il", "state/ms"],
             "d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1",
             "baselines/us/d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1/"
             f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
@@ -237,7 +242,7 @@ class TestUsPlan:
         assert rows[-1] == [
             2025,
             19,
-            ["state/ma", "state/ok"],
+            ["state/ca"],
             "eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457",
             "baselines/us/eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457/"
             f"baseline-1-eb4ee2dd5e13732d{SPM_SUFFIX}.h5",
@@ -346,7 +351,7 @@ class TestUsPlan:
             default_dataset="populace_us_2024",
         )
         assert us_plan.partition_sha256 == (
-            "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
+            "c0a5ae07eddfd39a4d2a850616d4972db78021e9a31b10d9b5c361e7a7728941"
         )
         assert us_plan.determinism_verified is False
         assert us_plan.schema_version == 1
@@ -511,10 +516,9 @@ class TestKeys:
             "schema": "baseline-1",
             "country": "us",
             "dataset_digest": us_plan.datasets[0].digest,
-            "region_codes": ["state/hi", "state/ia", "state/wi"],
+            "region_codes": ["state/il", "state/ms"],
             "scope_key": (
-                "region_group:row_filter:state_fips=15"
-                "|row_filter:state_fips=19|row_filter:state_fips=55"
+                "region_group:row_filter:state_fips=17|row_filter:state_fips=28"
             ),
             "output_plan_sha256": OUTPUT_PLAN_SHA256,
             "spm": FIXED_SPM_SELECTION,

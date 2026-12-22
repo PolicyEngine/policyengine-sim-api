@@ -7,35 +7,47 @@ current-law baseline per group (``levels_us``). It lives here, rather than in
 ``run_execution``, because that package's ``__init__`` imports the v2
 database code, which the run_simulation app's images don't install.
 
-Provenance: computed from the dataset's household counts per state (LPT
-greedy over per-state rows; no state needed splitting into districts).
-Groups hold 2,440-3,042 of the 57,240 sample households each. Rebalance only
-with a measured partition; group count and membership changes alter
-per-child runtimes and every precomputed group baseline's key, not
-correctness.
+Provenance: computed from the US national build
+``populace-us-2024-3b3de63-5f8ee819d241-20261216T170247Z``, which holds
+103,899 sample households. Their counts per state were divided by LPT greedy:
+the states, largest first, each went to the group with the fewest households
+so far, and among equal groups to the one started first. No state was split
+into districts. Groups hold 4,586-6,289 households each; the largest,
+California alone, is 1.21 times the total divided by 20.
+
+Order: the groups are listed in ascending household count, ties broken by the
+first state's code, and the states of a group alphabetically. A group's
+position is its ``segment_index``, and the first group is the one the worker
+check and the snapshot warm-up calculate. A state that the country model
+registers but this list lacks is added to the last group
+(``run_execution.partition.segment_region_groups_for_model``).
+
+Divide the states again only from a build's measured counts; group count and
+membership changes alter per-child runtimes and every precomputed group
+baseline's key, not correctness.
 """
 
 from __future__ import annotations
 
 US_REGION_GROUPS: tuple[tuple[str, ...], ...] = (
-    ("state/hi", "state/ia", "state/wi"),
-    ("state/ak", "state/ga", "state/la"),
-    ("state/al", "state/co", "state/ri"),
-    ("state/mn", "state/mo", "state/nh"),
-    ("state/az", "state/de", "state/me"),
-    ("state/ny", "state/wv"),
-    ("state/in", "state/ky", "state/md"),
-    ("state/mt", "state/sc", "state/wa"),
-    ("state/id", "state/or", "state/tn"),
-    ("state/ar", "state/nc", "state/nd"),
-    ("state/dc", "state/ks", "state/mi"),
-    ("state/ct", "state/oh", "state/vt"),
-    ("state/nv", "state/va", "state/wy"),
-    ("state/pa", "state/ut"),
-    ("state/sd", "state/tx"),
-    ("state/ca",),
     ("state/il", "state/ms"),
-    ("state/fl", "state/nm"),
-    ("state/ne", "state/nj"),
-    ("state/ma", "state/ok"),
+    ("state/oh", "state/wv"),
+    ("state/ks", "state/pa"),
+    ("state/tx",),
+    ("state/ut", "state/wa", "state/wy"),
+    ("state/ia", "state/ny"),
+    ("state/me", "state/nm", "state/tn"),
+    ("state/ga", "state/id", "state/vt"),
+    ("state/md", "state/ri", "state/va"),
+    ("state/de", "state/in", "state/sc"),
+    ("state/mo", "state/mt", "state/wi"),
+    ("state/al", "state/hi", "state/mn"),
+    ("state/fl", "state/nd"),
+    ("state/ky", "state/nc", "state/sd"),
+    ("state/ar", "state/dc", "state/ma"),
+    ("state/ak", "state/mi", "state/nv"),
+    ("state/la", "state/nh", "state/or"),
+    ("state/az", "state/co", "state/ct"),
+    ("state/ne", "state/nj", "state/ok"),
+    ("state/ca",),
 )
