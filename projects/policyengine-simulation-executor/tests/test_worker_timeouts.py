@@ -71,6 +71,21 @@ def test_a_segmented_us_worker_has_room_for_its_calls_and_two_longest_writes(
     )
 
 
+def test_a_segmented_uk_worker_has_room_for_its_calls_and_two_longest_writes(
+    monkeypatch,
+):
+    # A UK-wide simulation's worker waits for its parts, as a whole-US one
+    # waits for its region groups. Its own work (loading, starting the parts
+    # and merging them) is not measured yet; the US figure stands for it.
+    timeouts = _function_timeouts(monkeypatch)
+
+    assert timeouts["run_single_simulation_uk"] >= (
+        timeouts["run_single_simulation_segment_uk"]
+        + LONGEST_SEGMENTED_US_WORKER_OWN_WORK_SECONDS
+        + 2 * _longest_artifact_write_seconds()
+    )
+
+
 def test_a_uk_worker_has_room_for_its_longest_call_and_two_longest_writes(
     monkeypatch,
 ):

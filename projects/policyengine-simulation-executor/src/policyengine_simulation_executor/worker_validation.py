@@ -19,9 +19,9 @@ from policyengine_simulation_executor.prebuilt_cache.levels import DatasetLevel
 from policyengine_simulation_executor.prebuilt_cache.models import CacheManifest
 from policyengine_simulation_executor.prebuilt_cache.precompute_planning import (
     WHOLE_DATASET_LEVELS,
+    baseline_identity,
     country_prebuilt,
     expected_cache_contents,
-    planned_simulation,
     scoped_planned_simulation,
     state_planned_simulation,
 )
@@ -223,7 +223,8 @@ def _check_installed_cache(
 
     A US cache's first-year group baseline, and first state baseline when it
     holds state baselines, must load as hits; a UK cache's first-year
-    UK-wide baselines, the national one and then the local-area one.
+    UK-wide baselines, the national one and then the local-area one, and the
+    first part result on each dataset a UK-wide run is split on.
     """
     data_folder = Path(resolve_data_folder())
     manifest_path = data_folder / ".prebuilt-cache-manifest.json"
@@ -287,50 +288,79 @@ def _check_whole_dataset_probes(
     *,
     country: str,
 ) -> dict[str, Any]:
-    """Require each whole-dataset level's first-year baseline to load as a hit.
+    """Require each first-year probe of a whole-dataset cache to load as a hit.
 
     For the UK: the UK-wide run on the national year file, then on the dense
-    local-area one, each found in the manifest by its year file's folder.
-    Returns the cache's digest, years and file counts.
+    local-area one, then the first part of a UK-wide run on each dataset it is
+    split on. Each is found in the manifest by the identity its run looks its
+    result up under, since a dataset's UK-wide and part results share its
+    folder. Returns the cache's digest, years and file counts.
     """
     probe_year = manifest.years[0]
-    prebuilt = country_prebuilt(country)
-    for level in cache_baseline_levels(country):
-        if level not in WHOLE_DATASET_LEVELS:
-            continue
-        for target in prebuilt.handlers[level].baseline_targets(probe_year):
-            probe = next(
-                (
-                    item
-                    for item in manifest.artifacts
-                    if item.type == "baseline"
-                    and item.year == probe_year
-                    and item.folder == target.year_file.folder
-                ),
-                None,
+    bundle_country = cast("CountryId", country)
+    for level, region_codes, dataset_name in _whole_dataset_probes(country, probe_year):
+        simulation, identity = baseline_identity(
+            probe_year,
+            region_codes,
+            country=bundle_country,
+            level=level,
+            dataset_name=dataset_name,
+        )
+        probe = next(
+            (
+                item
+                for item in manifest.artifacts
+                if item.type == "baseline" and item.identity_digest == identity.digest
+            ),
+            None,
+        )
+        if probe is None:
+            msg = (
+                f"installed prebuilt cache lists no {probe_year} {level} baseline "
+                f"for {list(region_codes)}"
             )
-            if probe is None:
-                msg = (
-                    f"installed prebuilt cache lists no {probe_year} baseline in "
-                    f"{target.year_file.folder}"
-                )
-                raise RuntimeError(msg)
-            _require_probe_hit(
-                data_folder / probe.folder / probe.filename,
-                probe.content_sha256,
-                planned_simulation(
-                    probe_year,
-                    level,
-                    (str(target.request["region"]),),
-                    country=cast("CountryId", country),
-                ),
-            )
+            raise RuntimeError(msg)
+        _require_probe_hit(
+            data_folder / probe.folder / probe.filename,
+            probe.content_sha256,
+            simulation,
+        )
     return {
         "manifest_sha256": manifest_sha256,
         "years": list(manifest.years),
         "dataset_count": sum(item.type == "dataset" for item in manifest.artifacts),
         "baseline_count": sum(item.type == "baseline" for item in manifest.artifacts),
     }
+
+
+def _whole_dataset_probes(
+    country: str, year: int
+) -> list[tuple[DatasetLevel, tuple[str, ...], str | None]]:
+    """Return each probe's level, region codes and part dataset, in probe order.
+
+    Every UK-wide baseline of the whole-dataset levels, then the first part
+    of each year file the part level plans parts on, with that file's dataset.
+    """
+    prebuilt = country_prebuilt(country)
+    probes: list[tuple[DatasetLevel, tuple[str, ...], str | None]] = []
+    part_folders: set[str] = set()
+    for level in cache_baseline_levels(country):
+        for target in prebuilt.handlers[level].baseline_targets(year):
+            if level in WHOLE_DATASET_LEVELS:
+                probes.append((level, (str(target.request["region"]),), None))
+            elif (
+                level is DatasetLevel.REGION_GROUP
+                and target.year_file.folder not in part_folders
+            ):
+                part_folders.add(target.year_file.folder)
+                probes.append(
+                    (
+                        level,
+                        tuple(target.request["region_group"]),
+                        target.year_file.dataset,
+                    )
+                )
+    return probes
 
 
 def _require_probe_hit(

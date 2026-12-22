@@ -34,6 +34,12 @@ WORKER_METHOD_NAMES = (
     "run_single_simulation_us",
     "run_single_simulation_uk",
     "run_single_simulation_segment_us",
+    "run_single_simulation_segment_uk",
+)
+# The methods that calculate one part of a split simulation.
+SEGMENT_METHOD_NAMES = (
+    "run_single_simulation_segment_us",
+    "run_single_simulation_segment_uk",
 )
 
 
@@ -87,6 +93,18 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
             "retries": 0,
             "max_containers": 1000,
             # A segment returns its result to its worker and records nothing.
+            "secrets": v2_app.worker_secrets,
+        },
+        "run_single_simulation_segment_uk": {
+            "image": v2_app.uk_worker_image,
+            # One UK part in one process, as a US part. Its memory is the
+            # largest part's peak measured in task 4.3 · 1 (3,472 MiB), with a
+            # quarter more, rounded up to a multiple of 4,096 MiB.
+            "cpu": 1.0,
+            "memory": 8192,
+            "timeout": 3600,
+            "retries": 0,
+            "max_containers": 1000,
             "secrets": v2_app.worker_secrets,
         },
     }
@@ -187,7 +205,7 @@ def test_each_v2_worker_class_loads_only_its_own_countrys_models(
 
     # Each image holds one country's data. A UK container never imports the
     # US models, so a failed US import can't affect it, and the reverse.
-    assert preloaded_countries == [("us",), ("uk",), ("us",)]
+    assert preloaded_countries == [("us",), ("uk",), ("us",), ("uk",)]
 
 
 def test_importing_the_v2_app_loads_neither_countrys_models() -> None:
@@ -245,7 +263,8 @@ def test_the_v2_snapshot_hook_configures_no_observability(monkeypatch) -> None:
     for method_name in WORKER_METHOD_NAMES:
         _worker_class(v2_app, method_name)().load_country_models()
 
-    assert preloads == ["ran", "ran", "ran"]
+    # One preload for each worker class's hook.
+    assert preloads == ["ran"] * len(WORKER_METHOD_NAMES)
 
 
 def test_each_restored_v2_container_draws_its_own_random_numbers(monkeypatch) -> None:
@@ -313,7 +332,7 @@ def _call_worker(monkeypatch, v2_app, worker) -> dict:
     monkeypatch.setattr(
         run_execution, "calculate_segment", lambda *_, **__: SegmentResult()
     )
-    if worker.__name__ == SEGMENT_WORKER_METHOD:
+    if worker.__name__ in SEGMENT_METHOD_NAMES:
         result = worker(
             {"simulation": {"role": "baseline"}, "segment_index": 0},
             observability_context=OBSERVABILITY_CONTEXT,
@@ -353,6 +372,11 @@ EXPECTED_WORKER_CALLS = {
         "modal_call_id": None,
         "required_country": None,
     },
+    "run_single_simulation_segment_uk": {
+        "result": {"calculated": "segment"},
+        "modal_call_id": None,
+        "required_country": None,
+    },
 }
 
 
@@ -378,7 +402,7 @@ def test_a_v2_worker_class_method_runs_its_worker_once_per_call(
         operation_keywords["remote_context"]["observability_id"]
         == (OBSERVABILITY_CONTEXT["observability_id"])
     )
-    if method_name == SEGMENT_WORKER_METHOD:
+    if method_name in SEGMENT_METHOD_NAMES:
         assert operation_keywords["attributes"]["database_row_id"] == SIMULATION_RUN_ID
 
 

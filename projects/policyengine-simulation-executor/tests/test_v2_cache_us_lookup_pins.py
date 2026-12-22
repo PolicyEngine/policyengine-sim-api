@@ -48,8 +48,10 @@ from policyengine_simulation_contract.run_contracts import (
 )
 from policyengine_simulation_executor import simulation_runtime
 from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.planned_simulations import (
+    planned_pair as _planned_pair,
+)
 from policyengine_simulation_executor.prebuilt_cache.precompute_planning import (
-    _planned_pair,
     scoped_planned_simulation,
 )
 from policyengine_simulation_executor.run_execution import (

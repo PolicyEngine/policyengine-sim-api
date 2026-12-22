@@ -630,9 +630,18 @@ cliff analysis. A simulation whose policy turns a labor-supply response on is
 split too: each person's response depends only on their own household, through
 its income and marginal tax rates before and after the policy, and on
 elasticities that don't depend on other households.
-`segmented=false` selects the single-container calculation explicitly. UK
-calculations, subnational US calculations, and a report's cliff analysis also
-use the single-container path. A simulation run's own cliff
+`segmented=false` selects the single-container calculation explicitly.
+Subnational US calculations and a report's cliff analysis also use the
+single-container path. A UK-wide calculation is split by the same rules,
+into the groups of constituencies that `UK_REGION_GROUPS`
+(`prebuilt_cache/partition.py`) lists for its dataset (20 on the UK-wide
+dataset, 40 on the local-area dataset), on the `SimulationSegmentWorkerUK`
+class; UK nations, constituencies and local authorities, and reforms of
+parameters under `UK_UNSPLIT_POLICY_PREFIXES`, use the single-container path.
+A UK part is calculated only on data that carries what the split relies on
+(`run_execution/uk_part_data.py`: the UK totals on every household, two stored
+person columns, households in ascending `household_id`, and a constituency
+one of the parts names on every household), and fails otherwise. A simulation run's own cliff
 calculation is the exception: it is split whenever its run's own calculation
 is (`should_segment_cliff_calculation`), and its cliff gap and share are taken
 from the merged rows. `segmented=true` is accepted, but it does not override

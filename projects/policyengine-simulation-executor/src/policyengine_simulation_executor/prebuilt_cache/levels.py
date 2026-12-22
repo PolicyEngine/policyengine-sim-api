@@ -59,6 +59,9 @@ class DatasetLevel(StrEnum):
     DISTRICT = "district"
     NATION = "nation"
     LOCAL_AREA = "local_area"
+    # A UK run scoped to a group of regions: a part of a UK-wide run, on a
+    # dataset with parts, or a group of nations.
+    REGION_GROUP = "region_group"
 
 
 def prebuilt_folder(country: str, dataset: str, subset_code: str | None = None) -> str:
@@ -396,4 +399,9 @@ def prebuilt_dataset_folder(run: RunScope, data_folder: str) -> PrebuiltFolder |
         return None
     if handler is None or folder is None:
         return None
-    return PrebuiltFolder(folder=folder, dataset_source=handler.baked_dataset_source)
+    # A run of the default dataset reports no source, whatever its level: the
+    # UK part level serves both UK datasets.
+    return PrebuiltFolder(
+        folder=folder,
+        dataset_source=None if run.dataset.is_default else handler.baked_dataset_source,
+    )

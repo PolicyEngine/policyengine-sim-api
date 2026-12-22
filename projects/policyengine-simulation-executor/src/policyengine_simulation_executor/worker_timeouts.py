@@ -44,6 +44,10 @@ RESUMABLE_ARTIFACT_WRITE_SECONDS = 2 * ARTIFACT_WRITE_SECONDS
 # Modal timeout of one region-group call of a segmented US simulation.
 US_SEGMENT_TIMEOUT_SECONDS = 3_600
 
+# Modal timeout of one part of a UK-wide simulation calculated in parts: the
+# US region-group call's.
+UK_SEGMENT_TIMEOUT_SECONDS = US_SEGMENT_TIMEOUT_SECONDS
+
 # Time a segmented US worker keeps for its own work: loading, dispatching its
 # region-group calls and merging their results. In production from 2026-11-18
 # to 2026-11-29, on the national build of 57,240 households, it took at most
@@ -67,14 +71,22 @@ US_SEGMENTED_WORKER_OWN_WORK_SECONDS = 120
 # starts, so the coordinator's setup and the worker's time queued in Modal
 # also come out of it. When the region-group calls and both writes take their
 # longest, about 600 s are left for them: the 540 s margin, and about 60 s of
-# the 120 s above. A UK worker's longest call from 2026-10-29 to 2026-11-27
-# took 421 s, so 3,000 s holds it and two writes.
+# the 120 s above. A UK-wide simulation calculated in parts waits for its
+# parts in the same way, so the UK worker's timeout is computed as the US
+# one's, from its part timeout and the US worker's own-work allowance, with
+# its two writes each sent in one request: 3,600 s + 120 s + 2 x 540 s =
+# 4,800 s. (A UK worker's longest whole call from 2026-10-29 to 2026-11-27
+# took 421 s.)
 US_SIMULATION_TIMEOUT_SECONDS = (
     US_SEGMENT_TIMEOUT_SECONDS
     + US_SEGMENTED_WORKER_OWN_WORK_SECONDS
     + 2 * RESUMABLE_ARTIFACT_WRITE_SECONDS
 )
-UK_SIMULATION_TIMEOUT_SECONDS = 3_000
+UK_SIMULATION_TIMEOUT_SECONDS = (
+    UK_SEGMENT_TIMEOUT_SECONDS
+    + US_SEGMENTED_WORKER_OWN_WORK_SECONDS
+    + 2 * ARTIFACT_WRITE_SECONDS
+)
 
 # One child-wait window opens when `coordinate_report` starts. It covers
 # coordinator setup (claiming the report run, starting the workers, output

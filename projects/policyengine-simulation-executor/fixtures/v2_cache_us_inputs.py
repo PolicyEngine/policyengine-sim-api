@@ -46,6 +46,7 @@ from policyengine_simulation_executor import (
     simulation_runtime,
 )
 from policyengine_simulation_executor.prebuilt_cache import (
+    planned_simulations,
     precompute_baselines,
     precompute_datasets,
     precompute_planning,
@@ -330,6 +331,7 @@ def install_v2_cache_us_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
 
     installed_bundle = fixed_installed_bundle()
     for module in (
+        planned_simulations,
         precompute_planning,
         precompute_datasets,
         precompute_baselines,
@@ -375,7 +377,12 @@ def install_v2_cache_us_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
     )
     # The level handlers resolve the country model through simulation_runtime;
     # the cache's own modules that import it by name are covered too.
-    for module in (precompute_planning, precompute_datasets, simulation_runtime):
+    for module in (
+        planned_simulations,
+        precompute_planning,
+        precompute_datasets,
+        simulation_runtime,
+    ):
         if hasattr(module, "_country_module"):
             monkeypatch.setattr(
                 module, "_country_module", lambda _country: country_module

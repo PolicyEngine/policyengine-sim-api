@@ -325,7 +325,12 @@ def _calculate_unless_unsafe() -> None:
 
 
 def _scoped_simulation(segment: SegmentInput) -> PlannedSimulationExecutionInput:
-    """Return the segment's simulation as ``calculate_segment`` scopes it."""
+    """Return the segment's simulation with the region group ``calculate_segment`` sets.
+
+    Only the prebuilt-folder lookup reads it, so it keeps the simulation's own
+    output plan, not the part plan ``calculate_segment`` also applies, which
+    the lookup doesn't read.
+    """
     options = {
         key: value
         for key, value in segment.simulation.options.items()

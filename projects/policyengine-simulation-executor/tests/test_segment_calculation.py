@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from hashlib import sha256
+from types import MappingProxyType
 
 import pandas as pd
 import pytest
@@ -19,6 +20,9 @@ from policyengine_simulation_contract.spm import (
 from policyengine_simulation_contract.uk_geography import (
     UKLocalAuthorityBoundaryVersion,
     UKLocalAuthorityMetadata,
+)
+from policyengine_simulation_executor.prebuilt_cache import (
+    partition as segment_tables,
 )
 from policyengine_simulation_executor.run_execution import (
     SegmentResult,
@@ -246,8 +250,21 @@ def test_a_country_without_parts_is_refused_before_its_dataset_is_read(
     monkeypatch,
 ) -> None:
     # A UK simulation's dataset kind reads the installed bundle; with no UK
-    # parts, building its parts refuses it without reading the bundle.
+    # parts, building its parts refuses it without reading the bundle. The UK
+    # has parts, so this test takes them out of the table.
     from policyengine_simulation_executor.run_execution import local_area_datasets
+
+    monkeypatch.setattr(
+        segment_tables,
+        "SEGMENT_REGION_GROUPS",
+        MappingProxyType(
+            {
+                table_key: parts
+                for table_key, parts in segment_tables.SEGMENT_REGION_GROUPS.items()
+                if table_key[0] != "uk"
+            }
+        ),
+    )
 
     bundle_reads: list[str] = []
 

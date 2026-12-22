@@ -44,6 +44,7 @@ from policyengine_simulation_executor import (
     uk_local_authority_metadata,
 )
 from policyengine_simulation_executor.prebuilt_cache import (
+    planned_simulations,
     precompute_baselines,
     precompute_datasets,
     precompute_planning,
@@ -188,6 +189,7 @@ def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
 
     installed_bundle = fixed_uk_installed_bundle()
     for module in (
+        planned_simulations,
         precompute_planning,
         precompute_datasets,
         precompute_baselines,
@@ -226,9 +228,22 @@ def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
 
     nations = uk_nation_regions()
     regions_by_code = {region.code: region for region in nations}
+
+    def get_region(code: str) -> SimpleNamespace | None:
+        """Return a nation, or any constituency as the routed release lists it."""
+        if code.startswith("constituency/"):
+            return SimpleNamespace(
+                code=code,
+                scoping_strategy=RowFilterStrategy(
+                    variable_name="constituency_code_oa",
+                    variable_value=code.removeprefix("constituency/"),
+                ),
+            )
+        return regions_by_code.get(code)
+
     country_module = SimpleNamespace(
         model=SimpleNamespace(
-            get_region=regions_by_code.get,
+            get_region=get_region,
             region_registry=SimpleNamespace(
                 get_by_type=lambda region_type: (
                     list(nations) if region_type == "country" else []
@@ -236,7 +251,12 @@ def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
             ),
         )
     )
-    for module in (precompute_planning, precompute_datasets, simulation_runtime):
+    for module in (
+        planned_simulations,
+        precompute_planning,
+        precompute_datasets,
+        simulation_runtime,
+    ):
         if hasattr(module, "_country_module"):
             monkeypatch.setattr(
                 module, "_country_module", lambda _country: country_module
