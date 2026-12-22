@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -24,7 +25,7 @@ from policyengine_simulation_executor.uk_local_authority_metadata import (
 from .local_area_datasets import is_local_area_report
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     import pandas as pd
     from policyengine.tax_benefit_models.uk.datasets import PolicyEngineUKDataset
@@ -202,7 +203,7 @@ def _dataset_from_frames(
     )
 
 
-def _with_country_income_deciles(
+def _with_income_deciles_ranked_over_all_households(
     frames: Mapping[str, pd.DataFrame],
 ) -> Mapping[str, pd.DataFrame]:
     """Return one side's tables with income tenths ranked over all their households.
@@ -236,6 +237,29 @@ def _with_country_income_deciles(
     }
 
 
+# The columns a country's model calculates over the whole population, which a
+# national side calculated in parts holds for each part only, so a national
+# report calculates them again over all its households, by country.
+POPULATION_COLUMN_RECALCULATIONS: Mapping[
+    str,
+    Callable[[Mapping[str, pd.DataFrame]], Mapping[str, pd.DataFrame]],
+] = MappingProxyType({"us": _with_income_deciles_ranked_over_all_households})
+
+
+def _with_population_columns_recalculated(
+    country: str, frames: Mapping[str, pd.DataFrame]
+) -> Mapping[str, pd.DataFrame]:
+    """Return one national side's tables with its country's population columns redone.
+
+    ``frames`` itself when ``country`` has no entry in
+    ``POPULATION_COLUMN_RECALCULATIONS``.
+    """
+    recalculate = POPULATION_COLUMN_RECALCULATIONS.get(country)
+    if recalculate is None:
+        return frames
+    return recalculate(frames)
+
+
 @dataclass(frozen=True)
 class RetainedSimulationOutput:
     """One role's retained output frames and the artifact descriptor they came from."""
@@ -261,9 +285,11 @@ def build_aggregate_report(
     dataset (``is_local_area_report``): it then gets both levels and their
     withheld codes, from the same disclosure pass, and raises ``ValueError``
     when a level has neither published nor withheld areas, so a succeeded run
-    always has rows for each level. A report for the whole US ranks both sides'
-    income tenths again (``_with_country_income_deciles``), since a side
-    calculated in region groups holds tenths ranked inside each group.
+    always has rows for each level. A national report calculates both sides'
+    population-wide columns again over all their households, for a country
+    with an entry in ``POPULATION_COLUMN_RECALCULATIONS`` (the US ranks its
+    income tenths again), since a side calculated in region groups holds them
+    calculated inside each group.
     """
     from policyengine_simulation_executor.simulation_output_builder import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_output_builder.SimulationOutputBuilder
         SimulationOutputBuilder,
@@ -276,12 +302,11 @@ def build_aggregate_report(
     country = report.baseline.geography.country
     country_module = _country_module(country)
     baseline_frames, reform_frames = baseline.frames, reform.frames
-    if (
-        country == "us"
-        and region_type_of(country, report.baseline.geography.region) == "national"
-    ):
-        baseline_frames = _with_country_income_deciles(baseline_frames)
-        reform_frames = _with_country_income_deciles(reform_frames)
+    if region_type_of(country, report.baseline.geography.region) == "national":
+        baseline_frames = _with_population_columns_recalculated(
+            country, baseline_frames
+        )
+        reform_frames = _with_population_columns_recalculated(country, reform_frames)
     datasets = {
         "baseline": _dataset_from_frames(
             baseline_frames,

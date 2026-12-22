@@ -217,19 +217,21 @@ _UK_SIMULATION_WORKER_OPTIONS: dict[str, Any] = {
 
 
 @stop_fetching_inputs_after_interruption(modal.experimental.stop_fetching_inputs)
-def _run_single_simulation_segment_us(
+def _run_single_simulation_segment(
+    country: str,
     payload: dict,
     *,
     observability_context: dict | None = None,
     simulation_run_id: str | None = None,
 ) -> dict:
-    """Calculate one US region-group segment and return its artifact descriptor.
+    """Calculate one region-group segment of a ``country`` simulation; return it.
 
+    It logs under ``policyengine-v2-economy-<country>-segment-worker``.
     ``simulation_run_id`` names the detailed-save simulation run the segment
     calculates part of, for its telemetry only.
     """
     runtime = init_process_observability(
-        service_name="policyengine-v2-economy-us-segment-worker",
+        service_name=f"policyengine-v2-economy-{country}-segment-worker",
         service_role="v2_economy_segment_worker",
         platform="modal",
         environment=os.getenv("MODAL_ENVIRONMENT", "local"),
@@ -464,8 +466,9 @@ class SimulationSegmentWorkerUS(_V2CountryModelsLoadedBeforeSnapshot):
         observability_context: dict | None = None,
         simulation_run_id: str | None = None,
     ) -> dict:
-        """Calculate one segment (see ``_run_single_simulation_segment_us``)."""
-        return _run_single_simulation_segment_us(
+        """Calculate one segment (see ``_run_single_simulation_segment``)."""
+        return _run_single_simulation_segment(
+            "us",
             payload,
             observability_context=observability_context,
             simulation_run_id=simulation_run_id,
