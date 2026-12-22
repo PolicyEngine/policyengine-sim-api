@@ -92,7 +92,7 @@ def _plan(*, exists: bool = False, verified: bool | None = None) -> PrecomputePl
     )
 
 
-REGIONAL_DATASET = "populace_us_2024_acs_local"
+REGIONAL_DATASET = "microcosm_us_2024_acs_local"
 
 
 def _state_entry(year: int, state_code: str, *, exists: bool) -> StateDatasetPlanEntry:

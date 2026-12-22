@@ -79,8 +79,8 @@ def _load_through_runtime(
 
 def _regional_selection():
     return DatasetSelection(
-        name="populace_us_2024_acs_local",
-        uri="hf://policyengine/populace-us/populace_us_2024_acs_local.h5@rev",
+        name="microcosm_us_2024_acs_local",
+        uri="hf://policyengine/populace-us/microcosm_us_2024_acs_local.h5@rev",
         is_default=False,
     )
 
@@ -233,7 +233,7 @@ def test_a_state_run_reports_the_revision_of_the_dataset_it_loads(monkeypatch):
     from policyengine.provenance.manifest import get_release_manifest
 
     bundle = get_country_release_bundle("us")
-    regional = "populace_us_2024_acs_local"
+    regional = "microcosm_us_2024_acs_local"
 
     data_version = _builder_data_version(
         monkeypatch,

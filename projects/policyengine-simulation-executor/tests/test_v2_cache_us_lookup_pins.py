@@ -324,7 +324,7 @@ def _bake_state_file(data_folder: Path, state_code: str, year: int, *, stamp=Tru
 
     folder = data_folder / "prebuilt" / "us" / STATE_LEVEL_DATASET / state_code
     folder.mkdir(parents=True, exist_ok=True)
-    write_year_file(folder, year=year, stamp=stamp)
+    write_year_file(folder, year=year, dataset=STATE_LEVEL_DATASET, stamp=stamp)
     return folder
 
 

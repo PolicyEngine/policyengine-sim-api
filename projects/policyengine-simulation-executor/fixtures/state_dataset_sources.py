@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
     from microdf import MicroDataFrame
 
-REGIONAL_DATASET = "populace_us_2024_acs_local"
+REGIONAL_DATASET = "microcosm_us_2024_acs_local"
 UTAH_FIPS = 49
 WYOMING_FIPS = 56
 
