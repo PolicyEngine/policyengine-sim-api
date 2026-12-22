@@ -335,7 +335,7 @@ def _calculation(  # noqa: PLR0913  # the simulation, then the worker's seams
     stage_span: Callable[[Stage], AbstractContextManager[object]],
     cancellation_requested: Callable[[], bool],
 ) -> SimulationCalculation:
-    """Calculate the simulation as US region groups when it may be, else in one worker.
+    """Calculate the simulation in its country's parts when it may be, else whole.
 
     ``cancellation_requested`` says whether the cliff result was taken from
     the call, which a segmented calculation checks between polls.
