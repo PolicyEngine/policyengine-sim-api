@@ -15,18 +15,18 @@ implemented:
   On 2026-12-10 (task 2.1 · 4) a current-law single state on the
   state-level dataset began to get one, keyed on its state year file, as
   the v2 cache began to precompute state baselines; the group identities
-  were unchanged. On 2026-12-18 (task 4.1 · 3) the 20 region groups were
-  divided again for a larger national build, so the identity pinned for the
-  first group was recorded again;
+  were unchanged;
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.
 
 On 2026-12-16 (task E7 · 4) the baseline key's schema took the name
 ``baseline-1``, which is hashed into each key, so every fixed identity
-changed; which runs get one is unchanged. On 2026-12-22 (task 4.1 · 3) .py
-moved to 6.28.9, whose US output plan is hashed into each key too, so every
-fixed identity changed again.
+changed; which runs get one is unchanged. In task 4.1 · 3 the 20 region
+groups were divided again for a larger national build (2026-12-18), so the
+identity pinned for the first group was recorded again, and .py moved to
+6.28.9 (2026-12-22), whose US output plan is hashed into each key too, so
+every fixed identity changed again.
 """
 
 from __future__ import annotations

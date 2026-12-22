@@ -338,7 +338,7 @@ has to start within 2,700 seconds for its call to answer in time. A `no_snapshot
 class, prints a GitHub warning and doesn't fail it. Every deployment runs it.
 A container placed later on
 another machine type still takes a snapshot of its own. The 18 calls' 300-second holds
-cost about $0.70 a deployment at Modal's list price, an estimate that leaves
+cost about $0.86 a deployment at Modal's list price, an estimate that leaves
 out the time each container takes to start and its idle time before Modal
 stops it.
 
