@@ -13,7 +13,8 @@ inputs in ``fixtures.us_prebuilt_inputs``. Write-once publishing, the
 again on 2026-12-09, when each year's state baselines joined the manifest
 after its group baselines; those need the state level's fixed baseline IDs
 (``UsStateHandler.baseline_scope``), without which the plan stops at the
-first state baseline.
+first state baseline. They were recorded again on 2026-12-18, when 2028 and
+2029 joined the years.
 """
 
 from __future__ import annotations
@@ -30,15 +31,15 @@ from policyengine_simulation_executor.artifact_store import ArtifactStore
 
 BUCKET = "bucket-pins"
 
-US_MANIFEST_DIGEST = "452231886ef522ec0ff0dd1d533976c9a6cee0d1fab13b715ab7c66b6c544e75"
+US_MANIFEST_DIGEST = "063e0a93c5c14cca2e451631970a06c5d54d506743fab11bd42badb0c115ec92"
 US_MANIFEST_BYTES_SHA256 = (
-    "f518f2f6b2079892ce8c66171907d04606fdfb95e8ffadd6c2cc44ac0c55b915"
+    "4df235c0f4552d0a2295271ac46e8e5d475b81c8c7a0eaa2bf4588264703ba6b"
 )
 US_SPM_MANIFEST_DIGEST = (
-    "1a03702f445def8ce728e0c08cf9471b2feb6313300be9ea334ef6bda581d7bf"
+    "5dd73c30753f86c6ec5be547a41cf491472e8bd893f60a10c3d69c17b7bc0c35"
 )
 US_SPM_MANIFEST_BYTES_SHA256 = (
-    "0a81f78e6b29ad37d15a5c86ba0154426458eb724bd8d79f1bf8b64779ea0dd2"
+    "56d79b6d7929f96fcc09bd7354d1428317df832165689e565671e5263df41a16"
 )
 
 
@@ -94,13 +95,13 @@ class TestManifestOfTheUsPlan:
         ] == [
             *[
                 (kind, level, year)
-                for year in (2026, 2027, 2025)
+                for year in (2026, 2027, 2025, 2028, 2029)
                 for kind, level in [("year_file", "national")]
                 + [("year_file", "state")] * 51
             ],
             *[
                 ("baseline", level, year)
-                for year in (2026, 2027, 2025)
+                for year in (2026, 2027, 2025, 2028, 2029)
                 for level in ["state_group"] * 20 + ["state"] * 51
             ],
         ]

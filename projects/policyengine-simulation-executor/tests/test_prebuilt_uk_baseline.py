@@ -133,7 +133,7 @@ class TestUkBaselineSettings:
         )
 
     @pytest.mark.usefixtures("inputs")
-    @pytest.mark.parametrize("year", [2026, 2027, 2028])
+    @pytest.mark.parametrize("year", [2026, 2027, 2028, 2029])
     def test_the_national_level_owns_one_uk_wide_baseline_per_year(self, year):
         handler = levels.handler_for(UK, DatasetLevel.NATIONAL)
 
@@ -159,7 +159,7 @@ class TestUkBaselineSettings:
 
 @pytest.mark.usefixtures("inputs")
 class TestThePlannedBaselineIsTheOneAUkWideRequestReads:
-    @pytest.mark.parametrize("year", [2026, 2027, 2028])
+    @pytest.mark.parametrize("year", [2026, 2027, 2028, 2029])
     def test_the_planned_id_is_the_one_an_api_v1_request_gets(self, year):
         targets = levels.handler_for(UK, DatasetLevel.NATIONAL).baseline_targets(year)
         assert len(targets) == 1

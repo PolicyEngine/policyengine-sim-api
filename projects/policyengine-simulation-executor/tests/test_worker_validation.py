@@ -157,10 +157,10 @@ def test_us_validation_reports_the_verified_cache_release() -> None:
     cache = {
         "manifest_sha256": "c" * 64,
         "partition_sha256": "d" * 64,
-        "years": [2026, 2027, 2025],
+        "years": [2026, 2027, 2025, 2028, 2029],
         "segment_count": 20,
-        "dataset_count": 3,
-        "baseline_count": 60,
+        "dataset_count": 5,
+        "baseline_count": 100,
     }
 
     result = validate_country_worker(
@@ -535,7 +535,7 @@ def test_installed_cache_accepts_the_expected_state_files(tmp_path) -> None:
     _install_state_files(tmp_path, manifest)
 
     module._require_installed_artifacts(
-        manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+        manifest, tmp_path, state_dataset_count=10, state_baseline_count=10
     )
 
 
@@ -549,7 +549,7 @@ def test_installed_cache_refuses_a_state_file_count_the_bundle_does_not_give(
 
     with pytest.raises(RuntimeError, match="artifact count differs"):
         module._require_installed_artifacts(
-            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+            manifest, tmp_path, state_dataset_count=10, state_baseline_count=10
         )
 
 
@@ -563,7 +563,7 @@ def test_installed_cache_refuses_a_state_baseline_count_the_bundle_does_not_give
 
     with pytest.raises(RuntimeError, match="artifact count differs"):
         module._require_installed_artifacts(
-            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+            manifest, tmp_path, state_dataset_count=10, state_baseline_count=10
         )
 
 
@@ -574,7 +574,7 @@ def test_installed_cache_refuses_a_missing_state_file(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="state dataset file is missing"):
         module._require_installed_artifacts(
-            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+            manifest, tmp_path, state_dataset_count=10, state_baseline_count=10
         )
 
 
@@ -586,7 +586,7 @@ def test_installed_cache_refuses_a_missing_state_baseline_file(tmp_path) -> None
 
     with pytest.raises(RuntimeError, match="state baseline file is missing"):
         module._require_installed_artifacts(
-            manifest, tmp_path, state_dataset_count=6, state_baseline_count=6
+            manifest, tmp_path, state_dataset_count=10, state_baseline_count=10
         )
 
 
@@ -633,10 +633,13 @@ def test_expected_state_baseline_count_follows_the_installed_bundle(
     assert module.expected_state_baseline_count() == 0
 
 
-def test_the_reported_cache_release_still_matches_its_contract_with_state_files(
-    tmp_path,
-) -> None:
-    """State files and state baselines are not counted in the release."""
+def test_the_reported_cache_summary_leaves_out_the_state_files() -> None:
+    """State files and state baselines are not counted in the summary.
+
+    The summary has ``PrebuiltCacheRelease``'s fields, with the counts of five
+    years, which that model's fixed counts (three years) refuse: the release
+    check compares only the summary's digest, and records no cache.
+    """
     from policyengine_simulation_contract.worker_manifest import PrebuiltCacheRelease
     from policyengine_simulation_executor import worker_validation as module
 
@@ -644,9 +647,15 @@ def test_the_reported_cache_release_still_matches_its_contract_with_state_files(
 
     summary = module._cache_release_summary(manifest, "c" * 64)
 
-    release = PrebuiltCacheRelease.model_validate(summary)
-    assert release.dataset_count == 3
-    assert release.baseline_count == 60
+    assert summary == {
+        "manifest_sha256": "c" * 64,
+        "partition_sha256": "d" * 64,
+        "years": [2026, 2027, 2025, 2028, 2029],
+        "segment_count": 20,
+        "dataset_count": 5,
+        "baseline_count": 100,
+    }
+    assert set(summary) == set(PrebuiltCacheRelease.model_fields)
 
 
 def test_uk_validation_checks_the_installed_uk_cache() -> None:
@@ -654,9 +663,9 @@ def test_uk_validation_checks_the_installed_uk_cache() -> None:
     seen = []
     cache = {
         "manifest_sha256": "d" * 64,
-        "years": [2026, 2027, 2028],
-        "dataset_count": 6,
-        "baseline_count": 6,
+        "years": [2026, 2027, 2028, 2029],
+        "dataset_count": 8,
+        "baseline_count": 248,
     }
 
     result = outcome_of(
@@ -709,7 +718,7 @@ def _installed_uk_cache(data_folder):
     manifest = {
         "schema": "manifest-1",
         "country": "uk",
-        "years": [2026, 2027, 2028],
+        "years": [2026, 2027, 2028, 2029],
         "partition_sha256": "d" * 64,
         "bundle": {
             "bundle_manifest_sha256": "b" * 64,
@@ -797,8 +806,8 @@ def test_the_uk_cache_probes_must_load_the_uk_wide_results_and_the_first_parts(
     ]
     assert summary == {
         "manifest_sha256": digest,
-        "years": [2026, 2027, 2028],
-        "dataset_count": 6,
+        "years": [2026, 2027, 2028, 2029],
+        "dataset_count": 8,
         "baseline_count": len(plan.baselines),
     }
 

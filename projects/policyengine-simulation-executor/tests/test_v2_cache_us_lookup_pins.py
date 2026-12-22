@@ -158,7 +158,7 @@ class TestCacheIdentities:
         group_baselines = [
             entry for entry in us_plan.baselines if entry.segment_index is not None
         ]
-        assert len(group_baselines) == 60
+        assert len(group_baselines) == 100
         for entry in group_baselines:
             built = recorded_build(
                 scoped_planned_simulation(entry.year, tuple(entry.region_codes))
@@ -182,7 +182,7 @@ class TestCacheIdentities:
             for entry in us_plan.baselines
             if entry.folder.startswith(f"prebuilt/us/{STATE_LEVEL_DATASET}/")
         ]
-        assert len(state_baselines) == 153
+        assert len(state_baselines) == 255
         for entry in state_baselines:
             (region,) = entry.region_codes
             built = recorded_build(_baseline_for(region, year=entry.year))
@@ -206,10 +206,10 @@ class TestCacheIdentities:
     def test_a_single_state_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
     ):
-        built = recorded_build(_baseline_for("state/ca", year=2028))
+        built = recorded_build(_baseline_for("state/ca", year=2030))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-947cef2be7d40fad"
+        assert built.arguments["id"] == "baseline-1-247ad644cf278a66"
 
     def test_a_state_group_outside_the_partition_gets_a_fixed_identity(
         self, recorded_build
@@ -222,10 +222,10 @@ class TestCacheIdentities:
     def test_a_planned_group_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
     ):
-        built = recorded_build(_grouped_baseline(list(US_REGION_GROUPS[0]), year=2028))
+        built = recorded_build(_grouped_baseline(list(US_REGION_GROUPS[0]), year=2030))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-0045e0392cd97a39"
+        assert built.arguments["id"] == "baseline-1-a16942945573fc21"
 
     @pytest.mark.parametrize(
         "run",
@@ -364,7 +364,7 @@ class TestDatasetFolders:
             str(national),
         )
         assert recorded_load.load(group_run) == (DEFAULT_DATASET, str(national))
-        assert recorded_load.load(_baseline_for("us", year=2028)) == (
+        assert recorded_load.load(_baseline_for("us", year=2030)) == (
             DEFAULT_DATASET,
             None,
         )
@@ -407,7 +407,7 @@ class TestDatasetFolders:
             STATE_LEVEL_DATASET,
             None,
         )
-        assert recorded_load.load(_baseline_for("state/ca", year=2028)) == (
+        assert recorded_load.load(_baseline_for("state/ca", year=2030)) == (
             STATE_LEVEL_DATASET,
             None,
         )

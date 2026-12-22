@@ -3,10 +3,10 @@
 ``plan_artifacts_impl(bucket, country)`` asks each level handler of the
 country's settings for its year files and baselines, keys each with the
 run_simulation app's identities, and checks the store for each. The US plan
-lists the year files it listed before the handlers (3 national, 153 state),
-the 60 group baselines, and a baseline for each of the 51 states in each of
-the 3 years, on that state's year file. The manifest lists every planned file
-with the SHA-256 and size the store recorded for it.
+lists the year files it listed before the handlers, for each of the 5 years
+(5 national, 255 state), the 100 group baselines, and a baseline for each of
+the 51 states in each of the 5 years, on that state's year file. The manifest
+lists every planned file with the SHA-256 and size the store recorded for it.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ from policyengine_simulation_executor.run_execution.partition import (
 from test_simulation_output_fakes import TrackingRuntime
 
 BUCKET = "bucket-plan"
-YEARS = [2026, 2027, 2025]
+YEARS = [2026, 2027, 2025, 2028, 2029]
 STATE_CODES = sorted(state_code for state_code, _fips in US_STATE_FIPS)
 
 
@@ -191,7 +191,7 @@ class TestUsPlan:
             assert entry.folder == f"prebuilt/us/populace_cps_local/{code}"
             assert entry.simulation_id.startswith("bl3-")
             assert entry.path == (f"baselines/us/{entry.digest}/{entry.storage_id}.h5")
-        assert len({entry.simulation_id for entry in state_baselines}) == 153
+        assert len({entry.simulation_id for entry in state_baselines}) == 255
 
     def test_the_planned_state_id_is_the_id_a_state_run_gets(self, us_plan):
         utah_2027 = [
@@ -602,7 +602,7 @@ class TestManifest:
         assert manifest["country"] == "us"
         assert manifest["receipt"] == us_plan.receipt.model_dump()
         assert [artifact["kind"] for artifact in manifest["artifacts"]] == (
-            ["year_file"] * 156 + ["baseline"] * (60 + 153)
+            ["year_file"] * 260 + ["baseline"] * (100 + 255)
         )
         state_baselines = [
             artifact

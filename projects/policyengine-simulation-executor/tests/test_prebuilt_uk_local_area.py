@@ -44,8 +44,9 @@ UK_DATASET = "enhanced_frs"
 LOCAL_AREA_DATASET = "microcosm_uk_2024_25_dense"
 LOCAL_AREA_FOLDER = "prebuilt/uk/microcosm_uk_2024_25_dense/all"
 LOCAL_AREA_SHA256 = "de75e000" * 8
-# The UK years decided on 2026-12-09 (2.2 · 1), 2026 first.
-YEARS = (2026, 2027, 2028)
+# The UK years decided on 2026-12-09 (2.2 · 1), 2026 first, and 2029 added on
+# 2026-12-18.
+YEARS = (2026, 2027, 2028, 2029)
 BUCKET = "bucket-uk"
 
 
@@ -315,7 +316,7 @@ class TestReadingThePrebuiltDenseYearFile:
         # prepares the dense dataset itself.
         assert (
             levels.prebuilt_dataset_folder(
-                _run(RegionResolution(code=UK), year=2029), dense_data_folder.root
+                _run(RegionResolution(code=UK), year=2030), dense_data_folder.root
             )
             is None
         )

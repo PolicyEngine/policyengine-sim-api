@@ -54,21 +54,23 @@ class HouseholdFunctions:
         return self.change_outcome(outcome), f"household-{request.country}"
 
 
-# The cache each country's worker reports: the US release, as
-# ``PrebuiltCacheRelease`` pins it, and the UK manifest's digest and counts.
+# The cache each country's worker reports: the US summary of five years,
+# whose counts ``PrebuiltCacheRelease`` (three years) refuses, and the UK
+# manifest's digest and counts (per year 2 year files, and 2 UK-wide and 60
+# part results).
 US_CACHE = {
     "manifest_sha256": "c" * 64,
     "partition_sha256": "d" * 64,
-    "years": [2026, 2027, 2025],
+    "years": [2026, 2027, 2025, 2028, 2029],
     "segment_count": 20,
-    "dataset_count": 3,
-    "baseline_count": 60,
+    "dataset_count": 5,
+    "baseline_count": 100,
 }
 UK_CACHE = {
     "manifest_sha256": "e" * 64,
-    "years": [2026, 2027, 2028],
-    "dataset_count": 6,
-    "baseline_count": 6,
+    "years": [2026, 2027, 2028, 2029],
+    "dataset_count": 8,
+    "baseline_count": 248,
 }
 
 
@@ -124,8 +126,9 @@ def test_all_country_results_must_match_the_deployment_bundle(monkeypatch) -> No
         "uk": "call-uk",
     }
     assert invocation_ids == ["call-us", "call-uk"]
-    assert result.cache is not None
-    assert result.cache.manifest_sha256 == "c" * 64
+    # Each cache is checked by its digest alone, and the record holds none,
+    # so the v2 version manifest's entry holds none either.
+    assert result.cache is None
     # Each household function calculated a current-law household with the
     # deployment's bundle, and the record names each invocation.
     assert [name for name, _ in household_functions.calls] == [
@@ -193,10 +196,40 @@ def test_the_uk_worker_must_report_the_uk_cache_digest(monkeypatch) -> None:
         expected_uk_cache_manifest_sha256="e" * 64,
     )
 
-    # The release record keeps the US cache only; the v2 version manifest
-    # is unchanged.
-    assert result.cache is not None
-    assert result.cache.model_dump(mode="json") == US_CACHE
+    # The release record holds no cache, the UK's or the US's.
+    assert result.cache is None
+
+
+@pytest.mark.parametrize(
+    "us_cache",
+    [
+        pytest.param({**US_CACHE, "manifest_sha256": "f" * 64}, id="another-digest"),
+        pytest.param(
+            {key: value for key, value in US_CACHE.items() if key != "manifest_sha256"},
+            id="no-digest",
+        ),
+        pytest.param(None, id="no-cache"),
+    ],
+)
+def test_the_us_worker_must_report_the_us_cache_digest(monkeypatch, us_cache) -> None:
+    monkeypatch.setattr(
+        validation,
+        "_spawn_validation",
+        _reporting_validations([], {"us": us_cache, "uk": UK_CACHE}),
+    )
+    monkeypatch.setattr(validation, "_call_household_function", HouseholdFunctions())
+
+    refused = outcome_of(
+        lambda: validation.validate_release(
+            environment="staging",
+            expected_cache_manifest_sha256="c" * 64,
+            expected_uk_cache_manifest_sha256="e" * 64,
+        )
+    )
+
+    assert refused == (
+        "RuntimeError: validate_worker_us reported another cache manifest"
+    )
 
 
 def _fail(outcome: dict) -> dict:

@@ -23,6 +23,11 @@ baseline per state file, listed as ``state_baseline`` entries that the 3 and
 and the step then requires one state baseline for each state file's year and
 state; the deploy-time check also loads the first year's first state
 baseline. Everything pinned before that date is unchanged.
+
+Since 2026-12-18 (task 4.1 · 4b) the years are 2026, 2027, 2025, 2028 and
+2029, so the step requires exactly 5 year files and 100 baselines, with 255
+state files and 255 state baselines. The tests of what it refuses are the
+same tests, with the counts and years of five years.
 """
 
 from __future__ import annotations
@@ -52,8 +57,8 @@ BUCKET = "bucket-pins"
 # years and the year-file and baseline counts ``main`` held as constants, and
 # whether each state file has a state baseline.
 EXPECTED_CONTENTS = {
-    "years": [2026, 2027, 2025],
-    "artifact_counts": {"dataset": 3, "baseline": 60},
+    "years": [2026, 2027, 2025, 2028, 2029],
+    "artifact_counts": {"dataset": 5, "baseline": 100},
     "state_baselines": True,
 }
 MANIFEST_COPY = ".prebuilt-cache-manifest.json"
@@ -120,7 +125,7 @@ def test_downloads_the_published_manifest_of_the_plan(published, image):
     h5_files = [
         path for path in _files_under(image.data_folder) if path.suffix == ".h5"
     ]
-    assert len(h5_files) == 3 + 60 + 153 + 153
+    assert len(h5_files) == 5 + 100 + 255 + 255
     copy = (image.data_folder / MANIFEST_COPY).read_bytes()
     assert copy == _canonical_bytes(published.manifest)
     assert sha256(copy).hexdigest() == keys.canonical_digest(published.manifest)
@@ -132,7 +137,7 @@ def _with_years(manifest: dict, years: list[int]) -> dict:
 
 def _with_an_extra_artifact(manifest: dict, kind: str) -> dict:
     template = next(item for item in manifest["artifacts"] if item["type"] == kind)
-    extra = {**template, "filename": f"extra-{template['filename']}", "year": 2028}
+    extra = {**template, "filename": f"extra-{template['filename']}", "year": 2030}
     return {**manifest, "artifacts": [*manifest["artifacts"], extra]}
 
 
@@ -148,29 +153,36 @@ def _without_the_first_artifact(manifest: dict, kind: str) -> dict:
     ("change", "message"),
     [
         pytest.param(
-            lambda manifest: _with_years(manifest, [2025, 2026, 2027]),
+            lambda manifest: _with_years(manifest, [2025, 2026, 2027, 2028, 2029]),
             "^Prebuilt cache manifest has an unexpected year set$",
             id="same-years-in-another-order",
         ),
         pytest.param(
-            lambda manifest: _with_years(manifest, [2026, 2027, 2025, 2028]),
+            lambda manifest: _with_years(manifest, [2026, 2027, 2025]),
             "^Prebuilt cache manifest has an unexpected year set$",
-            id="a-fourth-year",
+            id="without-2028-and-2029",
+        ),
+        pytest.param(
+            lambda manifest: _with_years(
+                manifest, [2026, 2027, 2025, 2028, 2029, 2030]
+            ),
+            "^Prebuilt cache manifest has an unexpected year set$",
+            id="a-sixth-year",
         ),
         pytest.param(
             lambda manifest: _with_an_extra_artifact(manifest, "dataset"),
             "^Prebuilt cache manifest has an unexpected artifact count$",
-            id="four-year-files",
+            id="six-year-files",
         ),
         pytest.param(
             lambda manifest: _without_the_first_artifact(manifest, "dataset"),
             "^Prebuilt cache manifest has an unexpected artifact count$",
-            id="two-year-files",
+            id="four-year-files",
         ),
         pytest.param(
             lambda manifest: _with_an_extra_artifact(manifest, "baseline"),
             "^Prebuilt cache manifest has an unexpected artifact count$",
-            id="sixty-one-baselines",
+            id="a-hundred-and-one-baselines",
         ),
         pytest.param(
             lambda manifest: _without_the_first_artifact(manifest, "state_baseline"),
@@ -220,8 +232,8 @@ class TestDeployTimeCheck:
         )
 
         assert precompute_planning.expected_cache_contents("us") == (EXPECTED_CONTENTS)
-        assert worker_validation.expected_state_dataset_count() == 153
-        assert worker_validation.expected_state_baseline_count() == 153
+        assert worker_validation.expected_state_dataset_count() == 255
+        assert worker_validation.expected_state_baseline_count() == 255
 
     def test_accepts_the_downloaded_cache_and_reports_its_release(
         self, published, image, monkeypatch
@@ -245,10 +257,10 @@ class TestDeployTimeCheck:
             "partition_sha256": (
                 "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
             ),
-            "years": [2026, 2027, 2025],
+            "years": [2026, 2027, 2025, 2028, 2029],
             "segment_count": 20,
-            "dataset_count": 3,
-            "baseline_count": 60,
+            "dataset_count": 5,
+            "baseline_count": 100,
         }
         group_probe, state_probe = probes
         assert group_probe.year == 2026
@@ -287,7 +299,7 @@ class TestImageFolders:
         state_baselines = [
             entry for entry in published.plan.baselines if entry.segment_index is None
         ]
-        assert len(state_baselines) == 153
+        assert len(state_baselines) == 255
         for entry in state_baselines:
             folder = image.data_folder / "prebuilt" / "us" / STATE_LEVEL_DATASET
             destination = folder / entry.state_code / entry.filename

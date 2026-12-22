@@ -124,7 +124,7 @@ def test_us_years_are_in_priority_order_and_cover_the_runtime_default_year():
     )
     from policyengine_simulation_executor.simulation_runtime import DEFAULT_YEAR
 
-    assert US_PREBUILT_YEARS == (2026, 2027, 2025)
+    assert US_PREBUILT_YEARS == (2026, 2027, 2025, 2028, 2029)
     assert DEFAULT_YEAR in US_PREBUILT_YEARS
 
 

@@ -34,7 +34,10 @@ from policyengine_simulation_executor.run_execution.simulation import (
 )
 from pydantic import ValidationError
 
-# The US handler settings' years, in submission order.
+# The years of the sample plans below: the US handler settings' years, in
+# submission order, before 2028 and 2029 joined them on 2026-12-18. Only
+# ``test_installed_bundle_plans_a_regional_file_per_state_and_year`` reads
+# the settings themselves.
 PLANNED_YEARS = (2026, 2027, 2025)
 NATIONAL_FOLDER = "prebuilt/us/populace_us_2024/all"
 
@@ -920,7 +923,9 @@ def test_installed_bundle_plans_a_regional_file_per_state_and_year(
 
     plan = precompute.plan_artifacts_impl("cache-bucket")
 
-    assert len(plan.state_datasets) == 51 * len(PLANNED_YEARS)
+    # The US handler settings' five years.
+    assert plan.years == (2026, 2027, 2025, 2028, 2029)
+    assert len(plan.state_datasets) == 51 * 5
     assert {entry.dataset for entry in plan.state_datasets} == {REGIONAL_DATASET}
     utah = next(
         entry
