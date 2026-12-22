@@ -42,6 +42,8 @@ if TYPE_CHECKING:
 
 BUCKET = "bucket-pins"
 PLANNED_YEARS = [2026, 2027, 2025, 2028, 2029]
+# The years planned before 2028 and 2029 were added on 2026-12-18.
+YEARS_PLANNED_BEFORE = (2026, 2027, 2025)
 
 # The household-balanced partition of segmented national runs, in run order.
 US_REGION_GROUPS = [
@@ -435,6 +437,63 @@ class TestUsPlanNamesWithSpm:
 
         assert rows[0] == RECORDED_SPM_FIRST_STATE
         assert _digest_of(rows) == RECORDED_SPM_STATES_DIGEST
+
+
+class TestTheYearsPlannedBefore:
+    """The digests recorded when the plan held only 2026, 2027 and 2025.
+
+    Their files keep their names, so a deployment finds them stored and
+    calculates only 2028 and 2029.
+    """
+
+    @pytest.mark.parametrize(
+        ("plan_fixture", "rows_of", "recorded_digest"),
+        [
+            pytest.param(
+                "us_plan",
+                _state_rows,
+                "831e5d6d2d23002da88592cc25d6fa5b25c0e4e3530864ead465cd3726d80afe",
+                id="state-year-files",
+            ),
+            pytest.param(
+                "us_plan",
+                _baseline_rows,
+                "39d0efc104687538bc8373996a33cbb8ff7da7beb44efc54326c93119687ccd4",
+                id="baselines",
+            ),
+            pytest.param(
+                "us_plan",
+                _state_baseline_rows,
+                "c338fcb9da8f31aa0211ac0f2fe26985a916dc3905e56268c2eb8bfe707824be",
+                id="state-baselines",
+            ),
+            pytest.param(
+                "us_spm_plan",
+                _state_rows,
+                "0f0ad34015581add61ba29f23bd9b1c5931ddebcc55719d7306870e5dc10ca4b",
+                id="spm-state-year-files",
+            ),
+            pytest.param(
+                "us_spm_plan",
+                _baseline_rows,
+                "92ed00e683059d0d81c8b6678f83046fbd5bfd8f48414fe4c39f01d67bb97d53",
+                id="spm-baselines",
+            ),
+            pytest.param(
+                "us_spm_plan",
+                _state_baseline_rows,
+                "b19a1a1f822c0a6fc454e09a6437116edc0e1588b215ace97c29b4fd5bd79cb1",
+                id="spm-state-baselines",
+            ),
+        ],
+    )
+    def test_keep_their_identities(
+        self, request, plan_fixture, rows_of, recorded_digest
+    ):
+        plan = request.getfixturevalue(plan_fixture)
+        rows = [row for row in rows_of(plan) if row[0] in YEARS_PLANNED_BEFORE]
+
+        assert _digest_of(rows) == recorded_digest
 
 
 class TestUsWorkSelection:

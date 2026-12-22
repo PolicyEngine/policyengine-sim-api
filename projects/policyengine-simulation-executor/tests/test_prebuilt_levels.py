@@ -724,7 +724,7 @@ class TestPrebuiltDatasetFolder:
                 RegionResolution(code="us"),
                 default_dataset,
                 prebuilt_data_folder.root,
-                year=2028,
+                year=2030,
             )
             is None
         )

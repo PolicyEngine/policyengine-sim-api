@@ -57,6 +57,8 @@ if TYPE_CHECKING:
 
 BUCKET = "bucket-pins"
 PLANNED_YEARS = [2026, 2027, 2025, 2028, 2029]
+# The years planned before 2028 and 2029 were added on 2026-12-18.
+YEARS_PLANNED_BEFORE = (2026, 2027, 2025)
 FIXED_SPM_SELECTION = {
     "forecast_content_sha256": "a" * 64,
     "scenario": "ce_trend",
@@ -264,6 +266,38 @@ class TestUsPlan:
         assert _digest_of(rows) == (
             "e8c0ba79ae294814fe44f519a03051408780dcbf2e4c92de25804aaf46944cd2"
         )
+
+    @pytest.mark.parametrize(
+        ("rows_of", "recorded_digest"),
+        [
+            pytest.param(
+                _baseline_rows,
+                "80f0f1c5a4e778e7d869a3ca705aaf9ae87cc3d1a844c2ddbf9a92be24f4e3f9",
+                id="group-baselines",
+            ),
+            pytest.param(
+                _state_baseline_rows,
+                "2f657a2d99b3f632de6b8960c3ecda63608f939af96c1cc3ad539dd166ab04d6",
+                id="state-baselines",
+            ),
+            pytest.param(
+                _state_dataset_rows,
+                "6cd58ee1667d58acf7b73e5790785883ff8785140081b92834006cc80b2fa3b6",
+                id="state-datasets",
+            ),
+        ],
+    )
+    def test_the_years_planned_before_keep_their_identities(
+        self, us_plan, rows_of, recorded_digest
+    ):
+        """The digests recorded when the plan held only these three years.
+
+        Their files keep their names, so a deployment finds them stored and
+        calculates only 2028 and 2029.
+        """
+        rows = [row for row in rows_of(us_plan) if row[0] in YEARS_PLANNED_BEFORE]
+
+        assert _digest_of(rows) == recorded_digest
 
     def test_plans_each_years_state_baselines_after_its_groups(self, us_plan):
         state_codes = sorted(state_code for state_code, _fips in US_STATE_FIPS)
