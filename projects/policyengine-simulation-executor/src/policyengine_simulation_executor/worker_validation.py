@@ -377,11 +377,13 @@ def _require_probe_hit(
 def _cache_release_summary(
     manifest: CacheManifest, manifest_sha256: str
 ) -> dict[str, Any]:
-    """Return the cache release a worker reports, in ``PrebuiltCacheRelease`` form.
+    """Return the US cache a worker reports: its digest, years and file counts.
 
-    Only national datasets and the region groups' baselines are counted: the
-    release model pins those counts and forbids other fields, so state
-    datasets and state baselines are not reported.
+    Only national datasets and the region groups' baselines are counted, the
+    fields of ``PrebuiltCacheRelease``; state datasets and state baselines
+    are not reported. The summary is the worker's own report: the release
+    check compares only its digest, and records no cache in the version
+    manifest, so the counts may differ from the model's fixed ones.
     """
     return {
         "manifest_sha256": manifest_sha256,

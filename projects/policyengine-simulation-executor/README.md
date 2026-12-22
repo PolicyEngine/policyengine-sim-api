@@ -481,14 +481,15 @@ environment's minimum: 1 for `main`, 0 for `staging`.
 The precompute app fills a content-addressed GCS store for one country
 (`--country`, default `us`), planned by that country's level handlers
 (`src/policyengine_simulation_executor/prebuilt_cache/levels*.py`). For the
-US it builds the default dataset's year file for 2026, 2027 and 2025, the
-current-law baseline of each of the 20 groups of states per year, state
+US it builds the default dataset's year file for 2026, 2027, 2025, 2028 and
+2029, the current-law baseline of each of the 20 groups of states per year
+(100 in all), state
 year files: for each state region whose requests load a dataset other than
 the bundle default (the ACS-local dataset since policyengine 6.7), that
 dataset's year file filtered to the state's households, one file per state
 and year, and each such state's current-law baseline on its own year file.
-For the UK it builds two whole-dataset year files for 2026, 2027 and 2028,
-the same way as the US national year file, and each year's UK-wide
+For the UK it builds two whole-dataset year files for 2026, 2027, 2028 and
+2029, the same way as the US national year file, and each year's UK-wide
 current-law baseline on the default dataset's year file, and each year's
 UK-wide local-area breakdown baseline on the dense dataset's year file.
 UK-wide, group-of-nations and nation runs read the default dataset's year
@@ -524,7 +525,7 @@ layer's args (`src/modal/_image_setup.py`), one layer per country, the US
 first. Each layer downloads its country's full file set under
 `POLICYENGINE_DATA_FOLDER`, each file in
 `prebuilt/<country>/<dataset>/<state code or all>/` under its own name: for
-the US, about 430 MB of national year files and group-of-states baselines in
+the US, about 720 MB of national year files and group-of-states baselines in
 `prebuilt/us/<default dataset>/all/`, plus several GB of state year files and
 state baselines in `prebuilt/us/<state-level dataset>/<state>/`; for the UK,
 the national year files and UK-wide baselines in
@@ -672,8 +673,9 @@ redacted cause (type, stage, simulation role and redacted message) followed
 by the same correlation ID.
 
 API v2 deployments run `src/modal/prebuilt_cache_app.py` against the
-dedicated `V2_PREBUILT_CACHE_BUCKET`. It publishes three annual datasets, 60
-current-law US baseline files (one per year and group of states) and, for
+dedicated `V2_PREBUILT_CACHE_BUCKET`. It publishes five annual datasets
+(2026, 2027, 2025, 2028 and 2029), 100 current-law US baseline files (one per
+year and group of states) and, for
 each state region whose requests load a dataset other than the bundle
 default, that dataset's year file filtered to the state's households and the
 state's current-law baseline computed on it (one of each per state and
@@ -696,7 +698,7 @@ builds either country's cache. The plan comes from
 the level handlers in `prebuilt_cache/levels*.py` and the cache's own levels in
 `prebuilt_cache/cache_levels.py`. The US worker image downloads and verifies
 the manifest's files during image construction, each into the prebuilt folder
-its manifest entry names: the 63 national files into
+its manifest entry names: the 105 national files into
 `prebuilt/us/<default dataset>/all/`, and each state dataset into
 `prebuilt/us/<dataset>/<state>/` under the year file's own name, with the
 state's baseline (a `state_baseline` manifest entry) beside it. The
@@ -704,11 +706,14 @@ deploying machine passes the image build the years and file counts to expect,
 and whether each state file has a baseline (`expected_cache_contents`). The
 release validation checks the recorded manifest, hashes the first year's
 first group baseline and first state baseline, and requires a real
-calculation to load each without recomputing it. The cache release it
-reports counts only the 3 national datasets and 60 group baselines. Worker
+calculation to load each without recomputing it. The cache summary it
+reports counts only the 5 national datasets and 100 group baselines; the
+release validation compares only its manifest digest. Worker
 validation also calculates a US household under a nonempty CTC reform using
-the frontend interval format `2026-01-01.2100-12-31`. The cache manifest
-digest is then stored in the separate v2 version manifest.
+the frontend interval format `2026-01-01.2100-12-31`. The separate v2 version
+manifest records no cache for a version: its `cache` fields are null.
+Entries written before 2028 and 2029 were added hold the US cache's digest
+and counts, which `PrebuiltCacheRelease` still reads.
 
 The same app builds the UK cache when given `--country uk`
 (`.github/scripts/build-prebuilt-cache.sh <environment> uk`), which the
@@ -716,8 +721,9 @@ deploy job runs after the US build. For each UK precompute year it publishes
 two year files, the default dataset's and the dense dataset's that the
 release routes constituency and local-authority regions to, and the UK-wide
 current-law baseline computed on each, and the current-law result of each
-part beside its dataset's year file: six year files, six UK-wide baselines
-and 180 part results (20 and 40 parts a year) for 2026 to 2028. They are
+part beside its dataset's year file: eight year files, eight UK-wide
+baselines and 240 part results (20 and 40 parts a year) for 2026 to 2029.
+They are
 listed in a manifest of their own, which names `uk`,
 and the deploy job passes its digest as `PREBUILT_UK_CACHE_MANIFEST_DIGEST`.
 The UK worker image downloads and verifies them into
@@ -726,8 +732,8 @@ The UK worker's deploy check loads both 2026 UK-wide baselines, the
 national one and then the dense one, then the first part's 2026 result on
 each dataset with parts, as cache hits, and the release
 validation requires the UK worker to report that digest
-(`--uk-cache-manifest-sha256`). The v2 version manifest still records only
-the US cache. At run time a UK-wide current-law baseline, on either dataset,
+(`--uk-cache-manifest-sha256`), as it requires the US worker to report the
+US digest. At run time a UK-wide current-law baseline, on either dataset,
 and a part's current-law calculation get the ID their precomputed file is
 stored under; a group of nations gets a fixed ID with no precomputed file; the four nations, one-nation local-area
 runs and reforms keep random IDs. The UK worker's snapshot hook runs one

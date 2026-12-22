@@ -716,9 +716,9 @@ simulation workers report each failure once, before any database write, and
 that report carries the same correlation ID.
 
 Before each v2 deployment, the independent API v2 precompute application
-builds three annual US dataset files and 60 current-law baseline files: one for
-each of 20 region groups in 2025, 2026, and 2027. Cache identities include the
-bundle manifest digest, package and data versions, source-data digest, year,
+builds five annual US dataset files and 100 current-law baseline files: one for
+each of 20 region groups in 2025, 2026, 2027, 2028 and 2029. Cache identities
+include the bundle manifest digest, package and data versions, source-data digest, year,
 region membership, scoping identity, output-plan digest, and the resolved SPM
 selection the worker builds the simulation with. A baseline file has the name
 .py's `Simulation.storage_id` gives the file it saves and loads: the identity's
@@ -749,7 +749,7 @@ Precompute plans these files through the level handlers in
 come from the US handler settings, the files from the handlers of the levels
 `prebuilt_cache/cache_levels.py` lists for this cache (US national and state
 year files, the state-group baselines, and each state's baseline on its state
-year file). It publishes a canonical manifest containing the 63 national
+year file). It publishes a canonical manifest containing the 105 national
 files, the state datasets and the state baselines, each entry naming the
 prebuilt folder its file lands in. The deployment passes that manifest's
 SHA-256 digest, and the years and counts the cache must hold
@@ -757,9 +757,14 @@ SHA-256 digest, and the years and counts the cache must hold
 downloads and verifies every listed file into its folder under the data
 folder: the national year files and the baselines computed on them in
 `prebuilt/us/<default dataset>/all/`, and each state dataset and its state's
-baseline in `prebuilt/us/<dataset>/<state>/`. It then records the exact cache release in
-worker-validation metadata and the v2 version manifest. A state or district calculation reads
-its state's file when the image holds it for the requested year and .py would
+baseline in `prebuilt/us/<dataset>/<state>/`. The deployed US worker reports
+the cache's manifest digest, and release validation requires it to be the
+digest the deployment built, as it does for the UK worker. The validation
+record and the v2 version manifest hold no cache: their `cache` fields are
+null. Entries written before 2028 and 2029 were added hold the US cache's
+digest and its counts for three years (`PrebuiltCacheRelease`); released
+readers accept only those counts, so later entries hold none. A state or
+district calculation reads its state's file when the image holds it for the requested year and .py would
 reuse it, and prepares the dataset during the calculation otherwise. The UK
 and coordinator images do not contain these files. Deployment validation runs
 one real 2026 region-group baseline and the first 2026 state baseline, and
