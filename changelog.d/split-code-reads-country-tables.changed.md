@@ -1,1 +1,0 @@
-API v2's code that splits a national simulation into parts reads the parts, their region types, the parameters whose reforms are never split and the columns a national report recalculates from tables keyed by country, which hold only the US, so US runs split and merge as before. A merge of parts keeps the UK local authority boundary record the parts share.
