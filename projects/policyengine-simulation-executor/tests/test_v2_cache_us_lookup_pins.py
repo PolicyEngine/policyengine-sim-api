@@ -24,7 +24,9 @@ implemented:
 
 On 2026-12-16 (task E7 · 4) the baseline key's schema took the name
 ``baseline-1``, which is hashed into each key, so every fixed identity
-changed; which runs get one is unchanged.
+changed; which runs get one is unchanged. On 2026-12-22 (task 4.1 · 3) .py
+moved to 6.28.9, whose US output plan is hashed into each key too, so every
+fixed identity changed again.
 """
 
 from __future__ import annotations
@@ -201,7 +203,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca"))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-9927c510f8afbd17"
+        assert built.arguments["id"] == "baseline-1-6be417cbf5b18251"
 
     def test_a_single_state_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -209,7 +211,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca", year=2028))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-947cef2be7d40fad"
+        assert built.arguments["id"] == "baseline-1-d5a0469ba709565a"
 
     def test_a_state_group_outside_the_partition_gets_a_fixed_identity(
         self, recorded_build
@@ -217,7 +219,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(["state/ca", "state/ny"]))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-e494c1cb678a63d9"
+        assert built.arguments["id"] == "baseline-1-8e3a55d791c096d7"
 
     def test_a_planned_group_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -225,7 +227,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(list(US_REGION_GROUPS[0]), year=2028))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-0045e0392cd97a39"
+        assert built.arguments["id"] == "baseline-1-91e1f7a73e1f75e2"
 
     @pytest.mark.parametrize(
         "run",

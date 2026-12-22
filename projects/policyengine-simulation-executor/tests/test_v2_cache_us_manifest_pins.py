@@ -28,10 +28,12 @@ changed, a baseline's file name became one character shorter, and so every
 digest of the manifest changed, and its pin with it. The entries and their
 order are unchanged.
 
-On 2026-12-18 (task 4.1 · 3) the 20 region groups were divided again from a
-larger national build (``prebuilt_cache.partition``), so the first group's
-baseline, the partition's digest and every manifest digest changed. The year
-files, state files and state baselines did not.
+In task 4.1 · 3 the 20 region groups were divided again from a larger
+national build (``prebuilt_cache.partition``, 2026-12-18), and .py moved to
+6.28.9 (2026-12-22), whose US output plan, hashed into every baseline key,
+holds the federal employer payroll taxes the US tax figure counts. So every
+baseline's identity and stored bytes, the partition's digest and every
+manifest digest changed. The year files and state files did not.
 """
 
 from __future__ import annotations
@@ -52,10 +54,10 @@ from policyengine_simulation_executor.prebuilt_cache.store import PrebuiltCacheS
 BUCKET = "bucket-pins"
 SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39"
 YEAR_FILE_2026 = "aeb1c96678aa163b13193452d6ba65a116ac68ec7151212f9dd120dc3fbaa75f"
-FIRST_BASELINE = "d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1"
+FIRST_BASELINE = "accaab95a17fae3bcc94c5480c7eb0abed34afef93f0d6adea607f878bae21d7"
 ALASKA_2026 = "4a4c1d2b78a9eaa006f553706f23832489c49332b818cf204a41b4aabeb5bb88"
 ALASKA_2026_BASELINE = (
-    "7ce4906341cb2be3067efe740c443cc63033bfa1bc0567f4adb0fc2986aa4f7b"
+    "9446876832921156d31df6a15466ce9eca619b74eed8f5f52208534f2ac9f9f3"
 )
 
 
@@ -163,7 +165,7 @@ def test_digest_without_the_image_folders(manifest_payload):
     }
 
     assert keys.canonical_digest(without_folders) == (
-        "5faedd71704a57dcd94095393375eb41613c9f3df6e5cad82383e5631ef054bf"
+        "00ef9761dc49836870e082aa5fc5addc2ade4a5b2a162fbf0b4ccd4655ff2ecc"
     )
 
 
@@ -201,14 +203,14 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "type": "baseline",
             "path": (
                 f"baselines/us/{FIRST_BASELINE}/"
-                f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5"
+                f"baseline-1-accaab95a17fae3b{SPM_SUFFIX}.h5"
             ),
-            "filename": f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
+            "filename": f"baseline-1-accaab95a17fae3b{SPM_SUFFIX}.h5",
             "folder": "prebuilt/us/populace_us_2024/all",
             "year": 2026,
             "identity_digest": FIRST_BASELINE,
             "content_sha256": (
-                "e5fb1860c7153536c4430441e3a8b469cb56c39e5591654b2008680000e9540f"
+                "9b551ab4311f97b10153162e7290d74759b1b126d0a7d95e44b35d61a991d27e"
             ),
             "size_bytes": 190,
         },
@@ -231,16 +233,16 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "type": "state_baseline",
             "path": (
                 f"baselines/us/{ALASKA_2026_BASELINE}/"
-                f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5"
+                f"baseline-1-9446876832921156{SPM_SUFFIX}.h5"
             ),
-            "filename": f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5",
+            "filename": f"baseline-1-9446876832921156{SPM_SUFFIX}.h5",
             "folder": f"prebuilt/us/{STATE_LEVEL_DATASET}/AK",
             "state_code": "AK",
             "region": "state/ak",
             "year": 2026,
             "identity_digest": ALASKA_2026_BASELINE,
             "content_sha256": (
-                "6ddeeab2b744fb0138ac616588de094234dba7a2b42b08cfc9d3449d57f36133"
+                "687fb5cbe1fe35888b96adcecc5621a87f357d50c01b550c1416c360a94f335d"
             ),
             "size_bytes": 190,
         },
@@ -295,10 +297,10 @@ class TestImageFolders:
 
     def test_full_digest(self, manifest_payload):
         assert keys.canonical_digest(_without_state_baselines(manifest_payload)) == (
-            "78aa67f53720e81aeb6920b91700624ae89933c3662b525231f60ae8717a12fb"
+            "c6f4e4ab5f258005fa41a3a8535315d66b230352ae61a46d51748de5b5001ab4"
         )
 
     def test_full_digest_with_the_state_baselines(self, manifest_payload):
         assert keys.canonical_digest(manifest_payload) == (
-            "705d875b3c921efce9763b528d772401559a3c392e942563b95bf205cd68aceb"
+            "9910ea85ec8d62cc6863c5ad819df587fe8f19e48dbba8f45120402a2fa3b9e8"
         )
