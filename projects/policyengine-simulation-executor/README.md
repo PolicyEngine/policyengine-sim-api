@@ -708,7 +708,8 @@ release validation checks the recorded manifest, hashes the first year's
 first group baseline and first state baseline, and requires a real
 calculation to load each without recomputing it. The cache summary it
 reports counts only the 5 national datasets and 100 group baselines; the
-release validation compares only its manifest digest. Worker
+deployment's check of every worker's report (`validate_v2_worker_release.py`)
+compares only its manifest digest. Worker
 validation also calculates a US household under a nonempty CTC reform using
 the frontend interval format `2026-01-01.2100-12-31`. The separate v2 version
 manifest records no cache for a version: its `cache` fields are null.

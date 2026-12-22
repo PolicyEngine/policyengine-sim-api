@@ -53,11 +53,12 @@ US = "us"
 # The years the US precompute builds, in build order. With parallel builds
 # the order only orders submission, except for the first year: each worker
 # calculates it while its memory snapshot is prepared, the deployment check
-# loads its files, and the repeated-calculation check takes it when a
-# deployment calculates nothing new. So it is the year most requests ask
-# for: 2026, while a request without a year means 2026
-# (``request_policy.DEFAULT_YEAR``) and app v2 starts on 2026. The first
-# year moves with those two. 2028 and 2029 come last.
+# loads its files, and API v2's repeated-calculation check takes it for a
+# level of results a deployment calculated none of, when no earlier run
+# recorded a pass. So it is the year most requests ask for: 2026, while a
+# request without a year means 2026 (``request_policy.DEFAULT_YEAR``) and
+# app v2 starts on 2026. The first year moves with those two. 2028 and 2029
+# come last.
 US_PREBUILT_YEARS = (2026, 2027, 2025, 2028, 2029)
 _STATE_PREFIX = "state/"
 _DISTRICT_PREFIX = "congressional_district/"
