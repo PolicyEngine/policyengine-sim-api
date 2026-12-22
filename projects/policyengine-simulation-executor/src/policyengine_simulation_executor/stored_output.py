@@ -1,7 +1,7 @@
 """Whether .py already holds a simulation's output before ``ensure()`` runs.
 
 The executor's cached-simulation classes (``baseline_artifacts`` for API v1,
-``stage12_runtime.cached_simulation`` for API v2) report each baseline as a
+``run_execution.cached_simulation`` for API v2) report each baseline as a
 hit, an incomplete stored output or a miss. From .py 6.21.0,
 ``Simulation.ensure()`` itself refuses a cached or saved US output recorded for
 a run with other inputs, reforms, scope, output columns or package versions,

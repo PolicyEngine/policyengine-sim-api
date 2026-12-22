@@ -24,7 +24,7 @@ from policyengine_simulation_contract.household_execution import (
     ListedVariables,
     refuse_listed_variables_with_every_variable,
 )
-from policyengine_simulation_contract.stage12_bundle import CountryId
+from policyengine_simulation_contract.installed_bundle import CountryId
 from policyengine_simulation_persistence import LATEST_YEAR, HouseholdJobStatus
 from pydantic import (
     BaseModel,

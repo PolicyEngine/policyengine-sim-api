@@ -22,12 +22,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol
 
 import modal
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.simulation_worker_classes import (
+    worker_class_name,
+)
+from policyengine_simulation_contract.worker_manifest import (
     V2ManifestLoader,
     manifest_digest,
-)
-from policyengine_simulation_contract.stage12_simulation_workers import (
-    worker_class_name,
 )
 from policyengine_simulation_persistence import RunVersions
 
@@ -37,8 +37,8 @@ from policyengine_simulation_entry.household_workers import (
 from policyengine_simulation_entry.requested_versions import requested_worker
 
 if TYPE_CHECKING:
-    from policyengine_simulation_contract.stage12_bundle import Stage12CountryBundle
-    from policyengine_simulation_contract.stage12_manifest import (
+    from policyengine_simulation_contract.installed_bundle import CountryBundle
+    from policyengine_simulation_contract.worker_manifest import (
         LocalAreaReports,
         V2ManifestStore,
         V2VersionManifest,
@@ -69,7 +69,7 @@ class EconomyWorker:
     simulation_callable: str
     bundle_manifest_sha256: str
     policyengine_version: str
-    country: Stage12CountryBundle
+    country: CountryBundle
     local_area_reports: LocalAreaReports | None = None
 
     @property

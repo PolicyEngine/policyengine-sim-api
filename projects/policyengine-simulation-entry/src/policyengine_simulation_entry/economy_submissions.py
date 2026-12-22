@@ -56,7 +56,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from uuid import UUID, uuid4
 
 from policyengine_simulation_contract.report_type import SINGLE_YEAR_REPORT_TYPE
-from policyengine_simulation_contract.stage12_execution import ReportRunIds
+from policyengine_simulation_contract.run_contracts import ReportRunIds
 from policyengine_simulation_observability.log_records import (
     database_row_attributes,
     log_extra,

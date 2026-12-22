@@ -108,7 +108,7 @@ class JobProgressRecord(BaseModel):
 # a complete runtime estimate gets measured stage shares instead.
 #
 # Monolithic: UK national and US state runs. The baseline/reform split comes
-# from Stage 12 state runs (baseline is about 29% of their calculation).
+# from API v2 state runs (baseline is about 29% of their calculation).
 # Segmented: US national runs; the national reduce is short. Completed
 # segments do not move progress: the regional children finish at about the
 # same time and California finishes last, so a count jumps late and then

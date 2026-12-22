@@ -35,7 +35,7 @@ from policyengine_simulation_entry.economy_submission_errors import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from policyengine_simulation_contract.stage12_execution import ReportRunIds
+    from policyengine_simulation_contract.run_contracts import ReportRunIds
     from policyengine_simulation_persistence import (
         EconomyCatalogRows,
         EconomyReportInputs,

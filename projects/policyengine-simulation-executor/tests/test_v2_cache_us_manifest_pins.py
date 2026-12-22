@@ -2,17 +2,18 @@
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
 6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, with each
-planned file stored in a fake bucket as the bytes ``v2-cache-pin:<path>``.
-Moving the v2 cache onto the level handlers keeps its manifest (schema
-``stage12-mf1``), so each value must stay unchanged.
+planned file stored in a fake bucket as the bytes ``v2-cache-pin:<path>``,
+apart from the dated changes listed below. Moving the v2 cache onto the level
+handlers keeps its manifest, so each value must stay unchanged.
 
 The manifest records each file's image folder. On 2026-11-27 the folders
 moved to the handlers' ``prebuilt/…`` folders, and year files and baselines
 began to record theirs too (before, only state files did). That changed the
 manifest's digest through the ``folder`` fields alone, so the digest is
 pinned twice: without the folder fields
-(``test_digest_without_the_image_folders``), unchanged since ``main``, and in
-full (``TestImageFolders``), with the value of the new layout.
+(``test_digest_without_the_image_folders``), unchanged since ``main`` until
+2026-12-16, and in full (``TestImageFolders``), with the value of the new
+layout.
 
 On 2026-12-10 (task 2.1 · 4) the manifest began to list a current-law
 baseline per state file, after the state files, as ``state_baseline``
@@ -20,8 +21,15 @@ entries. The entries listed before are unchanged, so the digests above are
 pinned over them alone, and the full digest is pinned with the state
 baselines too.
 
+On 2026-12-16 (task E7 · 4) the manifest's schema and the schemas hashed
+into each key took the names they have now (``manifest-1``, ``dataset-1``,
+``state-dataset-1`` and ``baseline-1``). Every key digest that holds one
+changed, a baseline's file name became one character shorter, and so every
+digest of the manifest changed, and its pin with it. The entries and their
+order are unchanged.
+
 On 2026-12-18 (task 4.1 · 3) the 20 region groups were divided again from a
-larger national build (``stage12_cache.partition``), so the first group's
+larger national build (``prebuilt_cache.partition``), so the first group's
 baseline, the partition's digest and every manifest digest changed. The year
 files, state files and state baselines did not.
 """
@@ -37,17 +45,17 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.models import CacheManifest
-from policyengine_simulation_executor.stage12_cache.store import Stage12CacheStore
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.models import CacheManifest
+from policyengine_simulation_executor.prebuilt_cache.store import PrebuiltCacheStore
 
 BUCKET = "bucket-pins"
 SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39"
-YEAR_FILE_2026 = "e4a6dacf5954ccac03abfbcba50c44a3a156d351ed25e3214ae20d7e093e0dac"
-FIRST_BASELINE = "bd38deaf5a8f611989f244aee02b86bacc36688bd69c19a3de0ca4a2c300600e"
-ALASKA_2026 = "be2d28af31a275139be0a74a47d02582ca4f6cbfa10d956c3f3c4f227113bbbc"
+YEAR_FILE_2026 = "aeb1c96678aa163b13193452d6ba65a116ac68ec7151212f9dd120dc3fbaa75f"
+FIRST_BASELINE = "d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1"
+ALASKA_2026 = "4a4c1d2b78a9eaa006f553706f23832489c49332b818cf204a41b4aabeb5bb88"
 ALASKA_2026_BASELINE = (
-    "c0f2e30e818ff800c99095459aa7db40a2ac714a74819508f70660cf98629807"
+    "7ce4906341cb2be3067efe740c443cc63033bfa1bc0567f4adb0fc2986aa4f7b"
 )
 
 
@@ -71,7 +79,7 @@ def stored_plan():
 def manifest_payload(stored_plan):
     plan, _inputs = stored_plan
     return precompute.build_manifest(
-        plan, Stage12CacheStore(BUCKET)
+        plan, PrebuiltCacheStore(BUCKET)
     ).canonical_payload()
 
 
@@ -126,7 +134,7 @@ def test_the_top_level_fields(manifest_payload):
     assert {
         key: value for key, value in manifest_payload.items() if key != "artifacts"
     } == {
-        "schema": "stage12-mf1",
+        "schema": "manifest-1",
         "country": "us",
         "years": [2026, 2027, 2025],
         "partition_sha256": (
@@ -155,7 +163,7 @@ def test_digest_without_the_image_folders(manifest_payload):
     }
 
     assert keys.canonical_digest(without_folders) == (
-        "3b5f75ef64a21f4cf194af324553f9c2fee56da1ec10a491ea840253c33295cf"
+        "5faedd71704a57dcd94095393375eb41613c9f3df6e5cad82383e5631ef054bf"
     )
 
 
@@ -173,7 +181,7 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
     )
 
     payload = precompute.build_manifest(
-        small_plan, Stage12CacheStore(BUCKET)
+        small_plan, PrebuiltCacheStore(BUCKET)
     ).canonical_payload()
 
     assert payload["artifacts"] == [
@@ -185,7 +193,7 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "year": 2026,
             "identity_digest": YEAR_FILE_2026,
             "content_sha256": (
-                "bca9c3dc606ee939620d2d4947eccbc7cbb8eda318480290c5095e0df0417b9b"
+                "3c85c68049d150ca2d9ff7c0d461a0c3e181832bcd1dfd2b0364dde8e0444104"
             ),
             "size_bytes": 119,
         },
@@ -193,16 +201,16 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "type": "baseline",
             "path": (
                 f"baselines/us/{FIRST_BASELINE}/"
-                f"stage12-bl1-bd38deaf5a8f6119{SPM_SUFFIX}.h5"
+                f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5"
             ),
-            "filename": f"stage12-bl1-bd38deaf5a8f6119{SPM_SUFFIX}.h5",
+            "filename": f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
             "folder": "prebuilt/us/populace_us_2024/all",
             "year": 2026,
             "identity_digest": FIRST_BASELINE,
             "content_sha256": (
-                "774b6f270ee16ed5a752b1a649866591e8a98857c880347148b8f98ae0694f18"
+                "e5fb1860c7153536c4430441e3a8b469cb56c39e5591654b2008680000e9540f"
             ),
-            "size_bytes": 191,
+            "size_bytes": 190,
         },
         {
             "type": "state_dataset",
@@ -215,7 +223,7 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "year": 2026,
             "identity_digest": ALASKA_2026,
             "content_sha256": (
-                "e162fc40ab4a4407755ac797821fa3f66776a9d5cf46b976c3335f5f9ca92b83"
+                "b8efc28ead5a011a0f821089f4c79c1a49cae1c23242413656dd32dad4573a73"
             ),
             "size_bytes": 135,
         },
@@ -223,18 +231,18 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "type": "state_baseline",
             "path": (
                 f"baselines/us/{ALASKA_2026_BASELINE}/"
-                f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5"
+                f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5"
             ),
-            "filename": f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5",
+            "filename": f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5",
             "folder": f"prebuilt/us/{STATE_LEVEL_DATASET}/AK",
             "state_code": "AK",
             "region": "state/ak",
             "year": 2026,
             "identity_digest": ALASKA_2026_BASELINE,
             "content_sha256": (
-                "8866756742d8b8e5f4d4aab40ae25438116f6473b38bbe7447a8aa5b0d7b2ceb"
+                "6ddeeab2b744fb0138ac616588de094234dba7a2b42b08cfc9d3449d57f36133"
             ),
-            "size_bytes": 191,
+            "size_bytes": 190,
         },
     ]
     assert CacheManifest.model_validate(payload).canonical_payload() == payload
@@ -254,7 +262,7 @@ def test_publishing_writes_the_canonical_bytes_once_under_their_digest(stored_pl
         inputs.cache_bucket.metadata.pop(record_path, None)
 
     payload = precompute.build_manifest(
-        plan, Stage12CacheStore(BUCKET)
+        plan, PrebuiltCacheStore(BUCKET)
     ).canonical_payload()
     canonical = json.dumps(
         payload,
@@ -271,9 +279,9 @@ def test_publishing_writes_the_canonical_bytes_once_under_their_digest(stored_pl
 
 
 def test_the_line_the_precompute_prints_for_the_deploy_job():
-    assert precompute.MANIFEST_DIGEST_PREFIX == "STAGE12_CACHE_MANIFEST_DIGEST="
+    assert precompute.MANIFEST_DIGEST_PREFIX == "PREBUILT_CACHE_MANIFEST_DIGEST="
     assert precompute.manifest_digest_line("d" * 64) == (
-        "STAGE12_CACHE_MANIFEST_DIGEST=" + "d" * 64
+        "PREBUILT_CACHE_MANIFEST_DIGEST=" + "d" * 64
     )
 
 
@@ -287,10 +295,10 @@ class TestImageFolders:
 
     def test_full_digest(self, manifest_payload):
         assert keys.canonical_digest(_without_state_baselines(manifest_payload)) == (
-            "0d79ebb3b740fac2ab12d96da5cf676f1b3b7df3bc97de82edc7c7e579980d1f"
+            "78aa67f53720e81aeb6920b91700624ae89933c3662b525231f60ae8717a12fb"
         )
 
     def test_full_digest_with_the_state_baselines(self, manifest_payload):
         assert keys.canonical_digest(manifest_payload) == (
-            "51bd89bea18bde7aa8b540cfa057757278d48339a196e7049ac59aaddba11cd6"
+            "705d875b3c921efce9763b528d772401559a3c392e942563b95bf205cd68aceb"
         )

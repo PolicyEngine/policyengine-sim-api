@@ -10,11 +10,11 @@ import pytest
 from fixtures.wrapper_spm import wrapper_storage_id
 from policyengine_simulation_executor import precompute, precompute_baselines
 from policyengine_simulation_executor.artifact_keys import canonical_digest
-from policyengine_simulation_executor.precompute_models import BaselinePlanEntry
-from policyengine_simulation_executor.stage12_cache.levels import (
+from policyengine_simulation_executor.prebuilt_cache.levels import (
     DatasetLevel,
     PrebuiltFolder,
 )
+from policyengine_simulation_executor.precompute_models import BaselinePlanEntry
 
 
 def _recording_lookup(state):
@@ -323,7 +323,7 @@ class TestComputeBaselineImpl:
     ):
         from policyengine_simulation_executor import simulation_runtime as sr
         from policyengine_simulation_executor import uk_local_authority_metadata
-        from policyengine_simulation_executor.stage12_cache import levels_uk
+        from policyengine_simulation_executor.prebuilt_cache import levels_uk
 
         national = sr.DatasetSelection("enhanced_frs", "hf://uk", is_default=True)
         dense = sr.DatasetSelection("microcosm_dense", "hf://dense", is_default=False)

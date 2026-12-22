@@ -37,7 +37,7 @@ from policyengine_simulation_observability.observability import (
     init_simulation_observability,
 )
 from policyengine_simulation_persistence import EconomyRunStore, HouseholdJobStore
-from policyengine_stage12_persistence import BudgetWindowStore
+from policyengine_simulation_persistence.worker_stores import BudgetWindowStore
 from starlette.datastructures import MutableHeaders
 
 from policyengine_simulation_entry.auth import (

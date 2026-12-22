@@ -23,7 +23,7 @@ def _load_through_runtime(
     monkeypatch, *, region_resolution, selection, baked_folder, time_period=2026
 ):
     """Run the annual runtime up to its dataset load and return what it did."""
-    from policyengine_simulation_executor.stage12_cache import levels
+    from policyengine_simulation_executor.prebuilt_cache import levels
 
     load_calls = []
     lookups = []
@@ -86,7 +86,7 @@ def _regional_selection():
 
 
 def _prebuilt(folder, dataset_source=None):
-    from policyengine_simulation_executor.stage12_cache.levels import PrebuiltFolder
+    from policyengine_simulation_executor.prebuilt_cache.levels import PrebuiltFolder
 
     return PrebuiltFolder(folder=folder, dataset_source=dataset_source)
 
@@ -175,7 +175,7 @@ def test_runtime_loads_a_national_run_from_the_default_folder(monkeypatch):
 
 def _builder_data_version(monkeypatch, *, region_resolution, dataset_selection):
     """Run the annual runtime and return the data version it gives the builder."""
-    from policyengine_simulation_executor.stage12_cache import levels
+    from policyengine_simulation_executor.prebuilt_cache import levels
 
     selection = installed_spm_selection()
     simulations = [spm_capable_simulation(selection), spm_capable_simulation(selection)]

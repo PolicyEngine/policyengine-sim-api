@@ -466,10 +466,10 @@ class TestResolutionIsNotRepeatedWork:
         repeating the collection -- as a request does -- adds none.
         """
         from fixtures.identity_stubs import install_identity_stubs
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             BaselineScope,
         )
-        from policyengine_simulation_executor.stage12_cache.levels_us import (
+        from policyengine_simulation_executor.prebuilt_cache.levels_us import (
             national_year_file,
         )
 

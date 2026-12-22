@@ -18,7 +18,7 @@ duplicates those component versions.
 
 After `uv_sync`, `policyengine bundle install --no-packages` downloads and
 verifies the certified datasets and writes the bundle receipt. It does not run
-pip or alter the locked Python environment. The v1 worker, Stage 12 workers,
+pip or alter the locked Python environment. The v1 worker, API v2 workers,
 precompute, and import-smoke paths share this package and data arrangement.
 The gateway lives in its own project and installs from its own lock; see its
 README.
@@ -31,7 +31,7 @@ versions. Other image dependencies belong in `modal-simulation-image`. PRs
 touching image inputs run in-image import smokes through
 `.github/workflows/pr-image-smoke.yml`: `src/modal/smoke_app.py` for the v1
 worker image, and `src/modal/v2_image_smoke.py` for every v2 image (the report
-coordinator, the country simulation workers, the US one without its Stage 12
+coordinator, the country simulation workers, the US one without its API v2
 cache layer, and the household functions, where it also calculates a
 household). Note that any change to the
 group or lock invalidates the image layer cache, including the artifact
@@ -135,27 +135,30 @@ GitHub stops listing an attempt's artifact once the job that uploaded it
 reruns; the restore accepts such a missing plan only when the plans published
 before and after it show its change undone, and otherwise refuses rather than
 stopping short. Leave `resolve_pending_publication=false` in both
-modes. Read-only `--print-pending-plan --environment staging|main` also displays the
-durable plan without changing routing.
+modes. Both sign in to Google Cloud and read the stable Cloud Run service
+before they change routing; the simulation entrypoint's `DEPLOYMENT.md` says
+when that stops them. Read-only
+`--print-pending-plan --environment staging|main` also displays the durable plan
+without changing routing.
 
-## Stage 12 v2 default version
+## v2 default version
 
-Stage 12 keeps its own manifest of deployed v2 workers, in the separate
+API v2 keeps its own manifest of deployed v2 workers, in the separate
 `simulation-api-v2-version-manifest` Modal Dict, and the Simulation Entrypoint
-resolves each Stage 12 report through the manifest's `default_version`. A
-deployment that publishes Stage 12
-changes the manifest twice (rule `sim.deploy.stage12-default-moves-after-checks`),
+resolves each API v2 report through the manifest's `default_version`. A
+deployment that publishes API v2
+changes the manifest twice (rule `sim.deploy.v2-default-moves-after-checks`),
 with its own mechanism, separate from the v1 routing jobs above:
 
-1. **Before its checks**, `publish_stage12_v2_manifest` adds the release's
+1. **Before its checks**, `publish_v2_manifest` adds the release's
    worker with `update_v2_version_manifest --keep-default`, leaving the
    default version as it is. It refuses a manifest that is missing (see
-   below). Stage 12
+   below). API v2
    reports keep reaching the previous worker. No check that runs after this
    publication is upstream of this job, so "Re-run failed jobs" after a failed
    check or default move never republishes the worker.
 2. **After every check and the Cloud Run promotion**,
-   `publish_stage12_v2_default` moves the default to the release's worker
+   `publish_v2_default` moves the default to the release's worker
    when it is newer (`--move-default`), keeping a plan of the manifest before
    and after; checks, from the runner, that every key holds what it wrote and
    that a `V2ManifestLoader` (the reader the entrypoint uses) resolves the
@@ -178,9 +181,9 @@ with its own mechanism, separate from the v1 routing jobs above:
    finds its result; a later deployment deletes them. A failed deletion also puts the
    previous default back. A deployment from another branch leaves the sweep,
    and the jobs, as they are.
-   `deployment_ready` requires this job to succeed whenever Stage 12 was
+   `deployment_ready` requires this job to succeed whenever API v2 was
    requested. This job does not wait for the v1 `publish_latest` job, so the
-   Stage 12 default can move even when v1 `latest` does not; `deployment_ready`
+   API v2 default can move even when v1 `latest` does not; `deployment_ready`
    then fails the deployment.
 
 The v2 worker's Modal app is named after the policyengine.py version alone, so
@@ -199,16 +202,17 @@ key exists, so it can expire between deployments. A write never deletes a key,
 so the move, check and restore accept a missing older key; a move or restore
 that writes the manifest writes it again, and otherwise the next deployment's
 worker publication does. The newest key is required. A move that leaves the
-default where it is writes nothing, so the manifest's digest, which Stage 12
+default where it is writes nothing, so the manifest's digest, which API v2
 report identities include, stays the same. A release with a newer worker
-changes the digest twice, at the worker publication and at the move, so Stage
-12 reports created between the two get identities with the intermediate
+changes the digest twice, at the worker publication and at the move, so API
+v2 reports created between the two get identities with the intermediate
 digest.
 
-The entrypoint reads the manifest only for a Stage 12 request, and Stage 12 is
-off in beta, so without other reads a week with no deployment would let all
-three keys expire. The scheduled workflow `stage12-v2-manifest-refresh.yml`
-(rule `sim.deploy.stage12-manifest-read-daily`) reads every key once a day in
+The entrypoint reads the manifest only when a request needs an API v2 worker,
+and beta can go a week without one, so without other reads a week with no
+deployment would let all three keys expire. The scheduled workflow
+`v2-manifest-refresh.yml`
+(rule `sim.deploy.v2-manifest-read-daily`) reads every key once a day in
 each Modal environment a deployment publishes the manifest to (`staging` and
 `main`), with `update_v2_version_manifest --refresh`, and fails when there is
 no manifest. GitHub notifies only whoever last changed a scheduled workflow's
@@ -221,8 +225,8 @@ deployment, and publishing into it would make the release's worker the default
 before the checks and leave out every earlier worker. So the deployment's
 worker publication refuses it, before the checks, and opens the Dict without
 creating it. The integration tests need that publication, so the refusal holds
-up the whole beta deployment, and prod after it, even where Stage 12 is off,
-until the manifest is recovered. To recover, an operator, with Modal credentials for the workspace
+up the whole beta deployment, and prod after it, until the manifest is
+recovered. To recover, an operator, with Modal credentials for the workspace
 (their own token; the deployment uses the repository secrets `MODAL_TOKEN_ID`
 and `MODAL_TOKEN_SECRET`), from `projects/policyengine-simulation-executor`,
 while no deployment is running:
@@ -231,20 +235,20 @@ while no deployment is running:
    src.modal.utils.update_v2_version_manifest --environment <modal environment>
    --refresh` reports "there is no v2 manifest", as it also does when the Dict
    itself does not exist. Any other error is not a missing manifest.
-2. Starts the manifest with the worker that was Stage 12's default before the
+2. Starts the manifest with the worker that was API v2's default before the
    failed deployment, so that the failed deployment's own default move still
    waits for its checks. That worker is the `default_version` of the `after`
-   manifest in the newest `stage12-v2-default-plan-<release environment>-<attempt>`
+   manifest in the newest `v2-default-plan-<release environment>-<attempt>`
    artifact, or of its `before` manifest if that run's restore step reported
    "restored" (kept 30 days; past that, the last deployment whose "Move the
-   Stage 12 v2 default to the release after every check" job succeeded). The
+   v2 default to the release after every check" job succeeded). The
    worker's `validation.validation_invocation_id` and `validated_at` in that
    manifest identify the deployment that published it, where several kept
    the same policyengine.py version. Use
    the release environment that deploys to the Modal environment being
    recovered: `beta` for `staging`, `prod` for `main`. From the commit of the
    deployment that published that worker, after `uv sync --frozen`, with that
-   deployment's `stage12-worker-validation-<release environment>` artifact, run
+   deployment's `v2-worker-validation-<release environment>` artifact, run
    `uv run --frozen python -m src.modal.utils.update_v2_version_manifest
    --environment <modal environment> --validation-file <validation.json>
    --first-publication`; on a commit from before `--first-publication`
@@ -255,6 +259,12 @@ while no deployment is running:
    new Modal environment there is no earlier worker, and the failed
    deployment's own worker starts the manifest. `--first-publication` refuses
    a manifest that exists.
+   In this step and the next, a deployment from before the artifacts took
+   these names kept each under an older name that ends the same way, so look
+   for the artifact whose name ends in
+   `v2-default-plan-<release environment>-<attempt>` (kept 30 days) or in
+   `worker-validation-<release environment>` (kept for the repository's
+   default of 90 days).
 3. Publishes the worker of the version API v1 is deployed with, unless step 2
    did: the same command, from the commit and artifact of the last deployment
    that published that worker, with `--keep-default` in place of
@@ -270,7 +280,7 @@ while no deployment is running:
 Other earlier workers' entries are not restored, so a request that names one of
 them fails until it is published again.
 
-The plan is kept as the `stage12-v2-default-plan-<environment>-<attempt>`
+The plan is kept as the `v2-default-plan-<environment>-<attempt>`
 artifact whenever the move step ran, including a move that stopped part-way;
 `<environment>` is the GitHub release environment, and `beta` deploys to the
 Modal environment `staging`, `prod` to `main`. The move step adds the
@@ -307,10 +317,10 @@ an operator repairs them by hand.
 
 Modal takes a worker class's memory snapshot only when it starts a container
 of the class, and a snapshot serves only containers on the same machine type.
-So right after the release validation, the `deploy_stage12_v2` job's step
+So right after the release validation, the `deploy_v2_workers` job's step
 "Take the worker classes' memory snapshots" runs
 `src/modal/utils/take_v2_worker_snapshots.py` (through
-`.github/scripts/stage12-take-v2-worker-snapshots.sh`) against the app the
+`.github/scripts/take-v2-worker-snapshots.sh`) against the app the
 deployment just deployed. It calls `describe_container_start` six times on
 each of `SimulationWorkerUS`, `SimulationWorkerUK` and
 `SimulationSegmentWorkerUS`, all 18 calls at once. The method calculates
@@ -369,7 +379,7 @@ before the classes stops household calculations, for example:
 - "Re-run failed jobs" on a deployment from before the classes moves the
   default to that deployment's app again;
 - the default's own policyengine.py version is deployed again from a commit
-  before the classes (a rerun of that deployment's `deploy_stage12_v2` job,
+  before the classes (a rerun of that deployment's `deploy_v2_workers` job,
   or a deploy started from that commit), which replaces the default's app in
   place with one that has no classes;
 - a deploy started from a commit before the classes, such as an older branch
@@ -380,7 +390,7 @@ Every policyengine.py version's v2 app stays deployed, and the simulation
 service calls the household classes of the version a request names: the one
 API v1 is deployed with. After a newer version deploys, that is the version
 before the default until API v1 is upgraded, and then the default. So after
-`publish_stage12_v2_default` succeeds, the job
+`publish_v2_default` succeeds, the job
 `lower_replaced_household_containers` runs
 `src/modal/utils/lower_replaced_household_containers.py`, which changes only
 minimums, through Modal's `Obj.update_autoscaler` for a class and
@@ -468,7 +478,7 @@ environment's minimum: 1 for `main`, 0 for `staging`.
 
 The precompute app fills a content-addressed GCS store for one country
 (`--country`, default `us`), planned by that country's level handlers
-(`src/policyengine_simulation_executor/stage12_cache/levels*.py`). For the
+(`src/policyengine_simulation_executor/prebuilt_cache/levels*.py`). For the
 US it builds the default dataset's year file for 2026, 2027 and 2025, the
 current-law baseline of each of the 20 groups of states per year, state
 year files: for each state region whose requests load a dataset other than
@@ -572,7 +582,7 @@ Operational notes:
   UK local area)
   reads its year file from its prebuilt folder when the image has one for the requested year and .py's year-file
   reuse checks accept it (see `prebuilt_dataset_folder` in
-  `stage12_cache/levels.py`). A district reads its state's file. Otherwise
+  `prebuilt_cache/levels.py`). A district reads its state's file. Otherwise
   the run uses the folder it used before the prebuilt files: the data
   folder's root for the default dataset, or a temporary folder where it
   prepares the full non-default dataset. A run on a non-default dataset,
@@ -585,10 +595,10 @@ Operational notes:
   That staleness class predates the artifact pipeline and lives in the
   bundle install, not the fetch.
 
-## Independent Stage 12 segmentation and cache
+## Independent API v2 segmentation and cache
 
-The separately named Stage 12 v2 application has its own implementation under
-`stage12_runtime/` and `stage12_cache/`. It does not call the v1 segmented-run
+The separately named v2 application has its own implementation under
+`run_execution/` and `prebuilt_cache/`. It does not call the v1 segmented-run
 or precompute modules described above.
 
 For an eligible US national report, the coordinator starts baseline and reform
@@ -596,10 +606,13 @@ as separate logical simulations. Each logical simulation starts 20 calls to
 `SimulationSegmentWorkerUS.run_single_simulation_segment_us`, then validates and concatenates their
 dtype-preserving entity tables. This produces 40 region-group calculation
 invocations per report while keeping two simulation runs and two output
-files. `segmented=false`, US subnational requests, UK requests,
-cliff analysis, and labor-supply-response calculations use the
-single-container Stage 12 path. A simulation run's own cliff calculation (a
-worker call whose context names its cliff result) is split into the same 20
+files. `segmented=false`, US subnational requests, UK requests, and cliff
+analysis use the single-container API v2 path. A calculation with a
+labor-supply response is split like any other, because each person's response
+depends only on their own household. A US baseline that sets only labor-supply
+parameters is calculated as current law, with zero responses, so it reads the
+precomputed baselines where they exist. A simulation run's own cliff calculation
+(a worker call whose context names its cliff result) is split into the same 20
 region groups whenever the run's own calculation is: its cliff gap and share
 are weighted sums of the merged person rows.
 
@@ -608,10 +621,10 @@ simulation output bucket (`V2_SIMULATION_OUTPUT_BUCKET`), under
 `simulation-runs/<environment>/<country>/<simulation_run_id>/output-<SHA-256>.parquet`,
 and records that URI as its simulation run's `output_uri`. That bucket deletes
 nothing; its lifecycle moves an object to Coldline after 90 days. Its planned
-input goes to the Stage 12 artifact bucket (`STAGE12_ARTIFACT_BUCKET`), which
+input goes to the API v2 artifact bucket (`V2_RUN_INPUT_BUCKET`), which
 deletes every object 30 days after it is written. See "Where output files are
 kept" and "Detailed-save calls on the run tables" in
-`docs/migration/stage-12-modal-worker-foundation.md`.
+`docs/migration/api-v2-workers.md`.
 
 After dispatching both logical simulations, the coordinator checks both Modal
 calls with nonblocking result probes on every polling pass. It does not wait
@@ -630,13 +643,13 @@ Unexpected exceptions are reported once, in full, and persisted as their
 redacted cause (type, stage, simulation role and redacted message) followed
 by the same correlation ID.
 
-Stage 12 deployments run `src/modal/stage12_precompute_app.py` against the
-dedicated `STAGE12_CACHE_BUCKET`. It publishes three annual datasets, 60
+API v2 deployments run `src/modal/prebuilt_cache_app.py` against the
+dedicated `V2_PREBUILT_CACHE_BUCKET`. It publishes three annual datasets, 60
 current-law US baseline files (one per year and group of states) and, for
 each state region whose requests load a dataset other than the bundle
 default, that dataset's year file filtered to the state's households and the
 state's current-law baseline computed on it (one of each per state and
-year), and emits `STAGE12_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
+year), and emits `PREBUILT_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
 saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a
@@ -648,12 +661,12 @@ after the state year files are built, since each is computed on its own. Like th
 workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
-`stage12-evaluation-gcp-credentials`; the US data it reads comes from the
+`policyengine-v2-worker-gcp-credentials`; the US data it reads comes from the
 public `policyengine/populace-us` dataset repository, and its image's install
 step, which has that secret, also installs the UK data, since one image
 builds either country's cache. The plan comes from
-the level handlers in `stage12_cache/levels*.py` and the cache's own levels in
-`stage12_cache/cache_levels.py`. The US worker image downloads and verifies
+the level handlers in `prebuilt_cache/levels*.py` and the cache's own levels in
+`prebuilt_cache/cache_levels.py`. The US worker image downloads and verifies
 the manifest's files during image construction, each into the prebuilt folder
 its manifest entry names: the 63 national files into
 `prebuilt/us/<default dataset>/all/`, and each state dataset into
@@ -670,13 +683,13 @@ the frontend interval format `2026-01-01.2100-12-31`. The cache manifest
 digest is then stored in the separate v2 version manifest.
 
 The same app builds the UK cache when given `--country uk`
-(`.github/scripts/stage12-cache-precompute.sh <environment> uk`), which the
+(`.github/scripts/build-prebuilt-cache.sh <environment> uk`), which the
 deploy job runs after the US build. For each UK precompute year it publishes
 two year files, the default dataset's and the dense dataset's that the
 release routes constituency and local-authority regions to, and the UK-wide
 current-law baseline computed on each: six year files and six baselines for
 2026 to 2028. They are listed in a manifest of their own, which names `uk`,
-and the deploy job passes its digest as `STAGE12_UK_CACHE_MANIFEST_DIGEST`.
+and the deploy job passes its digest as `PREBUILT_UK_CACHE_MANIFEST_DIGEST`.
 The UK worker image downloads and verifies them into
 `prebuilt/uk/<dataset>/all/`, checking the manifest against that variable.
 The UK worker's deploy check loads both 2026 UK-wide baselines, the

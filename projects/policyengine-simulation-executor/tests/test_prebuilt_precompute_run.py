@@ -14,13 +14,13 @@ from typing import Any
 
 import pytest
 from policyengine_simulation_executor import precompute
+from policyengine_simulation_executor.prebuilt_cache.levels import DatasetLevel
 from policyengine_simulation_executor.precompute_models import (
     BaselinePlanEntry,
     BundleVersionIdentity,
     PrecomputePlan,
     YearFilePlanEntry,
 )
-from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
 
 BUCKET = "bucket-run"
 

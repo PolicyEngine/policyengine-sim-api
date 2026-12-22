@@ -9,7 +9,7 @@ Two kinds of pin, for the fixed inputs in ``fixtures.us_prebuilt_inputs``:
   current-law baseline on its own year file was added on 2026-12-09, after
   each year's 20 group baselines; the group entries are pinned on their own,
   as before. On 2026-12-18 (task 4.1 · 3) the 20 groups were divided again
-  from a larger national build (``stage12_cache.partition``), which changed
+  from a larger national build (``prebuilt_cache.partition``), which changed
   the group list and the group baselines' names below, and nothing else.
 * **How it is named** — every digest, store path, simulation ID and image
   folder. The approved 1.6 · 1 design (section 2) replaced the ``ds1``,
@@ -32,8 +32,8 @@ from fixtures.us_prebuilt_inputs import (
     install_us_prebuilt_inputs,
 )
 from policyengine_simulation_executor import artifact_keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.levels import DatasetLevel
 from policyengine_simulation_executor.precompute_models import BundleVersionIdentity
-from policyengine_simulation_executor.stage12_cache.levels import DatasetLevel
 
 if TYPE_CHECKING:
     from policyengine_simulation_executor.precompute_models import (

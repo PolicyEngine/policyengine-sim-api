@@ -1,11 +1,11 @@
 """Pins of the v2 report app's US cache plan, and of the keys and store paths it uses.
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
-6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``. Moving the
-v2 cache (``stage12_cache``) onto the level handlers must leave each value
-unchanged: the same years, year files, state files and region-group
-baselines in the same order, with the same ``stage12-ds1``, ``stage12-sds1``
-and ``stage12-bl1`` keys and store paths.
+6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, apart from
+the dated changes listed below. Moving the v2 cache (``prebuilt_cache``) onto
+the level handlers must leave each value unchanged: the same years, year
+files, state files and region-group baselines in the same order, with the
+same keys and store paths.
 
 The image folders a plan entry names are pinned apart, in ``TestImageFolders``:
 they moved to the handlers' ``prebuilt/…`` folders on 2026-11-27, in a commit
@@ -20,12 +20,18 @@ plus their first entries in full, so a failure names the section that moved.
 
 On 2026-12-10 (task 2.1 · 4) the plan began to add, after each year's 20
 region-group baselines, a current-law baseline for each state on its state
-year file, keyed (``stage12-bl1``) on that file's ``stage12-sds1`` identity.
+year file, keyed (``baseline-1``) on that file's ``state-dataset-1`` identity.
 The group baselines, year files and state files are unchanged. The
 determinism record is named by every planned baseline, so its name changed.
 
+On 2026-12-16 (task E7 · 4) the schema names hashed into each key took the
+names they have now (``dataset-1``, ``state-dataset-1``, ``baseline-1``,
+and ``repeat-check-1`` for the determinism record), so every digest, store
+path and simulation ID that holds one changed, and its pin with it. The
+years, the order of the entries and the inputs of each key are unchanged.
+
 On 2026-12-18 (task 4.1 · 3) the 20 region groups were divided again from a
-larger national build (``stage12_cache.partition``), so the group list, every
+larger national build (``prebuilt_cache.partition``), so the group list, every
 group baseline's identity, the partition's digest and the determinism record's
 name changed. The year files, state files and state baselines did not.
 """
@@ -41,14 +47,14 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.models import CacheBundleIdentity
-from policyengine_simulation_executor.stage12_runtime.partition import (
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.models import CacheBundleIdentity
+from policyengine_simulation_executor.run_execution.partition import (
     US_REGION_GROUPS as PARTITION_GROUPS,
 )
 
 if TYPE_CHECKING:
-    from policyengine_simulation_executor.stage12_cache.models import PrecomputePlan
+    from policyengine_simulation_executor.prebuilt_cache.models import PrecomputePlan
 
 BUCKET = "bucket-pins"
 PLANNED_YEARS = [2026, 2027, 2025]
@@ -175,7 +181,7 @@ class TestUsPlan:
     """The plan ``plan_artifacts_impl`` makes for a bundle with an SPM capability."""
 
     def test_plans_the_three_years_in_submission_order(self, us_plan):
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             prebuilt_for,
         )
 
@@ -186,20 +192,20 @@ class TestUsPlan:
         assert _dataset_rows(us_plan) == [
             [
                 2026,
-                "e4a6dacf5954ccac03abfbcba50c44a3a156d351ed25e3214ae20d7e093e0dac",
-                "datasets/us/e4a6dacf5954ccac03abfbcba50c44a3a156d351ed25e3214ae20d7e093e0dac/populace_us_2024_year_2026.h5",
+                "aeb1c96678aa163b13193452d6ba65a116ac68ec7151212f9dd120dc3fbaa75f",
+                "datasets/us/aeb1c96678aa163b13193452d6ba65a116ac68ec7151212f9dd120dc3fbaa75f/populace_us_2024_year_2026.h5",
                 "populace_us_2024_year_2026.h5",
             ],
             [
                 2027,
-                "d7bc670e1f294b2a29edc94c2ba5e5c1faf85fedcc6d2330b2b326da3198261f",
-                "datasets/us/d7bc670e1f294b2a29edc94c2ba5e5c1faf85fedcc6d2330b2b326da3198261f/populace_us_2024_year_2027.h5",
+                "eecf0fc8dda494092c4f0d485533a58eb37bd23c95416bed8e5b8220fb7fc23a",
+                "datasets/us/eecf0fc8dda494092c4f0d485533a58eb37bd23c95416bed8e5b8220fb7fc23a/populace_us_2024_year_2027.h5",
                 "populace_us_2024_year_2027.h5",
             ],
             [
                 2025,
-                "76d63c9ad2b18986cf3bc23f7e21b73ccea3f90390757c69f08b0a9deb135a1a",
-                "datasets/us/76d63c9ad2b18986cf3bc23f7e21b73ccea3f90390757c69f08b0a9deb135a1a/populace_us_2024_year_2025.h5",
+                "d16d7de0f2c33766190e0d83ba820482c505e2f2a157799f1ac149ef7344ecb6",
+                "datasets/us/d16d7de0f2c33766190e0d83ba820482c505e2f2a157799f1ac149ef7344ecb6/populace_us_2024_year_2025.h5",
                 "populace_us_2024_year_2025.h5",
             ],
         ]
@@ -226,26 +232,26 @@ class TestUsPlan:
             2026,
             0,
             ["state/il", "state/ms"],
-            "bd38deaf5a8f611989f244aee02b86bacc36688bd69c19a3de0ca4a2c300600e",
-            "baselines/us/bd38deaf5a8f611989f244aee02b86bacc36688bd69c19a3de0ca4a2c300600e/"
-            f"stage12-bl1-bd38deaf5a8f6119{SPM_SUFFIX}.h5",
-            f"stage12-bl1-bd38deaf5a8f6119{SPM_SUFFIX}.h5",
-            "stage12-bl1-bd38deaf5a8f6119",
+            "d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1",
+            "baselines/us/d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1/"
+            f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
+            f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
+            "baseline-1-d399b477e5c947ce",
             OUTPUT_PLAN_SHA256,
         ]
         assert rows[-1] == [
             2025,
             19,
             ["state/ca"],
-            "ad0fba8350686b08078e9bf0cf7c1847675f987848deedf32b9d0cd260041d46",
-            "baselines/us/ad0fba8350686b08078e9bf0cf7c1847675f987848deedf32b9d0cd260041d46/"
-            f"stage12-bl1-ad0fba8350686b08{SPM_SUFFIX}.h5",
-            f"stage12-bl1-ad0fba8350686b08{SPM_SUFFIX}.h5",
-            "stage12-bl1-ad0fba8350686b08",
+            "eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457",
+            "baselines/us/eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457/"
+            f"baseline-1-eb4ee2dd5e13732d{SPM_SUFFIX}.h5",
+            f"baseline-1-eb4ee2dd5e13732d{SPM_SUFFIX}.h5",
+            "baseline-1-eb4ee2dd5e13732d",
             OUTPUT_PLAN_SHA256,
         ]
         assert _digest_of(rows) == (
-            "d25028b3e711b06f5cf44c17a06682cd4a51449a95b51b62ad456c77395c2d12"
+            "80f0f1c5a4e778e7d869a3ca705aaf9ae87cc3d1a844c2ddbf9a92be24f4e3f9"
         )
 
     def test_plans_each_years_state_baselines_after_its_groups(self, us_plan):
@@ -269,7 +275,7 @@ class TestUsPlan:
     def test_keys_each_state_baseline_on_its_state_year_file(self, us_inputs, us_plan):
         alaska = _state_baselines(us_plan)[0]
         state_year_file = keys.collect_state_dataset_identity(
-            us_inputs.stage12_bundle,
+            us_inputs.installed_bundle,
             country="us",
             year=2026,
             dataset=STATE_LEVEL_DATASET,
@@ -277,7 +283,7 @@ class TestUsPlan:
             state_fips=2,
             filter_variable="state_fips",
         )
-        expected_identity = keys.Stage12BaselineCacheIdentity(
+        expected_identity = keys.BaselineCacheIdentity(
             dataset=state_year_file,
             region_codes=("state/ak",),
             scope_key="row_filter:state_fips=2",
@@ -295,16 +301,16 @@ class TestUsPlan:
             2026,
             "AK",
             ["state/ak"],
-            "c0f2e30e818ff800c99095459aa7db40a2ac714a74819508f70660cf98629807",
-            "baselines/us/c0f2e30e818ff800c99095459aa7db40a2ac714a74819508f70660cf98629807/"
-            f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5",
-            f"stage12-bl1-c0f2e30e818ff800{SPM_SUFFIX}.h5",
-            "stage12-bl1-c0f2e30e818ff800",
+            "7ce4906341cb2be3067efe740c443cc63033bfa1bc0567f4adb0fc2986aa4f7b",
+            "baselines/us/7ce4906341cb2be3067efe740c443cc63033bfa1bc0567f4adb0fc2986aa4f7b/"
+            f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5",
+            f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5",
+            "baseline-1-7ce4906341cb2be3",
             OUTPUT_PLAN_SHA256,
         ]
         assert rows[-1][:2] == [2025, "WY"]
         assert _digest_of(rows) == (
-            "a886404b26a0bbafbad8ab28eff98a419143eab4e458a0ab7f554a3eec668224"
+            "2f657a2d99b3f632de6b8960c3ecda63608f939af96c1cc3ad539dd166ab04d6"
         )
 
     def test_plans_a_state_level_year_file_per_year_and_state(self, us_plan):
@@ -325,13 +331,13 @@ class TestUsPlan:
             "AK",
             "state/ak",
             STATE_LEVEL_DATASET,
-            "be2d28af31a275139be0a74a47d02582ca4f6cbfa10d956c3f3c4f227113bbbc",
-            "state-datasets/us/be2d28af31a275139be0a74a47d02582ca4f6cbfa10d956c3f3c4f227113bbbc/"
+            "4a4c1d2b78a9eaa006f553706f23832489c49332b818cf204a41b4aabeb5bb88",
+            "state-datasets/us/4a4c1d2b78a9eaa006f553706f23832489c49332b818cf204a41b4aabeb5bb88/"
             f"{STATE_LEVEL_DATASET}_year_2026.h5",
             f"{STATE_LEVEL_DATASET}_year_2026.h5",
         ]
         assert _digest_of(rows) == (
-            "e3184033236f38090b3b2d0de6aaa115a10647795bd8ea5e44d16998f2da84aa"
+            "6cd58ee1667d58acf7b73e5790785883ff8785140081b92834006cc80b2fa3b6"
         )
 
     def test_records_the_installed_bundle_and_partition(self, us_plan):
@@ -352,13 +358,13 @@ class TestUsPlan:
 
     def test_names_the_determinism_record_by_the_planned_baselines(self, us_plan):
         assert precompute.determinism_record(us_plan.baselines) == {
-            "schema": "stage12-dv1",
+            "schema": "repeat-check-1",
             "baselines": [entry.digest for entry in us_plan.baselines],
         }
         # 63f3756f…68a2aa before the plan held state baselines.
         assert precompute.determinism_record_path(us_plan.baselines) == (
             "determinism/us/"
-            "b953304cfc22e3a37da9f9e60b4cc2eccdfb3f3d5c6dcd8da32088c885849fc1.json"
+            "0dfa125bd3a84cdf860f64c7b5e9c15208954c8cb917ed3b2553460c1f78196b.json"
         )
 
     def test_selects_every_entry_of_a_cold_plan_in_plan_order(self, us_plan):
@@ -373,7 +379,7 @@ class TestStateTargets:
     """The US states whose requests load a non-default dataset."""
 
     def test_targets_every_state_by_code_with_its_row_filter(self, us_inputs):
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
             prebuilt_for,
         )
@@ -434,21 +440,21 @@ def test_a_plan_marks_what_the_bucket_already_holds(monkeypatch):
 
 
 class TestKeys:
-    """The ``stage12-ds1``, ``stage12-sds1`` and ``stage12-bl1`` keys and paths."""
+    """The ``dataset-1``, ``state-dataset-1`` and ``baseline-1`` keys and paths."""
 
     def test_schema_labels(self):
-        assert keys.DATASET_SCHEMA == "stage12-ds1"
-        assert keys.STATE_DATASET_SCHEMA == "stage12-sds1"
-        assert keys.BASELINE_SCHEMA == "stage12-bl1"
+        assert keys.DATASET_SCHEMA == "dataset-1"
+        assert keys.STATE_DATASET_SCHEMA == "state-dataset-1"
+        assert keys.BASELINE_SCHEMA == "baseline-1"
         assert keys.CURRENT_LAW_POLICY == "current-law"
 
     def test_year_file_key(self, us_inputs, us_plan):
         identity = keys.collect_dataset_identity(
-            us_inputs.stage12_bundle, country="us", year=2026
+            us_inputs.installed_bundle, country="us", year=2026
         )
 
         assert identity.payload == {
-            "schema": "stage12-ds1",
+            "schema": "dataset-1",
             "country": "us",
             "dataset": "populace_us_2024",
             "year": 2026,
@@ -467,7 +473,7 @@ class TestKeys:
 
     def test_state_file_key(self, us_inputs):
         identity = keys.collect_state_dataset_identity(
-            us_inputs.stage12_bundle,
+            us_inputs.installed_bundle,
             country="us",
             year=2026,
             dataset=STATE_LEVEL_DATASET,
@@ -477,7 +483,7 @@ class TestKeys:
         )
 
         assert identity.payload == {
-            "schema": "stage12-sds1",
+            "schema": "state-dataset-1",
             "country": "us",
             "dataset": STATE_LEVEL_DATASET,
             "year": 2026,
@@ -493,21 +499,21 @@ class TestKeys:
             "filter_variable": "state_fips",
         }
         assert identity.digest == (
-            "b22f793c5604bf27d05e39be7d37ffab7d7142c908106241889ddcdc2ac5a83e"
+            "8c62f0aca4052eca9604c5d639a450c9f77071b08aa3c95931cf97a2c561c09b"
         )
         assert identity.store_path == (
             f"state-datasets/us/{identity.digest}/{STATE_LEVEL_DATASET}_year_2026.h5"
         )
 
     def test_region_group_baseline_key(self, us_inputs, us_plan):
-        from policyengine_simulation_executor.stage12_cache import precompute_planning
+        from policyengine_simulation_executor.prebuilt_cache import precompute_planning
 
         _simulation, identity = precompute_planning.baseline_identity(
             2026, tuple(US_REGION_GROUPS[0])
         )
 
         assert identity.payload == {
-            "schema": "stage12-bl1",
+            "schema": "baseline-1",
             "country": "us",
             "dataset_digest": us_plan.datasets[0].digest,
             "region_codes": ["state/il", "state/ms"],
@@ -519,9 +525,9 @@ class TestKeys:
             "policy": "current-law",
         }
         assert identity.digest == us_plan.baselines[0].digest
-        assert identity.simulation_id == "stage12-bl1-bd38deaf5a8f6119"
+        assert identity.simulation_id == "baseline-1-d399b477e5c947ce"
         # .py names a US baseline's file by its ID and its SPM selection.
-        assert identity.storage_id == f"stage12-bl1-bd38deaf5a8f6119{SPM_SUFFIX}"
+        assert identity.storage_id == f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}"
         assert f"-spm-{keys.canonical_digest(FIXED_SPM_SELECTION)}" == SPM_SUFFIX
         assert identity.store_path == (
             f"baselines/us/{identity.digest}/{identity.storage_id}.h5"

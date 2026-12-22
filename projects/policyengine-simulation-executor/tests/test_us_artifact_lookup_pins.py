@@ -39,9 +39,9 @@ from policyengine_simulation_executor import (
     precompute,
 )
 from policyengine_simulation_executor import simulation_runtime as runtime
+from policyengine_simulation_executor.prebuilt_cache import levels, levels_us
 from policyengine_simulation_executor.region_resolution import RegionResolution
 from policyengine_simulation_executor.simulation_runtime import DatasetSelection
-from policyengine_simulation_executor.stage12_cache import levels, levels_us
 
 US_NATIONAL_2026_ID = "bl3-48380a609a4e26de"
 US_CALIFORNIA_GROUP_2026_ID = "bl3-ef3ab6b4dce1d62a"

@@ -1,4 +1,4 @@
-"""Tests for deployed Stage 12 release validation."""
+"""Tests for deployed API v2 release validation."""
 
 from __future__ import annotations
 
@@ -55,7 +55,7 @@ class HouseholdFunctions:
 
 
 # The cache each country's worker reports: the US release, as
-# ``Stage12CacheRelease`` pins it, and the UK manifest's digest and counts.
+# ``PrebuiltCacheRelease`` pins it, and the UK manifest's digest and counts.
 US_CACHE = {
     "manifest_sha256": "c" * 64,
     "partition_sha256": "d" * 64,
@@ -77,7 +77,7 @@ def _reporting_validations(invocation_ids: list[str], caches: dict):
 
     def fake_spawn_validation(*, application_name, function_name, environment):
         country = function_name.rsplit("_", maxsplit=1)[1]
-        resolved = validation.load_stage12_bundle()
+        resolved = validation.load_installed_bundle()
         bundle = next(
             item for item in resolved.bundle.countries if item.country == country
         )

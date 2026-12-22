@@ -1,13 +1,13 @@
 """Fixed inputs for the tests of the v2 report app's UK cache.
 
-The v2 cache (``stage12_cache``) plans, keys and looks up its files from the
-installed Stage 12 bundle, the release bundle, .py's dataset names, the UK
+The v2 cache (``prebuilt_cache``) plans, keys and looks up its files from the
+installed bundle, the release bundle, .py's dataset names, the UK
 country model's regions, the release's routing of UK area regions and its own
 cache bucket. ``install_v2_cache_uk_inputs`` replaces each with a fixed
 stand-in, so the UK plan, keys and lookups are pure functions of the values
 below:
 
-* the Stage 12 bundle lists two UK datasets, the default (national)
+* the installed bundle lists two UK datasets, the default (national)
   ``populace_uk_2024`` and the dense ``populace_uk_2024_dense``, which the
   bundle routes constituency and local-authority regions to, with fixed
   hashes, revisions and package versions, and a fixed bundle digest;
@@ -30,12 +30,12 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 from policyengine.core.scoping_strategy import RowFilterStrategy
-from policyengine_simulation_contract.stage12_bundle import (
-    ResolvedStage12Bundle,
-    Stage12BundleManifest,
-    Stage12CountryBundle,
-    Stage12Dataset,
-    Stage12RegionDataset,
+from policyengine_simulation_contract.installed_bundle import (
+    BundleDataset,
+    BundleManifest,
+    BundleRegionDataset,
+    CountryBundle,
+    ResolvedBundle,
 )
 from policyengine_simulation_executor import (
     region_resolution,
@@ -43,17 +43,17 @@ from policyengine_simulation_executor import (
     simulation_runtime,
     uk_local_authority_metadata,
 )
-from policyengine_simulation_executor.stage12_cache import (
+from policyengine_simulation_executor.prebuilt_cache import (
     precompute_baselines,
     precompute_datasets,
     precompute_planning,
     store,
 )
-from policyengine_simulation_executor.stage12_runtime import (
+from policyengine_simulation_executor.run_execution import (
     local_area_datasets,
 )
-from policyengine_simulation_executor.stage12_runtime import (
-    simulation as stage12_simulation,
+from policyengine_simulation_executor.run_execution import (
+    simulation as worker_simulation,
 )
 
 from fixtures.v2_cache_us_inputs import InMemoryCacheBucket
@@ -87,23 +87,23 @@ UK_NATIONS: tuple[tuple[str, str], ...] = (
 )
 
 
-def fixed_uk_stage12_bundle() -> ResolvedStage12Bundle:
-    """Return the installed Stage 12 bundle with the two UK datasets, fixed values."""
-    default = Stage12Dataset(
+def fixed_uk_installed_bundle() -> ResolvedBundle:
+    """Return the installed bundle with the two UK datasets, fixed values."""
+    default = BundleDataset(
         identity=DEFAULT_DATASET,
         uri=DEFAULT_DATASET_URI,
         artifact_revision=DATA_ARTIFACT_REVISION,
         sha256=DEFAULT_DATASET_SHA256,
         repo_type="dataset",
     )
-    dense = Stage12Dataset(
+    dense = BundleDataset(
         identity=DENSE_DATASET,
         uri=DENSE_DATASET_URI,
         artifact_revision="rev-dense",
         sha256=DENSE_DATASET_SHA256,
         repo_type="dataset",
     )
-    country = Stage12CountryBundle(
+    country = CountryBundle(
         country=UK,
         country_package_name="policyengine-uk",
         country_package_version=UK_PACKAGE_VERSION,
@@ -116,12 +116,12 @@ def fixed_uk_stage12_bundle() -> ResolvedStage12Bundle:
         default_dataset_uri=DEFAULT_DATASET_URI,
         datasets=(default, dense),
         region_datasets=(
-            Stage12RegionDataset(region_type="constituency", dataset=DENSE_DATASET),
-            Stage12RegionDataset(region_type="local_authority", dataset=DENSE_DATASET),
+            BundleRegionDataset(region_type="constituency", dataset=DENSE_DATASET),
+            BundleRegionDataset(region_type="local_authority", dataset=DENSE_DATASET),
         ),
     )
-    return ResolvedStage12Bundle(
-        bundle=Stage12BundleManifest(
+    return ResolvedBundle(
+        bundle=BundleManifest(
             policyengine_version=POLICYENGINE_VERSION,
             policyengine_requirement=f"policyengine=={POLICYENGINE_VERSION}",
             core_package_version=CORE_PACKAGE_VERSION,
@@ -177,7 +177,7 @@ def outcome_of(call: Callable[[], object]) -> object:
 def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """Replace every input of the v2 cache's UK plan and lookup with a fixed stand-in.
 
-    Returns the Stage 12 and release bundles, the nation regions, the
+    Returns the API v2 and release bundles, the nation regions, the
     stand-in UK country module and the fake cache bucket.
     """
     # As in the US fixture: load the modules that bind .py's manifest helpers
@@ -186,16 +186,18 @@ def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
     import policyengine.tax_benefit_models.uk.datasets  # noqa: F401  # must load before the manifest stand-ins (see above)
     from policyengine.provenance import manifest as manifest_module
 
-    stage12_bundle = fixed_uk_stage12_bundle()
+    installed_bundle = fixed_uk_installed_bundle()
     for module in (
         precompute_planning,
         precompute_datasets,
         precompute_baselines,
-        stage12_simulation,
+        worker_simulation,
         local_area_datasets,
     ):
-        if hasattr(module, "load_stage12_bundle"):
-            monkeypatch.setattr(module, "load_stage12_bundle", lambda: stage12_bundle)
+        if hasattr(module, "load_installed_bundle"):
+            monkeypatch.setattr(
+                module, "load_installed_bundle", lambda: installed_bundle
+            )
 
     release = fixed_uk_release_bundle()
     for module in (release_bundle, simulation_runtime, region_resolution):
@@ -243,7 +245,7 @@ def install_v2_cache_uk_inputs(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespa
     cache_bucket = InMemoryCacheBucket()
     monkeypatch.setattr(store, "_default_client", lambda: cache_bucket)
     return SimpleNamespace(
-        stage12_bundle=stage12_bundle,
+        installed_bundle=installed_bundle,
         release_bundle=release,
         nations=nations,
         country_module=country_module,

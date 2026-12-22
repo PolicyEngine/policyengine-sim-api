@@ -3,7 +3,7 @@
 The v2 cache takes its years from the US handler settings, its year files and
 baselines from the handlers' targets, and its image folders from the targets'
 ``prebuilt/…`` folders. Which year-file and baseline levels it covers are its
-own settings (``stage12_cache.cache_levels``): it never follows the
+own settings (``prebuilt_cache.cache_levels``): it never follows the
 run_simulation app's levels, so a run_simulation task cannot add files or
 fixed IDs to the v2 cache by itself. For the US those are the 20 region
 groups' baselines, on the national year file, and each state's baseline, on
@@ -26,9 +26,9 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.store import Stage12CacheStore
-from src.modal.stage12_cache_image import fetch_stage12_cache
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.store import PrebuiltCacheStore
+from src.modal.prebuilt_cache_image import fetch_prebuilt_cache
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -62,7 +62,7 @@ def published():
         for entry in (*plan.datasets, *plan.baselines, *plan.state_datasets):
             inputs.cache_bucket.store(entry.path, _stored_bytes(entry.path))
         manifest = precompute.build_manifest(
-            plan, Stage12CacheStore(BUCKET)
+            plan, PrebuiltCacheStore(BUCKET)
         ).canonical_payload()
         yield SimpleNamespace(plan=plan, inputs=inputs, manifest=manifest)
 
@@ -107,7 +107,7 @@ class TestPlanThroughTheHandlers:
             ]
 
     def test_the_years_follow_the_us_handler_settings(self, us_inputs, monkeypatch):
-        from policyengine_simulation_executor.stage12_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
 
         monkeypatch.setattr(levels_us, "US_PREBUILT_YEARS", (2026,))
 
@@ -121,8 +121,8 @@ class TestPlanThroughTheHandlers:
     def test_the_baselines_follow_the_caches_own_baseline_levels(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import cache_levels
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import cache_levels
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
         )
 
@@ -139,8 +139,8 @@ class TestPlanThroughTheHandlers:
     def test_refuses_a_baseline_level_the_v2_cache_has_no_key_for(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import cache_levels
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import cache_levels
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
         )
 
@@ -158,8 +158,8 @@ class TestPlanThroughTheHandlers:
     def test_refuses_state_baselines_without_state_year_files(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import cache_levels
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import cache_levels
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
         )
 
@@ -174,7 +174,7 @@ class TestPlanThroughTheHandlers:
         self, us_inputs, monkeypatch
     ):
         """The precompute, the manifest and the deploy check all need a baseline."""
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor.prebuilt_cache import (
             cache_levels,
             precompute_planning,
         )
@@ -189,8 +189,8 @@ class TestPlanThroughTheHandlers:
     def test_the_year_files_follow_the_caches_own_year_file_levels(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import cache_levels
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import cache_levels
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
         )
 
@@ -210,8 +210,8 @@ class TestPlanThroughTheHandlers:
     def test_the_cache_does_not_follow_the_run_simulation_apps_levels(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             CountryPrebuilt,
             DatasetLevel,
         )
@@ -240,8 +240,8 @@ class TestPlanThroughTheHandlers:
     def test_refuses_a_year_file_the_v2_cache_has_no_key_for(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import levels_us
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
             YearFileTarget,
         )
@@ -272,7 +272,7 @@ class TestExpectedCacheContents:
     """The years and counts the download step and deploy check require."""
 
     def test_the_us_contents(self, us_inputs):
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor.prebuilt_cache import (
             precompute_planning,
         )
 
@@ -285,11 +285,11 @@ class TestExpectedCacheContents:
     def test_no_state_baselines_while_the_cache_precomputes_none(
         self, us_inputs, monkeypatch
     ):
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor.prebuilt_cache import (
             cache_levels,
             precompute_planning,
         )
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
         )
 
@@ -304,7 +304,7 @@ class TestExpectedCacheContents:
         }
 
     def test_follow_the_handler_years(self, us_inputs, monkeypatch):
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor.prebuilt_cache import (
             levels_us,
             precompute_planning,
         )
@@ -320,7 +320,7 @@ class TestExpectedCacheContents:
     def test_load_no_country_model(self, us_inputs, monkeypatch):
         """The deploying machine computes them without loading the US model."""
         from policyengine_simulation_executor import simulation_runtime
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor.prebuilt_cache import (
             precompute_planning,
         )
 
@@ -346,7 +346,7 @@ def test_every_manifest_entry_records_its_folder(published):
     assert ("state_dataset", _state_folder("CA")) in folders
     assert ("state_baseline", _state_folder("CA")) in folders
     assert all(item["folder"] for item in published.manifest["artifacts"])
-    assert published.manifest["schema"] == "stage12-mf1"
+    assert published.manifest["schema"] == "manifest-1"
 
 
 @pytest.fixture
@@ -354,7 +354,7 @@ def image(published, monkeypatch, tmp_path):
     """Give a test an image data folder and a download into it, as deployed."""
     data_folder = tmp_path / "data"
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(data_folder))
-    monkeypatch.setenv("STAGE12_BUNDLE_MANIFEST_SHA256", BUNDLE_MANIFEST_SHA256)
+    monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", BUNDLE_MANIFEST_SHA256)
     expected = {
         "years": [2026, 2027, 2025],
         "artifact_counts": {"dataset": 3, "baseline": 60},
@@ -363,9 +363,9 @@ def image(published, monkeypatch, tmp_path):
 
     def fetch(manifest: dict, expected_contents: dict = expected) -> None:
         monkeypatch.setenv(
-            "STAGE12_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
+            "PREBUILT_US_CACHE_MANIFEST_DIGEST", keys.canonical_digest(manifest)
         )
-        fetch_stage12_cache(
+        fetch_prebuilt_cache(
             BUCKET,
             manifest,
             expected_contents,
@@ -394,7 +394,7 @@ def _with_artifact_folder(manifest: dict, kind: str, folder: object) -> dict:
 
 
 class TestDownloadStep:
-    """``fetch_stage12_cache`` places each file in the folder its entry names."""
+    """``fetch_prebuilt_cache`` places each file in the folder its entry names."""
 
     def test_places_every_file_in_its_prebuilt_folder(self, published, image):
         image.fetch(published.manifest)
@@ -431,7 +431,7 @@ class TestDownloadStep:
         self, published, image, kind, folder
     ):
         with pytest.raises(
-            RuntimeError, match=r"^Stage 12 cache artifact metadata is invalid$"
+            RuntimeError, match=r"^Prebuilt cache artifact metadata is invalid$"
         ):
             image.fetch(_with_artifact_folder(published.manifest, kind, folder))
 
@@ -445,7 +445,7 @@ class TestDownloadStep:
         }
 
         with pytest.raises(
-            RuntimeError, match=r"^Stage 12 cache manifest has an unexpected year set$"
+            RuntimeError, match=r"^Prebuilt cache manifest has an unexpected year set$"
         ):
             image.fetch(published.manifest, one_year)
 
@@ -502,7 +502,7 @@ class TestDownloadStep:
         self, published, image, expected_contents
     ):
         with pytest.raises(
-            RuntimeError, match=r"^Stage 12 cache deployment has no expected contents$"
+            RuntimeError, match=r"^Prebuilt cache deployment has no expected contents$"
         ):
             image.fetch(published.manifest, expected_contents)
 
@@ -517,7 +517,7 @@ class TestDownloadStep:
 
         with pytest.raises(
             RuntimeError,
-            match=r"^Stage 12 cache manifest has an unexpected artifact count$",
+            match=r"^Prebuilt cache manifest has an unexpected artifact count$",
         ):
             image.fetch(published.manifest, fewer_baselines)
 
@@ -557,7 +557,7 @@ class TestDownloadStep:
         with pytest.raises(
             RuntimeError,
             match=(
-                r"^Stage 12 cache manifest's state baselines differ from its "
+                r"^Prebuilt cache manifest's state baselines differ from its "
                 r"state datasets$"
             ),
         ):
@@ -572,12 +572,12 @@ class TestDeployTimeCheck:
     def test_reads_its_probe_baselines_from_their_prebuilt_folders(
         self, published, image, monkeypatch
     ):
-        from policyengine_simulation_executor import stage12_worker_validation
+        from policyengine_simulation_executor import worker_validation
 
         image.fetch(published.manifest)
         checked = []
         calculated = []
-        original_check = stage12_worker_validation._check_dataset_access
+        original_check = worker_validation._check_dataset_access
 
         def check_dataset_access(path, expected_sha256):
             checked.append(path)
@@ -590,13 +590,11 @@ class TestDeployTimeCheck:
             return SimpleNamespace(cache_outcome="hit")
 
         monkeypatch.setattr(
-            stage12_worker_validation, "_check_dataset_access", check_dataset_access
+            worker_validation, "_check_dataset_access", check_dataset_access
         )
-        monkeypatch.setattr(
-            stage12_worker_validation, "calculate_simulation_frames", calculate
-        )
+        monkeypatch.setattr(worker_validation, "calculate_simulation_frames", calculate)
 
-        stage12_worker_validation._check_installed_cache(
+        worker_validation._check_installed_cache(
             keys.canonical_digest(published.manifest)
         )
 
@@ -620,11 +618,11 @@ class TestDeployTimeCheck:
     def test_refuses_a_state_baseline_that_does_not_load_as_a_hit(
         self, published, image, monkeypatch
     ):
-        from policyengine_simulation_executor import stage12_worker_validation
+        from policyengine_simulation_executor import worker_validation
 
         image.fetch(published.manifest)
         monkeypatch.setattr(
-            stage12_worker_validation,
+            worker_validation,
             "calculate_simulation_frames",
             lambda simulation: SimpleNamespace(
                 cache_outcome="miss"
@@ -634,14 +632,14 @@ class TestDeployTimeCheck:
         )
 
         with pytest.raises(RuntimeError, match="did not load a cache hit"):
-            stage12_worker_validation._check_installed_cache(
+            worker_validation._check_installed_cache(
                 keys.canonical_digest(published.manifest)
             )
 
     def test_refuses_a_state_baseline_missing_from_its_prebuilt_folder(
         self, published, image
     ):
-        from policyengine_simulation_executor import stage12_worker_validation
+        from policyengine_simulation_executor import worker_validation
 
         image.fetch(published.manifest)
         california = next(
@@ -652,14 +650,14 @@ class TestDeployTimeCheck:
         (image.data_folder / california.folder / california.filename).unlink()
 
         with pytest.raises(RuntimeError, match="state baseline file is missing"):
-            stage12_worker_validation._check_installed_cache(
+            worker_validation._check_installed_cache(
                 keys.canonical_digest(published.manifest)
             )
 
     def test_refuses_a_state_file_missing_from_its_prebuilt_folder(
         self, published, image
     ):
-        from policyengine_simulation_executor import stage12_worker_validation
+        from policyengine_simulation_executor import worker_validation
 
         image.fetch(published.manifest)
         california = published.plan.state_datasets[4]
@@ -667,34 +665,34 @@ class TestDeployTimeCheck:
         (image.data_folder / _state_folder("CA") / california.filename).unlink()
 
         with pytest.raises(RuntimeError, match="state dataset file is missing"):
-            stage12_worker_validation._check_installed_cache(
+            worker_validation._check_installed_cache(
                 sha256(
-                    (image.data_folder / ".stage12-cache-manifest.json").read_bytes()
+                    (image.data_folder / ".prebuilt-cache-manifest.json").read_bytes()
                 ).hexdigest()
             )
 
     def test_counts_the_state_files_from_the_handlers(self, us_inputs, monkeypatch):
-        from policyengine_simulation_executor import stage12_worker_validation
-        from policyengine_simulation_executor.stage12_cache import levels_us
+        from policyengine_simulation_executor import worker_validation
+        from policyengine_simulation_executor.prebuilt_cache import levels_us
 
         monkeypatch.setattr(levels_us, "US_PREBUILT_YEARS", (2026,))
 
-        assert stage12_worker_validation.expected_state_dataset_count() == 51
+        assert worker_validation.expected_state_dataset_count() == 51
 
     def test_counts_the_state_baselines_from_the_handlers(self, us_inputs, monkeypatch):
-        from policyengine_simulation_executor import stage12_worker_validation
-        from policyengine_simulation_executor.stage12_cache import (
+        from policyengine_simulation_executor import worker_validation
+        from policyengine_simulation_executor.prebuilt_cache import (
             cache_levels,
             levels_us,
         )
-        from policyengine_simulation_executor.stage12_cache.levels import (
+        from policyengine_simulation_executor.prebuilt_cache.levels import (
             DatasetLevel,
         )
 
         monkeypatch.setattr(levels_us, "US_PREBUILT_YEARS", (2026,))
 
-        assert stage12_worker_validation.expected_state_baseline_count() == 51
+        assert worker_validation.expected_state_baseline_count() == 51
         monkeypatch.setattr(
             cache_levels, "CACHE_BASELINE_LEVELS", {"us": (DatasetLevel.STATE_GROUP,)}
         )
-        assert stage12_worker_validation.expected_state_baseline_count() == 0
+        assert worker_validation.expected_state_baseline_count() == 0

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 from google.api_core.exceptions import NotFound, PreconditionFailed
 
 from policyengine_simulation_executor import artifact_keys
-from policyengine_simulation_executor.stage12_timeouts import (
+from policyengine_simulation_executor.worker_timeouts import (
     UPLOAD_REQUEST_TIMEOUT_SECONDS,
     UPLOAD_RETRY_DEADLINE_SECONDS,
 )
@@ -161,7 +161,7 @@ class ArtifactStore:
         """Write immutable bytes and report whether this call created them.
 
         Each request may take ``UPLOAD_REQUEST_TIMEOUT_SECONDS`` and retries
-        start until ``UPLOAD_RETRY_DEADLINE_SECONDS``; ``stage12_timeouts``
+        start until ``UPLOAD_RETRY_DEADLINE_SECONDS``; ``worker_timeouts``
         explains both and the Modal timeouts that hold such a write.
         ``if_generation_match=0`` makes a retry safe: a request whose earlier
         attempt stored the object is refused, and the call reports the object

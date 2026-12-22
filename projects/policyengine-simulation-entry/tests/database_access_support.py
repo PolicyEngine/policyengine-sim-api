@@ -1,7 +1,7 @@
 """Checks behind the repository's database access rules in rules/registry.toml.
 
-``DDL_PATTERN`` is shared: sim.stage12.no-schema-ddl matches it against whole
-Stage 12 runtime files, and sim.boundaries.sqlalchemy-and-alembic-only matches
+``DDL_PATTERN`` is shared: sim.persistence.no-schema-ddl matches it against whole
+API v2 runtime files, and sim.boundaries.sqlalchemy-and-alembic-only matches
 it against the string literals of every source file. ``database_access_findings``
 holds the second rule's checks, so the rule test runs it on the repository and
 the proof test runs it on the fixtures under ``rules/fixtures/<rule id>/``.

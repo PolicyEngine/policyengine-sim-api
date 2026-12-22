@@ -76,23 +76,6 @@ def test_readiness_tracks_backend(client, backend):
     assert result.json() == {"status": "not_ready"}
 
 
-@pytest.mark.parametrize(
-    ("method", "path"),
-    [
-        ("post", "/internal/stage12/reports"),
-        ("get", "/internal/stage12/reports/00000000-0000-0000-0000-000000000001"),
-    ],
-    ids=["start", "read"],
-)
-def test_no_route_starts_or_reads_a_comparison(client, backend, method, path):
-    """The routes of the deleted comparison of API v1 results answer 404."""
-    body = {"json": {"country": "us", "scope": "macro", "reform": {}}}
-    result = getattr(client, method)(path, **(body if method == "post" else {}))
-
-    assert result.status_code == 404
-    assert backend.requests == []
-
-
 def test_the_app_and_its_runtime_take_no_comparison_backend():
     import inspect
 

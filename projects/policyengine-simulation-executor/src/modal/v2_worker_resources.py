@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from policyengine_simulation_executor.stage12_timeouts import (
+from policyengine_simulation_executor.worker_timeouts import (
     HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS,
     UK_SIMULATION_TIMEOUT_SECONDS,
     US_SEGMENT_TIMEOUT_SECONDS,
@@ -57,7 +57,7 @@ UK_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
 # household, with or without axes. Each container reserves 4 GiB and may use
 # up to 16 GiB before Modal stops it, so a large household calculated with
 # every variable at many axis points still fits. The timeout
-# (stage12_timeouts.HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS) is three times the
+# (worker_timeouts.HOUSEHOLD_FUNCTION_TIMEOUT_SECONDS) is three times the
 # 300-second request timeout of API v1; a household report run's two
 # calculations, as the simulation service builds them without axes, take a
 # small part of it. A report run's call may also wait, until two minutes

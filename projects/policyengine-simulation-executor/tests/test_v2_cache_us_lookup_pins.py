@@ -1,12 +1,13 @@
 """Pins of how the v2 report app's US worker looks its cache files up at run time.
 
 Every expected value below is what ``main`` produced on 2026-11-25 (commit
-6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``. Two
-lookups are pinned, each through the worker function that uses it, so the
-pins hold however the lookup is implemented:
+6865dc2c) for the fixed inputs in ``fixtures.v2_cache_us_inputs``, apart from
+the dated changes listed below. Two lookups are pinned, each through the
+worker function that uses it, so the pins hold however the lookup is
+implemented:
 
-* which runs ``build_stage12_simulation`` gives a fixed cache identity (a
-  ``Stage12CachedSimulation``, whose saved file the worker image may hold)
+* which runs ``build_cached_simulation`` gives a fixed cache identity (a
+  ``CachedSimulation``, whose saved file the worker image may hold)
   and which a random one (a plain ``Simulation``). Moving the v2 cache onto
   the level handlers must leave every outcome unchanged; in particular a US
   national run without a region group, a district and a UK-wide run get no
@@ -20,6 +21,10 @@ pins hold however the lookup is implemented:
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.
+
+On 2026-12-16 (task E7 · 4) the baseline key's schema took the name
+``baseline-1``, which is hashed into each key, so every fixed identity
+changed; which runs get one is unchanged.
 """
 
 from __future__ import annotations
@@ -35,21 +40,21 @@ from fixtures.v2_cache_us_inputs import (
     enable_fixed_spm,
     install_v2_cache_us_inputs,
 )
-from policyengine_simulation_contract.stage12_execution import (
+from policyengine_simulation_contract.run_contracts import (
     GeographySelection,
     SimulationRole,
 )
 from policyengine_simulation_executor import simulation_runtime
-from policyengine_simulation_executor.stage12_cache import keys, precompute
-from policyengine_simulation_executor.stage12_cache.precompute_planning import (
+from policyengine_simulation_executor.prebuilt_cache import keys, precompute
+from policyengine_simulation_executor.prebuilt_cache.precompute_planning import (
     _planned_pair,
     scoped_planned_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime import (
-    simulation as stage12_simulation,
+from policyengine_simulation_executor.run_execution import (
+    simulation as worker_simulation,
 )
-from policyengine_simulation_executor.stage12_runtime.partition import US_REGION_GROUPS
-from policyengine_simulation_executor.stage12_runtime.worker_inputs import (
+from policyengine_simulation_executor.run_execution.partition import US_REGION_GROUPS
+from policyengine_simulation_executor.run_execution.worker_inputs import (
     simulation_runtime_params,
 )
 
@@ -69,7 +74,7 @@ SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26a
 
 
 class _RecordedCachedSimulation:
-    """Stands in for ``Stage12CachedSimulation``: records what it was built with."""
+    """Stands in for ``CachedSimulation``: records what it was built with."""
 
     kind = "cached"
 
@@ -77,7 +82,7 @@ class _RecordedCachedSimulation:
         self.arguments = keyword_arguments
         self.output_plan = None
 
-    def configure_stage12_cache(self, output_plan):
+    def configure_prebuilt_cache(self, output_plan):
         self.output_plan = output_plan
 
 
@@ -102,9 +107,9 @@ def us_plan(us_inputs):
 def recorded_build(us_inputs, monkeypatch):
     """Build a planned simulation as the worker does, recording what is built."""
     monkeypatch.setattr(
-        stage12_simulation, "Stage12CachedSimulation", _RecordedCachedSimulation
+        worker_simulation, "CachedSimulation", _RecordedCachedSimulation
     )
-    monkeypatch.setattr(stage12_simulation, "Simulation", _recorded_plain_simulation)
+    monkeypatch.setattr(worker_simulation, "Simulation", _recorded_plain_simulation)
 
     def build(simulation):
         params = simulation_runtime_params(simulation)
@@ -116,9 +121,9 @@ def recorded_build(us_inputs, monkeypatch):
         selection = simulation_runtime._resolve_dataset_selection(
             params, region_resolution=region
         )
-        return stage12_simulation.build_stage12_simulation(
+        return worker_simulation.build_cached_simulation(
             params,
-            resolved=stage12_simulation.ResolvedSimulationInputs(
+            resolved=worker_simulation.ResolvedSimulationInputs(
                 country_module=country_module,
                 region=region,
                 dataset_selection=selection,
@@ -196,7 +201,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca"))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-5418772c2bf6c0c1"
+        assert built.arguments["id"] == "baseline-1-9927c510f8afbd17"
 
     def test_a_single_state_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -204,7 +209,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca", year=2028))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-12a85c87fcbc54fd"
+        assert built.arguments["id"] == "baseline-1-947cef2be7d40fad"
 
     def test_a_state_group_outside_the_partition_gets_a_fixed_identity(
         self, recorded_build
@@ -212,7 +217,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(["state/ca", "state/ny"]))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-c0445de8790068d7"
+        assert built.arguments["id"] == "baseline-1-e494c1cb678a63d9"
 
     def test_a_planned_group_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -220,7 +225,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(list(US_REGION_GROUPS[0]), year=2028))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "stage12-bl1-73225230217c96db"
+        assert built.arguments["id"] == "baseline-1-0045e0392cd97a39"
 
     @pytest.mark.parametrize(
         "run",
@@ -291,20 +296,20 @@ def recorded_load(us_inputs, monkeypatch, tmp_path):
     def stop_after_loading(*_args, **_kwargs):
         raise _StoppedAfterLoadingError
 
-    monkeypatch.setattr(stage12_simulation, "_require_installed_bundle", lambda _: None)
+    monkeypatch.setattr(worker_simulation, "_require_installed_bundle", lambda _: None)
     monkeypatch.setattr(simulation_runtime, "setup_gcp_credentials", nullcontext)
     monkeypatch.setattr(simulation_runtime, "_load_dataset", load_dataset)
     monkeypatch.setattr(
-        stage12_simulation, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
+        worker_simulation, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
     )
     monkeypatch.setattr(
-        stage12_simulation, "build_stage12_simulation", stop_after_loading
+        worker_simulation, "build_cached_simulation", stop_after_loading
     )
 
     def load(simulation):
         loads.clear()
         with pytest.raises(_StoppedAfterLoadingError):
-            stage12_simulation.calculate_simulation_frames(simulation)
+            worker_simulation.calculate_simulation_frames(simulation)
         (loaded,) = loads
         return loaded
 

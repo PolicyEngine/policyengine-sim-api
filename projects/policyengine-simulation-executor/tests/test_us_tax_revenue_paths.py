@@ -1,7 +1,7 @@
 """The US tax figure counts federal employer payroll tax on every path that builds it.
 
 Three paths build a US report's budget: API v2's aggregate over the two
-retained output files (``stage12_runtime.aggregation.build_aggregate_report``),
+retained output files (``run_execution.aggregation.build_aggregate_report``),
 the older segmented nationwide merge of the region groups' microdata
 (``segmented_national_reduce.build_national_output``) and an older single run
 (``simulation_runtime._run_simulation_impl_core``). Each is given the same
@@ -21,11 +21,16 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from fake_stores import FakeArtifacts
 from fixtures.spm_doubles import installed_spm_selection, spm_capable_simulation
 from fixtures.weighted_frames import weighted_entity_frame
 from policyengine_simulation_executor import segmented_national_reduce
 from policyengine_simulation_executor import (
     simulation_output_builder as simulation_output_builder_module,
+)
+from policyengine_simulation_executor.run_execution import (
+    RetainedSimulationOutput,
+    build_aggregate_report,
 )
 from policyengine_simulation_executor.segmented_national_reduce import (
     NationalReduceInputs,
@@ -39,12 +44,7 @@ from policyengine_simulation_executor.simulation_runtime import (
     _country_module,
     _run_simulation_impl_core,
 )
-from policyengine_simulation_executor.stage12_runtime import (
-    RetainedSimulationOutput,
-    build_aggregate_report,
-)
-from stage12_fake_stores import FakeArtifacts
-from stage12_runtime_support import report_execution_input
+from run_execution_support import report_execution_input
 from test_simulation_output_fakes import TrackingRuntime
 
 WEIGHTS = (1.0, 2.0)

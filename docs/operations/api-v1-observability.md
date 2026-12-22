@@ -48,19 +48,40 @@ The stored identifier is authoritative during polling. A conflicting header on
 a status request is ignored. A missing or null stored value produces no
 observability response header.
 
-## Stage 12
+## API v2
 
 The simulation entry service's report routes take the `observability_id`
 from the caller's header, or create one, and pass it to the report run's
-coordinator in the observability context. Stage 12 creates separate
+coordinator in the observability context. API v2 creates separate
 functional identifiers for the report and its baseline and reform simulations.
-The coordinator passes captured context to both simulation workers. When Stage
-12 runs an eligible US national report, each simulation worker passes that same
+The coordinator passes captured context to both simulation workers. When API
+v2 runs an eligible US national report, each simulation worker passes that same
 context to 20 region-group calculation calls. Baseline and reform therefore
 produce 40 region-group invocations with one `observability_id`, two
 `simulation_execution_id` values, and no additional persisted simulation
 records. The region-group index and cache outcome distinguish their structured
 logs.
+
+## API v2 economy reports
+
+API v2 economy reports run in the versioned v2 Modal application. Each
+function logs under its own service name and role, and its whole call is one
+operation; the steps inside it are operations whose names start with
+`v2_economy_`, listed in `RUN_STAGE_REGISTRY`. Every call's operation records
+`runner_name` `v2`.
+
+| Function | Service name | Service role | Operation |
+| --- | --- | --- | --- |
+| Report coordinator | `policyengine-v2-economy-coordinator` | `v2_economy_coordinator` | `v2_economy_coordinator_execution` |
+| US simulation worker | `policyengine-v2-economy-us-worker` | `v2_economy_simulation_worker` | `v2_economy_simulation_execution` |
+| UK simulation worker | `policyengine-v2-economy-uk-worker` | `v2_economy_simulation_worker` | `v2_economy_simulation_execution` |
+| US region-group worker | `policyengine-v2-economy-us-segment-worker` | `v2_economy_segment_worker` | `v2_economy_segment_execution` |
+
+A US national simulation calculated in region groups records
+`national_execution` `segmented`, the number of groups as
+`segmented_group_count` and its status checks as `segment_poll_count`.
+Workers of .py versions deployed before these names keep logging under their
+earlier names until they are removed.
 
 ## Query model
 

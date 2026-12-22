@@ -19,7 +19,6 @@ on:
       - 'libs/policyengine-simulation-observability/**'
       - 'libs/policyengine-fastapi/**'
       - 'libs/policyengine-simulation-persistence/**'
-      - 'libs/policyengine-stage12-persistence/**'
       - '.github/workflows/pr-image-smoke.yml'
       - '.github/scripts/modal-image-smoke.sh'
 

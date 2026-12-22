@@ -1,6 +1,6 @@
 """A complete current single-year macro result and its key sets.
 
-The API contract, output builder, standalone app and Stage 12 runtime tests
+The API contract, output builder, standalone app and API v2 runtime tests
 all need a valid ``SingleYearMacroOutput`` payload. This module is its one
 shared home, so no test lane imports another lane's fixture module.
 """

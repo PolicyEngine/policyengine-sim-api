@@ -17,14 +17,14 @@ def test_year_file_name_matches_runtime_stem_lookup(monkeypatch):
         resolve_dataset_reference,
     )
     from policyengine_simulation_executor.artifact_keys import year_file_identity
+    from policyengine_simulation_executor.prebuilt_cache.levels_us import (
+        national_year_file,
+    )
     from policyengine_simulation_executor.release_bundle import (
         get_country_release_bundle,
         resolve_bundle_dataset_name,
     )
     from policyengine_simulation_executor.simulation_runtime import DEFAULT_YEAR
-    from policyengine_simulation_executor.stage12_cache.levels_us import (
-        national_year_file,
-    )
 
     monkeypatch.delenv("POLICYENGINE_BUNDLE_RECEIPT", raising=False)
     get_country_release_bundle.cache_clear()

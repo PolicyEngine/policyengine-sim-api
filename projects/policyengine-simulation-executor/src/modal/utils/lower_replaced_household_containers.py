@@ -68,8 +68,8 @@ from policyengine_simulation_contract.household_execution import (
     household_callable_name,
     household_worker_class_name,
 )
-from policyengine_simulation_contract.stage12_bundle import SUPPORTED_COUNTRIES
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.installed_bundle import SUPPORTED_COUNTRIES
+from policyengine_simulation_contract.worker_manifest import (
     V1_ROUTING_STATE_NAME,
     V2_APPLICATION_PREFIX,
     V2ManifestStore,

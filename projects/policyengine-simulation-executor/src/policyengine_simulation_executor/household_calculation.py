@@ -96,7 +96,7 @@ from policyengine_simulation_executor.household_spm import (
     household_spm_provenance,
     resolve_household_spm_selection,
 )
-from policyengine_simulation_executor.stage12_bundle import load_stage12_bundle
+from policyengine_simulation_executor.installed_bundle import load_installed_bundle
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -143,7 +143,7 @@ def load_country_household_model(country: str) -> CountryHouseholdModel:
     country the bundle lacks, and LookupError for a package without the
     system it builds at import.
     """
-    bundle = load_stage12_bundle().bundle
+    bundle = load_installed_bundle().bundle
     country_bundle = next(
         (item for item in bundle.countries if item.country == country), None
     )
@@ -196,7 +196,7 @@ def _import_time_tax_benefit_system(
 
 def installed_household_bundle(country: str) -> HouseholdBundleProvenance:
     """Return the provenance of the installed bundle for ``country``."""
-    resolved = load_stage12_bundle()
+    resolved = load_installed_bundle()
     return HouseholdBundleProvenance.from_bundle(
         resolved.bundle,
         bundle_manifest_sha256=resolved.bundle_manifest_sha256,

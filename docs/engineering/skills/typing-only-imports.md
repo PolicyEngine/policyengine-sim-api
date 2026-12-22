@@ -80,7 +80,7 @@ misses breaks the model at runtime.
 - the executor's, over the executor package and the project libraries installed
   with it (`policyengine_fastapi`, `policyengine_simulation_contract`,
   `policyengine_simulation_observability` and
-  `policyengine_stage12_persistence`);
+  `policyengine_simulation_persistence`);
 - the entrypoint's, over `policyengine_simulation_entry`.
 
 Each imports every module of its packages and checks every Pydantic model a

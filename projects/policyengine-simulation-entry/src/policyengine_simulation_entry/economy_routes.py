@@ -112,7 +112,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # The request IDs the observability runtime accepts, which a Modal call's
-# context also carries (``Stage12InvocationContext.request_id`` takes at most
+# context also carries (``RunCallContext.request_id`` takes at most
 # 255 characters). Any other request ID is replaced by a new one for the call.
 CALL_REQUEST_ID: Final = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 REPORTS_PATH = "/reports"

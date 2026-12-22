@@ -10,6 +10,42 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.46.4] - 2026-12-21
+
+### Fixed
+
+- The rollback workflow, `simulation-rollback.yml`, can finish a rollback that uses `deploy_run_id` or `policyengine_version`. Google Cloud's login rule refused that workflow file, so such a run would have changed Modal routing and then failed before it moved Cloud Run traffic or checked the result. The rule now accepts the file, and the workflow signs in to Google Cloud and reads the stable service before it changes anything, so a run that can't sign in stops with routing as it was. While that login fails, only `resolve_pending_publication` still works.
+
+
+## [0.46.3] - 2026-12-21
+
+### Fixed
+
+- API v2 calculates a whole-US report with labour supply dynamics in the 20 parts it uses for every other whole-US report, and the cliffs of its simulations too, so the report finishes instead of stopping after 4,800 seconds. A US baseline that sets only labour supply dynamics reads the stored current-law baselines where they exist, with zero responses, because the US model measures each response against current law. The labour supply figures by income tenth of a whole-US report rank households over the whole country; other figures by income tenth already did. UK reports don't change.
+
+
+## [0.46.2] - 2026-12-18
+
+### Changed
+
+- API v2's economy workers take new names for their settings, secrets, logs and prepared files. A deployment reads the GitHub Actions variables `V2_RUN_INPUT_BUCKET`, `V2_PREBUILT_CACHE_BUCKET`, `V2_WORKER_GCP_CREDENTIALS_SECRET_NAME` and `V2_WORKER_SERVICE_ACCOUNT` in place of the earlier ones, fills the Modal secrets `policyengine-v2-worker-buckets` and `policyengine-v2-worker-gcp-credentials`, and builds the prepared datasets and baselines again, once, in the new bucket, under keys whose schemas are `dataset-1`, `state-dataset-1`, `baseline-1` and `manifest-1`. The workers log as `policyengine-v2-economy-coordinator`, `-us-worker`, `-uk-worker` and `-us-segment-worker`, with operations named `v2_economy_*`, `runner_name` `v2`, and new names for the exceptions they raise. A report run's planned inputs are written under `run-inputs/`. The call context of a v2 function no longer accepts `production_function_call_id`, which nothing sends any more. Workers of .py versions deployed earlier keep their names until they are removed.
+
+
+## [0.46.1] - 2026-12-18
+
+### Changed
+
+- Removed the rule that forbade agents to merge a pull request with `gh pr merge --admin` or GitHub's option to bypass rules. GitHub's own branch rules don't change.
+- Name API v2's worker modules, classes, functions, scripts, workflow jobs and rules after what they do, and move the workers' database stores into `policyengine-simulation-persistence`.
+
+
+## [0.46.0] - 2026-12-18
+
+### Removed
+
+- Removed the comparison of API v1 society-wide results with API v2's workers: the simulation service no longer starts a second calculation after `POST /simulate/economy/comparison`, the operator routes `POST` and `GET /internal/stage12/reports` and their `stage12:operate` permission are gone, the service no longer reads any `STAGE12_*` setting, and neither the service, the workers nor the deployment reads the comparison's database login. API v2's report coordinator now has a Modal timeout of 4,920 seconds instead of 6,900.
+
+
 ## [0.45.1] - 2026-12-16
 
 ### Fixed

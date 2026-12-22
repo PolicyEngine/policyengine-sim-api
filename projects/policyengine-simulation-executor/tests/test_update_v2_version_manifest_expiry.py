@@ -1,7 +1,7 @@
-"""Tests for keeping the Stage 12 v2 manifest from expiring, and refusing a missing one.
+"""Tests for keeping the v2 manifest from expiring, and refusing a missing one.
 
 Modal expires a Dict entry after 7 days without a read or write, and the
-entrypoint reads the manifest only for a Stage 12 request. A scheduled
+entrypoint reads the manifest only for an API v2 request. A scheduled
 workflow runs ``--refresh`` daily, which reads every key. A deployment's
 worker publication (``--keep-default``) refuses a missing manifest, which
 it can't tell apart from an expired one; an operator publishes the first
@@ -11,7 +11,7 @@ worker with ``--validation-file`` alone.
 from __future__ import annotations
 
 import pytest
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.worker_manifest import (
     V2_MANIFEST_KEYS,
     manifest_digest,
     read_v2_manifest,

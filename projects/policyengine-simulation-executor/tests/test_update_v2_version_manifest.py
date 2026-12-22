@@ -1,4 +1,4 @@
-"""Tests for the separate Stage 12 v2 manifest publisher."""
+"""Tests for the separate v2 manifest publisher."""
 
 from __future__ import annotations
 
@@ -6,19 +6,19 @@ import re
 from datetime import UTC, datetime
 
 import pytest
-from policyengine_simulation_contract.stage12_manifest import (
+from policyengine_simulation_contract.simulation_worker_classes import (
+    worker_class_name,
+)
+from policyengine_simulation_contract.worker_manifest import (
     LOCAL_AREA_REPORTS_VERSION,
     LocalAreaReports,
     V2WorkerValidation,
-)
-from policyengine_simulation_contract.stage12_simulation_workers import (
-    worker_class_name,
 )
 from src.modal.utils import update_v2_version_manifest as publisher
 
 
 def _validation() -> V2WorkerValidation:
-    resolved = publisher.load_stage12_bundle()
+    resolved = publisher.load_installed_bundle()
     application_name = publisher.v2_application_name(
         resolved.bundle.policyengine_version
     )
@@ -37,7 +37,7 @@ def _validation() -> V2WorkerValidation:
 
 def test_publisher_uses_only_packaged_bundle_values() -> None:
     worker = publisher.build_worker(_validation().model_dump(mode="json"))
-    resolved = publisher.load_stage12_bundle()
+    resolved = publisher.load_installed_bundle()
 
     assert worker.bundle == resolved.bundle
     assert worker.bundle_manifest_sha256 == resolved.bundle_manifest_sha256
@@ -59,7 +59,7 @@ def test_publisher_records_every_bundle_country_as_economy_capable() -> None:
         for country in worker.countries
     ] == [
         (country.country, True, f"run_single_simulation_{country.country}", None)
-        for country in publisher.load_stage12_bundle().bundle.countries
+        for country in publisher.load_installed_bundle().bundle.countries
     ]
 
 
@@ -134,24 +134,24 @@ def test_deployment_workflow_keeps_v2_separate_from_v1_routing() -> None:
         repository_root / ".github/workflows/simulation-deploy.reusable.yml"
     ).read_text(encoding="utf-8")
 
-    assert "deploy_stage12_v2:" in workflow
+    assert "deploy_v2_workers:" in workflow
     assert "src/modal/v2_app.py" in workflow
     assert "simulation-api-v2-version-manifest" in workflow
     assert "src.modal.utils.update_v2_version_manifest" in workflow
     update_job = workflow.index("\n  update_routing:")
-    v2_job = workflow.index("\n  deploy_stage12_v2:")
+    v2_job = workflow.index("\n  deploy_v2_workers:")
     assert update_job < v2_job
     v2_section = workflow[v2_job:]
-    # The Stage 12 jobs never touch v1 routing.
-    stage12_jobs = v2_section[: v2_section.index("\n  integration:")]
-    assert "src.modal.utils.update_version_registry" not in stage12_jobs
+    # The API v2 jobs never touch v1 routing.
+    v2_jobs = v2_section[: v2_section.index("\n  integration:")]
+    assert "src.modal.utils.update_version_registry" not in v2_jobs
     # Nor do the repository scripts those jobs run.
-    called_scripts = re.findall(r"\.github/scripts/([\w.-]+\.sh)", stage12_jobs)
+    called_scripts = re.findall(r"\.github/scripts/([\w.-]+\.sh)", v2_jobs)
     assert called_scripts
     for name in called_scripts:
         script = (repository_root / ".github/scripts" / name).read_text()
         assert "update_version_registry" not in script, name
-    deploy_section = v2_section[: v2_section.index("\n  publish_stage12_v2_manifest:")]
+    deploy_section = v2_section[: v2_section.index("\n  publish_v2_manifest:")]
     for declaration in (
         "OBSERVABILITY_SERVICE_NAMESPACE: ${{ vars.OBSERVABILITY_SERVICE_NAMESPACE }}",
         "OBSERVABILITY_TRACE_PROJECT_ID: ${{ vars.OBSERVABILITY_TRACE_PROJECT_ID }}",

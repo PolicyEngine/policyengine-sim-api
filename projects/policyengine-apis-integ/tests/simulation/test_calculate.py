@@ -138,7 +138,7 @@ def assert_job_progress_reported(bodies: list[Mapping]) -> None:
     """Verify the stage fields of ``GET /jobs/{job_id}`` (policyengine-sim-api#781).
 
     A gateway with stage reporting adds ``submitted_at`` to every new job. A
-    Stage 12-only deployment runs these tests against the existing gateway,
+    API v2-only deployment runs these tests against the existing gateway,
     which may predate stage reporting; then there is nothing to verify.
     """
     assert bodies, "No status body was recorded"

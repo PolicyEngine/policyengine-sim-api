@@ -279,7 +279,7 @@ The worker's UK entry in the v2 version manifest decides the rest
 (`local_area_reports`): the input version its coordinator accepts for a
 local-area report run, and the dataset the .py release routes constituency
 and local-authority regions to, which the publisher computes by the rule
-Stage 12's national aggregation uses to leave the areas out. Before anything
+API v2's national aggregation uses to leave the areas out. Before anything
 is read:
 
 - without that declaration, or with another input version, the request is

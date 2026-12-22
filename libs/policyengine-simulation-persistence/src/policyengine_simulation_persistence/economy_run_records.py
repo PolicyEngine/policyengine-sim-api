@@ -222,7 +222,7 @@ def read_local_area_dataset(
     one of the two types, or with a dataset for each type has none: its
     national reports calculate both area levels themselves. A report created
     with ``data_source`` runs on this dataset, which may be the national
-    file: Stage 12 leaves the areas out of a UK-wide or nation run whenever
+    file: API v2 leaves the areas out of a UK-wide or nation run whenever
     the release routes both types to one dataset
     (``uk_area_breakdowns_omitted``).
     """

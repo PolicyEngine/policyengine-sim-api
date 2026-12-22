@@ -240,7 +240,7 @@ def test_a_catalog_version_without_one_dataset_for_both_area_types_has_none(
 def test_the_local_area_dataset_may_be_the_national_default(
     public_api_database_url,
 ) -> None:
-    """Stage 12 leaves the areas out of a national run whenever both use one file."""
+    """API v2 leaves the areas out of a national run whenever both use one file."""
     with rolled_back_transaction(public_api_database_url) as connection:
         economy = insert_economy_catalog(connection, country="uk")
         insert_uk_area_regions(

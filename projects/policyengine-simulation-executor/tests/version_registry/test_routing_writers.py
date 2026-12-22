@@ -103,21 +103,6 @@ def test_routing_guard_requires_every_condition(monkeypatch, variable, value):
         routing_writers.require_serialized_routing_workflow()
 
 
-@pytest.mark.usefixtures("serialized_workflow")
-def test_routing_guard_refuses_the_deleted_stage12_only_workflow(monkeypatch):
-    # stage12-deploy.yml deployed API v2's workers without API v1's stack. It
-    # is deleted, so a caller of that name never writes routing.
-    monkeypatch.setenv(
-        "GITHUB_WORKFLOW_REF",
-        (
-            "PolicyEngine/policyengine-sim-api/.github/workflows/"
-            "stage12-deploy.yml@refs/heads/main"
-        ),
-    )
-    with pytest.raises(RuntimeError, match="Routing writes require GitHub Actions"):
-        routing_writers.require_serialized_routing_workflow()
-
-
 @pytest.mark.parametrize(
     ("writer", "kwargs"),
     [
@@ -273,7 +258,6 @@ def test_main_refuses_unserialized_writes_before_accessing_modal_or_plan_files(
     assert "simulation-deploy-main" in error
     for workflow in ("simulation-deploy.yml", "simulation-rollback.yml"):
         assert workflow in error
-    assert "stage12-deploy.yml" not in error
     assert patched_modal == {}
 
 
@@ -347,4 +331,3 @@ def test_cli_help_explains_serialized_writes_and_has_no_lease_option(
     assert "--lock-wait-seconds" not in help_text
     for workflow in ("simulation-deploy.yml", "simulation-rollback.yml"):
         assert workflow in help_text
-    assert "stage12-deploy.yml" not in help_text

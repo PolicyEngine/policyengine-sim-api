@@ -5,7 +5,7 @@
 API's default branch, ``public-api-schema-reference.sh`` builds the
 Public API's tables at that commit and grants its declared privileges, and
 ``public-api-schema-worker-login.sh`` gives the Modal worker role a login there,
-for the Stage 12 library's tests.
+for the worker stores' tests.
 """
 
 from __future__ import annotations
