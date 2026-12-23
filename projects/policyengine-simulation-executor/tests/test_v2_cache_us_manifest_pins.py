@@ -34,6 +34,8 @@ national build (``prebuilt_cache.partition``, 2026-12-18), and .py moved to
 holds the federal employer payroll taxes the US tax figure counts. So every
 baseline's identity and stored bytes, the partition's digest and every
 manifest digest changed. The year files and state files did not.
+Then .py moved on to 6.28.10 (policyengine-us 2.177.3, policyengine-uk
+3.12.3, policyengine-core 3.49.22), which changed none of these values.
 """
 
 from __future__ import annotations

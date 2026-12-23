@@ -27,6 +27,8 @@ groups were divided again for a larger national build (2026-12-18), so the
 identity pinned for the first group was recorded again, and .py moved to
 6.28.9 (2026-12-22), whose US output plan is hashed into each key too, so
 every fixed identity changed again.
+Then .py moved on to 6.28.10 (policyengine-us 2.177.3, policyengine-uk
+3.12.3, policyengine-core 3.49.22), which changed none of these values.
 """
 
 from __future__ import annotations

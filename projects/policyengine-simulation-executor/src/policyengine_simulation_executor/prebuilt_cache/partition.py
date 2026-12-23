@@ -103,7 +103,8 @@ UK_REGION_GROUPS: dict[DatasetKind, tuple[tuple[str, ...], ...]] = {
 # would get another total than the whole run. Searched for sums, medians,
 # quantiles, ranks and cumulative sums over every household in the whole
 # package; the only other such columns are the income and wealth tenths and
-# relative poverty, which a report calculates again after the merge.
+# relative poverty, which a report calculates again after the merge. The
+# changes in 3.12.3, which .py 6.28.10 pins, add none.
 UK_UNSPLIT_POLICY_PREFIXES: tuple[str, ...] = (
     "gov.contrib.policyengine.budget",
     "gov.contrib.policyengine.employer_ni",

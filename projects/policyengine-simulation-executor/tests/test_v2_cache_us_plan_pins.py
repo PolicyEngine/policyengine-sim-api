@@ -37,6 +37,8 @@ holds the federal employer payroll taxes the US tax figure counts. So the
 group list, the output plan's digest, every baseline's identity, the
 partition's digest and the determinism record's name changed. The year files
 and state files did not.
+Then .py moved on to 6.28.10 (policyengine-us 2.177.3, policyengine-uk
+3.12.3, policyengine-core 3.49.22), which changed none of these values.
 """
 
 from __future__ import annotations

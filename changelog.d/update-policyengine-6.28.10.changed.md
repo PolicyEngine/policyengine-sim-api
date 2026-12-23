@@ -1,4 +1,4 @@
-Updated policyengine.py from 6.25.2 to 6.28.9 in the simulation runtime.
+Updated policyengine.py from 6.25.2 to 6.28.10 in the simulation runtime, with policyengine-us 2.177.3, policyengine-uk 3.12.3 and policyengine-core 3.49.22.
 
 A US report's tax revenue figure, and so its budgetary impact, now counts the change in federal employer payroll tax (the employer Social Security, Medicare and federal unemployment taxes) beside the change in `household_tax`. API v2 stores that figure in a budget summary row named `household_tax_and_federal_employer_payroll_tax` instead of `household_tax`, which API v1 reads from PolicyEngine/policyengine-api#4467 on; UK rows are unchanged.
 
@@ -8,4 +8,4 @@ The 20 groups of states that a US nationwide run is split into were divided agai
 
 The US simulation workers now request 72 GiB of memory instead of 32 GiB: the worker of both countries' API v1 runs (`SimulationWorker`) and API v2's US simulation worker. A state or congressional district run for a year without prebuilt files prepares that year for the whole US local-area dataset, which is larger in this release.
 
-.py 6.28.9 names the US datasets `microcosm_us_2024` and `microcosm_us_2024_acs_local` instead of `populace_us_2024` and `populace_us_2024_acs_local`. A re-run of a report or simulation stored on its region's default dataset now asks the requested .py version for that region's default dataset instead of the stored name, so US records stored on an earlier version can still be run again; a record stored on any other dataset still names it and is refused when that version lacks it.
+.py 6.28.10, like 6.28.9, names the US datasets `microcosm_us_2024` and `microcosm_us_2024_acs_local` instead of `populace_us_2024` and `populace_us_2024_acs_local`. A re-run of a report or simulation stored on its region's default dataset now asks the requested .py version for that region's default dataset instead of the stored name, so US records stored on an earlier version can still be run again; a record stored on any other dataset still names it and is refused when that version lacks it.
