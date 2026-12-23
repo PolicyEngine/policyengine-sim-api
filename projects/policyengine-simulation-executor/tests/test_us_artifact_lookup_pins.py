@@ -15,7 +15,9 @@ inputs in ``fixtures.us_prebuilt_inputs``, and must not change. The approved
 image files to ``prebuilt/``, so the IDs, store paths and folders were
 recorded from the new code. Tracker task 2.1 · 2 of "14. Report runtimes"
 gave current-law single-state runs on the state-level dataset fixed IDs too
-(``TestSingleStateBaselineIds``); every other request here is unchanged.
+(``TestSingleStateBaselineIds``); every other request here is unchanged. On
+2026-12-18 (task 4.1 · 3) the 20 region groups were divided again from a larger
+national build, so California's group became the last; its ID is unchanged.
 """
 
 from __future__ import annotations
@@ -282,7 +284,7 @@ class TestRequestsWithAFixedBaselineId:
         assert identity.simulation_id == US_CALIFORNIA_GROUP_2026_ID
         california = levels.handler_for(
             "us", levels.DatasetLevel.STATE_GROUP
-        ).baseline_targets(2026)[15]
+        ).baseline_targets(2026)[19]
         planned = precompute.baseline_target_identity(california)
         assert planned.simulation_id == US_CALIFORNIA_GROUP_2026_ID
         assert planned.store_path == identity.store_path

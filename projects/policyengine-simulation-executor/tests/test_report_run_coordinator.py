@@ -266,9 +266,14 @@ def test_coordinator_completes_its_report_run_with_the_economy_output_as_rows() 
     result = report_runs.report_runs[REPORT_RUN_ID].result
     rows = {rows.model.__tablename__: rows.rows for rows in result.rows}
     budget = {row["variable_name"]: row for row in rows["budget_summary"]}
-    assert budget["household_tax"]["change"] == 100.0
-    assert budget["household_tax"]["report_run_id"] == REPORT_RUN_ID
-    assert budget["household_tax"]["baseline_simulation_run_id"] == BASELINE_RUN_ID
+    # The US tax row counts federal employer payroll tax, so it isn't named
+    # after household_tax alone.
+    assert "household_tax" not in budget
+    assert "household_tax_and_federal_employer_payroll_tax" in budget
+    tax = budget["household_tax_and_federal_employer_payroll_tax"]
+    assert tax["change"] == 100.0
+    assert tax["report_run_id"] == REPORT_RUN_ID
+    assert tax["baseline_simulation_run_id"] == BASELINE_RUN_ID
     # The shared report is a US one, so its poverty rows use the SPM types.
     assert {row["poverty_type"] for row in rows["poverty"]} == {"spm", "spm_deep"}
     assert (

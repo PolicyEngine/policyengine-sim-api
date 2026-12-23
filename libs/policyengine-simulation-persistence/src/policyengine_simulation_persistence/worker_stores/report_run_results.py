@@ -66,9 +66,12 @@ if TYPE_CHECKING:
 # The household variable each headline budget figure totals, and the column
 # its figure goes in. ``budgetary_impact`` is tax minus benefits, as the
 # economy output computes it, so it needs no row of its own. The tax and
-# benefit figures total the country's ``budget_total_variables``, which
+# benefit rows take the country's ``budget_total_variables`` names, which
 # replace the names here where they differ: the UK's are ``gov_tax`` and
-# ``gov_spending``.
+# ``gov_spending``, and the US tax row is
+# ``household_tax_and_federal_employer_payroll_tax``, which totals
+# ``household_tax`` and the federal employer Social Security, Medicare and
+# unemployment taxes.
 BUDGET_FIGURES = (
     ("tax_revenue_impact", "household_tax", "change"),
     ("benefit_spending_impact", "household_benefits", "change"),
@@ -422,7 +425,10 @@ def _budget_rows(
     """Return the headline budget figures; state income tax only for the US.
 
     Each row names the variable its figure totals, so a UK report's tax and
-    benefit rows are ``gov_tax`` and ``gov_spending``. Today's output reports
+    benefit rows are ``gov_tax`` and ``gov_spending``. A US report's tax row
+    is ``household_tax_and_federal_employer_payroll_tax``, the total of
+    ``household_tax`` and the federal employer payroll taxes, which no single
+    variable holds; its entity stays ``household``. Today's output reports
     0.0 state income tax for a country without it, so a reader without that
     row reports 0.0 again.
     """

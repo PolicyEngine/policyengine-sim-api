@@ -15,14 +15,20 @@ implemented:
   On 2026-12-10 (task 2.1 · 4) a current-law single state on the
   state-level dataset began to get one, keyed on its state year file, as
   the v2 cache began to precompute state baselines; the group identities
-  are unchanged;
+  were unchanged;
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.
 
 On 2026-12-16 (task E7 · 4) the baseline key's schema took the name
 ``baseline-1``, which is hashed into each key, so every fixed identity
-changed; which runs get one is unchanged.
+changed; which runs get one is unchanged. In task 4.1 · 3 the 20 region
+groups were divided again for a larger national build (2026-12-18), so the
+identity pinned for the first group was recorded again, and .py moved to
+6.28.9 (2026-12-22), whose US output plan is hashed into each key too, so
+every fixed identity changed again.
+Then .py moved on to 6.28.10 (policyengine-us 2.177.3, policyengine-uk
+3.12.3, policyengine-core 3.49.22), which changed none of these values.
 """
 
 from __future__ import annotations
@@ -201,7 +207,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca"))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-9927c510f8afbd17"
+        assert built.arguments["id"] == "baseline-1-6be417cbf5b18251"
 
     def test_a_single_state_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -209,7 +215,7 @@ class TestCacheIdentities:
         built = recorded_build(_baseline_for("state/ca", year=2030))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-247ad644cf278a66"
+        assert built.arguments["id"] == "baseline-1-200b2e6d4787f547"
 
     def test_a_state_group_outside_the_partition_gets_a_fixed_identity(
         self, recorded_build
@@ -217,7 +223,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(["state/ca", "state/ny"]))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-e494c1cb678a63d9"
+        assert built.arguments["id"] == "baseline-1-8e3a55d791c096d7"
 
     def test_a_planned_group_in_a_year_without_files_gets_a_fixed_identity(
         self, recorded_build
@@ -225,7 +231,7 @@ class TestCacheIdentities:
         built = recorded_build(_grouped_baseline(list(US_REGION_GROUPS[0]), year=2030))
 
         assert built.kind == "cached"
-        assert built.arguments["id"] == "baseline-1-a16942945573fc21"
+        assert built.arguments["id"] == "baseline-1-491257a4a6770218"
 
     @pytest.mark.parametrize(
         "run",
@@ -322,7 +328,7 @@ def _bake_state_file(data_folder: Path, state_code: str, year: int, *, stamp=Tru
 
     folder = data_folder / "prebuilt" / "us" / STATE_LEVEL_DATASET / state_code
     folder.mkdir(parents=True, exist_ok=True)
-    write_year_file(folder, year=year, stamp=stamp)
+    write_year_file(folder, year=year, dataset=STATE_LEVEL_DATASET, stamp=stamp)
     return folder
 
 

@@ -170,7 +170,7 @@ def test_resolve_bundle_dataset_uri_does_not_certify_unknown_dataset_labels():
 
 def test_resolve_bundle_dataset_uri_maps_dataset_names_to_their_own_bundle_uris():
     for country, dataset in (
-        ("us", "populace_us_2024"),
+        ("us", "microcosm_us_2024"),
         ("uk", "populace_uk_2023"),
     ):
         bundle = get_country_release_bundle(country)
@@ -295,7 +295,7 @@ def test_resolve_runtime_bundle_dataset_uri_applies_requested_version():
     assert (
         resolve_runtime_bundle_dataset_uri(
             "us",
-            "populace_us_2024",
+            "microcosm_us_2024",
             "custom-v1",
         )
         == f"{bundle_uri_without_revision}@custom-v1"

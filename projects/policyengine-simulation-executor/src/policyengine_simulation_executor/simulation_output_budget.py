@@ -44,6 +44,24 @@ UK_SPENDING_TERMS = (
     ("household", "other_public_spending_budget_change"),
 )
 
+# The terms a US report's tax figure totals, with the entity each is on.
+# ``household_tax`` counts employee payroll tax but no employer tax, so once
+# policyengine-us passes an employer tax change on to wages, it would count
+# the fall in income and employee tax without the employer tax that caused it.
+# The federal employer payroll taxes are added to it; state and local employer
+# taxes are not (``employer_payroll_tax`` adds them, so it isn't read). The
+# person columns are in every US run's output because .py's
+# ``_BUDGETARY_IMPACT_EXTRA_VARIABLES`` names them, which its
+# ``configure_budgetary_impact_variables`` adds before the run calculates.
+# The figure's stored row is named for the total
+# (``budget_total_variables("us")``), since no variable holds it.
+US_TAX_TERMS = (
+    ("household", "household_tax"),
+    ("person", "employer_social_security_tax"),
+    ("person", "employer_medicare_tax"),
+    ("person", "employer_federal_unemployment_tax"),
+)
+
 
 class ImplausibleEntityCountError(ValueError):
     """A published entity count is negative, not finite or above its bound."""
@@ -104,12 +122,14 @@ def _require_plausible_households(country: str, households: float) -> None:
 def configure_budget_total_variables(country: str, *simulations: Simulation) -> None:
     """Add the UK's budget totals to each simulation's output variables.
 
-    Other countries total ``household_tax`` and ``household_benefits``, which
-    are policyengine's default outputs. The UK totals ``gov_tax`` and
-    ``UK_SPENDING_TERMS``, of which only ``household_benefits`` is a default
-    output. Call this before the simulations run (``ensure()``), as
-    policyengine's own ``configure_budgetary_impact_variables`` is called for
-    the US.
+    The US totals ``US_TAX_TERMS`` and ``household_benefits``: the household
+    variables are policyengine's default outputs, and policyengine's own
+    ``configure_budgetary_impact_variables`` adds the person columns. Other
+    countries total ``household_tax`` and ``household_benefits``. The UK
+    totals ``gov_tax`` and ``UK_SPENDING_TERMS``, of which only
+    ``household_benefits`` is a default output. Call this before the
+    simulations run (``ensure()``), as ``configure_budgetary_impact_variables``
+    is called for the US.
     """
     if country.lower() != "uk":
         return
@@ -130,20 +150,31 @@ def build_budgetary_impact(
 ) -> BudgetaryImpact:
     """Compute headline budget figures from the country's tax and benefit totals.
 
-    ``tax_revenue_impact`` and ``benefit_spending_impact`` are the changes in
-    the household variables ``budget_total_variables`` names for the country:
-    ``household_tax`` and ``household_benefits`` for the US. For the UK, they
-    are the model's government accounts: ``gov_tax``, which counts employer
-    National Insurance, and the government's spending (``UK_SPENDING_TERMS``).
+    For the US, ``tax_revenue_impact`` is the change in ``US_TAX_TERMS``:
+    ``household_tax`` and the federal employer payroll taxes, summed over
+    people; ``benefit_spending_impact`` is the change in
+    ``household_benefits``. For the UK, they are the model's government
+    accounts: ``gov_tax``, which counts employer National Insurance, and the
+    government's spending (``UK_SPENDING_TERMS``). Other countries total the
+    household variables ``budget_total_variables`` names. A column a
+    simulation's output lacks is never taken as zero: it goes to
+    policyengine's ``ChangeAggregate``, as for every other figure, which
+    raises its error for a variable the run didn't output.
     ``budgetary_impact`` is the tax revenue change minus the benefit spending
-    change. State income tax is only modelled for the US; elsewhere its impact
-    is 0.0. A household count outside the country's plausible range raises
-    ``ImplausibleEntityCountError``.
+    change. State income tax is only modelled for the US; elsewhere its
+    impact is 0.0. A household count outside the country's plausible range
+    raises ``ImplausibleEntityCountError``.
     """
     tax_variable, benefit_variable = budget_total_variables(country)
-    tax_revenue_impact = _change_output_variable(
-        baseline, reform, tax_variable, entity="household"
-    )
+    if country.lower() == "us":
+        tax_revenue_impact = sum(
+            _change_output_variable(baseline, reform, variable, entity=entity)
+            for entity, variable in US_TAX_TERMS
+        )
+    else:
+        tax_revenue_impact = _change_output_variable(
+            baseline, reform, tax_variable, entity="household"
+        )
     if country.lower() == "uk":
         benefit_spending_impact = sum(
             _change_output_variable(baseline, reform, variable, entity=entity)

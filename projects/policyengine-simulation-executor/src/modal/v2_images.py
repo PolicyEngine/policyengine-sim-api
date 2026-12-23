@@ -211,7 +211,9 @@ def build_v2_image(
             # and part baselines; downloaded and hashed in turn. Adding 2028
             # and 2029 to the US cache and 2029 to the UK's was estimated to
             # add about 9.6 GB and 2.5 GB, with each download still under
-            # 1,300 s, within the limit below.
+            # 1,300 s, within the limit below. Those estimates came from the
+            # earlier, smaller US builds (see the older image's step in
+            # app.py); the current ones make the files larger.
             timeout=3600,
         )
     return _add_v2_sources(image)

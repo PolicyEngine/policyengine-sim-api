@@ -99,10 +99,10 @@ def bundle_provenance() -> BundleProvenance:
         country_package_name="policyengine-us",
         country_package_version="1.764.6",
         dataset=DatasetProvenance(
-            identity="populace_us_2024",
-            uri="hf://policyengine/data/populace_us_2024.h5@revision",
+            identity="microcosm_us_2024",
+            uri="hf://policyengine/data/microcosm_us_2024.h5@revision",
             artifact_revision="revision",
-            data_package_name="populace-data",
+            data_package_name="microcosm-data",
             data_package_version="0.1.0",
         ),
         bundle_manifest_sha256="b" * 64,

@@ -23,21 +23,42 @@ from policyengine_uk.variables.household.income.household_benefits import (
 COMMON_LOGGER = "policyengine_simulation_executor.simulation_output_common"
 
 
+# The person-level federal employer payroll taxes the US tax figure adds to
+# ``household_tax``.
+EMPLOYER_TAX_VARIABLES = (
+    "employer_social_security_tax",
+    "employer_medicare_tax",
+    "employer_federal_unemployment_tax",
+)
+
+
 def _simulation(
     columns: dict[str, list[float]],
     lifetime_isa_bonus: tuple[float, ...] = (0.0, 0.0),
+    employer_taxes: tuple[tuple[float, ...], ...] = ((0.0, 0.0),) * 3,
 ):
     """Build a simulation whose outputs are policyengine MicroDataFrames.
 
     ``columns`` are the household output. People are weighted 1 and 2 and hold
-    ``lifetime_isa_bonus``, which the UK's spending counts.
+    ``lifetime_isa_bonus``, which the UK's spending counts, and the federal
+    employer payroll taxes, in the order of ``EMPLOYER_TAX_VARIABLES``, which
+    the US tax figure counts.
     """
     rows = len(next(iter(columns.values())))
     household = weighted_entity_frame(
         {"other_public_spending_budget_change": [0.0] * rows, **columns}
     )
     person = weighted_entity_frame(
-        {"lifetime_isa_bonus": list(lifetime_isa_bonus)}, entity="person"
+        {
+            "lifetime_isa_bonus": list(lifetime_isa_bonus),
+            **{
+                variable: list(values)
+                for variable, values in zip(
+                    EMPLOYER_TAX_VARIABLES, employer_taxes, strict=True
+                )
+            },
+        },
+        entity="person",
     )
     return SimpleNamespace(
         output_dataset=SimpleNamespace(
@@ -88,14 +109,118 @@ def test_households_counts_each_weight_once_on_weighted_frames():
     assert budget.state_tax_revenue_impact == 8.0
 
 
-def _employer_ni_cut():
+def _us_employer_payroll_tax_rise():
+    """Two US households, one person each, weighted 1 and 2 on both entities.
+
+    Under the reform each household's ``household_tax`` rises by 100 and each
+    person's employer Social Security, Medicare and federal unemployment taxes
+    by 30, 7 and 1; each household's benefits rise by 10.
+    """
+    baseline = _simulation(
+        {
+            "household_weight": [1.0, 2.0],
+            "household_net_income": [100.0, 200.0],
+            "household_tax": [20.0, 40.0],
+            "household_benefits": [5.0, 10.0],
+            "household_state_income_tax": [2.0, 3.0],
+        },
+        employer_taxes=((50.0, 60.0), (10.0, 12.0), (4.0, 4.0)),
+    )
+    reform = _simulation(
+        {
+            "household_weight": [1.0, 2.0],
+            "household_net_income": [100.0, 200.0],
+            "household_tax": [120.0, 140.0],
+            "household_benefits": [15.0, 20.0],
+            "household_state_income_tax": [2.0, 3.0],
+        },
+        employer_taxes=((80.0, 90.0), (17.0, 19.0), (5.0, 5.0)),
+    )
+    return baseline, reform
+
+
+def test_us_tax_revenue_impact_counts_federal_employer_payroll_tax():
+    baseline, reform = _us_employer_payroll_tax_rise()
+
+    budget = build_budgetary_impact("us", baseline, reform)
+
+    # 100 of household tax and 30 + 7 + 1 of employer tax for each household
+    # and its person, both weighted 1 and 2.
+    weights = 1.0 + 2.0
+    assert budget.tax_revenue_impact == pytest.approx(138.0 * weights)
+    assert budget.benefit_spending_impact == pytest.approx(10.0 * weights)
+    assert budget.budgetary_impact == pytest.approx(
+        budget.tax_revenue_impact - budget.benefit_spending_impact
+    )
+    assert budget.state_tax_revenue_impact == 0.0
+
+
+def test_us_employer_payroll_tax_is_summed_with_the_peoples_own_weights():
+    # Two people in the first household and one in the second, each weighted
+    # differently from their household.
+    def simulation(household_tax, employer_social_security_tax):
+        household = weighted_entity_frame(
+            {
+                "household_weight": [1.0, 2.0],
+                "household_net_income": [100.0, 200.0],
+                "household_tax": household_tax,
+                "household_benefits": [0.0, 0.0],
+                "household_state_income_tax": [0.0, 0.0],
+            }
+        )
+        person = weighted_entity_frame(
+            {
+                "person_weight": [3.0, 5.0, 7.0],
+                "employer_social_security_tax": employer_social_security_tax,
+                "employer_medicare_tax": [0.0, 0.0, 0.0],
+                "employer_federal_unemployment_tax": [0.0, 0.0, 0.0],
+            },
+            entity="person",
+        )
+        return SimpleNamespace(
+            output_dataset=SimpleNamespace(
+                data=SimpleNamespace(household=household, person=person)
+            )
+        )
+
+    budget = build_budgetary_impact(
+        "us",
+        simulation([20.0, 40.0], [10.0, 10.0, 10.0]),
+        simulation([21.0, 42.0], [11.0, 12.0, 14.0]),
+    )
+
+    # Households: 1 x 1 + 2 x 2. People: 3 x 1 + 5 x 2 + 7 x 4.
+    assert budget.tax_revenue_impact == pytest.approx(5.0 + 41.0)
+
+
+def test_uk_tax_revenue_impact_is_unchanged_by_the_us_terms():
+    # The UK model has no such variables; a frame that held changing ones
+    # would still not move the UK's figure, which reads gov_tax alone.
+    before = ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0))
+    after = ((30.0, 30.0), (7.0, 7.0), (1.0, 1.0))
+    baseline, reform = _employer_ni_cut(employer_taxes=(before, after))
+
+    budget = build_budgetary_impact("uk", baseline, reform)
+
+    assert budget.tax_revenue_impact == 1.0 * (23.0 - 30.0) + 2.0 * (46.0 - 60.0)
+    assert budget.budgetary_impact == -30.0
+
+
+def _employer_ni_cut(
+    employer_taxes: tuple[tuple[tuple[float, ...], ...], ...] = (
+        ((0.0, 0.0),) * 3,
+        ((0.0, 0.0),) * 3,
+    ),
+):
     """Two households under a cut in the employer NI rate, as the UK model scores it.
 
     Each household's employer NI (10 and 20) goes to zero and, as the model's
     default incidence has it, into gross pay. ``household_tax``, the income
     tax and employee NI the household pays, rises by the tax on that pay (3
     and 6); ``gov_tax``, which also holds employer NI, falls. Universal Credit
-    falls a little with the higher pay.
+    falls a little with the higher pay. ``employer_taxes`` gives the people's
+    US federal employer payroll taxes under the baseline and the reform, all
+    zero unless given.
     """
     baseline = _simulation(
         {
@@ -104,7 +229,8 @@ def _employer_ni_cut():
             "household_tax": [20.0, 40.0],
             "household_benefits": [5.0, 10.0],
             "gov_tax": [30.0, 60.0],
-        }
+        },
+        employer_taxes=employer_taxes[0],
     )
     reform = _simulation(
         {
@@ -113,7 +239,8 @@ def _employer_ni_cut():
             "household_tax": [23.0, 46.0],
             "household_benefits": [4.0, 8.0],
             "gov_tax": [23.0, 46.0],
-        }
+        },
+        employer_taxes=employer_taxes[1],
     )
     return baseline, reform
 
