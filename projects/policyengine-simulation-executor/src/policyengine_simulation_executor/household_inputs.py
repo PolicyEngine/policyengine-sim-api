@@ -46,6 +46,24 @@ DEPRECATED_VARIABLES: dict[str, str] = {
 }
 # Variables with these definition periods are added when missing.
 _ADDED_DEFINITION_PERIODS = frozenset({"year", "month", "eternity"})
+# Variables a country model takes for one calendar month only: it refuses any
+# other period, even with None, which asks for a calculation. These are
+# policyengine-uk's Universal Credit reclaim facts (from 3.12.0; its
+# ``utils.uc_reclaim.RECLAIM_VARIABLES``). A request for a year can't add
+# them, so a full calculation leaves them out, as before they existed.
+MONTH_ONLY_VARIABLES = frozenset(
+    {
+        "uc_first_reclaim_pre_benefit_cap",
+        "uc_first_reclaim_supported",
+        "uc_first_reclaim_surplus",
+        "uc_reclaim_earnings",
+        "uc_reclaim_maximum_amount",
+        "uc_reclaim_minimum_income_floor",
+        "uc_reclaim_stage",
+        "uc_reclaim_unearned_income",
+        "uc_reclaim_work_allowance",
+    }
+)
 _AXES_KEY = "axes"
 
 # One value to calculate: entity plural, entity name, variable and period.
@@ -184,9 +202,14 @@ def add_missing_variables(
     None, which requests them, for ``year``, the request's calculation year.
     The Public API's ``/calculate-full`` route adds the same variables, for
     the first age period of a person named ``you`` or else the current year.
+    Variables the model takes only for one month (``MONTH_ONLY_VARIABLES``)
+    are left out.
     """
     for variable in metadata.variables.values():
-        if variable.definition_period not in _ADDED_DEFINITION_PERIODS:
+        if (
+            variable.definition_period not in _ADDED_DEFINITION_PERIODS
+            or variable.name in MONTH_ONLY_VARIABLES
+        ):
             continue
         entity_plural = metadata.entities[variable.entity].plural
         for entity in situation.get(entity_plural, {}).values():

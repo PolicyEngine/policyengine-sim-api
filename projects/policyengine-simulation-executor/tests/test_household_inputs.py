@@ -95,6 +95,25 @@ def test_add_missing_variables_adds_them_for_the_request_year() -> None:
     }
 
 
+def test_add_missing_variables_leaves_out_variables_taken_for_one_month_only() -> None:
+    metadata = _metadata()
+    reclaim_earnings = HouseholdVariable(
+        "uc_reclaim_earnings", "household", "month", is_input=False, default_value=-1
+    )
+    metadata = HouseholdModelMetadata(
+        variables={**metadata.variables, reclaim_earnings.name: reclaim_earnings},
+        entities=metadata.entities,
+        parameters=metadata.parameters,
+    )
+    situation = _situation()
+
+    add_missing_variables(situation, metadata, year="2025")
+
+    household = situation["households"]["household-1"]
+    assert "uc_reclaim_earnings" not in household
+    assert household["monthly_rent"] == {"2025": 0}
+
+
 def test_the_year_never_comes_from_a_person_named_you() -> None:
     # The Public API takes the first period of the age of a person named
     # "you"; a v2 request names its year instead.
