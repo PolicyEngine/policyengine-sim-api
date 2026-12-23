@@ -1,9 +1,9 @@
 """Check that a household's number inputs are numbers.
 
 A number variable takes a JSON number, a boolean or null. It also takes text
-that is exactly one written number, such as ``"1200"`` or ``"-1.5e3"``. Any
-other text is an input error. Enum, string, date and boolean variables keep
-the text they are given. The Public API applies the same rule.
+that is exactly one written number of at most 100 characters, such as
+``"1200"`` or ``"-1.5e3"``. Any other text is an input error. Enum, string,
+date and boolean variables keep the text they are given.
 """
 
 from __future__ import annotations
@@ -22,12 +22,26 @@ Path = tuple[str, ...]
 _AXES_KEY = "axes"
 # The axis fields that hold text: a variable's name and a period.
 _AXIS_TEXT_FIELDS = frozenset({"name", "period"})
-_LONGEST_NUMBER_TEXT = 64
+_LONGEST_NUMBER_TEXT = 100
 _INTEGER_TEXT = re.compile(r"[+-]?[0-9]+")
 _NUMBER_TEXT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 _WRITTEN_INFINITIES = {"Infinity": math.inf, "-Infinity": -math.inf}
 # The variable types, by name, whose values may be text.
 _TEXT_VALUE_TYPES = frozenset({"Enum", "str", "date", "bool"})
+
+
+class NumberInputError(SituationParsingError):
+    """A household value is text where it can't be.
+
+    policyengine-core's error reads a key that is all digits, such as a year,
+    as a list position. This one names where the value is as it was given.
+    """
+
+    def __init__(self, path: Path, message: str) -> None:
+        """Say what is wrong with the value at ``path``."""
+        self.error = {".".join(path): message}
+        self.code = None
+        Exception.__init__(self, str(self.error))
 
 
 def parse_number_text(text: str) -> int | float | None:
@@ -53,9 +67,8 @@ def read_number_inputs(
     The keys are read as policyengine-core reads them: ``axes``, an entity's
     plural holding named records, an entity's singular holding one record, or
     else a variable. Text is refused under every name not known to take it, one
-    the model lacks included, with a ``SituationParsingError`` that says where
-    it is. So is text in an axis, other than its
-    variable's name and its period.
+    the model lacks included, with a ``NumberInputError`` that says where it
+    is. So is text in an axis, other than its variable's name and its period.
     """
     roles = {
         entity.key: frozenset(
@@ -127,7 +140,7 @@ def _read_numbers(value: object, path: Path) -> object:
     if isinstance(value, str):
         number = parse_number_text(value)
         if number is None:
-            raise SituationParsingError(path, "Expected a number, not text.")
+            raise NumberInputError(path, "Expected a number, not text.")
         return number
     if isinstance(value, dict):
         return {

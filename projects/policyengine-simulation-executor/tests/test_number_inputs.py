@@ -75,7 +75,7 @@ def test_text_that_writes_one_number_is_read(text: str, number: float) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["", " ", "abc", "12 apples", "1,200", "1_000", "nan", "1e999", "1\n", "1" * 65],
+    ["", " ", "abc", "12 apples", "1,200", "1_000", "nan", "1e999", "1\n", "1" * 101],
 )
 def test_other_text_is_no_number(text: str) -> None:
     assert parse_number_text(text) is None
@@ -111,6 +111,17 @@ def test_other_text_is_refused_wherever_it_is(household: dict) -> None:
     with pytest.raises(SituationParsingError) as error:
         read_number_inputs(household, SYSTEM)
     assert "abc" not in str(error.value)
+
+
+def test_the_error_names_a_period_as_it_was_given() -> None:
+    household = {"people": {"you": {"income": {"2026": "abc"}}}}
+
+    with pytest.raises(SituationParsingError) as error:
+        read_number_inputs(household, SYSTEM)
+
+    assert str(error.value) == str(
+        {"people.you.income.2026": "Expected a number, not text."}
+    )
 
 
 @pytest.mark.parametrize("field", ["min", "max", "count", "index", "other"])
