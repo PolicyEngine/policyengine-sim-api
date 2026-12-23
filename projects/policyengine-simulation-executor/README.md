@@ -340,7 +340,7 @@ seconds for its call to answer in time. A `no_snapshot` answer, or fewer than si
 class, prints a GitHub warning and doesn't fail it. Every deployment runs it.
 A container placed later on
 another machine type still takes a snapshot of its own. The 24 calls' 300-second holds
-cost about $0.76 a deployment at Modal's list price, an estimate that leaves
+cost about $0.92 a deployment at Modal's list price, an estimate that leaves
 out the time each container takes to start and its idle time before Modal
 stops it.
 
@@ -656,7 +656,7 @@ kept" and "Detailed-save calls on the run tables" in
 
 After dispatching both logical simulations, the coordinator checks both Modal
 calls with nonblocking result probes on every polling pass. It does not wait
-for baseline before checking reform. Both simulations share one 4,800-second
+for baseline before checking reform. Both simulations share one 5,880-second
 wait window, the longest simulation worker timeout, that opens when the
 coordinator starts, so coordinator setup comes out of that window. The first
 failed simulation supplies the report run's failure. When a simulation fails,

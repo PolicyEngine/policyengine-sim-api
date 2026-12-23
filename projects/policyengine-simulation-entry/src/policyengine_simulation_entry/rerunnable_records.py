@@ -57,25 +57,34 @@ _SIMULATION: Final[RecordName] = "simulation"
 
 @dataclass(frozen=True)
 class StoredReportRows:
-    """The country and rows a stored report calculates on, each present."""
+    """The country and rows a stored report calculates on, each present.
+
+    ``rerun_dataset_name`` is the dataset the re-run requests: None, the
+    region's default on the requested version, for a report stored on its
+    region's default (``ReportDefinition.rerun_dataset_name``).
+    """
 
     report_id: UUID
     country: CountryId
     year: int
     region_code: str
-    dataset_name: str
+    rerun_dataset_name: str | None
     baseline: SideDefinition
     reform: SideDefinition
 
 
 @dataclass(frozen=True)
 class StoredSimulationRows:
-    """The country and rows a stored simulation calculates on, each present."""
+    """The country and rows a stored simulation calculates on, each present.
+
+    ``rerun_dataset_name`` is the dataset the re-run requests, as a stored
+    report's is (``StoredReportRows``).
+    """
 
     country: CountryId
     year: int
     region_code: str
-    dataset_name: str
+    rerun_dataset_name: str | None
 
 
 def calculated_country(country: str | None) -> CountryId | None:
@@ -134,7 +143,7 @@ def rerunnable_report(definition: ReportDefinition) -> StoredReportRows:
         country=country,
         year=year,
         region_code=region_code,
-        dataset_name=dataset_name,
+        rerun_dataset_name=definition.rerun_dataset_name,
         baseline=baseline,
         reform=reform,
     )
@@ -228,7 +237,7 @@ def rerunnable_simulation(definition: SimulationDefinition) -> StoredSimulationR
         country=country,
         year=year,
         region_code=region_code,
-        dataset_name=dataset_name,
+        rerun_dataset_name=definition.rerun_dataset_name,
     )
 
 
@@ -246,17 +255,23 @@ def rerun_scope(
     the SPM selection is calculated on: a report stored before C1 · 27 may
     hold its request's ``include_cliffs``, which never reaches the
     calculation. Raise EconomySubmissionRefusedError
-    (``dataset_not_in_bundle``) when the worker's bundle lacks the
-    stored dataset.
+    (``dataset_not_in_bundle``) when the worker's bundle lacks the dataset
+    the re-run reads: the one the stored record names, or the region's
+    default on the requested version when the request names none.
     """
     try:
         dataset = bundle_dataset(worker, catalog.dataset.name)
     except DatasetNotInBundleError:
+        which = (
+            f"region {catalog.region.code}'s default dataset on that version"
+            if request.dataset_name is None
+            else "which the stored record names"
+        )
         raise EconomySubmissionRefusedError(
             code="dataset_not_in_bundle",
             detail=(
                 f"The v2 worker for .py {worker.version} has no dataset "
-                f"{catalog.dataset.name}, which the stored record names."
+                f"{catalog.dataset.name}, {which}."
             ),
         ) from None
     return CalculationScope(

@@ -60,7 +60,6 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
     """Each worker's Modal options, set on its class."""
     simulation_worker_resources = {
         "cpu": 8.0,
-        "memory": 32768,
         "retries": 0,
         # Both simulations of every coordinator call that may run at once;
         # the simulation runs and cliff calculations the simulation service
@@ -72,11 +71,15 @@ def _expected_worker_options(v2_app) -> dict[str, dict]:
         "run_single_simulation_us": {
             "image": v2_app.us_worker_image,
             "timeout": US_SIMULATION_TIMEOUT_SECONDS,
+            # 72 GiB: a state or district run for a year without prebuilt
+            # files prepares that year for the whole US local-area dataset.
+            "memory": 73728,
             **simulation_worker_resources,
         },
         "run_single_simulation_uk": {
             "image": v2_app.uk_worker_image,
             "timeout": UK_SIMULATION_TIMEOUT_SECONDS,
+            "memory": 32768,
             **simulation_worker_resources,
         },
         "run_single_simulation_segment_us": {

@@ -252,11 +252,12 @@ def _with_uk_population_columns_recalculated(
 ) -> Mapping[str, pd.DataFrame]:
     """Return one UK side's tables with its population-wide columns calculated again.
 
-    policyengine-uk 3.0.1 calculates four household columns over the
-    households it is given, so a side calculated in parts stores each part's
-    own. This applies the model's formulas to every household of the side,
-    in file order (ascending ``household_id``), on the stored values the
-    formulas read, so a whole side's tables get back the values they store:
+    policyengine-uk calculates four household columns over the households it
+    is given (with the same formulas in 3.0.1 and 3.12.3), so a side
+    calculated in parts stores each part's own. This applies the model's
+    formulas to every household of the side, in file order (ascending
+    ``household_id``), on the stored values the formulas read, so a whole
+    side's tables get back the values they store:
 
     - ``household_income_decile``: the person-weighted tenth of
       ``equiv_hbai_household_net_income``, equal incomes sharing a rank;

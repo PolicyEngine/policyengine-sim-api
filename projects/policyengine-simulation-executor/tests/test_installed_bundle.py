@@ -144,11 +144,11 @@ def _us(bundle):
 def test_the_installed_bundle_names_the_dataset_each_us_region_type_loads() -> None:
     us = _us(normalize_installed_bundle(_bundle()))
 
-    assert us.dataset_for_region_type("national") == "populace_us_2024"
-    assert us.dataset_for_region_type("state") == "populace_us_2024_acs_local"
+    assert us.dataset_for_region_type("national") == "microcosm_us_2024"
+    assert us.dataset_for_region_type("state") == "microcosm_us_2024_acs_local"
     assert (
         us.dataset_for_region_type("congressional_district")
-        == "populace_us_2024_acs_local"
+        == "microcosm_us_2024_acs_local"
     )
 
 

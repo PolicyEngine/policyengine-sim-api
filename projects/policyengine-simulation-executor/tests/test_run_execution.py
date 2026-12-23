@@ -42,7 +42,7 @@ def test_calculator_uses_the_current_dataset_selection_contract(monkeypatch) -> 
     country_module = object()
     region = RegionResolution(code="us")
     selection = DatasetSelection(
-        name="populace_us_2024", uri=bundle_provenance().dataset.uri, is_default=True
+        name="microcosm_us_2024", uri=bundle_provenance().dataset.uri, is_default=True
     )
     dataset = object()
     received: dict[str, object] = {}
@@ -231,8 +231,8 @@ def _regional_selection():
     from policyengine_simulation_executor.simulation_runtime import DatasetSelection
 
     return DatasetSelection(
-        name="populace_us_2024_acs_local",
-        uri="hf://policyengine/populace-us/populace_us_2024_acs_local.h5@rev",
+        name="microcosm_us_2024_acs_local",
+        uri="hf://policyengine/populace-us/microcosm_us_2024_acs_local.h5@rev",
         is_default=False,
     )
 
