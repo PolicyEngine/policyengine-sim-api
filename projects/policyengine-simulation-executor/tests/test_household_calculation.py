@@ -93,7 +93,18 @@ class StandInPopulation:
 class StandInSystem:
     def __init__(self, value_types: dict[str, type]) -> None:
         self.value_types = value_types
-        self.variables = dict.fromkeys(value_types)
+        self.variables = {
+            name: SimpleNamespace(value_type=value_type)
+            for name, value_type in value_types.items()
+        }
+        self.entities = [
+            SimpleNamespace(key="person", plural="people"),
+            SimpleNamespace(
+                key="household",
+                plural="households",
+                roles=[SimpleNamespace(key="member", plural="members")],
+            ),
+        ]
 
     def get_variable(self, name: str):
         return SimpleNamespace(value_type=self.value_types[name])
@@ -196,6 +207,47 @@ def _calculate_with_stand_in(
             model_loader=lambda _country: model
         ),
     )
+
+
+def _built_with(household: dict) -> tuple[object, list[dict]]:
+    """Calculate with a model that records each situation it is built with."""
+    situations: list[dict] = []
+    stand_in = _stand_in_simulation(
+        {"net_income": np.array([1.5]), "spm_resources": np.array([2.5])}
+    )
+
+    class RecordingSimulation(stand_in):
+        def __init__(self, *, situation, **options) -> None:
+            situations.append(situation)
+            super().__init__(situation=situation, **options)
+
+    return _calculate_with_stand_in(RecordingSimulation, household), situations
+
+
+def test_number_text_reaches_the_model_as_a_number() -> None:
+    household = {**STAND_IN_HOUSEHOLD, "people": {"you": {"age": {"2026": "30"}}}}
+
+    outcome, situations = _built_with(household)
+
+    assert isinstance(outcome, HouseholdExecutionResult)
+    assert [situation["people"] for situation in situations] == [
+        {"you": {"age": {"2026": 30}}}
+    ]
+
+
+def test_other_text_for_a_number_is_an_invalid_household() -> None:
+    household = {
+        **STAND_IN_HOUSEHOLD,
+        "people": {"you": {"age": {"2026": "12 apples"}}},
+    }
+
+    outcome, situations = _built_with(household)
+
+    assert isinstance(outcome, HouseholdExecutionFailure)
+    assert outcome.error.code == "invalid_household"
+    assert "Expected a number, not text." in outcome.error.message
+    assert "apples" not in outcome.error.message
+    assert situations == []
 
 
 def test_a_value_that_cannot_be_calculated_is_null_without_a_warning() -> None:
