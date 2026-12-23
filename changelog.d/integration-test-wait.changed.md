@@ -1,0 +1,1 @@
+The deployment's integration tests now wait up to 65 minutes for a calculation, longer than the simulation worker's one-hour limit, instead of 25 minutes. A UK local-area breakdown takes over 25 minutes on policyengine-uk 3.12.3, so the deployment of .py 6.28.10 failed while the calculation was still running.

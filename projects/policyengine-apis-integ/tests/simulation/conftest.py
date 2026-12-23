@@ -51,7 +51,13 @@ class Settings(BaseSettings):
     base_url: str = "http://localhost:8082"
     access_token: str | None = None
     gateway_auth_required: bool = False
-    timeout_in_millis: int = 1_500_000  # 25 minutes for full simulations
+    # How long a test waits for a calculation to finish, and for each HTTP
+    # request. 65 minutes is longer than the 3,600-second limit of
+    # SimulationWorker (projects/policyengine-simulation-executor/src/modal/
+    # app.py), so a calculation that runs to that limit fails as the worker
+    # reports it, not because the test stopped waiting. A UK local-area
+    # breakdown takes over 25 minutes on policyengine-uk 3.12.3.
+    timeout_in_millis: int = 3_900_000
     poll_interval_seconds: float = 5.0
     us_model_version: str = "1.690.7"
     uk_model_version: str = "2.88.14"
