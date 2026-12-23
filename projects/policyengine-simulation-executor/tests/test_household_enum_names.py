@@ -81,7 +81,17 @@ class StandInPopulation:
 
 class StandInSystem:
     def __init__(self) -> None:
-        self.variables = dict.fromkeys(STAND_IN_VALUE_TYPES)
+        self.variables = {
+            name: self.get_variable(name) for name in STAND_IN_VALUE_TYPES
+        }
+        self.entities = [
+            SimpleNamespace(key="person", plural="people"),
+            SimpleNamespace(
+                key="household",
+                plural="households",
+                roles=[SimpleNamespace(key="member", plural="members")],
+            ),
+        ]
 
     def get_variable(self, name: str) -> SimpleNamespace:
         return SimpleNamespace(value_type=STAND_IN_VALUE_TYPES[name])

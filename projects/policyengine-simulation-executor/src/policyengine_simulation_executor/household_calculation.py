@@ -97,6 +97,7 @@ from policyengine_simulation_executor.household_spm import (
     resolve_household_spm_selection,
 )
 from policyengine_simulation_executor.installed_bundle import load_installed_bundle
+from policyengine_simulation_executor.number_inputs import read_number_inputs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -405,10 +406,13 @@ def _create_simulation(
     """Build the country model's simulation of the household under ``policy``.
 
     The country ``Simulation`` takes the reform as converted parameter values
-    and the resolved SPM selection, as the Public API passes them.
+    and the resolved SPM selection, as the Public API passes them. Raise
+    SituationParsingError for a number input given as other text.
     """
     options: dict[str, object] = {
-        "situation": json.loads(json.dumps(prepared.situation))
+        "situation": read_number_inputs(
+            json.loads(json.dumps(prepared.situation)), model.tax_benefit_system
+        )
     }
     if prepared.spm_selection is not None:
         options["spm"] = dict(prepared.spm_selection)
