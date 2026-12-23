@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 Path = tuple[str, ...]
 
 _AXES_KEY = "axes"
+# The axis fields that hold text: a variable's name and a period.
+_AXIS_TEXT_FIELDS = frozenset({"name", "period"})
 _LONGEST_NUMBER_TEXT = 64
 _INTEGER_TEXT = re.compile(r"[+-]?[0-9]+")
 _NUMBER_TEXT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -52,7 +54,8 @@ def read_number_inputs(
     plural holding named records, an entity's singular holding one record, or
     else a variable. Text is refused under every name not known to take it, one
     the model lacks included, with a ``SituationParsingError`` that says where
-    it is. Axes are left as given: their values go into number arrays.
+    it is. So is text in an axis, other than its
+    variable's name and its period.
     """
     roles = {
         entity.key: frozenset(
@@ -65,7 +68,7 @@ def read_number_inputs(
     result: dict[str, Any] = {}
     for key, value in situation.items():
         if key == _AXES_KEY:
-            result[key] = value
+            result[key] = _read_axes(value, (key,))
         elif key in roles_by_plural and isinstance(value, dict):
             result[key] = {
                 entity_id: _read_record(
@@ -78,6 +81,22 @@ def read_number_inputs(
         else:
             result[key] = _read_variable(key, value, system, (key,))
     return result
+
+
+def _read_axes(value: object, path: Path) -> object:
+    """Read every text in the axes but each axis's variable name and period."""
+    if isinstance(value, list):
+        return [
+            _read_axes(item, (*path, str(index))) for index, item in enumerate(value)
+        ]
+    if isinstance(value, dict):
+        return {
+            field: item
+            if field in _AXIS_TEXT_FIELDS and isinstance(item, str)
+            else _read_numbers(item, (*path, str(field)))
+            for field, item in value.items()
+        }
+    return _read_numbers(value, path)
 
 
 def _read_record(

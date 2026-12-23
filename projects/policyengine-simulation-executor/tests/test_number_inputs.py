@@ -111,3 +111,18 @@ def test_other_text_is_refused_wherever_it_is(household: dict) -> None:
     with pytest.raises(SituationParsingError) as error:
         read_number_inputs(household, SYSTEM)
     assert "abc" not in str(error.value)
+
+
+@pytest.mark.parametrize("field", ["min", "max", "count", "index", "other"])
+def test_axis_text_is_a_number_but_for_its_name_and_period(
+    field: str,
+) -> None:
+    axis = {"name": "income", "period": "2026", "min": 0, "max": 9, "count": 2}
+
+    result = read_number_inputs({"axes": [[axis | {field: "3"}]]}, SYSTEM)
+
+    assert result == {"axes": [[axis | {field: 3}]]}
+    for refused in ("abc", ["abc"], {"2026": "abc"}):
+        with pytest.raises(SituationParsingError) as error:
+            read_number_inputs({"axes": [[axis | {field: refused}]]}, SYSTEM)
+        assert "abc" not in str(error.value)
