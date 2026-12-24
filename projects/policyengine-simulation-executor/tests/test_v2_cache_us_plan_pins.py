@@ -29,16 +29,6 @@ names they have now (``dataset-1``, ``state-dataset-1``, ``baseline-1``,
 and ``repeat-check-1`` for the determinism record), so every digest, store
 path and simulation ID that holds one changed, and its pin with it. The
 years, the order of the entries and the inputs of each key are unchanged.
-
-In task 4.1 · 3 the 20 region groups were divided again from a larger
-national build (``prebuilt_cache.partition``, 2026-12-18), and .py moved to
-6.28.9 (2026-12-22), whose US output plan, hashed into every baseline key,
-holds the federal employer payroll taxes the US tax figure counts. So the
-group list, the output plan's digest, every baseline's identity, the
-partition's digest and the determinism record's name changed. The year files
-and state files did not.
-Then .py moved on to 6.28.10 (policyengine-us 2.177.3, policyengine-uk
-3.12.3, policyengine-core 3.49.22), which changed none of these values.
 """
 
 from __future__ import annotations
@@ -73,30 +63,30 @@ FIXED_SPM_SELECTION = {
 }
 SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39"
 # The output plan a report run's worker stores a current-law US run under.
-OUTPUT_PLAN_SHA256 = "8c52646eebaef9941a1fb1860a74b18387a2c4cb4a1b354202879536bd74d675"
+OUTPUT_PLAN_SHA256 = "baeec697c2c3b88895014ccd3cdb62fd44b3c3c8a16e77658820f6fcf03a0c04"
 
 # The household-balanced partition of segmented national runs, in run order.
 US_REGION_GROUPS = [
-    ["state/il", "state/ms"],
-    ["state/oh", "state/wv"],
-    ["state/ks", "state/pa"],
-    ["state/tx"],
-    ["state/ut", "state/wa", "state/wy"],
-    ["state/ia", "state/ny"],
-    ["state/me", "state/nm", "state/tn"],
-    ["state/ga", "state/id", "state/vt"],
-    ["state/md", "state/ri", "state/va"],
-    ["state/de", "state/in", "state/sc"],
-    ["state/mo", "state/mt", "state/wi"],
-    ["state/al", "state/hi", "state/mn"],
-    ["state/fl", "state/nd"],
-    ["state/ky", "state/nc", "state/sd"],
-    ["state/ar", "state/dc", "state/ma"],
-    ["state/ak", "state/mi", "state/nv"],
-    ["state/la", "state/nh", "state/or"],
-    ["state/az", "state/co", "state/ct"],
-    ["state/ne", "state/nj", "state/ok"],
+    ["state/hi", "state/ia", "state/wi"],
+    ["state/ak", "state/ga", "state/la"],
+    ["state/al", "state/co", "state/ri"],
+    ["state/mn", "state/mo", "state/nh"],
+    ["state/az", "state/de", "state/me"],
+    ["state/ny", "state/wv"],
+    ["state/in", "state/ky", "state/md"],
+    ["state/mt", "state/sc", "state/wa"],
+    ["state/id", "state/or", "state/tn"],
+    ["state/ar", "state/nc", "state/nd"],
+    ["state/dc", "state/ks", "state/mi"],
+    ["state/ct", "state/oh", "state/vt"],
+    ["state/nv", "state/va", "state/wy"],
+    ["state/pa", "state/ut"],
+    ["state/sd", "state/tx"],
     ["state/ca"],
+    ["state/il", "state/ms"],
+    ["state/fl", "state/nm"],
+    ["state/ne", "state/nj"],
+    ["state/ma", "state/ok"],
 ]
 
 
@@ -236,27 +226,27 @@ class TestUsPlan:
         assert rows[0] == [
             2026,
             0,
-            ["state/il", "state/ms"],
-            "accaab95a17fae3bcc94c5480c7eb0abed34afef93f0d6adea607f878bae21d7",
-            "baselines/us/accaab95a17fae3bcc94c5480c7eb0abed34afef93f0d6adea607f878bae21d7/"
-            f"baseline-1-accaab95a17fae3b{SPM_SUFFIX}.h5",
-            f"baseline-1-accaab95a17fae3b{SPM_SUFFIX}.h5",
-            "baseline-1-accaab95a17fae3b",
+            ["state/hi", "state/ia", "state/wi"],
+            "d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1",
+            "baselines/us/d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1/"
+            f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
+            f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
+            "baseline-1-d399b477e5c947ce",
             OUTPUT_PLAN_SHA256,
         ]
         assert rows[-1] == [
             2025,
             19,
-            ["state/ca"],
-            "6bb7a59d6f6a89befea624081064571491d69898e04ed9c7d9186cb157302905",
-            "baselines/us/6bb7a59d6f6a89befea624081064571491d69898e04ed9c7d9186cb157302905/"
-            f"baseline-1-6bb7a59d6f6a89be{SPM_SUFFIX}.h5",
-            f"baseline-1-6bb7a59d6f6a89be{SPM_SUFFIX}.h5",
-            "baseline-1-6bb7a59d6f6a89be",
+            ["state/ma", "state/ok"],
+            "eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457",
+            "baselines/us/eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457/"
+            f"baseline-1-eb4ee2dd5e13732d{SPM_SUFFIX}.h5",
+            f"baseline-1-eb4ee2dd5e13732d{SPM_SUFFIX}.h5",
+            "baseline-1-eb4ee2dd5e13732d",
             OUTPUT_PLAN_SHA256,
         ]
         assert _digest_of(rows) == (
-            "10d0905fe627d8ffdcd2db7c997927406b5de4f26a9588446d5e5211f08889eb"
+            "80f0f1c5a4e778e7d869a3ca705aaf9ae87cc3d1a844c2ddbf9a92be24f4e3f9"
         )
 
     def test_plans_each_years_state_baselines_after_its_groups(self, us_plan):
@@ -306,16 +296,16 @@ class TestUsPlan:
             2026,
             "AK",
             ["state/ak"],
-            "9446876832921156d31df6a15466ce9eca619b74eed8f5f52208534f2ac9f9f3",
-            "baselines/us/9446876832921156d31df6a15466ce9eca619b74eed8f5f52208534f2ac9f9f3/"
-            f"baseline-1-9446876832921156{SPM_SUFFIX}.h5",
-            f"baseline-1-9446876832921156{SPM_SUFFIX}.h5",
-            "baseline-1-9446876832921156",
+            "7ce4906341cb2be3067efe740c443cc63033bfa1bc0567f4adb0fc2986aa4f7b",
+            "baselines/us/7ce4906341cb2be3067efe740c443cc63033bfa1bc0567f4adb0fc2986aa4f7b/"
+            f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5",
+            f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5",
+            "baseline-1-7ce4906341cb2be3",
             OUTPUT_PLAN_SHA256,
         ]
         assert rows[-1][:2] == [2025, "WY"]
         assert _digest_of(rows) == (
-            "2268dca219df39249e8c3be4a41d2c3fbc61332cec2756f04047a36d37d8f0e0"
+            "2f657a2d99b3f632de6b8960c3ecda63608f939af96c1cc3ad539dd166ab04d6"
         )
 
     def test_plans_a_state_level_year_file_per_year_and_state(self, us_plan):
@@ -356,7 +346,7 @@ class TestUsPlan:
             default_dataset="populace_us_2024",
         )
         assert us_plan.partition_sha256 == (
-            "c0a5ae07eddfd39a4d2a850616d4972db78021e9a31b10d9b5c361e7a7728941"
+            "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
         )
         assert us_plan.determinism_verified is False
         assert us_plan.schema_version == 1
@@ -369,7 +359,7 @@ class TestUsPlan:
         # 63f3756f…68a2aa before the plan held state baselines.
         assert precompute.determinism_record_path(us_plan.baselines) == (
             "determinism/us/"
-            "3c4ac9f94c8ce12c3d517151baed9727b4f28c8430d17c0a1483aa9dade391ef.json"
+            "0dfa125bd3a84cdf860f64c7b5e9c15208954c8cb917ed3b2553460c1f78196b.json"
         )
 
     def test_selects_every_entry_of_a_cold_plan_in_plan_order(self, us_plan):
@@ -521,18 +511,19 @@ class TestKeys:
             "schema": "baseline-1",
             "country": "us",
             "dataset_digest": us_plan.datasets[0].digest,
-            "region_codes": ["state/il", "state/ms"],
+            "region_codes": ["state/hi", "state/ia", "state/wi"],
             "scope_key": (
-                "region_group:row_filter:state_fips=17|row_filter:state_fips=28"
+                "region_group:row_filter:state_fips=15"
+                "|row_filter:state_fips=19|row_filter:state_fips=55"
             ),
             "output_plan_sha256": OUTPUT_PLAN_SHA256,
             "spm": FIXED_SPM_SELECTION,
             "policy": "current-law",
         }
         assert identity.digest == us_plan.baselines[0].digest
-        assert identity.simulation_id == "baseline-1-accaab95a17fae3b"
+        assert identity.simulation_id == "baseline-1-d399b477e5c947ce"
         # .py names a US baseline's file by its ID and its SPM selection.
-        assert identity.storage_id == f"baseline-1-accaab95a17fae3b{SPM_SUFFIX}"
+        assert identity.storage_id == f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}"
         assert f"-spm-{keys.canonical_digest(FIXED_SPM_SELECTION)}" == SPM_SUFFIX
         assert identity.store_path == (
             f"baselines/us/{identity.digest}/{identity.storage_id}.h5"

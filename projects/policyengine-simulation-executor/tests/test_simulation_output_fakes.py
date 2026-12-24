@@ -36,18 +36,10 @@ from policyengine_simulation_executor.simulation_output_builder import (
 def fake_people(lifetime_isa_bonus=(0.0, 0.0)):
     """Return people weighted 1 and 2, with a bonus on their Lifetime ISAs.
 
-    The UK's spending counts the Lifetime ISA bonus, which is on people. The
-    US tax figure counts the people's federal employer payroll taxes, which
-    are 0 here, so they leave every figure as it was.
+    The UK's spending counts the Lifetime ISA bonus, which is on people.
     """
     return weighted_entity_frame(
-        {
-            "lifetime_isa_bonus": list(lifetime_isa_bonus),
-            "employer_social_security_tax": [0.0, 0.0],
-            "employer_medicare_tax": [0.0, 0.0],
-            "employer_federal_unemployment_tax": [0.0, 0.0],
-        },
-        entity="person",
+        {"lifetime_isa_bonus": list(lifetime_isa_bonus)}, entity="person"
     )
 
 

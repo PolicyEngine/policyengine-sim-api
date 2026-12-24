@@ -4,9 +4,6 @@ A re-run (``economy_rerun_records``) first reads the stored record's kind,
 country, year, region code, dataset name and each simulation's policy and
 dynamic, so the request's catalog version's rows with the same code and name
 can be found, and, for a budget window, its newest calculation's years. A
-record stored on its region's default dataset names no dataset in its
-re-run (``rerun_dataset_name``), so the region's default on the request's
-version is read: .py 6.28.9 renamed the US datasets. A
 keyed budget window with no calculation yet, as a create without a run
 leaves it (D4 · 0), has its years' simulations found by their keys
 instead, so its first re-run is its first calculation.
@@ -95,8 +92,6 @@ class ReportDefinition:
     when its stored key is still its own and every year's simulations
     exist; otherwise ``window_years`` is empty. ``household_id`` is the
     report's stored household, or None when it names none.
-    ``dataset_is_region_default`` says whether the stored dataset is its
-    stored region's default dataset.
     """
 
     id: UUID
@@ -114,19 +109,6 @@ class ReportDefinition:
     # Whether the report was created by key (C1 · 27): its simulations' runs
     # are then shared, whatever report first calculated them.
     keyed: bool = False
-    dataset_is_region_default: bool = False
-
-    @property
-    def rerun_dataset_name(self) -> str | None:
-        """Return the dataset name a re-run of this report requests.
-
-        None when the stored dataset was its stored region's default, so the
-        re-run reads that region's default dataset on the requested version:
-        .py 6.28.9 renamed the US datasets, and a later version may have no
-        dataset of the stored name. Otherwise the stored name, which a
-        version without it refuses.
-        """
-        return None if self.dataset_is_region_default else self.dataset_name
 
 
 @dataclass(frozen=True)
@@ -135,8 +117,6 @@ class SimulationDefinition:
 
     ``country`` comes from the simulation's catalog version's model; it is
     None for a model the service does not name ``policyengine-<country>``.
-    ``dataset_is_region_default`` says whether the stored dataset is its
-    stored region's default dataset.
     """
 
     id: UUID
@@ -146,19 +126,6 @@ class SimulationDefinition:
     region_code: str | None
     dataset_name: str | None
     choice: SimulationChoice
-    dataset_is_region_default: bool = False
-
-    @property
-    def rerun_dataset_name(self) -> str | None:
-        """Return the dataset name a re-run of this simulation requests.
-
-        None when the stored dataset was its stored region's default, so the
-        re-run reads that region's default dataset on the requested version:
-        .py 6.28.9 renamed the US datasets, and a later version may have no
-        dataset of the stored name. Otherwise the stored name, which a
-        version without it refuses.
-        """
-        return None if self.dataset_is_region_default else self.dataset_name
 
 
 def read_report_definition(
@@ -183,9 +150,6 @@ def read_report_definition(
                 Report.definition_key,
                 region.code.label("region_code"),
                 dataset.name.label("dataset_name"),
-                (dataset.id == region.default_dataset_id).label(
-                    "dataset_is_region_default"
-                ),
                 baseline.id.label("baseline_id"),
                 baseline.policy_id.label("baseline_policy_id"),
                 baseline.dynamic_id.label("baseline_dynamic_id"),
@@ -219,8 +183,6 @@ def read_report_definition(
         budget_window_size=row["budget_window_size"],
         household_id=row["household_id"],
         keyed=row["key_version"] is not None,
-        # Null, so False, when the report names no region or no dataset.
-        dataset_is_region_default=row["dataset_is_region_default"] is True,
     )
     if kind != "budget_window":
         return definition
@@ -408,9 +370,6 @@ def read_simulation_definition(
                 TaxBenefitModel.name.label("model_name"),
                 Region.code.label("region_code"),
                 Dataset.name.label("dataset_name"),
-                (Dataset.id == Region.default_dataset_id).label(
-                    "dataset_is_region_default"
-                ),
             )
             .select_from(Simulation)
             .join(
@@ -451,6 +410,4 @@ def read_simulation_definition(
         choice=SimulationChoice(
             policy_id=row["policy_id"], dynamic_id=row["dynamic_id"]
         ),
-        # Null, so False, when the simulation names no region or no dataset.
-        dataset_is_region_default=row["dataset_is_region_default"] is True,
     )

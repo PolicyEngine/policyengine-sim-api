@@ -48,11 +48,7 @@ UK_SEGMENT_WORKER_RESOURCES: dict[str, Any] = {
 }
 US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
     "cpu": 8.0,
-    # 72 GiB, as ``SimulationWorker`` in src/modal/app.py: a state or
-    # congressional district run for a year without prebuilt files prepares
-    # that year for the whole US local-area dataset. Memory is a request, not
-    # a limit.
-    "memory": 73728,
+    "memory": 32768,
     "timeout": US_SIMULATION_TIMEOUT_SECONDS,
     "retries": 0,
     # Both simulations of every coordinator call that may run at once. The
@@ -62,7 +58,6 @@ US_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
 }
 UK_SIMULATION_WORKER_RESOURCES: dict[str, Any] = {
     **US_SIMULATION_WORKER_RESOURCES,
-    "memory": 32768,
     "timeout": UK_SIMULATION_TIMEOUT_SECONDS,
 }
 # A household call holds one country model and a simulation of the household,

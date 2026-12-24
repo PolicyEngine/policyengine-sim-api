@@ -8,9 +8,7 @@ Two kinds of pin, for the fixed inputs in ``fixtures.us_prebuilt_inputs``:
   which entries ``select_work`` picks. These must not change. Each state's
   current-law baseline on its own year file was added on 2026-12-09, after
   each year's 20 group baselines; the group entries are pinned on their own,
-  as before. On 2026-12-18 (task 4.1 · 3) the 20 groups were divided again
-  from a larger national build (``prebuilt_cache.partition``), which changed
-  the group list and the group baselines' names below, and nothing else.
+  as before.
 * **How it is named** — every digest, store path, simulation ID and image
   folder. The approved 1.6 · 1 design (section 2) replaced the ``ds1``,
   ``sds1`` and ``bl1`` keys with ``yf1`` and ``bl3`` and moved image files to
@@ -46,26 +44,26 @@ PLANNED_YEARS = [2026, 2027, 2025]
 
 # The household-balanced partition of segmented national runs, in run order.
 US_REGION_GROUPS = [
-    ["state/il", "state/ms"],
-    ["state/oh", "state/wv"],
-    ["state/ks", "state/pa"],
-    ["state/tx"],
-    ["state/ut", "state/wa", "state/wy"],
-    ["state/ia", "state/ny"],
-    ["state/me", "state/nm", "state/tn"],
-    ["state/ga", "state/id", "state/vt"],
-    ["state/md", "state/ri", "state/va"],
-    ["state/de", "state/in", "state/sc"],
-    ["state/mo", "state/mt", "state/wi"],
-    ["state/al", "state/hi", "state/mn"],
-    ["state/fl", "state/nd"],
-    ["state/ky", "state/nc", "state/sd"],
-    ["state/ar", "state/dc", "state/ma"],
-    ["state/ak", "state/mi", "state/nv"],
-    ["state/la", "state/nh", "state/or"],
-    ["state/az", "state/co", "state/ct"],
-    ["state/ne", "state/nj", "state/ok"],
+    ["state/hi", "state/ia", "state/wi"],
+    ["state/ak", "state/ga", "state/la"],
+    ["state/al", "state/co", "state/ri"],
+    ["state/mn", "state/mo", "state/nh"],
+    ["state/az", "state/de", "state/me"],
+    ["state/ny", "state/wv"],
+    ["state/in", "state/ky", "state/md"],
+    ["state/mt", "state/sc", "state/wa"],
+    ["state/id", "state/or", "state/tn"],
+    ["state/ar", "state/nc", "state/nd"],
+    ["state/dc", "state/ks", "state/mi"],
+    ["state/ct", "state/oh", "state/vt"],
+    ["state/nv", "state/va", "state/wy"],
+    ["state/pa", "state/ut"],
+    ["state/sd", "state/tx"],
     ["state/ca"],
+    ["state/il", "state/ms"],
+    ["state/fl", "state/nm"],
+    ["state/ne", "state/nj"],
+    ["state/ma", "state/ok"],
 ]
 STATE_CODES = sorted(state_code for state_code, _fips in US_STATE_FIPS)
 
@@ -108,17 +106,17 @@ RECORDED_STATES_DIGEST = (
 )
 RECORDED_FIRST_BASELINE = [
     2026,
-    ["state/il", "state/ms"],
-    "region_group/state/il+state/ms",
-    "4f031d875697676ed97d0bd5b6fb049a94442714e31b2c70a11d0c8db8e809c7",
-    "baselines/us/4f031d875697676ed97d0bd5b6fb049a94442714e31b2c70a11d0c8db8e809c7/bl3-4f031d875697676e.h5",
-    "bl3-4f031d875697676e",
-    "bl3-4f031d875697676e",
+    ["state/hi", "state/ia", "state/wi"],
+    "region_group/state/hi+state/ia+state/wi",
+    "a58482ed86d0ff70024ed01b7a3d35ab0c4feef23d4dd01d1d5d2ff1b67aa9f5",
+    "baselines/us/a58482ed86d0ff70024ed01b7a3d35ab0c4feef23d4dd01d1d5d2ff1b67aa9f5/bl3-a58482ed86d0ff70.h5",
+    "bl3-a58482ed86d0ff70",
+    "bl3-a58482ed86d0ff70",
     "year-files/us/56982f3075d99409fc40edca6e1b9265feef6442a2c881fe2962d865db806f55/populace_cps_year_2026.h5",
     "prebuilt/us/populace_cps/all",
 ]
 RECORDED_BASELINES_DIGEST = (
-    "bc9b3c4b4977c94278279f5f427567d1c3e63ee6556dd45623451fa7c5ef5226"
+    "39d0efc104687538bc8373996a33cbb8ff7da7beb44efc54326c93119687ccd4"
 )
 RECORDED_SPM_NATIONAL_ROWS = [
     [
@@ -158,17 +156,17 @@ RECORDED_SPM_STATES_DIGEST = (
 )
 RECORDED_SPM_FIRST_BASELINE = [
     2026,
-    ["state/il", "state/ms"],
-    "region_group/state/il+state/ms",
-    "af4649e07f3318ae12ae8beec77cb2190b7c2c0e417eecb2bfab09a7047233cc",
-    "baselines/us/af4649e07f3318ae12ae8beec77cb2190b7c2c0e417eecb2bfab09a7047233cc/bl3-af4649e07f3318ae-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39.h5",
-    "bl3-af4649e07f3318ae",
-    "bl3-af4649e07f3318ae-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39",
+    ["state/hi", "state/ia", "state/wi"],
+    "region_group/state/hi+state/ia+state/wi",
+    "dca23ffa8f9b5872e827326f17d1844f01a7c423a651b4fb12fce0b293874648",
+    "baselines/us/dca23ffa8f9b5872e827326f17d1844f01a7c423a651b4fb12fce0b293874648/bl3-dca23ffa8f9b5872-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39.h5",
+    "bl3-dca23ffa8f9b5872",
+    "bl3-dca23ffa8f9b5872-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39",
     "year-files/us/8370022a270fea66460788e1f282dbabc281a82fb1864ae9eed57ecb8be96186/populace_cps_year_2026.h5",
     "prebuilt/us/populace_cps/all",
 ]
 RECORDED_SPM_BASELINES_DIGEST = (
-    "2ef72355d2fcd515135bbd078a66574d55a4cd2a38555584fd12ecaa7c2f64c6"
+    "92ed00e683059d0d81c8b6678f83046fbd5bfd8f48414fe4c39f01d67bb97d53"
 )
 
 # Recorded on 2026-12-09 for the fixed inputs, when state baselines were
