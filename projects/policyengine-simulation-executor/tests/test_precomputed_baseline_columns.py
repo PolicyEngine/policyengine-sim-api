@@ -16,7 +16,6 @@ from policyengine.core import Simulation
 from policyengine_simulation_executor.prebuilt_cache.levels_us import (
     _prepare_us_baseline_outputs,
 )
-from policyengine_simulation_executor.simulation_output_budget import US_TAX_TERMS
 
 
 class _StoppedBeforeCalculatingError(Exception):
@@ -69,13 +68,3 @@ def test_a_precomputed_baseline_asks_for_the_columns_a_report_baseline_asks_for(
     report_columns = _columns_a_report_baseline_asks_for(us_model, monkeypatch)
 
     assert us_model.resolve_entity_variables(precomputed) == report_columns
-
-
-def test_a_precomputed_baseline_holds_every_term_of_the_us_tax_figure(us_model):
-    precomputed = _bare_simulation(us_model, "precomputed-baseline")
-    _prepare_us_baseline_outputs(precomputed)
-
-    columns = us_model.resolve_entity_variables(precomputed)
-
-    for entity, variable in US_TAX_TERMS:
-        assert variable in columns[entity]

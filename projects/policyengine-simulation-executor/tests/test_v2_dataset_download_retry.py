@@ -146,8 +146,8 @@ def test_worker_retries_a_dataset_download_that_timed_out(
     waits: list[float] = []
     monkeypatch.setattr(worker_retry, "DEFAULT_RETRY_TIMING", _recording_timing(waits))
     selection = DatasetSelection(
-        name="microcosm_us_2024_acs_local",
-        uri="hf://policyengine/populace-us/microcosm_us_2024_acs_local.h5@rev",
+        name="populace_us_2024_acs_local",
+        uri="hf://policyengine/populace-us/populace_us_2024_acs_local.h5@rev",
         is_default=False,
     )
     loads: list[tuple[object, object]] = []

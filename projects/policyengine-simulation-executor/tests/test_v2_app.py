@@ -396,12 +396,12 @@ def test_v2_app_declares_validation_workers_and_non_http_coordinator(
     )
     assert functions["run_single_simulation_segment_uk"]["timeout"] == 3600
     assert functions["run_single_simulation_segment_uk"]["max_containers"] == 1000
-    assert functions["run_single_simulation_us"]["timeout"] == 5880
+    assert functions["run_single_simulation_us"]["timeout"] == 4800
     assert functions["run_single_simulation_uk"]["timeout"] == 4800
     assert functions["run_single_simulation_us"]["max_containers"] == 236
     assert functions["run_single_simulation_uk"]["max_containers"] == 236
     assert functions["coordinate_report"]["image"] is module.coordinator_image
-    assert functions["coordinate_report"]["timeout"] == 6000
+    assert functions["coordinate_report"]["timeout"] == 4920
     assert functions["coordinate_report"]["max_containers"] == 118
     assert "asgi_app" not in vars(module)
 

@@ -169,7 +169,6 @@ def test_a_stored_economy_reports_definition_is_read(public_api_database_url) ->
         reform=SideDefinition(
             simulation_id=stored.reform.simulation_id, choice=reform_choice
         ),
-        dataset_is_region_default=True,
     )
 
 
@@ -244,7 +243,6 @@ def test_a_stored_economy_simulations_definition_is_read(
         region_code="uk",
         dataset_name="populace_uk_2024",
         choice=choice,
-        dataset_is_region_default=True,
     )
 
 
@@ -650,86 +648,6 @@ def test_a_rerun_is_refused_when_the_current_catalog_lacks_its_region_or_dataset
                 baseline=SideDefinition(stored.baseline.simulation_id, CURRENT_LAW),
                 reform=SideDefinition(stored.reform.simulation_id, CURRENT_LAW),
             )
-
-
-# The name .py 6.28.9 gives the US default dataset that 6.25.2 named
-# ``populace_us_2024``.
-RENAMED_DATASET = "microcosm_us_2024"
-
-
-def test_a_report_stored_on_its_regions_default_dataset_reruns_on_the_later_default(
-    public_api_database_url,
-) -> None:
-    # A re-run names no dataset for a report stored on its region's default,
-    # so the later version's default for that region is read, renamed or not.
-    with rolled_back_transaction(public_api_database_url) as connection:
-        economy = insert_economy_catalog(connection)
-        later = insert_later_catalog(connection, economy, dataset_name=RENAMED_DATASET)
-        stored = _stored_report(connection, economy)
-        act_as_the_service(connection)
-
-        definition = in_session(connection, read_report_definition, stored.report_id)
-        inputs = economy_store_on(connection).read_report_rerun_inputs(
-            replace(LATER_REQUEST, dataset_name=definition.rerun_dataset_name),
-            baseline=SideDefinition(stored.baseline.simulation_id, CURRENT_LAW),
-            reform=SideDefinition(stored.reform.simulation_id, CURRENT_LAW),
-        )
-
-    assert (definition.dataset_name, definition.rerun_dataset_name) == (
-        "populace_us_2024",
-        None,
-    )
-    assert inputs.catalog.dataset.id == later.dataset_id
-    assert inputs.catalog.dataset.name == RENAMED_DATASET
-
-
-def test_a_simulation_stored_on_its_regions_default_dataset_reruns_on_the_later_default(
-    public_api_database_url,
-) -> None:
-    with rolled_back_transaction(public_api_database_url) as connection:
-        economy = insert_economy_catalog(connection)
-        later = insert_later_catalog(connection, economy, dataset_name=RENAMED_DATASET)
-        stored = insert_simulation_run(connection, economy.population())
-        act_as_the_service(connection)
-
-        definition = in_session(
-            connection, read_simulation_definition, stored.simulation_id
-        )
-        inputs = economy_store_on(connection).read_simulation_inputs(
-            replace(LATER_REQUEST, dataset_name=definition.rerun_dataset_name),
-            definition.choice,
-        )
-
-    assert (definition.dataset_name, definition.rerun_dataset_name) == (
-        "populace_us_2024",
-        None,
-    )
-    assert inputs.catalog.dataset.id == later.dataset_id
-
-
-def test_a_report_stored_on_another_dataset_is_refused_when_the_later_version_lacks_it(
-    public_api_database_url,
-) -> None:
-    # Only a region's default is read again by its region: a report stored on
-    # any other dataset names it, and is refused when the later version
-    # has no dataset of that name.
-    with rolled_back_transaction(public_api_database_url) as connection:
-        economy = insert_economy_catalog(connection)
-        insert_later_catalog(connection, economy, dataset_name=RENAMED_DATASET)
-        other_dataset_id = insert_dataset(connection, economy.catalog, "acs_2024")
-        on_other_dataset = replace(economy, dataset_id=other_dataset_id)
-        stored = _stored_report(connection, on_other_dataset)
-        act_as_the_service(connection)
-
-        definition = in_session(connection, read_report_definition, stored.report_id)
-        with pytest.raises(UnknownDatasetError):
-            economy_store_on(connection).read_report_rerun_inputs(
-                replace(LATER_REQUEST, dataset_name=definition.rerun_dataset_name),
-                baseline=SideDefinition(stored.baseline.simulation_id, CURRENT_LAW),
-                reform=SideDefinition(stored.reform.simulation_id, CURRENT_LAW),
-            )
-
-    assert definition.rerun_dataset_name == "acs_2024"
 
 
 def test_a_simulation_reruns_inputs_are_read_on_the_current_catalog_version(

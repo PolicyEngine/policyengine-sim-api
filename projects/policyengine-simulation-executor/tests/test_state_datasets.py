@@ -22,13 +22,13 @@ from policyengine_simulation_executor.prebuilt_cache.keys import (
     collect_state_dataset_identity,
 )
 
-REGIONAL_DATASET = "microcosm_us_2024_acs_local"
+REGIONAL_DATASET = "populace_us_2024_acs_local"
 
 
 def _resolved() -> ResolvedBundle:
     national = BundleDataset(
-        identity="microcosm_us_2024",
-        uri="hf://policyengine/populace-us/microcosm_us_2024.h5@national-revision",
+        identity="populace_us_2024",
+        uri="hf://policyengine/populace-us/populace_us_2024.h5@national-revision",
         artifact_revision="national-revision",
         sha256="a" * 64,
         repo_type="dataset",
@@ -144,6 +144,6 @@ def test_refuses_a_dataset_missing_from_the_bundle():
 def test_the_national_dataset_identity_is_unchanged():
     identity = collect_dataset_identity(_resolved(), country="us", year=2026)
 
-    assert identity.dataset == "microcosm_us_2024"
+    assert identity.dataset == "populace_us_2024"
     assert identity.source_sha256 == "a" * 64
     assert identity.payload["schema"] == "dataset-1"

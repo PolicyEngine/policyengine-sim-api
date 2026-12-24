@@ -14,9 +14,7 @@ the request's versions are that worker's. The service:
    ``cliffs_not_available``);
 2. finds that worker's economy functions for the country, and reads,
    in one transaction, the country's catalog version for that worker's .py
-   version, its region and dataset with the record's code and name (for a
-   record stored on its region's default dataset, that region's default on
-   this version, since .py 6.28.9 renamed the US datasets), and each
+   version, its region and dataset with the record's code and name, and each
    simulation's policy and dynamic values on that catalog version;
 3. for a simulation or a keyed economy report, joins, in one transaction,
    the record's run on the request's versions that hasn't failed and wasn't
@@ -301,7 +299,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
             country=stored.country,
             policyengine_version=worker.policyengine_version,
             region_code=stored.region_code,
-            dataset_name=stored.rerun_dataset_name,
+            dataset_name=stored.dataset_name,
             year=stored.year,
         )
         # A report with no keys gets extra runs, marked forced, which
@@ -442,7 +440,7 @@ class EconomyRerunService(ReportSubmissionService[EconomyRerunRuns]):
             country=stored.country,
             policyengine_version=worker.policyengine_version,
             region_code=stored.region_code,
-            dataset_name=stored.rerun_dataset_name,
+            dataset_name=stored.dataset_name,
             year=stored.year,
         )
         inputs = await self._read_inputs(

@@ -593,13 +593,7 @@ class _CountryModelsLoadedBeforeSnapshot:
 @app.cls(
     image=simulation_image,
     cpu=8.0,
-    # 72 GiB. A US state or congressional district run for a year without
-    # prebuilt files prepares that year for the whole US local-area dataset,
-    # then keeps its state's households. That took about 51 GB with the
-    # dataset of 1,586,908 households, and is estimated at 61 to 69 GB with
-    # the one of 1,875,610. The memory is a request, not a limit: a container
-    # gets more only while its host machine has memory to spare.
-    memory=73728,
+    memory=32768,
     timeout=3600,
     retries=0,
     max_containers=100,
