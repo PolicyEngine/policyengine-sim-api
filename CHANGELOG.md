@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.47.3] - 2026-12-24
+
+### Changed
+
+- Returned the simulation service to policyengine.py 6.25.2 (policyengine-us 2.2.3, policyengine-uk 3.0.1, policyengine-core 3.43.0), the version API v1 runs on. This undoes the update to 6.28.10, whose deployment failed in staging and never reached production. The workers' memory, the time limits and the US state groups go back to their earlier values, and the US tax row is `household_tax` again, without the three federal employer payroll taxes.
+
+
 ## [0.47.2] - 2026-12-23
 
 ### Changed
