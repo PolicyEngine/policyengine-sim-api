@@ -1,10 +1,11 @@
-"""The level handlers import without the v2 database packages.
+"""The level handlers import without the packages only the v2 images hold.
 
 The run_simulation app's images (the executor, the precompute and the image
 smoke) don't install ``policyengine_simulation_persistence``, which holds the
-worker stores, but they load the handlers. Each check runs in a fresh
-interpreter with that package blocked, so a module cached by an earlier test
-cannot hide an import that needs it.
+worker stores, or ``policyengine_simulation_output_files``, which holds the
+output files' layout and decoder, but they load the handlers. Each check runs
+in a fresh interpreter with those packages blocked, so a module cached by an
+earlier test cannot hide an import that needs them.
 """
 
 from __future__ import annotations
@@ -16,7 +17,10 @@ from pathlib import Path
 import pytest
 
 SOURCE_FOLDER = Path(__file__).resolve().parents[1] / "src"
-BLOCKED_PACKAGES = ("policyengine_simulation_persistence",)
+BLOCKED_PACKAGES = (
+    "policyengine_simulation_output_files",
+    "policyengine_simulation_persistence",
+)
 _BLOCKING_PRELUDE = """
 import importlib
 import importlib.abc

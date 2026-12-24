@@ -200,12 +200,14 @@ def test_v2_app_name_and_images_are_separate_and_bundle_derived(monkeypatch) -> 
         local_source = next(
             call for call in image.calls if call[0] == "add_local_python_source"
         )
-        # The service library holds the worker stores and their table models.
+        # The service library holds the worker stores and their table models,
+        # and the output file library the files' layout and decoder.
         assert local_source[1] == (
             "src.modal",
             "policyengine_simulation_executor",
             "policyengine_simulation_observability",
             "policyengine_simulation_contract",
+            "policyengine_simulation_output_files",
             "policyengine_simulation_persistence",
         )
         if image is module.household_image:
