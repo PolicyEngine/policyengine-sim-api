@@ -28,6 +28,8 @@ Shared libraries (`libs/`):
 - **policyengine-fastapi** — shared FastAPI utilities and observability contracts.
 - **policyengine-simulation-contract** — the gateway↔executor request/response contract.
 - **policyengine-simulation-observability** — observability helpers for the services.
+- **policyengine-simulation-output-files** — the layout and decoder of the output
+  files API v2's workers write. Also published to PyPI, for API v1.
 
 `projects/policyengine-api-full` and `projects/policyengine-api-tagger` are
 reserved placeholder stubs (no implementation yet).
@@ -148,6 +150,7 @@ libs/
   policyengine-fastapi/
   policyengine-simulation-contract/
   policyengine-simulation-observability/
+  policyengine-simulation-output-files/
 deployment/
   docker-compose.yml                  # local simulation-executor
 scripts/                              # client generation + local integration helpers

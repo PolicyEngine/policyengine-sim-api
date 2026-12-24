@@ -52,3 +52,43 @@ jobs:
       uses: pypa/gh-action-pypi-publish@release/v1
       with:
         packages-dir: projects/policyengine-simulation-entry/artifacts/clients/python/dist/
+
+  publish-output-files:
+    name: Publish the output file library
+    # A job of its own, because pypa/gh-action-pypi-publish doesn't support
+    # two uploads in one job. It runs after the client's upload, so a failure
+    # here leaves the client published, and is skipped when that job is.
+    needs: publish
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v6
+      with:
+        ref: ${{ github.event.workflow_run.head_sha }}
+
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v8.1.0
+      with:
+        version: "0.13.6"
+
+    - name: Build the output file library
+      env:
+        RUN_NUMBER: ${{ github.run_number }}
+      run: .github/scripts/build-simulation-output-files.sh libs/policyengine-simulation-output-files
+
+    # Trusted publishing, as for the client: PyPI accepts uploads of this
+    # package only from this workflow in the pypi environment.
+    - name: Publish the output file library to PyPI
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        packages-dir: libs/policyengine-simulation-output-files/dist/

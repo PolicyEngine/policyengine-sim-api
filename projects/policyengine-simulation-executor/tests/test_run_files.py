@@ -24,10 +24,10 @@ from policyengine_simulation_contract.spm import (
 from policyengine_simulation_executor.run_files import (
     RunFileStore,
     deserialize_calculation_provenance,
-    deserialize_simulation_frames,
     deserialize_uk_local_authority_metadata,
     serialize_simulation_frames,
 )
+from policyengine_simulation_output_files import deserialize_simulation_frames
 from pydantic import ValidationError
 
 

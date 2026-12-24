@@ -21,6 +21,9 @@ dependencies = [
     # The models of the Public API's tables the v2 Modal calls write, and
     # the worker stores that write them.
     "policyengine-simulation-persistence",
+    # The layout and decoder of the simulation output files the v2 Modal
+    # calls write and read.
+    "policyengine-simulation-output-files",
     # PolicyEngine.py's models extra is the only selector for core, country
     # models, and the SPM calculator. Do not duplicate those versions here.
     "policyengine[models]==6.28.10",
@@ -96,6 +99,7 @@ dev = [
 policyengine-fastapi = { path = "../../libs/policyengine-fastapi", editable = true }
 policyengine-simulation-observability = { path = "../../libs/policyengine-simulation-observability", editable = true }
 policyengine-simulation-contract = { path = "../../libs/policyengine-simulation-contract", editable = true }
+policyengine-simulation-output-files = { path = "../../libs/policyengine-simulation-output-files", editable = true }
 policyengine-simulation-persistence = { path = "../../libs/policyengine-simulation-persistence", editable = true }
 policyengine-simulation-gateway = { path = "../policyengine-simulation-gateway", editable = true }
 

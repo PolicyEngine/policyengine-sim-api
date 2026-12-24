@@ -49,10 +49,10 @@ from policyengine_simulation_executor.run_execution.reused_outputs import (
     CloudStorageOutputFiles,
 )
 from policyengine_simulation_executor.run_files import (
-    deserialize_simulation_frames,
     serialize_simulation_frames,
     simulation_row_identity,
 )
+from policyengine_simulation_output_files import deserialize_simulation_frames
 from policyengine_simulation_persistence.worker_stores import RunStatus
 from run_execution_support import coordinate_report
 from run_worker_support import RunWorkerInvoker

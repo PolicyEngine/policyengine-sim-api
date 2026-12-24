@@ -12,7 +12,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 from policyengine_simulation_contract.run_contracts import (
-    SIMULATION_PARQUET_PAYLOAD_CONTRACT,
     ArtifactMediaType,
     ArtifactReference,
     PlannedSimulationExecutionInput,
@@ -24,6 +23,10 @@ from policyengine_simulation_contract.run_contracts import (
 )
 from policyengine_simulation_contract.spm import SPMProvenance
 from policyengine_simulation_contract.uk_geography import UKLocalAuthorityMetadata
+from policyengine_simulation_output_files import (
+    SIMULATION_PARQUET_PAYLOAD_CONTRACT,
+    deserialize_simulation_frames,
+)
 
 from policyengine_simulation_executor.artifact_store import ArtifactStore
 
@@ -211,55 +214,6 @@ def serialize_simulation_frames(
         row_group_size=65_536,
     )
     return buffer.getvalue(), row_identity
-
-
-def deserialize_simulation_frames(payload: bytes) -> dict[str, pd.DataFrame]:
-    """Decode a simulation payload back into per-entity frames with their source dtypes.
-
-    Raises ``ValueError`` for an unsupported schema version or missing dtype
-    metadata.
-    """
-    table = pq.read_table(BytesIO(payload))
-    metadata = table.schema.metadata or {}
-    if (
-        metadata.get(PARQUET_CONTRACT.schema_version_metadata_key.encode())
-        != str(PARQUET_CONTRACT.payload_schema_version).encode()
-    ):
-        msg = "unsupported API v2 simulation artifact schema"
-        raise ValueError(msg)
-    raw_dtypes = metadata.get(PARQUET_CONTRACT.dtype_metadata_key.encode())
-    if raw_dtypes is None:
-        msg = "API v2 simulation artifact has no dtype metadata"
-        raise ValueError(msg)
-    dtypes = json.loads(raw_dtypes)
-    if not isinstance(dtypes, dict):
-        msg = "API v2 simulation artifact dtype metadata is invalid"
-        raise TypeError(msg)
-    combined = table.to_pandas()
-    frames: dict[str, pd.DataFrame] = {}
-    for entity in sorted(combined[PARQUET_CONTRACT.entity_column].unique()):
-        entity_name = str(entity)
-        entity_dtypes = dtypes.get(entity_name)
-        if not isinstance(entity_dtypes, dict):
-            msg = f"API v2 simulation artifact has no dtype schema for {entity_name}"
-            raise ValueError(msg)  # noqa: TRY004  # documented ValueError for missing dtype metadata; the coordinator persists the type name as error_summary
-        frame = combined.loc[combined[PARQUET_CONTRACT.entity_column] == entity].copy()
-        frame = frame.sort_values(PARQUET_CONTRACT.row_order_column, kind="stable")
-        frame = frame.drop(
-            columns=[
-                PARQUET_CONTRACT.entity_column,
-                PARQUET_CONTRACT.row_order_column,
-            ]
-        )
-        # The dtype metadata is the authoritative per-entity schema. Inferring
-        # ownership by dropping all-null columns loses legitimate planned
-        # outputs whose values happen to be null for every row.
-        frame = frame.reindex(columns=sorted(entity_dtypes)).reset_index(drop=True)
-        for column, dtype in entity_dtypes.items():
-            if column in frame.columns and str(frame[column].dtype) != dtype:
-                frame[column] = frame[column].astype(dtype)
-        frames[entity_name] = frame
-    return frames
 
 
 def _parquet_schema_metadata(payload: bytes) -> Mapping[bytes, bytes]:

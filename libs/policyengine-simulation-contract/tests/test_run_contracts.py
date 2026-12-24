@@ -8,7 +8,6 @@ from uuid import UUID
 import pytest
 from policyengine_simulation_contract import run_contracts
 from policyengine_simulation_contract.run_contracts import (
-    SIMULATION_PARQUET_PAYLOAD_CONTRACT,
     AggregateReportArtifactPayload,
     BundleProvenance,
     DatasetProvenance,
@@ -224,13 +223,6 @@ def test_uk_local_authority_metadata_is_strict_and_typed() -> None:
         UKLocalAuthorityMetadata.model_validate(
             {"country": "uk", "boundary_version": "lad23", "dataset": "microcosm"}
         )
-
-
-def test_parquet_contract_names_uk_local_authority_metadata() -> None:
-    assert (
-        SIMULATION_PARQUET_PAYLOAD_CONTRACT.uk_local_authority_metadata_key
-        == "policyengine.stage12.uk_local_authority_metadata"
-    )
 
 
 def test_simulation_artifact_schema_uses_the_receipt_without_a_wrapper() -> None:

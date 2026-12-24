@@ -1,0 +1,1 @@
+Added `policyengine-simulation-output-files`, a small library that holds the layout and the decoder of the simulation output files API v2's workers write. Each release publishes it to PyPI, with the same kind of version as the generated client, so that API v1 can read the files on its own Python. The files don't change.
