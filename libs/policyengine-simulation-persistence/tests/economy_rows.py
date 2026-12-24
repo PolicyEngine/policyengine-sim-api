@@ -96,14 +96,12 @@ def insert_later_catalog(
     *,
     policyengine_version: str = LATER_POLICYENGINE_VERSION,
     parameter_names: tuple[str, ...] = (),
-    dataset_name: str | None = None,
 ) -> EconomyCatalog:
     """Insert a later catalog version of ``economy``'s model.
 
-    It has a region with the same code as ``economy``'s, as a release
-    publishing the next .py version's catalog would, whose default dataset
-    has the same name as ``economy``'s unless ``dataset_name`` names another,
-    as .py 6.28.9 renamed the US datasets.
+    It has a dataset and a region with the same name and code as
+    ``economy``'s, as a release publishing the next .py version's catalog
+    would.
     """
     return _insert_catalog_rows(
         connection,
@@ -111,18 +109,16 @@ def insert_later_catalog(
         model_id=economy.catalog.model_id,
         policyengine_version=policyengine_version,
         parameter_names=parameter_names,
-        dataset_name=dataset_name,
     )
 
 
-def _insert_catalog_rows(  # noqa: PLR0913  # the catalog's rows and what else it may name
+def _insert_catalog_rows(
     connection: Connection,
     *,
     country: str,
     model_id: UUID,
     policyengine_version: str,
     parameter_names: tuple[str, ...],
-    dataset_name: str | None = None,
 ) -> EconomyCatalog:
     catalog = insert_catalog_version(
         connection,
@@ -131,9 +127,7 @@ def _insert_catalog_rows(  # noqa: PLR0913  # the catalog's rows and what else i
         policyengine_version=policyengine_version,
         parameter_names=parameter_names,
     )
-    dataset_id = insert_dataset(
-        connection, catalog, dataset_name or f"populace_{country}_2024"
-    )
+    dataset_id = insert_dataset(connection, catalog, f"populace_{country}_2024")
     region_id = insert_region(
         connection, catalog, country, default_dataset_id=dataset_id
     )

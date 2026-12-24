@@ -6,9 +6,7 @@ versions, as a new run, and keeps every earlier run. The service:
 - reads what the record calculates (``read_report_definition``,
   ``read_simulation_definition``): its country, year, region code, dataset
   name and each simulation's policy and dynamic, so the request's catalog
-  version's rows with the same code and name can be found, or, for a
-  record stored on its region's default dataset, that region's default
-  dataset on the request's version (``rerun_dataset_name``);
+  version's rows with the same code and name can be found;
 - creates, in one transaction, the new run and each report side's run of
   its own simulation, all ``pending`` with no Modal call ID; an unforced
   economy or household report re-run's side joins its simulation's run on

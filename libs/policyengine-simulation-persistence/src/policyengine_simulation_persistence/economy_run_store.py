@@ -202,10 +202,8 @@ class EconomyRunStore:
         """Read a report re-run's catalog rows and both sides' values.
 
         ``request`` names the stored report's region code and dataset name,
-        found in the catalog version of the request's .py version, or no
-        dataset for a report stored on its region's default, whose default
-        on that version is read. Raise the errors ``read_report_inputs``
-        raises.
+        found in the catalog version of the request's .py version. Raise the
+        errors ``read_report_inputs`` raises.
         """
         with self._transaction() as session:
             catalog = read_catalog_rows(session, request)
@@ -228,9 +226,8 @@ class EconomyRunStore:
 
         ``request.year`` is the window's first year, and ``request`` names
         the stored report's region code and dataset name, found in the
-        catalog version of the request's .py version, or no dataset for a
-        report stored on its region's default, whose default on that version
-        is read. Raise the errors ``read_report_inputs`` raises.
+        catalog version of the request's .py version. Raise the errors
+        ``read_report_inputs`` raises.
         """
         with self._transaction() as session:
             catalog = read_catalog_rows(session, request)

@@ -28,19 +28,10 @@ changed, a baseline's file name became one character shorter, and so every
 digest of the manifest changed, and its pin with it. The entries and their
 order are unchanged.
 
-In task 4.1 · 3 the 20 region groups were divided again from a larger
-national build (``prebuilt_cache.partition``, 2026-12-18), and .py moved to
-6.28.9 (2026-12-22), whose US output plan, hashed into every baseline key,
-holds the federal employer payroll taxes the US tax figure counts. So every
-baseline's identity and stored bytes, the partition's digest and every
-manifest digest changed. The year files and state files did not.
-Then .py moved on to 6.28.10 (policyengine-us 2.177.3, policyengine-uk
-3.12.3, policyengine-core 3.49.22), which changed none of these values.
-
-In task 4.1 · 11, 2028 and 2029 joined the years, after 2025, so the manifest
-lists 5 year files, 100 group baselines, 255 state files and 255 state
-baselines, and every digest of the whole manifest changed. The entries of
-the first three years are unchanged.
+On 2026-12-18 (task 4.1 · 11) 2028 and 2029 joined the years, after 2025, so
+the manifest lists 5 year files, 100 group baselines, 255 state files and 255
+state baselines, and every digest of the whole manifest changed. The entries
+of the first three years are unchanged.
 """
 
 from __future__ import annotations
@@ -61,10 +52,10 @@ from policyengine_simulation_executor.prebuilt_cache.store import PrebuiltCacheS
 BUCKET = "bucket-pins"
 SPM_SUFFIX = "-spm-7396bf5f4876c42bb6cba0f9533478098edc0861cc3657bd0d60f88dbb26ac39"
 YEAR_FILE_2026 = "aeb1c96678aa163b13193452d6ba65a116ac68ec7151212f9dd120dc3fbaa75f"
-FIRST_BASELINE = "accaab95a17fae3bcc94c5480c7eb0abed34afef93f0d6adea607f878bae21d7"
+FIRST_BASELINE = "d399b477e5c947cef105853e18327374c727cbe7ff0abcde87f4e6e464a176b1"
 ALASKA_2026 = "4a4c1d2b78a9eaa006f553706f23832489c49332b818cf204a41b4aabeb5bb88"
 ALASKA_2026_BASELINE = (
-    "9446876832921156d31df6a15466ce9eca619b74eed8f5f52208534f2ac9f9f3"
+    "7ce4906341cb2be3067efe740c443cc63033bfa1bc0567f4adb0fc2986aa4f7b"
 )
 
 
@@ -147,7 +138,7 @@ def test_the_top_level_fields(manifest_payload):
         "country": "us",
         "years": [2026, 2027, 2025, 2028, 2029],
         "partition_sha256": (
-            "c0a5ae07eddfd39a4d2a850616d4972db78021e9a31b10d9b5c361e7a7728941"
+            "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
         ),
         "bundle": {
             "bundle_manifest_sha256": "b" * 64,
@@ -172,7 +163,7 @@ def test_digest_without_the_image_folders(manifest_payload):
     }
 
     assert keys.canonical_digest(without_folders) == (
-        "a0faf67a442b8d140964a31dc09894721f58cb391a1d8086415a675f8c59e2d8"
+        "a41aa3975668bd6b76f72fb93f94643c63686ea3da8168a6737b64c7ccad0d2c"
     )
 
 
@@ -210,14 +201,14 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "type": "baseline",
             "path": (
                 f"baselines/us/{FIRST_BASELINE}/"
-                f"baseline-1-accaab95a17fae3b{SPM_SUFFIX}.h5"
+                f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5"
             ),
-            "filename": f"baseline-1-accaab95a17fae3b{SPM_SUFFIX}.h5",
+            "filename": f"baseline-1-d399b477e5c947ce{SPM_SUFFIX}.h5",
             "folder": "prebuilt/us/populace_us_2024/all",
             "year": 2026,
             "identity_digest": FIRST_BASELINE,
             "content_sha256": (
-                "9b551ab4311f97b10153162e7290d74759b1b126d0a7d95e44b35d61a991d27e"
+                "e5fb1860c7153536c4430441e3a8b469cb56c39e5591654b2008680000e9540f"
             ),
             "size_bytes": 190,
         },
@@ -240,16 +231,16 @@ def test_the_exact_payload_of_a_one_entry_per_kind_plan(stored_plan):
             "type": "state_baseline",
             "path": (
                 f"baselines/us/{ALASKA_2026_BASELINE}/"
-                f"baseline-1-9446876832921156{SPM_SUFFIX}.h5"
+                f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5"
             ),
-            "filename": f"baseline-1-9446876832921156{SPM_SUFFIX}.h5",
+            "filename": f"baseline-1-7ce4906341cb2be3{SPM_SUFFIX}.h5",
             "folder": f"prebuilt/us/{STATE_LEVEL_DATASET}/AK",
             "state_code": "AK",
             "region": "state/ak",
             "year": 2026,
             "identity_digest": ALASKA_2026_BASELINE,
             "content_sha256": (
-                "687fb5cbe1fe35888b96adcecc5621a87f357d50c01b550c1416c360a94f335d"
+                "6ddeeab2b744fb0138ac616588de094234dba7a2b42b08cfc9d3449d57f36133"
             ),
             "size_bytes": 190,
         },
@@ -304,10 +295,10 @@ class TestImageFolders:
 
     def test_full_digest(self, manifest_payload):
         assert keys.canonical_digest(_without_state_baselines(manifest_payload)) == (
-            "a3279b91f7a40fa7e4f028776eb51609aced37ba8c68931b2bfeb655956135b9"
+            "3b64387e3522e31b924dd598772be7abfe30ef91c767940a91c2a2874c277fd0"
         )
 
     def test_full_digest_with_the_state_baselines(self, manifest_payload):
         assert keys.canonical_digest(manifest_payload) == (
-            "59b6a26dd52d2bf0ab23a2782845a81439cd955faaf23414aec449baf1e455a7"
+            "485b098a6df646d9d5102129a6ec4cd704c771458efcb1b43cb6801ed762c9d2"
         )

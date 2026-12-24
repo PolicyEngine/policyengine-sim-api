@@ -660,11 +660,11 @@ def test_aggregate_report_wraps_builder_output_with_report_provenance(
 @pytest.mark.parametrize(
     ("region", "identity", "artifact_revision", "expected"),
     [
-        ("us", "microcosm_us_2024", "0ff35303", RELEASE_DATA_VERSION),
-        ("state/CA", "microcosm_us_2024_acs_local", "28f355b8", "28f355b8"),
+        ("us", "populace_us_2024", "0ff35303", RELEASE_DATA_VERSION),
+        ("state/CA", "populace_us_2024_acs_local", "28f355b8", "28f355b8"),
         (
             "congressional_district/CA-01",
-            "microcosm_us_2024_acs_local",
+            "populace_us_2024_acs_local",
             "28f355b8",
             "28f355b8",
         ),

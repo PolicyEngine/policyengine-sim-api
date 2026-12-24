@@ -42,37 +42,31 @@ class BudgetaryImpact(MacroOutputModel):
 
 BudgetaryOutput = BudgetaryImpact
 
-# The names of a country's ``tax_revenue_impact`` and ``benefit_spending_impact``
-# figures, which their stored budget rows take: the household variables whose
-# reform-minus-baseline totals they are, or, where no variable holds the
-# total, a name for it. The US tax name is such a row name, not a variable:
-# its figure is ``household_tax`` plus the federal employer payroll taxes
-# (the executor's ``US_TAX_TERMS``), because ``household_tax`` counts no
-# employer tax. The UK's are policyengine-uk's government accounts, whose
-# difference is its ``gov_balance``. Its ``household_tax`` holds only the
-# taxes households pay, so it leaves out employer National Insurance: under
-# the model's default incidence an employer NI change moves gross pay, and
-# ``household_tax`` sees only the income tax and employee NI on that pay
-# change, which has the opposite sign to the change in receipts. The benefit
-# figure is the government's spending, which the executor totals from its
-# terms (``UK_SPENDING_TERMS``) because ``gov_spending`` leaves out the
-# benefit uprating reforms.
+# The household variables whose reform-minus-baseline totals are a country's
+# ``tax_revenue_impact`` and ``benefit_spending_impact``. The UK's are
+# policyengine-uk's government accounts, whose difference is its
+# ``gov_balance``. Its ``household_tax`` holds only the taxes households pay,
+# so it leaves out employer National Insurance: under the model's default
+# incidence an employer NI change moves gross pay, and ``household_tax`` sees
+# only the income tax and employee NI on that pay change, which has the
+# opposite sign to the change in receipts. The benefit figure is the
+# government's spending, which the executor totals from its terms
+# (``UK_SPENDING_TERMS``) because ``gov_spending`` leaves out the benefit
+# uprating reforms.
 HOUSEHOLD_BUDGET_TOTAL_VARIABLES = ("household_tax", "household_benefits")
 BUDGET_TOTAL_VARIABLES = MappingProxyType(
     {
-        "us": ("household_tax_and_federal_employer_payroll_tax", "household_benefits"),
+        "us": HOUSEHOLD_BUDGET_TOTAL_VARIABLES,
         "uk": ("gov_tax", "gov_spending"),
     }
 )
 
 
 def budget_total_variables(country: str) -> tuple[str, str]:
-    """Return the names a country's tax and benefit figures are stored under.
+    """Return the household variables a country's tax and benefit figures total.
 
-    The pair is (tax revenue, benefit spending). Each is the household
-    variable the figure totals, except the US tax name, which names a total
-    of several variables. A country without an entry in
-    ``BUDGET_TOTAL_VARIABLES`` totals ``household_tax`` and
+    The pair is (tax revenue, benefit spending). A country without an entry
+    in ``BUDGET_TOTAL_VARIABLES`` totals ``household_tax`` and
     ``household_benefits``.
     """
     return BUDGET_TOTAL_VARIABLES.get(country.lower(), HOUSEHOLD_BUDGET_TOTAL_VARIABLES)

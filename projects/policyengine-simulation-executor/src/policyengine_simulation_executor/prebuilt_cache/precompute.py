@@ -24,7 +24,6 @@ from .models import (
     StateDatasetBuildResult,
     StateDatasetManifestArtifact,
 )
-from .partition import US_REGION_GROUPS
 from .precompute_baselines import compute_baseline_impl, verify_determinism_impl
 from .precompute_datasets import build_dataset_impl, build_state_datasets_impl
 from .precompute_planning import (
@@ -208,10 +207,8 @@ def run_precompute(
     state's baseline is computed on its state year file, so state baselines
     start only once every state dataset build has finished. Without state
     baselines to compute, the state builds are waited for only before the
-    manifest is published. Prints a line for each baseline it computed, with
-    its calculating time (``_baseline_line``), and the manifest digest through
-    ``echo``, and returns the digest. Exits with ``SystemExit`` when the
-    determinism check fails.
+    manifest is published. Prints the manifest digest through ``echo`` and
+    returns it. Exits with ``SystemExit`` when the determinism check fails.
     """
     plan = PrecomputePlan.model_validate(
         functions.plan_artifacts.remote(bucket, country)
@@ -241,17 +238,17 @@ def run_precompute(
         entry for entry in work.baselines if entry.level == STATE_BASELINE_LEVEL
     ]
     baseline_calls = [
-        (entry, functions.compute_baseline.spawn(bucket, entry.model_dump()))
+        functions.compute_baseline.spawn(bucket, entry.model_dump())
         for entry in group_work
     ]
     if state_work:
         _report_state_builds(state_calls, echo)
         baseline_calls.extend(
-            (entry, functions.compute_baseline.spawn(bucket, entry.model_dump()))
+            functions.compute_baseline.spawn(bucket, entry.model_dump())
             for entry in state_work
         )
-    for entry, call in baseline_calls:
-        echo(_baseline_line(entry, BaselineBuildResult.model_validate(call.get())))
+    for call in baseline_calls:
+        BaselineBuildResult.model_validate(call.get())
     # A run that computed baselines checks one of each planned level: the
     # first it computed of that level, else the level's first planned one,
     # so the new determinism record covers every level. A run that computed
@@ -281,31 +278,6 @@ def run_precompute(
         raise RuntimeError(msg)
     echo(manifest_digest_line(digest))
     return digest
-
-
-def _baseline_line(entry: BaselinePlanEntry, result: BaselineBuildResult) -> str:
-    """Return the line that reports one computed baseline and its calculating time.
-
-    It gives the year, where the baseline runs, its simulation ID, its cache
-    outcome, its calculating time and whether it was uploaded, in the form
-    the run_simulation app's cache build prints. A region group is named as
-    that build names it, counted from 1 (``group 1 of 20``), followed by its
-    ``segment_index``; a state by its code; a whole dataset by its level.
-    """
-    if entry.segment_index is not None:
-        where = (
-            f"group {entry.segment_index + 1} of {len(US_REGION_GROUPS)} "
-            f"segment_index={entry.segment_index}"
-        )
-    elif entry.state_code is not None:
-        where = f"state {entry.state_code}"
-    else:
-        where = entry.level
-    return (
-        f"baseline year={result.year} {where} id={result.simulation_id} "
-        f"outcome={result.cache_outcome} in {result.compute_seconds}s "
-        f"(uploaded={result.uploaded})"
-    )
 
 
 def _determinism_probes(

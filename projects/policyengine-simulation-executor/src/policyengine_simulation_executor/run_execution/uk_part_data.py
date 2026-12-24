@@ -4,9 +4,8 @@ A part calculates only its own households (``segmentation._scoped_simulation``),
 and the report calculates the population-wide household columns again over
 the merged parts (``aggregation._with_uk_population_columns_recalculated``).
 So before a part is simulated, its loaded dataset, which still holds every
-household, must carry what policyengine-uk (3.0.1, and 3.12.3 from .py
-6.28.10 on) would otherwise take from the households simulated, and what the
-merge relies on:
+household, must carry what policyengine-uk 3.0.1 would otherwise take from
+the households simulated, and what the merge relies on:
 
 - On every household, a positive UK total of each key
   ``policyengine_uk.utils.uk_totals`` lists (corporate sector wealth and
@@ -54,9 +53,9 @@ if TYPE_CHECKING:
         PlannedSimulationExecutionInput,
     )
 
-# Person columns whose policyengine-uk formulas (the same in 3.0.1 and 3.12.3)
-# place each person within everyone simulated, so a part gets the whole run's
-# values only when the data stores them.
+# Person columns whose policyengine-uk 3.0.1 formulas place each person within
+# everyone simulated, so a part gets the whole run's values only when the data
+# stores them.
 UK_PART_STORED_PERSON_COLUMNS = ("attends_private_school", "months_since_last_birthday")
 _CONSTITUENCY_CODE_PREFIX = "constituency/"
 # The household column .py filters a constituency by.

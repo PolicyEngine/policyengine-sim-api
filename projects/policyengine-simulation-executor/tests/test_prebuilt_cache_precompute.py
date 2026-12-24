@@ -95,7 +95,7 @@ def _plan(*, exists: bool = False, verified: bool | None = None) -> PrecomputePl
     )
 
 
-REGIONAL_DATASET = "microcosm_us_2024_acs_local"
+REGIONAL_DATASET = "populace_us_2024_acs_local"
 
 
 def _state_entry(year: int, state_code: str, *, exists: bool) -> StateDatasetPlanEntry:
@@ -491,63 +491,6 @@ def test_precompute_reports_each_builds_uploads_bytes_and_time() -> None:
             "(100 bytes) in 12.5 s"
         ) in lines
     assert lines[-1] == "PREBUILT_CACHE_MANIFEST_DIGEST=manifest-digest"
-
-
-def test_prints_the_calculating_time_of_each_baseline_it_computed() -> None:
-    events = []
-    lines = []
-    plan = _plan_with_state_baselines()
-    # 2025's group baselines are already stored, so this run computes none of
-    # them and prints nothing for them.
-    plan = plan.model_copy(
-        update={
-            "baselines": tuple(
-                entry.model_copy(
-                    update={"exists": entry.year == 2025 and entry.state_code is None}
-                )
-                for entry in plan.baselines
-            )
-        }
-    )
-    handles = _state_run_handles(events, plan)
-
-    def baseline_result(_bucket, entry):
-        group = entry["segment_index"]
-        return {
-            "path": entry["path"],
-            "content_sha256": "e" * 64,
-            "size_bytes": 1,
-            "year": entry["year"],
-            "segment_index": group,
-            "simulation_id": entry["simulation_id"],
-            "cache_outcome": "miss" if group is not None else "incomplete",
-            "uploaded": True,
-            "compute_seconds": 3.5 if group is None else 10.0 + group,
-        }
-
-    handles["compute_baseline"] = _Function(baseline_result, events, "baseline")
-
-    precompute.run_precompute(
-        "cache-bucket",
-        functions=precompute.CachePrecomputeFunctions(**handles),
-        echo=lines.append,
-    )
-
-    expected = [
-        f"baseline year={year} group {index + 1} of {len(US_REGION_GROUPS)} "
-        f"segment_index={index} id=baseline-1-{index} outcome=miss in "
-        f"{10.0 + index}s (uploaded=True)"
-        for year in PLANNED_YEARS
-        if year != 2025
-        for index in range(len(US_REGION_GROUPS))
-    ] + [
-        f"baseline year={year} state {state_code} id=baseline-1-{state_code} "
-        "outcome=incomplete in 3.5s (uploaded=True)"
-        for year in PLANNED_YEARS
-        for state_code in ("UT", "WY")
-    ]
-    printed = [line for line in lines if line.startswith("baseline ")]
-    assert sorted(printed) == sorted(expected)
 
 
 def test_run_precompute_plans_the_given_country() -> None:

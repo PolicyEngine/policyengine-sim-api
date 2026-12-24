@@ -32,7 +32,6 @@ from policyengine_simulation_executor.household_calculation import (
     load_country_household_model,
 )
 from policyengine_simulation_executor.household_inputs import (
-    MONTH_ONLY_VARIABLES,
     HouseholdEntity,
     HouseholdModelMetadata,
     HouseholdVariable,
@@ -1223,15 +1222,6 @@ def test_uk_calculate_full_adds_every_missing_yearly_variable() -> None:
     assert isinstance(outcome, HouseholdExecutionResult), outcome
     you = outcome.output.household.to_situation()["people"]["you"]
     assert isinstance(you["income_tax"]["2026"], float)
-
-
-def test_the_month_only_variables_are_policyengine_uks_reclaim_variables() -> None:
-    # policyengine-uk refuses these for any period but one calendar month,
-    # even as None, so a full calculation leaves them out. A variable it adds
-    # to its list fails every full UK calculation until it is named here.
-    from policyengine_uk.utils.uc_reclaim import RECLAIM_VARIABLES
-
-    assert MONTH_ONLY_VARIABLES == RECLAIM_VARIABLES
 
 
 def test_uk_unrecognized_inputs_fail_with_public_api_errors() -> None:

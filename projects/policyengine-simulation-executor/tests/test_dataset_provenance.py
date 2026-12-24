@@ -29,14 +29,14 @@ from run_execution_support import (
     run_until_dataset_loaded,
 )
 
-REGIONAL_URI = "hf://policyengine/data/microcosm_us_2024_acs_local.h5@regional-revision"
+REGIONAL_URI = "hf://policyengine/data/populace_us_2024_acs_local.h5@regional-revision"
 
 
 def _regional_provenance() -> BundleProvenance:
     return bundle_provenance().model_copy(
         update={
             "dataset": DatasetProvenance(
-                identity="microcosm_us_2024_acs_local",
+                identity="populace_us_2024_acs_local",
                 uri=REGIONAL_URI,
                 artifact_revision="regional-revision",
                 data_package_name="populace-data",
@@ -56,14 +56,14 @@ def _installed_bundle_with_regions():
     )
 
     national = BundleDataset(
-        identity="microcosm_us_2024",
+        identity="populace_us_2024",
         uri=bundle_provenance().dataset.uri,
         artifact_revision="revision",
         sha256="a" * 64,
         repo_type="dataset",
     )
     regional = BundleDataset(
-        identity="microcosm_us_2024_acs_local",
+        identity="populace_us_2024_acs_local",
         uri=REGIONAL_URI,
         artifact_revision="regional-revision",
         sha256="c" * 64,
@@ -181,7 +181,7 @@ def test_uk_regions_keep_the_default_dataset_when_the_bundle_names_region_types(
 @pytest.mark.parametrize(
     ("region", "dataset"),
     [
-        ("us", "microcosm_us_2024_acs_local"),
+        ("us", "populace_us_2024_acs_local"),
         ("state/ut", "source_enrichment"),
     ],
 )
@@ -213,13 +213,13 @@ def test_a_calculation_loads_the_dataset_its_provenance_names(monkeypatch) -> No
         monkeypatch,
         region=RegionResolution(code="state/ut", state_code="UT"),
         selection=_selection(
-            "microcosm_us_2024_acs_local", REGIONAL_URI, is_default=False
+            "populace_us_2024_acs_local", REGIONAL_URI, is_default=False
         ),
         baked_folder=None,
         planned=_simulation_for("state/ut", _regional_provenance()),
     )
 
-    assert loaded.loads[0]["selection"].name == "microcosm_us_2024_acs_local"
+    assert loaded.loads[0]["selection"].name == "populace_us_2024_acs_local"
 
 
 def test_a_calculation_refuses_provenance_naming_another_dataset(
@@ -232,7 +232,7 @@ def test_a_calculation_refuses_provenance_naming_another_dataset(
             monkeypatch,
             region=RegionResolution(code="state/ut", state_code="UT"),
             selection=_selection(
-                "microcosm_us_2024", bundle_provenance().dataset.uri, is_default=True
+                "populace_us_2024", bundle_provenance().dataset.uri, is_default=True
             ),
             baked_folder=None,
             planned=_simulation_for("state/ut", _regional_provenance()),
@@ -248,13 +248,13 @@ def test_default_provenance_from_an_older_entry_service_is_still_loaded(
         monkeypatch,
         region=RegionResolution(code="state/ut", state_code="UT"),
         selection=_selection(
-            "microcosm_us_2024_acs_local", REGIONAL_URI, is_default=False
+            "populace_us_2024_acs_local", REGIONAL_URI, is_default=False
         ),
         baked_folder=None,
         planned=_simulation_for("state/ut", bundle_provenance()),
     )
 
-    assert loaded.loads[0]["selection"].name == "microcosm_us_2024_acs_local"
+    assert loaded.loads[0]["selection"].name == "populace_us_2024_acs_local"
 
 
 def test_uk_boundary_version_is_detected_from_the_unscoped_dataset() -> None:
