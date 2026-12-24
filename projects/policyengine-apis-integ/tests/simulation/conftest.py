@@ -52,13 +52,15 @@ class Settings(BaseSettings):
     access_token: str | None = None
     gateway_auth_required: bool = False
     # How long a test waits for a calculation to finish, and for each HTTP
-    # request. 75 minutes is the 3,600-second limit of SimulationWorker in
-    # projects/policyengine-simulation-executor/src/modal/app.py, plus 15
-    # minutes for queueing and container start-up, which that limit doesn't
-    # count. So a /jobs calculation that runs to the limit fails as the
-    # worker reports it, not because the test stopped waiting. A UK
-    # local-area breakdown takes over 25 minutes on policyengine-uk 3.12.3.
-    timeout_in_millis: int = 4_500_000
+    # request. 65 minutes is five minutes longer than the 3,600-second limit
+    # of SimulationWorker in
+    # projects/policyengine-simulation-executor/src/modal/app.py, so a /jobs
+    # calculation that runs to that limit normally fails as the worker
+    # reports it, not because the test stopped waiting. The limit counts only
+    # the worker's execution: a worker that spends more than five minutes
+    # queueing and starting up can still outlast the wait. A UK local-area
+    # breakdown takes over 25 minutes on policyengine-uk 3.12.3.
+    timeout_in_millis: int = 3_900_000
     poll_interval_seconds: float = 5.0
     us_model_version: str = "1.690.7"
     uk_model_version: str = "2.88.14"
