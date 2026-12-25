@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 from output_file_support import LAYOUT, output_file, output_frames
 from pandas.testing import assert_frame_equal
@@ -57,11 +58,16 @@ def test_decodes_every_entity_with_its_own_columns_and_types() -> None:
 
 
 def test_restores_the_row_order_the_file_records() -> None:
-    reversed_people = output_frames()["person"].iloc[::-1].reset_index(drop=True)
+    written = output_frames()
+    payload = output_file(written, stored_backwards=True)
 
-    frames = deserialize_simulation_frames(output_file({"person": reversed_people}))
-
-    assert frames["person"]["person_id"].tolist() == [3, 2, 1]
+    assert_frame_equal(
+        deserialize_simulation_frames(payload)["person"], written["person"]
+    )
+    assert_frame_equal(
+        deserialize_simulation_frames(payload, entity="person")["person"],
+        written["person"],
+    )
 
 
 def test_one_entity_decodes_as_it_does_in_the_whole_file() -> None:
@@ -97,6 +103,23 @@ def test_only_the_asked_columns_of_the_asked_entity_decode() -> None:
     assert_frame_equal(
         frames["household"], whole["household"][["household_id", "region"]]
     )
+
+
+def test_reads_only_the_asked_columns_from_the_file(monkeypatch) -> None:
+    payload = output_file(output_frames())
+    columns_read = []
+    read = pq.ParquetFile.read
+
+    def recording_read(self, *args, **kwargs):
+        table = read(self, *args, **kwargs)
+        columns_read.append(sorted(table.column_names))
+        return table
+
+    monkeypatch.setattr(pq.ParquetFile, "read", recording_read)
+
+    deserialize_simulation_frames(payload, entity="household", columns=["region"])
+
+    assert columns_read == [[LAYOUT.entity_column, LAYOUT.row_order_column, "region"]]
 
 
 def test_an_asked_column_that_is_null_in_every_row_keeps_its_type() -> None:

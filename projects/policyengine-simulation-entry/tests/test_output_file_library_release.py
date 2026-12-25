@@ -20,6 +20,7 @@ from workflow_script_support import (
 )
 
 LIBRARY = "libs/policyengine-simulation-output-files"
+BUILD_CLIENT = "build-simulation-api-client.sh"
 BUILD_LIBRARY = "build-simulation-output-files.sh"
 CLIENT_DIST = "projects/policyengine-simulation-entry/artifacts/clients/python/dist/"
 UPLOAD_ACTION = "pypa/gh-action-pypi-publish"
@@ -105,21 +106,26 @@ def test_the_librarys_job_signs_in_to_pypi_as_the_clients_does():
         assert library_job.get(key) == jobs["publish"][key]
 
 
-def test_the_librarys_job_builds_the_deployed_commit_with_the_tested_script():
-    job = _jobs("publish-clients.yml").get("publish-output-files", {})
-    steps = job.get("steps", [])
-    checkouts = [
-        step for step in steps if step.get("uses", "").startswith("actions/checkout@")
+def test_the_librarys_job_builds_the_clients_version_with_the_tested_script():
+    """GitHub keeps the client job's output when only the library's job runs again."""
+    jobs = _jobs("publish-clients.yml")
+    client_build = next(
+        step for step in jobs["publish"]["steps"] if BUILD_CLIENT in step.get("run", "")
+    )
+    library_builds = [
+        step for step in jobs["publish-output-files"]["steps"] if "run" in step
     ]
-    builds = [step for step in steps if "run" in step]
 
-    assert [step["with"]["ref"] for step in checkouts] == [
-        "${{ github.event.workflow_run.head_sha }}"
-    ]
-    assert [step["run"] for step in builds] == [
+    assert client_build.get("id") == "build-client"
+    assert jobs["publish"].get("outputs") == {
+        "version": "${{ steps.build-client.outputs.version }}"
+    }
+    assert [step["run"] for step in library_builds] == [
         f".github/scripts/{BUILD_LIBRARY} {LIBRARY}"
     ]
-    assert builds[0]["env"] == {"RUN_NUMBER": "${{ github.run_number }}"}
+    assert library_builds[0]["env"] == {
+        "VERSION": "${{ needs.publish.outputs.version }}"
+    }
 
 
 # --- build-simulation-output-files.sh -------------------------------------
@@ -133,24 +139,23 @@ def _library(tmp_path: Path) -> Path:
 
 
 def _build_library(fakes: FakeCommands, tmp_path: Path, *args: str, **env):
-    fakes.add("date", "echo 20261225\n")
     fakes.add("uv", 'pwd > "$FAKE_UV_CWD"\nexit "${FAKE_UV_EXIT:-0}"\n')
     return run_script(
         BUILD_LIBRARY, *args, env=fakes.env(FAKE_UV_CWD=str(tmp_path / "cwd"), **env)
     )
 
 
-def test_the_build_versions_the_library_by_date_and_run_number(fakes, tmp_path):
+def test_the_build_gives_the_library_the_version_it_is_passed(fakes, tmp_path):
     library = _library(tmp_path)
 
-    result = _build_library(fakes, tmp_path, str(library), RUN_NUMBER="57")
+    result = _build_library(fakes, tmp_path, str(library), VERSION="0.20261225.57")
 
     assert result.returncode == 0, result.stderr
     assert (library / "pyproject.toml").read_text(
         encoding="utf-8"
     ) == LIBRARY_PYPROJECT.replace('version = "0.1.0"', 'version = "0.20261225.57"')
     assert [path.name for path in library.iterdir()] == ["pyproject.toml"]
-    assert fakes.calls() == [["date", "+%Y%m%d"], ["uv", "build"]]
+    assert fakes.calls() == [["uv", "build"]]
     build_directory = Path((tmp_path / "cwd").read_text(encoding="utf-8").strip())
     assert build_directory.resolve() == library.resolve()
 
@@ -163,7 +168,7 @@ def test_the_script_sets_the_librarys_own_version(fakes, tmp_path):
     )
     (library / "pyproject.toml").write_text(committed, encoding="utf-8")
 
-    result = _build_library(fakes, tmp_path, str(library), RUN_NUMBER="57")
+    result = _build_library(fakes, tmp_path, str(library), VERSION="0.20261225.57")
 
     assert result.returncode == 0, result.stderr
     assert (library / "pyproject.toml").read_text(
@@ -173,18 +178,23 @@ def test_the_script_sets_the_librarys_own_version(fakes, tmp_path):
 
 def test_the_build_fails_when_uv_fails(fakes, tmp_path):
     result = _build_library(
-        fakes, tmp_path, str(_library(tmp_path)), RUN_NUMBER="57", FAKE_UV_EXIT="1"
+        fakes,
+        tmp_path,
+        str(_library(tmp_path)),
+        VERSION="0.20261225.57",
+        FAKE_UV_EXIT="1",
     )
 
     assert result.returncode == 1
 
 
-def test_the_build_requires_the_run_number(fakes, tmp_path):
+def test_the_build_requires_a_version(fakes, tmp_path):
+    """The workflow passes an empty value if the client's job reported none."""
     library = _library(tmp_path)
 
-    result = _build_library(fakes, tmp_path, str(library), RUN_NUMBER="")
+    result = _build_library(fakes, tmp_path, str(library), VERSION="")
 
     assert result.returncode != 0
-    assert "RUN_NUMBER is required" in result.stderr
+    assert "VERSION is required" in result.stderr
     assert (library / "pyproject.toml").read_text(encoding="utf-8") == LIBRARY_PYPROJECT
     assert fakes.calls() == []

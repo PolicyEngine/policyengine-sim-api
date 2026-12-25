@@ -45,8 +45,13 @@ def output_file(
     frames: dict[str, pd.DataFrame],
     *,
     metadata_changes: dict[str, str | None] | None = None,
+    stored_backwards: bool = False,
 ) -> bytes:
-    """Encode ``frames`` as one file, then change or remove metadata entries."""
+    """Encode ``frames`` as one file, then change or remove metadata entries.
+
+    With ``stored_backwards``, the file holds its rows from last to first, each
+    with the row order it has in its entity's table.
+    """
     stacked = pd.concat(
         [
             frame.assign(
@@ -60,6 +65,8 @@ def output_file(
         ignore_index=True,
         sort=False,
     )
+    if stored_backwards:
+        stacked = stacked.iloc[::-1]
     table = pa.Table.from_pandas(stacked, preserve_index=False)
     dtypes = {
         entity: {column: str(dtype) for column, dtype in frame.dtypes.items()}
