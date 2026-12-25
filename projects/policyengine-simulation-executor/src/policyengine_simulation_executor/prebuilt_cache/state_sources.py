@@ -12,7 +12,8 @@ Every state year file is prepared from its own state's file
 (``download_state_source``, then ``prepare_state_year_file``): by the
 precompute for the years it builds, and by a worker for any other year.
 Nothing falls back to the whole dataset: a missing or altered state file
-fails the run.
+fails the run. No manifest names these files, so whatever deletes old objects
+from a bucket must keep the files of every dataset a deployed release uses.
 
 A state's year file prepared this way equals the state's rows of the whole
 dataset's year file, because .py prepares each row from that row, from rows
@@ -207,8 +208,11 @@ def _write_state_files(
                 rows, "household_id", _column(people, "person_household_id")
             )
             _put_table(state_file, "household", occupied)
+            # Copied, or each column would keep the block of people columns it
+            # is stored in.
             people_units[target] = {
-                entity: _column(people, f"person_{entity}_id") for entity in other_units
+                entity: _column(people, f"person_{entity}_id").copy()
+                for entity in other_units
             }
         del person
 
@@ -332,7 +336,7 @@ def download_state_source(
     try:
         PrebuiltCacheStore(bucket).download_file(path, state_file)
     except (FileNotFoundError, NotFound) as error:
-        msg = f"There is no {source_file}; the precompute writes it at each deployment"
+        msg = f"There is no {source_file}; a deployment's precompute writes it"
         raise RuntimeError(msg) from error
     except RuntimeError as error:
         msg = f"Could not use the {source_file}: {error}"

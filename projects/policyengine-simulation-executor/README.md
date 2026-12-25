@@ -552,6 +552,10 @@ After the health check, each deploy leg writes a
 `deployed/<environment>.json` marker (`deployed/beta.json`,
 `deployed/prod.json`) recording the US and UK manifest digests
 (`manifest_digest`, `uk_manifest_digest`), versions, and run identity — the liveness signal for artifact garbage collection.
+No manifest names the state source files under `state-sources/`. Anything
+that deletes old objects from a bucket has to keep the ones of every dataset
+a deployed release uses: a state or district run in a year without a prebuilt
+file fails without its state's.
 
 Local `modal deploy` runs need the same inputs the CI deploy job has:
 
@@ -690,9 +694,9 @@ dedicated `V2_PREBUILT_CACHE_BUCKET`. It publishes five annual datasets
 (2026, 2027, 2025, 2028 and 2029), 100 current-law US baseline files (one per
 year and group of states) and, for
 each state region whose requests load a dataset other than the bundle
-default, that dataset's year file filtered to the state's households and the
-state's current-law baseline computed on it (one of each per state and
-year), and emits `PREBUILT_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
+default, the state's year file of that dataset, prepared from its households
+alone, and the state's current-law baseline computed on it (one of each per
+state and year), and emits `PREBUILT_CACHE_MANIFEST_DIGEST=<sha256>`. Baseline files have the names .py
 saves and loads them under (`Simulation.storage_id`, which includes the SPM
 selection's digest). Stored files are never replaced: a run computes only
 missing files, takes no `--force`, and publishes the manifest only once a

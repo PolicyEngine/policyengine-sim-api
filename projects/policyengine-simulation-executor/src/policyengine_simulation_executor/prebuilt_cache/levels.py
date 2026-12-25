@@ -354,7 +354,7 @@ def prebuilt_year_file_folder(
     ``ensure_datasets`` runs before reusing a year file: it returns why the
     file would be rebuilt, or None. A file that fails them would make
     ``ensure_datasets`` rebuild the whole dataset inside the prebuilt folder,
-    so the run reads today's folders instead.
+    so the run prepares its year file elsewhere (``run_dataset_folder``).
     """
     if target is None:
         return None
@@ -366,7 +366,9 @@ def prebuilt_year_file_folder(
         problem = reuse_problem(year_file, target.dataset)
     except ImportError:
         # The reuse checks read private .py helpers. If an upgrade moves one,
-        # the request prepares its dataset instead of failing.
+        # the run prepares its dataset. A US state's preparation needs the
+        # same helpers, so there the precompute fails first, and with it the
+        # deployment.
         logger.warning(
             "Not reading the prebuilt year file %s: .py's year-file reuse "
             "checks could not be imported",
