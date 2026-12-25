@@ -22,7 +22,11 @@ class _StoppedAfterLoadingError(Exception):
 def _load_through_runtime(
     monkeypatch, *, region_resolution, selection, run_folder, time_period=2026
 ):
-    """Run the annual runtime up to its dataset load and return what it did."""
+    """Run the annual runtime up to its dataset load and return what it did.
+
+    ``run_folder`` is what finding the run's folder returns. When it is an
+    error, finding the folder raises it, and the run must fail with it.
+    """
     from policyengine_simulation_executor.prebuilt_cache import levels
 
     load_calls = []
@@ -34,6 +38,8 @@ def _load_through_runtime(
 
     def fake_run_dataset_folder(run, data_folder):
         lookups.append({"run": run, "data_folder": data_folder})
+        if isinstance(run_folder, Exception):
+            raise run_folder
         return run_folder
 
     def stop_after_loading(*_args, **_kwargs):
@@ -61,7 +67,12 @@ def _load_through_runtime(
         stop_after_loading,
     )
     runtime = TrackingRuntime()
-    with pytest.raises(_StoppedAfterLoadingError):
+    expected_error = (
+        type(run_folder)
+        if isinstance(run_folder, Exception)
+        else _StoppedAfterLoadingError
+    )
+    with pytest.raises(expected_error):
         _run_simulation_impl_core(
             {
                 "country": "us",
@@ -134,6 +145,20 @@ def test_runtime_reports_a_state_prepared_during_the_run_as_on_demand(monkeypatc
 
     assert loaded.load_calls[0]["data_folder"] == prepared
     assert loaded.lookups[0]["run"].year == 2030
+    assert loaded.context["dataset_source"] == "on_demand"
+
+
+def test_runtime_reports_a_state_it_could_not_prepare_as_on_demand(monkeypatch):
+    loaded = _load_through_runtime(
+        monkeypatch,
+        region_resolution=RegionResolution(
+            code="state/ut", dataset_reference="ref", state_code="UT"
+        ),
+        selection=_regional_selection(),
+        run_folder=RuntimeError("There is no source file of UT"),
+    )
+
+    assert loaded.load_calls == []
     assert loaded.context["dataset_source"] == "on_demand"
 
 

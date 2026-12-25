@@ -13,8 +13,10 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+import requests
 from fixtures import state_dataset_sources as sources
 from fixtures.us_prebuilt_inputs import RecordingGcsClient
+from google.api_core.exceptions import Forbidden
 from policyengine_simulation_executor.installed_bundle import load_installed_bundle
 from policyengine_simulation_executor.prebuilt_cache import (
     levels,
@@ -302,6 +304,25 @@ def test_a_split_that_stopped_partway_writes_only_the_missing_states(split_input
     )
 
 
+def test_a_state_another_split_stored_meanwhile_keeps_its_file(
+    split_inputs, monkeypatch
+):
+    write_state_files = state_sources._write_state_files
+
+    def write_while_another_split_stores_utah(source, state_files):
+        write_state_files(source, state_files)
+        split_inputs.client.objects[_path("UT")] = b"Utah, from the other split"
+
+    monkeypatch.setattr(
+        state_sources, "_write_state_files", write_while_another_split_stores_utah
+    )
+
+    assert state_sources.split_state_sources(BUCKET) == ["WY"]
+
+    assert split_inputs.client.objects[_path("UT")] == b"Utah, from the other split"
+    assert state_sources.missing_state_sources(BUCKET) == []
+
+
 def test_a_release_whose_states_use_the_default_dataset_splits_nothing(split_inputs):
     split_inputs.states.clear()
 
@@ -335,6 +356,29 @@ def test_an_altered_state_file_fails_the_run_and_names_the_state(
         levels.run_dataset_folder(
             _state_run("UT", sources.UTAH_FIPS), worker_folders.image
         )
+
+
+@pytest.mark.usefixtures("split_inputs")
+@pytest.mark.parametrize("error_type", [Forbidden, requests.ConnectionError])
+def test_a_storage_error_names_the_state_and_not_the_bucket(
+    worker_folders, monkeypatch, error_type
+):
+    # API v2 stores a failed run's message, which must not name the bucket.
+    def refuse(_store, path, _local_path):
+        msg = f"GET https://storage.googleapis.com/{BUCKET}/{path}"
+        raise error_type(msg)
+
+    monkeypatch.setattr(state_sources.PrebuiltCacheStore, "download_file", refuse)
+
+    with pytest.raises(RuntimeError) as failure:
+        levels.run_dataset_folder(
+            _state_run("UT", sources.UTAH_FIPS), worker_folders.image
+        )
+
+    message = str(failure.value)
+    assert f"UT in {sources.REGIONAL_DATASET} at {_path('UT')}" in message
+    assert error_type.__name__ in message
+    assert BUCKET not in message
 
 
 @pytest.mark.usefixtures("split_inputs")
