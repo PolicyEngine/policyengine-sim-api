@@ -1,4 +1,4 @@
-"""What API v1 relies on to install the library beside its own dependencies."""
+"""What lets API v1 install the library beside its own dependencies."""
 
 from __future__ import annotations
 
