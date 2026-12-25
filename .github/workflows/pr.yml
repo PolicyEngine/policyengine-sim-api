@@ -18,7 +18,7 @@ jobs:
     # workflows on every pull request. See docs/engineering/skills/github-prs.md.
     name: CI complete
     if: ${{ always() }}
-    needs: [test, simulation-database, public-api-schema, lint, pyright, quality-guards, docker-build, test-integration]
+    needs: [test, output-files-api-v1-python, simulation-database, public-api-schema, lint, pyright, quality-guards, docker-build, test-integration]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -53,6 +53,7 @@ jobs:
           - projects/policyengine-simulation-gateway
           - libs/policyengine-simulation-contract
           - libs/policyengine-simulation-observability
+          - libs/policyengine-simulation-output-files
           - libs/policyengine-simulation-persistence
           - libs/policyengine-fastapi
 
@@ -77,6 +78,42 @@ jobs:
     - name: Run tests
       working-directory: ${{ matrix.project }}
       run: uv run --frozen pytest tests/ -v
+
+  output-files-api-v1-python:
+    name: Output file library on API v1's Python
+    # This library is published for API v1 (policyengine-api), which runs on
+    # Python 3.12 and supports 3.11, while every other package here needs
+    # 3.13, on which the Test job runs these tests too. Full CI runs only on
+    # the lowest unmerged pull request in a stack.
+    if: ${{ !github.event.pull_request.stack || github.event.pull_request.stack.base.ref == github.event.pull_request.base.ref }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        python-version: ['3.11', '3.12']
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Set up Python
+      uses: actions/setup-python@v6
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v8.1.0
+      with:
+        version: "0.13.6"
+        enable-cache: true
+
+    - name: Install dependencies
+      working-directory: libs/policyengine-simulation-output-files
+      run: uv sync --frozen --extra test --python ${{ matrix.python-version }}
+
+    - name: Run tests
+      working-directory: libs/policyengine-simulation-output-files
+      run: uv run --frozen --python ${{ matrix.python-version }} pytest tests/ -v
 
   simulation-database:
     name: Simulation database
@@ -320,6 +357,7 @@ jobs:
         package:
           - libs/policyengine-simulation-contract
           - libs/policyengine-simulation-observability
+          - libs/policyengine-simulation-output-files
           - libs/policyengine-simulation-persistence
           - libs/policyengine-fastapi
           - projects/policyengine-simulation-entry

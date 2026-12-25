@@ -28,7 +28,7 @@ from policyengine_simulation_executor.run_execution.output_planning import (
     resolve_simulation_output_plan,
 )
 from policyengine_simulation_executor.run_execution.partition import US_REGION_GROUPS
-from policyengine_simulation_executor.run_files import deserialize_simulation_frames
+from policyengine_simulation_output_files import deserialize_simulation_frames
 
 PERIOD = "2026-01-01.2100-12-31"
 LABOR_SUPPLY_SETTINGS = {

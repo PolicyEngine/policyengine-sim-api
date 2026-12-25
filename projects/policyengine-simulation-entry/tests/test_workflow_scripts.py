@@ -733,11 +733,22 @@ description = "A client library for accessing PolicyEngine simulation API"
 
 
 def test_publish_workflow_builds_the_client_with_the_tested_script():
-    workflow = (WORKFLOWS_DIR / "publish-clients.yml").read_text(encoding="utf-8")
+    workflow = yaml.safe_load(
+        (WORKFLOWS_DIR / "publish-clients.yml").read_text(encoding="utf-8")
+    )
+    steps = workflow["jobs"]["publish"]["steps"]
+    builds = [step for step in steps if BUILD_CLIENT in step.get("run", "")]
+    uploads = [
+        step["with"]["packages-dir"]
+        for step in steps
+        if step.get("uses", "").startswith("pypa/gh-action-pypi-publish")
+    ]
 
-    assert f"run: .github/scripts/{BUILD_CLIENT} {CLIENT_DIR}" in workflow
-    assert "RUN_NUMBER: ${{ github.run_number }}" in workflow
-    assert f"packages-dir: {CLIENT_DIR}/dist/" in workflow
+    assert [step["run"] for step in builds] == [
+        f".github/scripts/{BUILD_CLIENT} {CLIENT_DIR}"
+    ]
+    assert builds[0]["env"] == {"RUN_NUMBER": "${{ github.run_number }}"}
+    assert uploads == [f"{CLIENT_DIR}/dist/"]
 
 
 def _build_client(fakes: FakeCommands, tmp_path: Path, *args: str, **env):
@@ -749,7 +760,11 @@ def _build_client(fakes: FakeCommands, tmp_path: Path, *args: str, **env):
     result = run_script(
         BUILD_CLIENT,
         *(args or (str(client),)),
-        env=fakes.env(FAKE_UV_CWD=str(tmp_path / "uv-cwd"), **env),
+        env=fakes.env(
+            FAKE_UV_CWD=str(tmp_path / "uv-cwd"),
+            GITHUB_OUTPUT=str(tmp_path / "github-output"),
+            **env,
+        ),
     )
     return result, client
 
@@ -767,10 +782,18 @@ def test_build_client_versions_the_client_by_date_and_run_number(fakes, tmp_path
     assert Path(uv_cwd).resolve() == client.resolve()
 
 
+def test_build_client_reports_the_version_for_the_output_file_library(fakes, tmp_path):
+    result, _ = _build_client(fakes, tmp_path, RUN_NUMBER="57")
+
+    assert result.returncode == 0, result.stderr
+    assert github_output(tmp_path / "github-output") == {"version": "0.20261013.57"}
+
+
 def test_build_client_fails_when_the_build_fails(fakes, tmp_path):
     result, _ = _build_client(fakes, tmp_path, RUN_NUMBER="57", FAKE_UV_EXIT="1")
 
     assert result.returncode == 1
+    assert github_output(tmp_path / "github-output") == {}
 
 
 def test_build_client_requires_the_run_number(fakes, tmp_path):

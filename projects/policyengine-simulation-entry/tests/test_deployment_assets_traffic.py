@@ -6,6 +6,7 @@ import os
 import textwrap
 
 import tomllib
+import yaml
 from deployment_rule_checks import libraries_missing_from_context
 from test_deployment_assets_support import (
     DOCKERIGNORE,
@@ -227,6 +228,19 @@ def test_production_lock_contains_the_direct_worker_database_runtime():
 
 
 def test_client_publication_checks_out_the_deployed_commit():
-    workflow = PUBLISH_WORKFLOW.read_text(encoding="utf-8")
+    """Every job that publishes a package builds it from the deployed commit."""
+    jobs = yaml.safe_load(PUBLISH_WORKFLOW.read_text(encoding="utf-8"))["jobs"]
+    checked_out = {
+        job_id: [
+            step.get("with", {}).get("ref")
+            for step in job["steps"]
+            if step.get("uses", "").startswith("actions/checkout@")
+        ]
+        for job_id, job in jobs.items()
+    }
 
-    assert "github.event.workflow_run.head_sha" in workflow
+    deployed_commit = "${{ github.event.workflow_run.head_sha }}"
+    assert checked_out == {
+        "publish": [deployed_commit],
+        "publish-output-files": [deployed_commit],
+    }

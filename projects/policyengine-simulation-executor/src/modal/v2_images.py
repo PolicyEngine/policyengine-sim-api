@@ -157,6 +157,7 @@ def _add_v2_sources(image: modal.Image) -> modal.Image:
         "policyengine_simulation_executor",
         "policyengine_simulation_observability",
         "policyengine_simulation_contract",
+        "policyengine_simulation_output_files",
         "policyengine_simulation_persistence",
         copy=True,
     )

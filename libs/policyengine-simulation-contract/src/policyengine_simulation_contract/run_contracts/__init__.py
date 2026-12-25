@@ -6,7 +6,6 @@ this package's path.
 """
 
 from policyengine_simulation_contract.run_contracts.base import (
-    SIMULATION_PARQUET_PAYLOAD_CONTRACT,
     ArtifactMediaType,
     ArtifactReference,
     BundleProvenance,
@@ -22,7 +21,6 @@ from policyengine_simulation_contract.run_contracts.base import (
     PopulationInput,
     Sha256Digest,
     SimulationExecutionInput,
-    SimulationParquetPayloadContract,
     SimulationRole,
     StorageUri,
     StrictContractModel,
@@ -59,7 +57,6 @@ from policyengine_simulation_contract.uk_geography import (
 
 __all__ = [
     "MAX_COMPARISON_RUN_ARTIFACT_RETENTION",
-    "SIMULATION_PARQUET_PAYLOAD_CONTRACT",
     "AggregateReportArtifactPayload",
     "ArtifactMediaType",
     "ArtifactReference",
@@ -87,7 +84,6 @@ __all__ = [
     "Sha256Digest",
     "SimulationArtifactDescriptor",
     "SimulationExecutionInput",
-    "SimulationParquetPayloadContract",
     "SimulationRole",
     "StorageUri",
     "StrictContractModel",
