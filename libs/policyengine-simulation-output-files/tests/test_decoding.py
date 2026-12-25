@@ -142,6 +142,18 @@ def test_asked_columns_without_an_entity_come_from_each_entity_that_has_them() -
     }
 
 
+def test_a_column_only_an_entity_with_no_rows_has_is_accepted() -> None:
+    """Whether a column is refused depends on the file's types, not on its rows."""
+    frames = deserialize_simulation_frames(
+        output_file(output_frames()), columns=["tax_unit_id"]
+    )
+
+    assert {entity: list(frame.columns) for entity, frame in frames.items()} == {
+        "household": [],
+        "person": [],
+    }
+
+
 def test_refuses_an_entity_the_file_does_not_hold() -> None:
     payload = output_file(output_frames())
 
@@ -198,12 +210,19 @@ def test_refuses_types_that_are_not_a_mapping() -> None:
         deserialize_simulation_frames(payload)
 
 
-def test_refuses_rows_of_an_entity_without_types() -> None:
+@pytest.mark.parametrize(
+    "person_types",
+    [
+        pytest.param({}, id="no entry"),
+        pytest.param({"person": ["age"]}, id="entry that is not a mapping"),
+    ],
+)
+def test_refuses_rows_of_an_entity_without_types(person_types) -> None:
     payload = output_file(
         output_frames(),
         metadata_changes={
             LAYOUT.dtype_metadata_key: json.dumps(
-                {"household": {"household_id": "int64"}}
+                {"household": {"household_id": "int64"}, **person_types}
             )
         },
     )
