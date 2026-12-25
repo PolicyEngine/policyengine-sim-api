@@ -88,8 +88,10 @@ def deserialize_simulation_frames(
 
     With ``entity``, only that entity's frame is decoded, with no rows if the
     file holds none. With ``columns``, each decoded frame has only those of the
-    named columns its entity has. Rows and columns keep the file's order, so a
-    frame equals the same part of a whole decode.
+    named columns its entity has. A frame holds the same rows and values as in a
+    decode of the whole file, in the same order. One difference in type is
+    possible with ``entity``: whole numbers in an ``object`` or categorical column
+    stay integers, where the other entities' rows would make them floats.
 
     Raises ``ValueError`` for an unsupported schema version, missing dtype
     metadata, an entity the file doesn't hold, or a column that no decoded

@@ -47,5 +47,5 @@ The writer, `serialize_simulation_frames`, is in the workers' code
 ## Releases
 
 `.github/workflows/publish-clients.yml` publishes it to PyPI after each release
-of the simulation service, with the version `0.<YYYYMMDD>.<run number>`, as it
-publishes `policyengine-api-simulation-client`.
+of the simulation service, at the version `0.<YYYYMMDD>.<run number>` that the
+same run gave `policyengine-api-simulation-client`.

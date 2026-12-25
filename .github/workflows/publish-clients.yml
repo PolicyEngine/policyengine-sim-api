@@ -20,6 +20,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      version: ${{ steps.build-client.outputs.version }}
 
     steps:
     - name: Checkout repo
@@ -42,6 +44,7 @@ jobs:
         ./scripts/generate-clients.sh
 
     - name: Build simulation API client from the entrypoint contract
+      id: build-client
       env:
         RUN_NUMBER: ${{ github.run_number }}
       run: .github/scripts/build-simulation-api-client.sh projects/policyengine-simulation-entry/artifacts/clients/python
@@ -81,9 +84,11 @@ jobs:
       with:
         version: "0.13.6"
 
+    # The version the client's job published, which stays the same when only
+    # this job is run again on a later day.
     - name: Build the output file library
       env:
-        RUN_NUMBER: ${{ github.run_number }}
+        VERSION: ${{ needs.publish.outputs.version }}
       run: .github/scripts/build-simulation-output-files.sh libs/policyengine-simulation-output-files
 
     # Trusted publishing, as for the client: PyPI accepts uploads of this
