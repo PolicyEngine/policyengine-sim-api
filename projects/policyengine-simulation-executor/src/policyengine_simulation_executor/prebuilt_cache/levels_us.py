@@ -1,8 +1,8 @@
 """The US level handlers: national, group-of-states, state and district runs.
 
 The US precompute builds the default dataset's year file and each state's
-rows of the state-level dataset (ACS-local) for 2026, 2027 and 2025, the
-current-law baseline of each of the 20 groups of states a segmented
+rows of the state-level dataset (ACS-local) for 2026, 2027, 2025, 2028 and
+2029, the current-law baseline of each of the 20 groups of states a segmented
 nationwide run splits into, and the current-law baseline of each state on its
 own state year file. A national, group or state run reads its year file from
 its prebuilt folder; a district reads its state's file. The current-law
@@ -50,9 +50,16 @@ if TYPE_CHECKING:
 
 
 US = "us"
-# The user-facing priority order (2026 first); with parallel builds it only
-# orders submission, but keep it intentional.
-US_PREBUILT_YEARS = (2026, 2027, 2025)
+# The years the US precompute builds, in build order. With parallel builds
+# the order only orders submission, except for the first year: each worker
+# calculates it while its memory snapshot is prepared, the deployment check
+# loads its files, and API v2's repeated-calculation check takes it for a
+# level of results a deployment calculated none of, when no earlier run
+# recorded a pass. So it is the year most requests ask for: 2026, while a
+# request without a year means 2026 (``request_policy.DEFAULT_YEAR``) and
+# app v2 starts on 2026. The first year moves with those two. 2028 and 2029
+# come last.
+US_PREBUILT_YEARS = (2026, 2027, 2025, 2028, 2029)
 _STATE_PREFIX = "state/"
 _DISTRICT_PREFIX = "congressional_district/"
 

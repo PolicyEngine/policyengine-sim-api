@@ -1,9 +1,9 @@
 """The v2 report app's UK cache: its plan, keys, lookups, builds and image inputs.
 
 API v2's report runtime keeps its own copies of the UK files the
-run_simulation app's precompute builds: for 2026, 2027 and 2028, the default
-(national) dataset's year file and the dense local-area dataset's year file,
-and the UK-wide current-law baseline on each. A UK-wide run and a UK-wide
+run_simulation app's precompute builds: for 2026, 2027, 2028 and 2029, the
+default (national) dataset's year file and the dense local-area dataset's year
+file, and the UK-wide current-law baseline on each. A UK-wide run and a UK-wide
 local-area report load the precomputed baseline under a fixed ID; a group of
 nations gets a fixed ID with no precomputed file; the four nations,
 single-nation local-area runs and reforms keep random IDs.
@@ -100,7 +100,7 @@ from policyengine_simulation_executor.run_execution.worker_inputs import (
 from policyengine_simulation_executor.spm import normalize_runtime_spm
 
 BUCKET = "bucket-uk"
-YEARS = (2026, 2027, 2028)
+YEARS = (2026, 2027, 2028, 2029)
 BASELINE_FILENAME = re.compile(r"^baseline-1-[0-9a-f]{16}\.h5$")
 UK_DIGEST_VARIABLE = "PREBUILT_UK_CACHE_MANIFEST_DIGEST"
 NATIONS_GROUP = ["country/england", "country/wales"]
@@ -286,7 +286,7 @@ class TestUkPlan:
             assert entry.country == UK
             assert entry.filename == f"{dataset}_year_{entry.year}.h5"
             assert entry.path == f"datasets/uk/{entry.digest}/{entry.filename}"
-        assert len({entry.digest for entry in plan.datasets}) == 6
+        assert len({entry.digest for entry in plan.datasets}) == 8
         assert plan.state_datasets == ()
 
     def test_plans_the_uk_wide_baselines_beside_each_year_file(self, uk_plan):
@@ -329,9 +329,9 @@ class TestUkPlan:
         monkeypatch.setattr(planned_simulations, "_country_module", no_country_model)
 
         assert outcome_of(lambda: precompute.expected_cache_contents(UK)) == {
-            "years": [2026, 2027, 2028],
+            "years": [2026, 2027, 2028, 2029],
             # The UK-wide results on each year file, then each part's.
-            "artifact_counts": {"dataset": 6, "baseline": 6 + 3 * _part_count()},
+            "artifact_counts": {"dataset": 8, "baseline": 8 + 4 * _part_count()},
             "state_baselines": False,
         }
 
@@ -346,7 +346,7 @@ class TestUkPlan:
         assert payload["schema"] == "manifest-1"
         assert payload["country"] == UK
         assert payload["years"] == list(YEARS)
-        assert len(payload["artifacts"]) == 12 + 3 * _part_count()
+        assert len(payload["artifacts"]) == 16 + 4 * _part_count()
         assert all(
             artifact["folder"].startswith("prebuilt/uk/")
             for artifact in payload["artifacts"]

@@ -76,7 +76,7 @@ class TestPlanThroughTheHandlers:
         assert {entry.country for entry in plan.datasets} == {"us"}
         assert {entry.country for entry in plan.baselines} == {"us"}
         assert {entry.country for entry in plan.state_datasets} == {"us"}
-        assert [entry.folder for entry in plan.datasets] == [NATIONAL_FOLDER] * 3
+        assert [entry.folder for entry in plan.datasets] == [NATIONAL_FOLDER] * 5
         # A baseline sits beside the year file it was computed on, where
         # .py's Simulation.ensure() looks for it: a group's beside the
         # national year file, a state's beside its state year file.
@@ -86,7 +86,7 @@ class TestPlanThroughTheHandlers:
         state_baselines = [
             entry for entry in plan.baselines if entry.folder != NATIONAL_FOLDER
         ]
-        assert len(group_baselines) == 60
+        assert len(group_baselines) == 100
         assert [
             (entry.year, entry.folder, entry.region_codes) for entry in state_baselines
         ] == [
@@ -99,7 +99,7 @@ class TestPlanThroughTheHandlers:
     def test_each_year_plans_its_groups_then_its_states(self, published):
         plan = published.plan
 
-        for year in (2026, 2027, 2025):
+        for year in (2026, 2027, 2025, 2028, 2029):
             folders = [entry.folder for entry in plan.baselines if entry.year == year]
             assert folders[:20] == [NATIONAL_FOLDER] * 20
             assert folders[20:] == [
@@ -132,9 +132,9 @@ class TestPlanThroughTheHandlers:
 
         plan = precompute.plan_artifacts_impl(BUCKET)
 
-        assert len(plan.baselines) == 60
+        assert len(plan.baselines) == 100
         assert {entry.folder for entry in plan.baselines} == {NATIONAL_FOLDER}
-        assert len(plan.state_datasets) == 153
+        assert len(plan.state_datasets) == 255
 
     def test_refuses_a_baseline_level_the_v2_cache_has_no_key_for(
         self, us_inputs, monkeypatch
@@ -205,7 +205,7 @@ class TestPlanThroughTheHandlers:
         plan = precompute.plan_artifacts_impl(BUCKET)
 
         assert plan.state_datasets == ()
-        assert len(plan.datasets) == 3
+        assert len(plan.datasets) == 5
 
     def test_the_cache_does_not_follow_the_run_simulation_apps_levels(
         self, us_inputs, monkeypatch
@@ -234,8 +234,8 @@ class TestPlanThroughTheHandlers:
 
         plan = precompute.plan_artifacts_impl(BUCKET)
 
-        assert len(plan.baselines) == 60 + 153
-        assert len(plan.state_datasets) == 153
+        assert len(plan.baselines) == 100 + 255
+        assert len(plan.state_datasets) == 255
 
     def test_refuses_a_year_file_the_v2_cache_has_no_key_for(
         self, us_inputs, monkeypatch
@@ -277,8 +277,8 @@ class TestExpectedCacheContents:
         )
 
         assert precompute_planning.expected_cache_contents("us") == {
-            "years": [2026, 2027, 2025],
-            "artifact_counts": {"dataset": 3, "baseline": 60},
+            "years": [2026, 2027, 2025, 2028, 2029],
+            "artifact_counts": {"dataset": 5, "baseline": 100},
             "state_baselines": True,
         }
 
@@ -298,8 +298,8 @@ class TestExpectedCacheContents:
         )
 
         assert precompute_planning.expected_cache_contents("us") == {
-            "years": [2026, 2027, 2025],
-            "artifact_counts": {"dataset": 3, "baseline": 60},
+            "years": [2026, 2027, 2025, 2028, 2029],
+            "artifact_counts": {"dataset": 5, "baseline": 100},
             "state_baselines": False,
         }
 
@@ -332,7 +332,7 @@ class TestExpectedCacheContents:
 
         contents = precompute_planning.expected_cache_contents("us")
 
-        assert contents["artifact_counts"] == {"dataset": 3, "baseline": 60}
+        assert contents["artifact_counts"] == {"dataset": 5, "baseline": 100}
         assert contents["state_baselines"] is True
 
 
@@ -356,8 +356,8 @@ def image(published, monkeypatch, tmp_path):
     monkeypatch.setenv("POLICYENGINE_DATA_FOLDER", str(data_folder))
     monkeypatch.setenv("INSTALLED_BUNDLE_SHA256", BUNDLE_MANIFEST_SHA256)
     expected = {
-        "years": [2026, 2027, 2025],
-        "artifact_counts": {"dataset": 3, "baseline": 60},
+        "years": [2026, 2027, 2025, 2028, 2029],
+        "artifact_counts": {"dataset": 5, "baseline": 100},
         "state_baselines": True,
     }
 
@@ -408,8 +408,8 @@ class TestDownloadStep:
         for entry in published.plan.state_datasets:
             folder = image.data_folder / _state_folder(entry.state_code)
             assert (folder / entry.filename).read_bytes() == _stored_bytes(entry.path)
-        # Each state folder holds the state's three year files and their baselines.
-        assert len(_files_under(image.data_folder / _state_folder("CA"))) == 3 + 3
+        # Each state folder holds the state's five year files and their baselines.
+        assert len(_files_under(image.data_folder / _state_folder("CA"))) == 5 + 5
         assert not list(image.data_folder.glob("*.h5"))
 
     @pytest.mark.parametrize(
@@ -465,33 +465,36 @@ class TestDownloadStep:
         [
             pytest.param(None, id="none"),
             pytest.param({}, id="empty"),
-            pytest.param({"years": [2026, 2027, 2025]}, id="no-counts"),
+            pytest.param({"years": [2026, 2027, 2025, 2028, 2029]}, id="no-counts"),
             pytest.param(
-                {"years": [], "artifact_counts": {"dataset": 3, "baseline": 60}},
+                {"years": [], "artifact_counts": {"dataset": 5, "baseline": 100}},
                 id="no-years",
             ),
             pytest.param(
                 {
-                    "years": [2026, 2027, 2025],
-                    "artifact_counts": {"dataset": "3", "baseline": 60},
+                    "years": [2026, 2027, 2025, 2028, 2029],
+                    "artifact_counts": {"dataset": "5", "baseline": 100},
                 },
                 id="count-not-an-integer",
             ),
             pytest.param(
-                {"years": [2026, 2027, 2025], "artifact_counts": {"dataset": 3}},
+                {
+                    "years": [2026, 2027, 2025, 2028, 2029],
+                    "artifact_counts": {"dataset": 5},
+                },
                 id="a-kind-missing",
             ),
             pytest.param(
                 {
-                    "years": [2026, 2027, 2025],
-                    "artifact_counts": {"dataset": 3, "baseline": 60},
+                    "years": [2026, 2027, 2025, 2028, 2029],
+                    "artifact_counts": {"dataset": 5, "baseline": 100},
                 },
                 id="no-state-baseline-flag",
             ),
             pytest.param(
                 {
-                    "years": [2026, 2027, 2025],
-                    "artifact_counts": {"dataset": 3, "baseline": 60},
+                    "years": [2026, 2027, 2025, 2028, 2029],
+                    "artifact_counts": {"dataset": 5, "baseline": 100},
                     "state_baselines": "yes",
                 },
                 id="state-baseline-flag-not-a-boolean",
@@ -510,8 +513,8 @@ class TestDownloadStep:
 
     def test_refuses_counts_other_than_the_ones_it_is_given(self, published, image):
         fewer_baselines = {
-            "years": [2026, 2027, 2025],
-            "artifact_counts": {"dataset": 3, "baseline": 59},
+            "years": [2026, 2027, 2025, 2028, 2029],
+            "artifact_counts": {"dataset": 5, "baseline": 99},
             "state_baselines": True,
         }
 
@@ -548,8 +551,8 @@ class TestDownloadStep:
         if change == "unexpected":
             fetch_arguments.append(
                 {
-                    "years": [2026, 2027, 2025],
-                    "artifact_counts": {"dataset": 3, "baseline": 60},
+                    "years": [2026, 2027, 2025, 2028, 2029],
+                    "artifact_counts": {"dataset": 5, "baseline": 100},
                     "state_baselines": False,
                 }
             )

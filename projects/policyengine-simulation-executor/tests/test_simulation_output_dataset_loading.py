@@ -130,11 +130,11 @@ def test_runtime_prepares_a_state_on_demand_without_a_baked_file(monkeypatch):
         ),
         selection=_regional_selection(),
         baked_folder=None,
-        time_period=2028,
+        time_period=2030,
     )
 
     assert loaded.load_calls[0]["data_folder"] is None
-    assert loaded.lookups[0]["run"].year == 2028
+    assert loaded.lookups[0]["run"].year == 2030
     assert loaded.context["dataset_source"] == "on_demand"
 
 

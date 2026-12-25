@@ -350,7 +350,7 @@ class TestSingleStateFixedIds:
             entry for entry in plan.baselines if entry.folder != NATIONAL_FOLDER
         ]
 
-        assert len(state_baselines) == 153
+        assert len(state_baselines) == 255
         for entry in state_baselines:
             built = recorded_build(_state_request(entry.year, entry.region_codes[0]))
             assert built.arguments["id"] == entry.simulation_id

@@ -27,6 +27,11 @@ into each key took the names they have now (``manifest-1``, ``dataset-1``,
 changed, a baseline's file name became one character shorter, and so every
 digest of the manifest changed, and its pin with it. The entries and their
 order are unchanged.
+
+On 2026-12-18 (task 4.1 · 11) 2028 and 2029 joined the years, after 2025, so
+the manifest lists 5 year files, 100 group baselines, 255 state files and 255
+state baselines, and every digest of the whole manifest changed. The entries
+of the first three years are unchanged.
 """
 
 from __future__ import annotations
@@ -105,10 +110,10 @@ def test_lists_year_files_then_baselines_then_state_files_in_plan_order(
     )
 
     assert [item["type"] for item in artifacts] == (
-        ["dataset"] * 3
-        + ["baseline"] * 60
-        + ["state_dataset"] * 153
-        + ["state_baseline"] * 153
+        ["dataset"] * 5
+        + ["baseline"] * 100
+        + ["state_dataset"] * 255
+        + ["state_baseline"] * 255
     )
     assert [item["path"] for item in artifacts] == [
         entry.path for entry in in_manifest_order
@@ -131,7 +136,7 @@ def test_the_top_level_fields(manifest_payload):
     } == {
         "schema": "manifest-1",
         "country": "us",
-        "years": [2026, 2027, 2025],
+        "years": [2026, 2027, 2025, 2028, 2029],
         "partition_sha256": (
             "25f8ed5bbcbe25592433b8bda46d73a4597f960f79ae8058f4eef33ed1e0e615"
         ),
@@ -158,7 +163,7 @@ def test_digest_without_the_image_folders(manifest_payload):
     }
 
     assert keys.canonical_digest(without_folders) == (
-        "5faedd71704a57dcd94095393375eb41613c9f3df6e5cad82383e5631ef054bf"
+        "a41aa3975668bd6b76f72fb93f94643c63686ea3da8168a6737b64c7ccad0d2c"
     )
 
 
@@ -290,10 +295,10 @@ class TestImageFolders:
 
     def test_full_digest(self, manifest_payload):
         assert keys.canonical_digest(_without_state_baselines(manifest_payload)) == (
-            "78aa67f53720e81aeb6920b91700624ae89933c3662b525231f60ae8717a12fb"
+            "3b64387e3522e31b924dd598772be7abfe30ef91c767940a91c2a2874c277fd0"
         )
 
     def test_full_digest_with_the_state_baselines(self, manifest_payload):
         assert keys.canonical_digest(manifest_payload) == (
-            "705d875b3c921efce9763b528d772401559a3c392e942563b95bf205cd68aceb"
+            "485b098a6df646d9d5102129a6ec4cd704c771458efcb1b43cb6801ed762c9d2"
         )

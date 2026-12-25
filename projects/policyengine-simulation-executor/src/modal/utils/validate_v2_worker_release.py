@@ -23,7 +23,6 @@ from policyengine_simulation_contract.household_execution import (
 )
 from policyengine_simulation_contract.worker_manifest import (
     ManifestText,
-    PrebuiltCacheRelease,
     V2WorkerValidation,
     v2_application_name,
 )
@@ -143,13 +142,24 @@ def validate_release(
     returns no invocation id, reports bundle values that differ from the local
     bundle, or reports a US cache other than ``expected_cache_manifest_sha256``
     or a UK cache other than ``expected_uk_cache_manifest_sha256``, or when a
-    household function does not calculate its validation household. The
-    record keeps the US cache only, as the v2 version manifest describes it.
+    household function does not calculate its validation household.
+
+    Each country's cache is checked by the digest of its manifest alone: the
+    digest the deployment's cache build printed, which the worker's image
+    holds and the worker's own check hashed. The record holds no cache
+    (``cache`` is None), so the v2 version manifest's new entry holds none
+    either. Every released reader accepts that, while ``PrebuiltCacheRelease``
+    pins the counts of three US years, which the readers still running
+    during a deployment, or after a rollback, would refuse for any other
+    number of years.
     """
     resolved = load_installed_bundle()
     application_name = v2_application_name(resolved.bundle.policyengine_version)
     invocation_ids: dict[CountryId, ManifestText] = {}
-    cache_release: PrebuiltCacheRelease | None = None
+    expected_cache_digests: dict[CountryId, str] = {
+        "us": expected_cache_manifest_sha256,
+        "uk": expected_uk_cache_manifest_sha256,
+    }
     for country_bundle in resolved.bundle.countries:
         function_name = f"validate_worker_{country_bundle.country}"
         result, invocation_id = _spawn_validation(
@@ -178,22 +188,16 @@ def validate_release(
         if mismatches:
             msg = f"{function_name} reported bundle values that differ from deployment"
             raise RuntimeError(msg)
-        if country_bundle.country == "us":
-            reported_cache = result.get("cache")
-            cache_release = PrebuiltCacheRelease.model_validate(reported_cache)
-            if cache_release.manifest_sha256 != expected_cache_manifest_sha256:
-                msg = f"{function_name} reported another cache manifest"
-                raise RuntimeError(msg)
-        elif country_bundle.country == "uk":
-            reported_cache = result.get("cache")
+        expected_cache_digest = expected_cache_digests.get(country_bundle.country)
+        reported_cache = result.get("cache")
+        if expected_cache_digest is not None:
             if (
                 not isinstance(reported_cache, dict)
-                or reported_cache.get("manifest_sha256")
-                != expected_uk_cache_manifest_sha256
+                or reported_cache.get("manifest_sha256") != expected_cache_digest
             ):
                 msg = f"{function_name} reported another cache manifest"
                 raise RuntimeError(msg)
-        elif result.get("cache") is not None:
+        elif reported_cache is not None:
             msg = f"{function_name} unexpectedly reported a cache"
             raise RuntimeError(msg)
         invocation_ids[country_bundle.country] = invocation_id
@@ -210,7 +214,7 @@ def validate_release(
         validation_invocation_id=f"v2-worker-validation-{uuid4()}",
         country_validation_invocation_ids=invocation_ids,
         household_validation_invocation_ids=household_invocation_ids,
-        cache=cache_release,
+        cache=None,
     )
 
 

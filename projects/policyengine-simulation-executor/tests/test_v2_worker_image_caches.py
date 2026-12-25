@@ -58,6 +58,6 @@ def test_prebuilt_cache_fetch_has_room_for_the_state_datasets(monkeypatch) -> No
     (fetch,) = [
         call for call in module.us_worker_image.calls if call[0] == "run_function"
     ]
-    # The 63 national files plus a file per state for each precomputed year,
+    # The 105 national files plus a file per state for each precomputed year,
     # downloaded and hashed one after another; the main path allows the same.
     assert fetch[2]["timeout"] == 3600

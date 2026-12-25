@@ -127,7 +127,7 @@ class TestCountrySettings:
         prebuilt = levels.prebuilt_for("us")
 
         assert prebuilt.country == US
-        assert prebuilt.years == (2026, 2027, 2025)
+        assert prebuilt.years == (2026, 2027, 2025, 2028, 2029)
         assert prebuilt.year_file_levels == (DatasetLevel.NATIONAL, DatasetLevel.STATE)
         assert prebuilt.baseline_levels == (
             DatasetLevel.STATE_GROUP,
@@ -724,7 +724,7 @@ class TestPrebuiltDatasetFolder:
                 RegionResolution(code="us"),
                 default_dataset,
                 prebuilt_data_folder.root,
-                year=2028,
+                year=2030,
             )
             is None
         )

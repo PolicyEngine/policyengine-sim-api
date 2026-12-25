@@ -8,7 +8,8 @@ Two kinds of pin, for the fixed inputs in ``fixtures.us_prebuilt_inputs``:
   which entries ``select_work`` picks. These must not change. Each state's
   current-law baseline on its own year file was added on 2026-12-09, after
   each year's 20 group baselines; the group entries are pinned on their own,
-  as before.
+  as before. The years 2028 and 2029 were added after 2025 on 2026-12-18:
+  the entries of the first three years are unchanged.
 * **How it is named** — every digest, store path, simulation ID and image
   folder. The approved 1.6 · 1 design (section 2) replaced the ``ds1``,
   ``sds1`` and ``bl1`` keys with ``yf1`` and ``bl3`` and moved image files to
@@ -40,7 +41,9 @@ if TYPE_CHECKING:
     )
 
 BUCKET = "bucket-pins"
-PLANNED_YEARS = [2026, 2027, 2025]
+PLANNED_YEARS = [2026, 2027, 2025, 2028, 2029]
+# The years planned before 2028 and 2029 were added on 2026-12-18.
+YEARS_PLANNED_BEFORE = (2026, 2027, 2025)
 
 # The household-balanced partition of segmented national runs, in run order.
 US_REGION_GROUPS = [
@@ -90,6 +93,20 @@ RECORDED_NATIONAL_ROWS = [
         "populace_cps_year_2025.h5",
         "prebuilt/us/populace_cps/all",
     ],
+    [
+        2028,
+        "353aa60e0b1f674841c9adddd6529042fcdaa336a160a97c88a4f113825e8817",
+        "year-files/us/353aa60e0b1f674841c9adddd6529042fcdaa336a160a97c88a4f113825e8817/populace_cps_year_2028.h5",
+        "populace_cps_year_2028.h5",
+        "prebuilt/us/populace_cps/all",
+    ],
+    [
+        2029,
+        "974db059eccc703697483c2feb82b092c3e95dc08cedf19018c6bc43cbdaa8c5",
+        "year-files/us/974db059eccc703697483c2feb82b092c3e95dc08cedf19018c6bc43cbdaa8c5/populace_cps_year_2029.h5",
+        "populace_cps_year_2029.h5",
+        "prebuilt/us/populace_cps/all",
+    ],
 ]
 RECORDED_FIRST_STATE = [
     2026,
@@ -102,7 +119,7 @@ RECORDED_FIRST_STATE = [
     "prebuilt/us/populace_cps_local/AK",
 ]
 RECORDED_STATES_DIGEST = (
-    "831e5d6d2d23002da88592cc25d6fa5b25c0e4e3530864ead465cd3726d80afe"
+    "6192bb84fc73e3024038b673949efd68877386b92c71f23667652d38851597f6"
 )
 RECORDED_FIRST_BASELINE = [
     2026,
@@ -116,7 +133,7 @@ RECORDED_FIRST_BASELINE = [
     "prebuilt/us/populace_cps/all",
 ]
 RECORDED_BASELINES_DIGEST = (
-    "39d0efc104687538bc8373996a33cbb8ff7da7beb44efc54326c93119687ccd4"
+    "6c50d8b57aadb699c854f68d7c0a99993ef286dd38fa636cfea48c6530203ef9"
 )
 RECORDED_SPM_NATIONAL_ROWS = [
     [
@@ -140,6 +157,20 @@ RECORDED_SPM_NATIONAL_ROWS = [
         "populace_cps_year_2025.h5",
         "prebuilt/us/populace_cps/all",
     ],
+    [
+        2028,
+        "d64a88f4d1a219dc1eb9c9cb50d9529f0f396284297d191f8d1e392233005b3e",
+        "year-files/us/d64a88f4d1a219dc1eb9c9cb50d9529f0f396284297d191f8d1e392233005b3e/populace_cps_year_2028.h5",
+        "populace_cps_year_2028.h5",
+        "prebuilt/us/populace_cps/all",
+    ],
+    [
+        2029,
+        "124340798c9d4c73fa49bc6da1b763ec611890d8015a33783380e39842c6c96b",
+        "year-files/us/124340798c9d4c73fa49bc6da1b763ec611890d8015a33783380e39842c6c96b/populace_cps_year_2029.h5",
+        "populace_cps_year_2029.h5",
+        "prebuilt/us/populace_cps/all",
+    ],
 ]
 RECORDED_SPM_FIRST_STATE = [
     2026,
@@ -152,7 +183,7 @@ RECORDED_SPM_FIRST_STATE = [
     "prebuilt/us/populace_cps_local/AK",
 ]
 RECORDED_SPM_STATES_DIGEST = (
-    "0f0ad34015581add61ba29f23bd9b1c5931ddebcc55719d7306870e5dc10ca4b"
+    "58c1dc3184fdd1dd2151c87e31f8d9304c9f9344eb4cfcc31c726236ca0d90e3"
 )
 RECORDED_SPM_FIRST_BASELINE = [
     2026,
@@ -166,7 +197,7 @@ RECORDED_SPM_FIRST_BASELINE = [
     "prebuilt/us/populace_cps/all",
 ]
 RECORDED_SPM_BASELINES_DIGEST = (
-    "92ed00e683059d0d81c8b6678f83046fbd5bfd8f48414fe4c39f01d67bb97d53"
+    "9b1f9199b6a9c97c0f672e72e954e0e05e20b4b2ec67d55360f93739fc5ad572"
 )
 
 # Recorded on 2026-12-09 for the fixed inputs, when state baselines were
@@ -186,7 +217,7 @@ RECORDED_FIRST_STATE_BASELINE = [
     "prebuilt/us/populace_cps_local/AK",
 ]
 RECORDED_STATE_BASELINES_DIGEST = (
-    "c338fcb9da8f31aa0211ac0f2fe26985a916dc3905e56268c2eb8bfe707824be"
+    "2eac5a2b684596c8390ebec8e8838d2043d2741778e422be94e7e4a1ad6e6135"
 )
 RECORDED_SPM_FIRST_STATE_BASELINE = [
     2026,
@@ -200,7 +231,7 @@ RECORDED_SPM_FIRST_STATE_BASELINE = [
     "prebuilt/us/populace_cps_local/AK",
 ]
 RECORDED_SPM_STATE_BASELINES_DIGEST = (
-    "b19a1a1f822c0a6fc454e09a6437116edc0e1588b215ace97c29b4fd5bd79cb1"
+    "ed491976ab1293eca5f17f4fca568b881f62e975c3e579b58357a4088fa45b82"
 )
 
 
@@ -408,6 +439,63 @@ class TestUsPlanNamesWithSpm:
         assert _digest_of(rows) == RECORDED_SPM_STATES_DIGEST
 
 
+class TestTheYearsPlannedBefore:
+    """The digests recorded when the plan held only 2026, 2027 and 2025.
+
+    Their files keep their names, so a deployment finds them stored and
+    calculates only 2028 and 2029.
+    """
+
+    @pytest.mark.parametrize(
+        ("plan_fixture", "rows_of", "recorded_digest"),
+        [
+            pytest.param(
+                "us_plan",
+                _state_rows,
+                "831e5d6d2d23002da88592cc25d6fa5b25c0e4e3530864ead465cd3726d80afe",
+                id="state-year-files",
+            ),
+            pytest.param(
+                "us_plan",
+                _baseline_rows,
+                "39d0efc104687538bc8373996a33cbb8ff7da7beb44efc54326c93119687ccd4",
+                id="baselines",
+            ),
+            pytest.param(
+                "us_plan",
+                _state_baseline_rows,
+                "c338fcb9da8f31aa0211ac0f2fe26985a916dc3905e56268c2eb8bfe707824be",
+                id="state-baselines",
+            ),
+            pytest.param(
+                "us_spm_plan",
+                _state_rows,
+                "0f0ad34015581add61ba29f23bd9b1c5931ddebcc55719d7306870e5dc10ca4b",
+                id="spm-state-year-files",
+            ),
+            pytest.param(
+                "us_spm_plan",
+                _baseline_rows,
+                "92ed00e683059d0d81c8b6678f83046fbd5bfd8f48414fe4c39f01d67bb97d53",
+                id="spm-baselines",
+            ),
+            pytest.param(
+                "us_spm_plan",
+                _state_baseline_rows,
+                "b19a1a1f822c0a6fc454e09a6437116edc0e1588b215ace97c29b4fd5bd79cb1",
+                id="spm-state-baselines",
+            ),
+        ],
+    )
+    def test_keep_their_identities(
+        self, request, plan_fixture, rows_of, recorded_digest
+    ):
+        plan = request.getfixturevalue(plan_fixture)
+        rows = [row for row in rows_of(plan) if row[0] in YEARS_PLANNED_BEFORE]
+
+        assert _digest_of(rows) == recorded_digest
+
+
 class TestUsWorkSelection:
     """Which plan entries a run computes, from the store's presence checks."""
 
@@ -428,11 +516,11 @@ class TestUsWorkSelection:
     def test_an_empty_store_selects_every_entry(self, us_plan):
         work = precompute.select_work(us_plan, force=False)
 
-        assert len([entry for entry in work.year_files if not entry.subset_code]) == 3
-        assert len(_group_baselines(us_plan)) == 60
-        assert len(_state_baselines(us_plan)) == 153
+        assert len([entry for entry in work.year_files if not entry.subset_code]) == 5
+        assert len(_group_baselines(us_plan)) == 100
+        assert len(_state_baselines(us_plan)) == 255
         assert work.baselines == us_plan.baselines
-        assert len([entry for entry in work.year_files if entry.subset_code]) == 153
+        assert len([entry for entry in work.year_files if entry.subset_code]) == 255
 
     def test_stored_objects_are_not_selected(self, plan_with_some_objects_stored):
         plan = plan_with_some_objects_stored
@@ -445,9 +533,9 @@ class TestUsWorkSelection:
         ]
         assert [
             entry.year for entry in work.year_files if entry.subset_code is None
-        ] == [2027, 2025]
+        ] == [2027, 2025, 2028, 2029]
         assert work.baselines == plan.baselines[1:]
-        assert len([entry for entry in work.year_files if entry.subset_code]) == 152
+        assert len([entry for entry in work.year_files if entry.subset_code]) == 254
 
     def test_force_selects_stored_objects_too(self, plan_with_some_objects_stored):
         plan = plan_with_some_objects_stored

@@ -102,10 +102,14 @@ class V2CountryWorker(StrictManifestModel):
 
 
 class PrebuiltCacheRelease(StrictManifestModel):
-    """The US cache a worker image holds: its manifest digest and coverage.
+    """The US cache a worker image held: its manifest digest and coverage.
 
-    The cache covers 3 datasets and 60 baselines, one per region-group segment
-    and year.
+    Only manifest entries stored before 2028 and 2029 were added to the US
+    cache hold one: 3 years, with 3 datasets and 60 baselines, one per
+    region-group segment and year. The release check now records no cache,
+    so later entries hold None. The fixed counts stay, because released
+    readers of the manifest hold the same ones, and an entry they refused
+    would stop them reading the manifest.
     """
 
     manifest_sha256: Sha256Digest

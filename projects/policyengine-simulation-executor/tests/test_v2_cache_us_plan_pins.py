@@ -29,6 +29,10 @@ names they have now (``dataset-1``, ``state-dataset-1``, ``baseline-1``,
 and ``repeat-check-1`` for the determinism record), so every digest, store
 path and simulation ID that holds one changed, and its pin with it. The
 years, the order of the entries and the inputs of each key are unchanged.
+
+On 2026-12-18 (task 4.1 · 11) 2028 and 2029 joined the years, after 2025.
+The entries of the first three years are unchanged; the last entries, the
+digests of the whole lists and the determinism record's name changed.
 """
 
 from __future__ import annotations
@@ -52,7 +56,9 @@ if TYPE_CHECKING:
     from policyengine_simulation_executor.prebuilt_cache.models import PrecomputePlan
 
 BUCKET = "bucket-pins"
-PLANNED_YEARS = [2026, 2027, 2025]
+PLANNED_YEARS = [2026, 2027, 2025, 2028, 2029]
+# The years planned before 2028 and 2029 were added on 2026-12-18.
+YEARS_PLANNED_BEFORE = (2026, 2027, 2025)
 FIXED_SPM_SELECTION = {
     "forecast_content_sha256": "a" * 64,
     "scenario": "ce_trend",
@@ -175,7 +181,7 @@ def us_plan(us_inputs):
 class TestUsPlan:
     """The plan ``plan_artifacts_impl`` makes for a bundle with an SPM capability."""
 
-    def test_plans_the_three_years_in_submission_order(self, us_plan):
+    def test_plans_the_five_years_in_submission_order(self, us_plan):
         from policyengine_simulation_executor.prebuilt_cache.levels import (
             prebuilt_for,
         )
@@ -202,6 +208,18 @@ class TestUsPlan:
                 "d16d7de0f2c33766190e0d83ba820482c505e2f2a157799f1ac149ef7344ecb6",
                 "datasets/us/d16d7de0f2c33766190e0d83ba820482c505e2f2a157799f1ac149ef7344ecb6/populace_us_2024_year_2025.h5",
                 "populace_us_2024_year_2025.h5",
+            ],
+            [
+                2028,
+                "2aaac51a2fa86656cc62a6cda7a14d29586f4d0563ee9e357205f6bc198d0af5",
+                "datasets/us/2aaac51a2fa86656cc62a6cda7a14d29586f4d0563ee9e357205f6bc198d0af5/populace_us_2024_year_2028.h5",
+                "populace_us_2024_year_2028.h5",
+            ],
+            [
+                2029,
+                "d082fbd2eccdd6443d9e0774a2d315dde3ae929aa03cd87869b65ece07e7da76",
+                "datasets/us/d082fbd2eccdd6443d9e0774a2d315dde3ae929aa03cd87869b65ece07e7da76/populace_us_2024_year_2029.h5",
+                "populace_us_2024_year_2029.h5",
             ],
         ]
 
@@ -235,19 +253,51 @@ class TestUsPlan:
             OUTPUT_PLAN_SHA256,
         ]
         assert rows[-1] == [
-            2025,
+            2029,
             19,
             ["state/ma", "state/ok"],
-            "eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457",
-            "baselines/us/eb4ee2dd5e13732d8a577513624554e4355261998a63c9f2e4a3b98ce5977457/"
-            f"baseline-1-eb4ee2dd5e13732d{SPM_SUFFIX}.h5",
-            f"baseline-1-eb4ee2dd5e13732d{SPM_SUFFIX}.h5",
-            "baseline-1-eb4ee2dd5e13732d",
+            "b8318d3437af116d72d7ab77697b32438fd674d14b0be54187d8da71d9c88ecf",
+            "baselines/us/b8318d3437af116d72d7ab77697b32438fd674d14b0be54187d8da71d9c88ecf/"
+            f"baseline-1-b8318d3437af116d{SPM_SUFFIX}.h5",
+            f"baseline-1-b8318d3437af116d{SPM_SUFFIX}.h5",
+            "baseline-1-b8318d3437af116d",
             OUTPUT_PLAN_SHA256,
         ]
         assert _digest_of(rows) == (
-            "80f0f1c5a4e778e7d869a3ca705aaf9ae87cc3d1a844c2ddbf9a92be24f4e3f9"
+            "e8c0ba79ae294814fe44f519a03051408780dcbf2e4c92de25804aaf46944cd2"
         )
+
+    @pytest.mark.parametrize(
+        ("rows_of", "recorded_digest"),
+        [
+            pytest.param(
+                _baseline_rows,
+                "80f0f1c5a4e778e7d869a3ca705aaf9ae87cc3d1a844c2ddbf9a92be24f4e3f9",
+                id="group-baselines",
+            ),
+            pytest.param(
+                _state_baseline_rows,
+                "2f657a2d99b3f632de6b8960c3ecda63608f939af96c1cc3ad539dd166ab04d6",
+                id="state-baselines",
+            ),
+            pytest.param(
+                _state_dataset_rows,
+                "6cd58ee1667d58acf7b73e5790785883ff8785140081b92834006cc80b2fa3b6",
+                id="state-datasets",
+            ),
+        ],
+    )
+    def test_the_years_planned_before_keep_their_identities(
+        self, us_plan, rows_of, recorded_digest
+    ):
+        """The digests recorded when the plan held only these three years.
+
+        Their files keep their names, so a deployment finds them stored and
+        calculates only 2028 and 2029.
+        """
+        rows = [row for row in rows_of(us_plan) if row[0] in YEARS_PLANNED_BEFORE]
+
+        assert _digest_of(rows) == recorded_digest
 
     def test_plans_each_years_state_baselines_after_its_groups(self, us_plan):
         state_codes = sorted(state_code for state_code, _fips in US_STATE_FIPS)
@@ -303,14 +353,14 @@ class TestUsPlan:
             "baseline-1-7ce4906341cb2be3",
             OUTPUT_PLAN_SHA256,
         ]
-        assert rows[-1][:2] == [2025, "WY"]
+        assert rows[-1][:2] == [2029, "WY"]
         assert _digest_of(rows) == (
-            "2f657a2d99b3f632de6b8960c3ecda63608f939af96c1cc3ad539dd166ab04d6"
+            "0eb37381fef2f0be566b0397552dc5361816d195c9ff2aed1eeef673b0c7e1d7"
         )
 
     def test_plans_a_state_level_year_file_per_year_and_state(self, us_plan):
         state_codes = sorted(state_code for state_code, _fips in US_STATE_FIPS)
-        assert len(us_plan.state_datasets) == 153
+        assert len(us_plan.state_datasets) == 255
         assert [[entry.year, entry.state_code] for entry in us_plan.state_datasets] == [
             [year, state_code] for year in PLANNED_YEARS for state_code in state_codes
         ]
@@ -332,7 +382,7 @@ class TestUsPlan:
             f"{STATE_LEVEL_DATASET}_year_2026.h5",
         ]
         assert _digest_of(rows) == (
-            "6cd58ee1667d58acf7b73e5790785883ff8785140081b92834006cc80b2fa3b6"
+            "7b401d7d441c11e3d44d78c796bc8b5d0628e34416b78da27fdcc224b29a3473"
         )
 
     def test_records_the_installed_bundle_and_partition(self, us_plan):
@@ -356,10 +406,11 @@ class TestUsPlan:
             "schema": "repeat-check-1",
             "baselines": [entry.digest for entry in us_plan.baselines],
         }
-        # 63f3756f…68a2aa before the plan held state baselines.
+        # 63f3756f…68a2aa before the plan held state baselines, and
+        # 0dfa125b…78196b before it held 2028 and 2029.
         assert precompute.determinism_record_path(us_plan.baselines) == (
             "determinism/us/"
-            "0dfa125bd3a84cdf860f64c7b5e9c15208954c8cb917ed3b2553460c1f78196b.json"
+            "530dc09cf04d2d72d91c0566be2be74e423263bb1ac6d619c087ee0292d0f61d.json"
         )
 
     def test_selects_every_entry_of_a_cold_plan_in_plan_order(self, us_plan):
@@ -421,17 +472,23 @@ def test_a_plan_marks_what_the_bucket_already_holds(monkeypatch):
     warm = precompute.plan_artifacts_impl(BUCKET)
     work = precompute.select_work(warm)
 
-    assert [entry.exists for entry in warm.datasets] == [False, True, False]
+    assert [entry.exists for entry in warm.datasets] == [
+        False,
+        True,
+        False,
+        False,
+        False,
+    ]
     assert [index for index, entry in enumerate(warm.baselines) if entry.exists] == [21]
     assert [
         index for index, entry in enumerate(warm.state_datasets) if entry.exists
     ] == [100]
     assert warm.determinism_verified is True
-    assert len(work.datasets) == 2
+    assert len(work.datasets) == 4
     assert cold.baselines[21] not in work.baselines
-    # 213 planned baselines: 60 region groups and 153 states.
-    assert len(work.baselines) == 212
-    assert len(work.state_datasets) == 152
+    # 355 planned baselines: 100 region groups and 255 states.
+    assert len(work.baselines) == 354
+    assert len(work.state_datasets) == 254
 
 
 class TestKeys:

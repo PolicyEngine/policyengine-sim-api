@@ -208,7 +208,10 @@ def build_v2_image(
             # For the US the national files, the state datasets and the state
             # baselines (a file of each per state for each precomputed year);
             # for the UK the national and dense year files and their UK-wide
-            # baselines; downloaded and hashed in turn.
+            # and part baselines; downloaded and hashed in turn. Adding 2028
+            # and 2029 to the US cache and 2029 to the UK's was estimated to
+            # add about 9.6 GB and 2.5 GB, with each download still under
+            # 1,300 s, within the limit below.
             timeout=3600,
         )
     return _add_v2_sources(image)
