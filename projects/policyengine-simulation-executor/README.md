@@ -485,9 +485,17 @@ US it builds the default dataset's year file for 2026, 2027, 2025, 2028 and
 2029, the current-law baseline of each of the 20 groups of states per year
 (100 in all), state
 year files: for each state region whose requests load a dataset other than
-the bundle default (the ACS-local dataset since policyengine 6.7), that
-dataset's year file filtered to the state's households, one file per state
-and year, and each such state's current-law baseline on its own year file.
+the bundle default (the ACS-local dataset since policyengine 6.7), one file
+per state and year, prepared from that state's households alone, and each
+such state's current-law baseline on its own year file.
+Before it builds any state year file, the US precompute makes sure the bucket
+holds one source file per state of that dataset, at
+`state-sources/1/us/<dataset SHA-256>/<STATE>.h5`. The first run on a new
+dataset downloads it once, checks its SHA-256 and splits it by state; it stops
+if a household's district code names another state's district, or if a state
+has no households. Later runs find the files and split nothing. The path names
+no .py version, so a release that keeps the dataset keeps the files. Each state
+year file is prepared in its own container, with the memory a worker has.
 For the UK it builds two whole-dataset year files for 2026, 2027, 2028 and
 2029, the same way as the US national year file, and each year's UK-wide
 current-law baseline on the default dataset's year file, and each year's
@@ -586,9 +594,14 @@ Operational notes:
   reads its year file from its prebuilt folder when the image has one for the requested year and .py's year-file
   reuse checks accept it (see `prebuilt_dataset_folder` in
   `prebuilt_cache/levels.py`). A district reads its state's file. Otherwise
-  the run uses the folder it used before the prebuilt files: the data
-  folder's root for the default dataset, or a temporary folder where it
-  prepares the full non-default dataset. A run on a non-default dataset,
+  a US state or district run downloads its state's source file from the
+  bucket the image names in `US_STATE_SOURCE_BUCKET` and prepares that state
+  and year in a temporary folder, which later runs in the same container
+  reuse; if the source file is missing or its digest differs, the run fails
+  with an error naming the state, the dataset and the path, and nothing falls
+  back to the whole dataset (`run_dataset_folder`). Any other run uses the
+  data folder's root for the default dataset, or a temporary folder where it
+  prepares the full UK dense dataset. A run on a non-default dataset,
   local-area breakdowns included, records which in its `dataset_source`
   attribute: `baked_state` (a US state's file), `baked_local_area` (the UK
   dense dataset's whole file, which local-area runs read) or `on_demand`.
@@ -687,7 +700,11 @@ determinism check of the planned baselines has a recorded pass. That check
 loads one baseline of each level (a group of states and a state): the first
 the run computed of that level, else the level's first planned one. It
 compares each with a fresh calculation. State baselines start only
-after the state year files are built, since each is computed on its own. Like the v2
+after the state year files are built, since each is computed on its own. The
+state year files are prepared from one source file per state, which this
+bucket holds at the same `state-sources/` paths as the older workers' bucket;
+the US worker image names this bucket in `US_STATE_SOURCE_BUCKET`, and a
+worker's deploy check requires every state's source file to be there. Like the v2
 workers, its image and functions mount only the read-only
 `pe-uk-private-hf-read-token` Hugging Face secret, which supplies
 `HUGGING_FACE_TOKEN`, and
@@ -741,9 +758,10 @@ runs and reforms keep random IDs. The UK worker's snapshot hook runs one
 warm-up calculation: Northern Ireland's 2026 reform with income tax's basic
 rate at 21%, on the default dataset's year file the image holds.
 
-The cache is an optimization, not required state for a calculation: an absent
-file causes a normal calculation, and a file missing planned output columns is
-recalculated. Only empty-policy baseline calculations at a level
+The prebuilt files are an optimization, not required state for a calculation:
+an absent file causes a normal calculation, and a file missing planned output
+columns is recalculated. The state source files are required: a state or
+district run in a year without a prebuilt file fails without its state's. Only empty-policy baseline calculations at a level
 `cache_levels.py` lists are eligible to read it: a group of states against
 the bundle's default dataset, a single state on its state year file (the
 state-level dataset), a UK-wide run on the UK default or dense dataset, or a

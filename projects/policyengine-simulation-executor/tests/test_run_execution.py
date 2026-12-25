@@ -278,15 +278,17 @@ def test_a_national_run_without_a_prebuilt_file_loads_the_default_folder(
         RegionResolution,
     )
 
+    planned = planned_simulation(SimulationRole.BASELINE)
+    default_dataset = planned.bundle.dataset
+
     loaded = run_until_dataset_loaded(
         monkeypatch,
         region=RegionResolution(code="us"),
         selection=DatasetSelection(
-            name="populace_us_2024",
-            uri="hf://policyengine/populace-us/populace_us_2024.h5@rev",
-            is_default=True,
+            name=default_dataset.identity, uri=default_dataset.uri, is_default=True
         ),
         baked_folder=None,
+        planned=planned,
     )
 
     assert loaded.loads[0]["data_folder"] is None

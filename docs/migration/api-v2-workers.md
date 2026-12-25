@@ -736,13 +736,18 @@ baselines, so running again after a failed check repeats the check rather than
 skipping it. A pass is recorded in the cache bucket, and the manifest is
 published only when that record exists.
 
-Precompute also builds per-state datasets. For each US state region whose
+Precompute also builds per-state datasets, for each US state region whose
 requests load a dataset other than the bundle default (the ACS-local dataset
-since policyengine 6.7), it prepares that dataset's year file for each
-precomputed year once, keeps one state's households with the region's own row
-filter, and stores each state's file under the year file's own name. It
-refuses data in which a household's district code names another state's
-district, because district runs read their state's file.
+since policyengine 6.7). It first makes sure the cache bucket holds one source
+file per state of that dataset, at
+`state-sources/1/us/<dataset SHA-256>/<STATE>.h5`. The first run on a new
+dataset downloads it once and splits it by state, keeping each state's
+households with the region's own row filter, the people in them and those
+people's units. It refuses data in which a household's district code names
+another state's district, because district runs read their state's file. Each
+state's year file is then prepared from its own source file, in its own
+container, for each precomputed year, and stored under the year file's own
+name.
 
 Precompute plans these files through the level handlers in
 `prebuilt_cache/levels*.py`, which the run_simulation app also uses: the years
@@ -764,8 +769,14 @@ record and the v2 version manifest hold no cache: their `cache` fields are
 null. Entries written before 2028 and 2029 were added hold the US cache's
 digest and its counts for three years (`PrebuiltCacheRelease`); released
 readers accept only those counts, so later entries hold none. A state or
-district calculation reads its state's file when the image holds it for the requested year and .py would
-reuse it, and prepares the dataset during the calculation otherwise. The UK
+district calculation reads its state's file when the image holds it for the
+requested year and .py would reuse it. Otherwise the worker downloads that
+state's source file from the bucket its image names in
+`US_STATE_SOURCE_BUCKET` and prepares the state's year file from it during the
+calculation, at a state's size instead of the whole dataset's. A missing or
+altered source file fails the calculation with an error naming the state, the
+dataset and the path. Deployment validation requires the variable, and every
+state's source file, with the worker's own credentials. The UK
 and coordinator images do not contain these files. Deployment validation runs
 one real 2026 region-group baseline and the first 2026 state baseline, and
 requires each to load its precomputed file without recalculation.

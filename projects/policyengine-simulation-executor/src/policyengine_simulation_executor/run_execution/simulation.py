@@ -233,6 +233,8 @@ def _load_calculation_dataset(
 ) -> Dataset:
     """Load a calculation's dataset, from its prebuilt year file when there is one.
 
+    A US state or district without one reads the year file
+    ``levels.run_dataset_folder`` prepares from the state's own source file.
     A part of a split UK-wide run is then checked for what its households
     need from the whole dataset, before they are filtered to its own
     (``require_uk_part_data``).
@@ -243,7 +245,7 @@ def _load_calculation_dataset(
     )
 
     # Read through the module, so tests can replace the lookup.
-    prebuilt = levels.prebuilt_dataset_folder(
+    prebuilt = levels.run_dataset_folder(
         levels.RunScope(
             country=simulation.geography.country,
             year=simulation.year,

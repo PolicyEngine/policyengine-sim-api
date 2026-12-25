@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from policyengine_simulation_executor.prebuilt_cache.levels import DatasetLevel
 from policyengine_simulation_executor.precompute_models import (
     YearFileBuildResult,
     YearFilePlanEntry,
@@ -83,11 +84,16 @@ def build_year_files_impl(
 ) -> list[YearFileBuildResult]:
     """Build, check and upload one year's year files of one level and dataset.
 
-    The level's handler writes the files; each is uploaded write-once under
-    its planned key, with its SHA-256 and size recorded on the stored object.
+    The level's handler writes the files, a state's from that state's own
+    source file, downloaded first (``state_sources``). Each is uploaded
+    write-once under its planned key, with its SHA-256 and size recorded on
+    the stored object.
     """
     from policyengine_simulation_executor.artifact_store import (  # noqa: PLC0415  # resolved per call so tests can patch artifact_store.ArtifactStore
         ArtifactStore,
+    )
+    from policyengine_simulation_executor.prebuilt_cache import (  # noqa: PLC0415  # resolved per call so tests can patch the state_sources functions
+        state_sources,
     )
 
     if not expected:
@@ -98,6 +104,9 @@ def build_year_files_impl(
     work_folder = work_folder or Path(
         tempfile.mkdtemp(prefix="policyengine-year-files-")
     )
+    for target in targets:
+        if target.level is DatasetLevel.STATE:
+            state_sources.download_state_source(bucket, target, work_folder)
     written = handler.write_year_files(year, targets, work_folder)
 
     store = ArtifactStore(bucket)

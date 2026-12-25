@@ -189,9 +189,10 @@ def publish_manifest_impl(bucket: str, plan: PrecomputePlan) -> str:
 
 @dataclass(frozen=True)
 class PrecomputeFunctions:
-    """The six Modal function handles the precompute orchestration calls."""
+    """The seven Modal function handles the precompute orchestration calls."""
 
     plan_artifacts: RemoteFunction
+    split_state_sources: RemoteFunction
     build_dataset: RemoteFunction
     build_state_datasets: RemoteFunction
     compute_baseline: RemoteFunction
@@ -201,11 +202,11 @@ class PrecomputeFunctions:
 
 @dataclass(frozen=True)
 class _SubsetBuild:
-    """One running build of a year's subset year files of one dataset."""
+    """The running builds of a year's subset year files of one dataset."""
 
     label: str
     paths: frozenset[str]
-    handle: Any
+    handles: tuple[Any, ...]
 
 
 def _wait_for_subset_builds(
@@ -213,7 +214,9 @@ def _wait_for_subset_builds(
 ) -> None:
     for build in builds:
         results = [
-            YearFileBuildResult.model_validate(item) for item in build.handle.get()
+            YearFileBuildResult.model_validate(item)
+            for handle in build.handles
+            for item in handle.get()
         ]
         uploaded = [result for result in results if result.uploaded]
         echo(
@@ -224,14 +227,27 @@ def _wait_for_subset_builds(
 
 
 def _start_year_file_builds(
-    bucket: str, entries: list[YearFilePlanEntry], functions: PrecomputeFunctions
+    bucket: str,
+    country: str,
+    entries: list[YearFilePlanEntry],
+    functions: PrecomputeFunctions,
+    echo: Callable[[str], None],
 ) -> tuple[list[tuple[YearFilePlanEntry, Any]], list[_SubsetBuild]]:
-    """Start a build per whole-dataset year file and per year and subset dataset."""
+    """Start a build per whole-dataset year file and per subset year file.
+
+    A US state's year file is prepared from the state's own source file, so
+    the split that writes those files finishes before any subset build
+    starts. It runs for the US even when no subset file is missing: a worker
+    reads the source files for the years the plan doesn't cover.
+    """
     whole = [
         (entry, functions.build_dataset.spawn(bucket, entry.model_dump()))
         for entry in entries
         if entry.subset_code is None
     ]
+    if country.lower() == "us":
+        states = functions.split_state_sources.spawn(bucket).get()
+        echo(f"State source files: {len(states)} written")
     grouped: dict[tuple[int, str], list[YearFilePlanEntry]] = {}
     for entry in entries:
         if entry.subset_code is not None:
@@ -240,8 +256,9 @@ def _start_year_file_builds(
         _SubsetBuild(
             label=f"Year files {year} {dataset}",
             paths=frozenset(entry.path for entry in group),
-            handle=functions.build_state_datasets.spawn(
-                bucket, year, [entry.model_dump() for entry in group]
+            handles=tuple(
+                functions.build_state_datasets.spawn(bucket, year, [entry.model_dump()])
+                for entry in group
             ),
         )
         for (year, dataset), group in grouped.items()
@@ -281,10 +298,11 @@ def run_precompute(
 ) -> str:
     """Orchestrate one country's precompute: plan, build misses, check, publish.
 
-    Takes the six Modal function handles as ``functions`` (each offering
+    Takes the seven Modal function handles as ``functions`` (each offering
     ``.remote``/``.spawn``) so the flow is testable with plain fakes. A
-    whole dataset's year file is one ``build_dataset`` call; subset year
-    files are one ``build_state_datasets`` call per year and dataset. A
+    whole dataset's year file is one ``build_dataset`` call; each subset year
+    file is one ``build_state_datasets`` call, and for the US these start
+    once ``split_state_sources`` has stored every state's source file. A
     baseline on a whole-dataset year file starts once every whole-dataset
     build of this run has finished; a baseline on a subset year file this run
     builds (a state's) starts once every subset build of this run, for every
@@ -316,7 +334,7 @@ def run_precompute(
     )
 
     whole_builds, subset_builds = _start_year_file_builds(
-        bucket, work.year_files, functions
+        bucket, country, work.year_files, functions, echo
     )
     for entry, handle in whole_builds:
         result = YearFileBuildResult.model_validate(handle.get())

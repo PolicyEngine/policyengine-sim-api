@@ -1089,7 +1089,14 @@ class TestBuildStateDatasetsImpl:
         wyoming = state_build.work_folder / entries[1].folder / entries[1].filename
         assert sources.stored_ids(utah, "household") == [11, 12, 7]
         assert sources.stored_ids(utah, "person") == [101, 102, 121, 71, 72]
-        assert sources.stored_weights(utah, "person") == [10.0, 10.0, 30.0, 40.0, 40.0]
+        first, second, third = sources.stored_weights(utah, "household")
+        assert sources.stored_weights(utah, "person") == [
+            first,
+            first,
+            second,
+            third,
+            third,
+        ]
         assert sources.stored_ids(wyoming, "household") == [5, 3]
         assert [result.path for result in results] == [entry.path for entry in entries]
         assert all(result.uploaded for result in results)

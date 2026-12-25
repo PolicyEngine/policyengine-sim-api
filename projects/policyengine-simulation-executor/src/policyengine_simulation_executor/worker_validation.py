@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 from policyengine_simulation_executor.installed_bundle import load_installed_bundle
+from policyengine_simulation_executor.prebuilt_cache import state_sources
 from policyengine_simulation_executor.prebuilt_cache.cache_levels import (
     cache_baseline_levels,
     cache_year_file_levels,
@@ -395,14 +396,23 @@ def _cache_release_summary(
     }
 
 
+def _check_state_sources(bucket: str) -> None:
+    """Require each state's source file in ``bucket``, with this worker's access."""
+    missing = state_sources.missing_state_sources(bucket)
+    if missing:
+        msg = "the state source bucket has no file for: " + ", ".join(missing)
+        raise RuntimeError(msg)
+
+
 @dataclass(frozen=True)
 class WorkerValidationSeams:
     """What worker validation reads and runs; the defaults inspect this worker.
 
     ``environment`` defaults to the process environment. The checks default
     to the installed dataset path, a streamed digest of that dataset, a
-    non-serving household calculation, the UK local-authority resources and
-    the installed prebuilt cache.
+    non-serving household calculation, the UK local-authority resources, the
+    US states' source files in the bucket the image names, and the installed
+    prebuilt cache.
     """
 
     environment: Mapping[str, str] | None = None
@@ -414,6 +424,7 @@ class WorkerValidationSeams:
     local_authority_resource_check: Callable[[str], None] = (
         _check_uk_local_authority_dataset
     )
+    state_source_check: Callable[[str], None] = _check_state_sources
     cache_check: Callable[[str, CountryId], dict[str, Any]] = _check_installed_cache
 
 
@@ -457,6 +468,17 @@ def validate_country_worker(
     seams.dataset_check(installed_dataset_path, selected_dataset.sha256)
     if country == "uk":
         seams.local_authority_resource_check(installed_dataset_path)
+    if country == "us":
+        # A state or district run in a year the cache has no file for
+        # downloads its state's source file from this bucket.
+        bucket = runtime_environment.get(state_sources.STATE_SOURCE_BUCKET_ENV)
+        if not bucket:
+            msg = (
+                "API v2 US worker image does not name the state source bucket; "
+                f"set {state_sources.STATE_SOURCE_BUCKET_ENV}"
+            )
+            raise RuntimeError(msg)
+        seams.state_source_check(bucket)
     seams.calculation_check(country)
     cache = None
     if expected_cache_manifest_sha256:

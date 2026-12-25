@@ -174,14 +174,22 @@ class TestBuildingStateYearFiles:
         self._build(state_build, self._both_states(state_build))
 
         utah = state_build.uploads[0][1]
-        assert sources.stored_weights(utah, "household") == [10.0, 30.0, 40.0]
-        assert sources.stored_weights(utah, "person") == [10.0, 10.0, 30.0, 40.0, 40.0]
+        first, second, third = sources.stored_weights(utah, "household")
+        # .py raises every household's weight by the same population growth.
+        assert [second / first, third / first] == pytest.approx([3.0, 4.0])
+        assert sources.stored_weights(utah, "person") == [
+            first,
+            first,
+            second,
+            third,
+            third,
+        ]
         assert sources.stored_weights(utah, "marital_unit") == [
-            10.0,
-            10.0,
-            40.0,
-            40.0,
-            30.0,
+            first,
+            first,
+            third,
+            third,
+            second,
         ]
 
     def test_state_files_pass_dotpy_reuse_checks(self, state_build):

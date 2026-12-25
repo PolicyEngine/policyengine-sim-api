@@ -299,18 +299,26 @@ def build_base_simulation_image() -> modal.Image:
     return image
 
 
-# Heavy image for the simulation workers. Its last layer checks that both
+# Heavy image for the simulation workers. Its last build step checks that both
 # countries' models build; the workers load them in their snapshot hook.
-simulation_image = add_static_runtime_files(
-    build_base_simulation_image().add_local_python_source(
-        "src.modal",
-        "policyengine_simulation_executor",
-        "policyengine_simulation_observability",
-        "policyengine_simulation_contract",
-        copy=True,
-    ),
-    uv_project_dir=_UV_PROJECT_DIR,
-).run_function(check_country_models_build)
+simulation_image = (
+    add_static_runtime_files(
+        build_base_simulation_image().add_local_python_source(
+            "src.modal",
+            "policyengine_simulation_executor",
+            "policyengine_simulation_observability",
+            "policyengine_simulation_contract",
+            copy=True,
+        ),
+        uv_project_dir=_UV_PROJECT_DIR,
+    )
+    .run_function(check_country_models_build)
+    # Where a worker downloads a state's source file from when the image lacks
+    # the state's year file (``prebuilt_cache.state_sources``, which names the
+    # variable): the bucket the US precompute filled. Set last, so another
+    # bucket name rebuilds no layer above.
+    .env({"US_STATE_SOURCE_BUCKET": _ARTIFACT_INPUTS["us"][0]})
+)
 
 
 def _configure_modal_observability(

@@ -16,6 +16,7 @@ file per state downloads.
 
 from __future__ import annotations
 
+import importlib
 import warnings
 from pathlib import Path
 from types import SimpleNamespace
@@ -240,6 +241,9 @@ def install_state_sources(monkeypatch: pytest.MonkeyPatch, client: Any) -> Any: 
     ``PrebuiltCacheStore`` opened without a client uses ``client``. A test may
     change each value on the returned namespace before it splits.
     """
+    # .py's US modules bind the download function when they are first imported.
+    # Imported here, they keep .py's own, which reads each state's local file.
+    importlib.import_module("policyengine.tax_benefit_models.us.datasets")
     from policyengine.provenance import dataset_materialization
 
     inputs = SimpleNamespace(
