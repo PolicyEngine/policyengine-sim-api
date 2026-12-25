@@ -1,6 +1,6 @@
 """The precompute run for one country: which builds it starts, and in what order.
 
-``run_precompute`` takes the six Modal function handles as plain fakes here.
+``run_precompute`` takes the seven Modal function handles as plain fakes here.
 Each fake records its calls in one shared event list, so the tests can check
 that a baseline starts only after the build of the year file it reads, and
 that publishing waits for every build.
@@ -127,6 +127,9 @@ def _functions(plan, *, determinism_equal=True):
         plan_artifacts=_RecordingFunction(
             "plan_artifacts", events, lambda _bucket, _country: plan.model_dump()
         ),
+        split_state_sources=_RecordingFunction(
+            "split_state_sources", events, lambda _bucket: ["UT", "WY"]
+        ),
         build_dataset=_RecordingFunction(
             "build_dataset",
             events,
@@ -186,9 +189,11 @@ def test_plans_for_the_requested_country():
     functions, _events, _echoed, _digest = _run(_plan([], [], country="uk"))
 
     assert functions.plan_artifacts.calls == [(BUCKET, "uk")]
+    # Only the US has a dataset to split by state.
+    assert functions.split_state_sources.calls == []
 
 
-def test_builds_only_missing_files_and_groups_subset_builds():
+def test_builds_only_missing_files_and_each_subset_file_in_its_own_call():
     national_2026 = _year_file(2026, exists=True)
     national_2027 = _year_file(2027)
     states = [
@@ -206,7 +211,37 @@ def test_builds_only_missing_files_and_groups_subset_builds():
     assert [
         (call[1], [entry["subset_code"] for entry in call[2]])
         for call in functions.build_state_datasets.calls
-    ] == [(2026, ["UT", "WY"]), (2027, ["UT", "WY"])]
+    ] == [(2026, ["UT"]), (2026, ["WY"]), (2027, ["UT"]), (2027, ["WY"])]
+
+
+def test_the_state_sources_are_split_before_any_state_build():
+    national = _year_file(2026)
+    utah = _year_file(2026, level=DatasetLevel.STATE, code="UT")
+    functions, events, echoed, _digest = _run(_plan([national, utah], []))
+
+    assert functions.split_state_sources.calls == [(BUCKET,)]
+    # The whole-dataset year file needs no split, so it builds meanwhile.
+    assert events.index(("spawn", "build_dataset#1")) < events.index(
+        ("get", "split_state_sources#1")
+    )
+    assert events.index(("get", "split_state_sources#1")) < events.index(
+        ("spawn", "build_state_datasets#1")
+    )
+    assert "State source files: 2 written" in echoed
+
+
+def test_each_years_state_builds_are_reported_together():
+    states = [
+        _year_file(year, level=DatasetLevel.STATE, code=code)
+        for year in (2026, 2027)
+        for code in ("UT", "WY")
+    ]
+    _functions_used, _events, echoed, _digest = _run(_plan(states, []))
+
+    assert [line for line in echoed if line.startswith("Year files")] == [
+        f"Year files {year} populace_cps_local: 2 built, 2 uploaded (20 bytes) in 1.0 s"
+        for year in (2026, 2027)
+    ]
 
 
 def test_baselines_wait_for_whole_dataset_builds_and_publishing_waits_for_all():
@@ -256,11 +291,17 @@ def test_one_determinism_check_per_level_that_computed_baselines():
     ]
 
 
-def test_a_run_with_nothing_missing_starts_nothing():
+def test_a_run_with_nothing_missing_builds_nothing():
     national = _year_file(2026, exists=True)
     stored_group = _baseline(national).model_copy(update={"exists": True})
-    functions, _events, _echoed, digest = _run(_plan([national], [stored_group]))
+    functions, events, _echoed, digest = _run(_plan([national], [stored_group]))
 
+    # The split still looks for its files: a worker needs them for a year the
+    # plan has no file for. The manifest waits for it.
+    assert functions.split_state_sources.calls == [(BUCKET,)]
+    assert events.index(("get", "split_state_sources#1")) < events.index(
+        ("remote", "publish_manifest")
+    )
     assert functions.build_dataset.calls == []
     assert functions.build_state_datasets.calls == []
     assert functions.compute_baseline.calls == []

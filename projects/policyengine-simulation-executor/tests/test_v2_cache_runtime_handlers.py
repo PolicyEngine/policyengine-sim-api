@@ -1,7 +1,7 @@
 """The v2 report app's worker and precompute builders go through the level handlers.
 
 At run time the worker takes each run's prebuilt folder from the handlers
-(``levels.prebuilt_dataset_folder``) and its baseline's scope key from the
+(``levels.run_dataset_folder``) and its baseline's scope key from the
 handler's ``baseline_scope``. A fixed cache ID still needs a current-law
 baseline at a level the v2 cache precomputes baselines for
 (``cache_levels``): a region group that lists only states, or a single state
@@ -404,13 +404,13 @@ def test_the_worker_takes_each_runs_folder_from_the_handlers(
 
     asked = []
 
-    def prebuilt_dataset_folder(run, data_folder):
+    def run_dataset_folder(run, data_folder):
         asked.append((run.country, run.year, run.region.code, run.dataset.name))
         return levels.PrebuiltFolder(
             folder=f"{data_folder}/{NATIONAL_FOLDER}", dataset_source=None
         )
 
-    monkeypatch.setattr(levels, "prebuilt_dataset_folder", prebuilt_dataset_folder)
+    monkeypatch.setattr(levels, "run_dataset_folder", run_dataset_folder)
 
     loaded = recorded_load(scoped_planned_simulation(2026, FIRST_GROUP))
 
@@ -456,11 +456,22 @@ class TestBuildersThroughTheHandlers:
     def test_the_state_build_writes_through_the_state_handler(
         self, us_inputs, monkeypatch, tmp_path
     ):
-        from policyengine_simulation_executor.prebuilt_cache import levels_us
+        from policyengine_simulation_executor.prebuilt_cache import (
+            levels_us,
+            state_sources,
+        )
         from policyengine_simulation_executor.prebuilt_cache.levels import (
             year_file_name,
         )
 
+        downloads = []
+        monkeypatch.setattr(
+            state_sources,
+            "download_state_source",
+            lambda bucket, target, work_folder: downloads.append(
+                (bucket, target.subset.code, work_folder)
+            ),
+        )
         plan = precompute.plan_artifacts_impl(BUCKET)
         entries = [
             entry
@@ -487,6 +498,10 @@ class TestBuildersThroughTheHandlers:
             BUCKET, 2026, entries, work_folder=tmp_path / "work"
         )
 
+        assert downloads == [
+            (BUCKET, "UT", tmp_path / "work"),
+            (BUCKET, "WY", tmp_path / "work"),
+        ]
         assert writes == [(2026, ["UT", "WY"])]
         assert [result.state_code for result in results] == ["UT", "WY"]
         assert us_inputs.cache_bucket.objects[entries[0].path] == b"rows of UT"

@@ -303,7 +303,7 @@ def test_a_uk_part_on_data_without_uk_totals_fails_before_simulating(
         "_resolve_dataset_selection",
         lambda _params, *, region_resolution: selection,
     )
-    monkeypatch.setattr(levels, "prebuilt_dataset_folder", lambda *_args: None)
+    monkeypatch.setattr(levels, "run_dataset_folder", lambda *_args: None)
     monkeypatch.setattr(
         simulation_runtime,
         "_load_dataset",

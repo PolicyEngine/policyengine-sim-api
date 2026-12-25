@@ -446,9 +446,7 @@ def test_the_annual_runtime_retries_its_dataset_load(monkeypatch):
         lambda _params, *, region_resolution: selection,
     )
     monkeypatch.setattr(simulation_runtime, "_load_dataset", flaky_load_dataset)
-    monkeypatch.setattr(
-        levels, "prebuilt_dataset_folder", lambda _run, _data_folder: None
-    )
+    monkeypatch.setattr(levels, "run_dataset_folder", lambda _run, _data_folder: None)
     monkeypatch.setattr(simulation_runtime, "_build_simulation", stop_after_loading)
 
     with pytest.raises(_StoppedAfterLoadingError):

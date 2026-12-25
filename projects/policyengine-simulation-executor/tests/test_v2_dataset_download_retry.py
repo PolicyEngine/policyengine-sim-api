@@ -179,9 +179,7 @@ def test_worker_retries_a_dataset_download_that_timed_out(
         lambda _params, *, region_resolution: selection,
     )
     monkeypatch.setattr(simulation_runtime, "_load_dataset", flaky_load_dataset)
-    monkeypatch.setattr(
-        levels, "prebuilt_dataset_folder", lambda _run, _data_folder: None
-    )
+    monkeypatch.setattr(levels, "run_dataset_folder", lambda _run, _data_folder: None)
     monkeypatch.setattr(
         worker, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
     )

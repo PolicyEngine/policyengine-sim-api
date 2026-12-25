@@ -20,7 +20,7 @@ class _StoppedAfterLoadingError(Exception):
 
 
 def _load_through_runtime(
-    monkeypatch, *, region_resolution, selection, baked_folder, time_period=2026
+    monkeypatch, *, region_resolution, selection, run_folder, time_period=2026
 ):
     """Run the annual runtime up to its dataset load and return what it did."""
     from policyengine_simulation_executor.prebuilt_cache import levels
@@ -32,9 +32,9 @@ def _load_through_runtime(
         load_calls.append({"selection": selection, "data_folder": data_folder})
         return object()
 
-    def fake_prebuilt_dataset_folder(run, data_folder):
+    def fake_run_dataset_folder(run, data_folder):
         lookups.append({"run": run, "data_folder": data_folder})
-        return baked_folder
+        return run_folder
 
     def stop_after_loading(*_args, **_kwargs):
         raise _StoppedAfterLoadingError
@@ -55,7 +55,7 @@ def _load_through_runtime(
         "policyengine_simulation_executor.simulation_runtime._load_dataset",
         fake_load_dataset,
     )
-    monkeypatch.setattr(levels, "prebuilt_dataset_folder", fake_prebuilt_dataset_folder)
+    monkeypatch.setattr(levels, "run_dataset_folder", fake_run_dataset_folder)
     monkeypatch.setattr(
         "policyengine_simulation_executor.simulation_runtime._build_simulation",
         stop_after_loading,
@@ -85,7 +85,7 @@ def _regional_selection():
     )
 
 
-def _prebuilt(folder, dataset_source=None):
+def _folder(folder, dataset_source=None):
     from policyengine_simulation_executor.prebuilt_cache.levels import PrebuiltFolder
 
     return PrebuiltFolder(folder=folder, dataset_source=dataset_source)
@@ -97,9 +97,7 @@ def test_runtime_loads_a_state_from_its_baked_folder(monkeypatch):
         monkeypatch,
         region_resolution=utah,
         selection=_regional_selection(),
-        baked_folder=_prebuilt(
-            "/opt/policyengine/data/prebuilt/us/acs/UT", "baked_state"
-        ),
+        run_folder=_folder("/opt/policyengine/data/prebuilt/us/acs/UT", "baked_state"),
     )
 
     assert loaded.load_calls == [
@@ -120,7 +118,8 @@ def test_runtime_loads_a_state_from_its_baked_folder(monkeypatch):
     assert loaded.context["dataset_source"] == "baked_state"
 
 
-def test_runtime_prepares_a_state_on_demand_without_a_baked_file(monkeypatch):
+def test_runtime_reports_a_state_prepared_during_the_run_as_on_demand(monkeypatch):
+    prepared = "/tmp/acs/prebuilt/us/acs/UT"
     loaded = _load_through_runtime(
         monkeypatch,
         region_resolution=RegionResolution(
@@ -129,11 +128,11 @@ def test_runtime_prepares_a_state_on_demand_without_a_baked_file(monkeypatch):
             state_code="UT",
         ),
         selection=_regional_selection(),
-        baked_folder=None,
+        run_folder=_folder(prepared, "on_demand"),
         time_period=2030,
     )
 
-    assert loaded.load_calls[0]["data_folder"] is None
+    assert loaded.load_calls[0]["data_folder"] == prepared
     assert loaded.lookups[0]["run"].year == 2030
     assert loaded.context["dataset_source"] == "on_demand"
 
@@ -152,7 +151,7 @@ def test_runtime_loads_a_national_run_from_its_prebuilt_folder(monkeypatch):
         monkeypatch,
         region_resolution=RegionResolution(code="us"),
         selection=_default_selection(),
-        baked_folder=_prebuilt("/opt/policyengine/data/prebuilt/us/populace/all"),
+        run_folder=_folder("/opt/policyengine/data/prebuilt/us/populace/all"),
     )
 
     assert loaded.load_calls[0]["data_folder"] == (
@@ -166,7 +165,7 @@ def test_runtime_loads_a_national_run_from_the_default_folder(monkeypatch):
         monkeypatch,
         region_resolution=RegionResolution(code="us"),
         selection=_default_selection(),
-        baked_folder=None,
+        run_folder=None,
     )
 
     assert loaded.load_calls[0]["data_folder"] is None
@@ -200,9 +199,7 @@ def _builder_data_version(monkeypatch, *, region_resolution, dataset_selection):
         "policyengine_simulation_executor.simulation_runtime._resolve_dataset_selection",
         lambda _params, *, region_resolution: dataset_selection,
     )
-    monkeypatch.setattr(
-        levels, "prebuilt_dataset_folder", lambda _run, _data_folder: None
-    )
+    monkeypatch.setattr(levels, "run_dataset_folder", lambda _run, _data_folder: None)
     monkeypatch.setattr(
         "policyengine_simulation_executor.simulation_runtime._load_dataset",
         lambda _params, country_module, selection, data_folder=None: object(),

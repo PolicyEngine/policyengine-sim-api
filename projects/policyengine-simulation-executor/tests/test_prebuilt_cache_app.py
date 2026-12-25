@@ -22,6 +22,7 @@ def test_precompute_app_declares_independent_worker_resources(monkeypatch) -> No
 
     assert set(functions) == {
         "plan_artifacts",
+        "split_state_sources",
         "build_dataset",
         "build_state_datasets",
         "compute_baseline",
@@ -31,10 +32,12 @@ def test_precompute_app_declares_independent_worker_resources(monkeypatch) -> No
     assert functions["build_dataset"]["cpu"] == 8.0
     assert functions["build_dataset"]["memory"] == 65536
     assert functions["build_dataset"]["timeout"] == 7200
+    assert functions["split_state_sources"]["cpu"] == 8.0
+    assert functions["split_state_sources"]["memory"] == 65536
+    assert functions["split_state_sources"]["timeout"] == 7200
     assert functions["build_state_datasets"]["cpu"] == 8.0
-    # Preparing the regional dataset's full-country year file has used about
-    # 51 GB; the 51 filtered copies need room on top of that.
-    assert functions["build_state_datasets"]["memory"] == 98304
+    # It prepares one state from that state's own source file, as a worker does.
+    assert functions["build_state_datasets"]["memory"] == 32768
     assert functions["build_state_datasets"]["timeout"] == 7200
     assert functions["compute_baseline"]["cpu"] == 8.0
     assert functions["compute_baseline"]["memory"] == 32768
@@ -43,6 +46,41 @@ def test_precompute_app_declares_independent_worker_resources(monkeypatch) -> No
     assert functions["verify_determinism"]["memory"] == 32768
     assert functions["verify_determinism"]["timeout"] == 7200
     assert module.app.name == "policyengine-v2-prebuilt-cache"
+
+
+def test_the_state_source_split_wrapper_passes_the_bucket(monkeypatch) -> None:
+    module = _load(monkeypatch)
+    from policyengine_simulation_executor.prebuilt_cache import state_sources
+
+    buckets = []
+
+    def split_state_sources(bucket):
+        buckets.append(bucket)
+        return ["UT"]
+
+    monkeypatch.setattr(state_sources, "split_state_sources", split_state_sources)
+
+    assert module.split_state_sources("cache-bucket") == ["UT"]
+    assert buckets == ["cache-bucket"]
+
+
+def test_the_entrypoint_passes_every_worker_function(monkeypatch) -> None:
+    module = _load(monkeypatch)
+    received = []
+
+    def run_precompute(bucket, *, functions, country):
+        received.append((bucket, country, vars(functions)))
+
+    monkeypatch.setattr(module, "run_precompute", run_precompute)
+    monkeypatch.setenv("V2_PREBUILT_CACHE_BUCKET", "cache-bucket")
+
+    module.main()
+
+    ((bucket, country, handles),) = received
+    assert (bucket, country) == ("cache-bucket", "us")
+    assert handles == {
+        name: getattr(module, name) for name, _options in module.app.function_calls
+    }
 
 
 def test_the_determinism_check_passes_every_probe_to_the_comparison(

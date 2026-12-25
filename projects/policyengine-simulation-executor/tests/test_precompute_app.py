@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 _WORKER_FUNCTIONS = (
     "plan_artifacts",
+    "split_state_sources",
     "build_dataset",
     "build_state_datasets",
     "compute_baseline",
@@ -88,15 +89,36 @@ def test_dataset_builder_gets_dataset_build_scale_resources(precompute_module):
     assert kwargs["memory"] == 65536
 
 
-def test_state_dataset_builder_has_room_for_the_regional_year_file(
-    precompute_module,
-):
+def test_the_state_source_split_has_room_for_the_whole_dataset(precompute_module):
+    kwargs = _function_kwargs(precompute_module, "split_state_sources")
+    assert kwargs["cpu"] == 8.0
+    assert kwargs["memory"] == 65536
+    assert kwargs["timeout"] == 2 * 60 * 60
+
+
+def test_state_dataset_builder_gets_a_workers_memory(precompute_module):
     kwargs = _function_kwargs(precompute_module, "build_state_datasets")
     assert kwargs["cpu"] == 8.0
-    # Preparing the regional dataset's full-country year file has used about
-    # 51 GB; the 51 filtered copies need room on top of that.
-    assert kwargs["memory"] == 98304
+    # It prepares one state from that state's own source file, as a worker does.
+    assert kwargs["memory"] == 32768
     assert kwargs["timeout"] == 2 * 60 * 60
+
+
+def test_the_state_source_split_wrapper_passes_the_bucket(
+    precompute_module, monkeypatch
+):
+    from policyengine_simulation_executor.prebuilt_cache import state_sources
+
+    buckets = []
+
+    def split_state_sources(bucket):
+        buckets.append(bucket)
+        return ["UT"]
+
+    monkeypatch.setattr(state_sources, "split_state_sources", split_state_sources)
+
+    assert precompute_module.split_state_sources("bucket-x") == ["UT"]
+    assert buckets == ["bucket-x"]
 
 
 def test_state_dataset_wrapper_validates_entries_in_and_dumps_results_out(
@@ -325,6 +347,7 @@ def test_local_entrypoint_wires_bucket_force_and_handles(
     assert captured["force"] is False
     assert captured["handles"] == {
         "plan_artifacts": precompute_module.plan_artifacts,
+        "split_state_sources": precompute_module.split_state_sources,
         "build_dataset": precompute_module.build_dataset,
         "build_state_datasets": precompute_module.build_state_datasets,
         "compute_baseline": precompute_module.compute_baseline,

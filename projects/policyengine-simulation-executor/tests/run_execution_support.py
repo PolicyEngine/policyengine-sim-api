@@ -287,7 +287,7 @@ def run_until_dataset_loaded(
         lambda _params, *, region_resolution: selection,
     )
     monkeypatch.setattr(simulation_runtime, "_load_dataset", load_dataset)
-    monkeypatch.setattr(levels, "prebuilt_dataset_folder", lookup)
+    monkeypatch.setattr(levels, "run_dataset_folder", lookup)
     monkeypatch.setattr(
         worker, "detect_uk_run_dataset_metadata", lambda *_a, **_k: None
     )

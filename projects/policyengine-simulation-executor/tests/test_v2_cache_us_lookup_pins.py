@@ -19,6 +19,10 @@ implemented:
 * which folder ``calculate_simulation_frames`` loads each run's dataset from
   (``TestDatasetFolders``). The baked folders moved to the handlers'
   ``prebuilt/…`` folders on 2026-11-27, in a commit of their own.
+  On 2026-12-25 (task 4.1 · 12) a state or district run without a usable
+  baked file began to load the folder its state's year file is prepared in
+  (``levels.run_dataset_folder``), where it used to load None, the folder
+  that prepares the whole dataset.
 
 On 2026-12-16 (task E7 · 4) the baseline key's schema took the name
 ``baseline-1``, which is hashed into each key, so every fixed identity
@@ -28,8 +32,8 @@ changed; which runs get one is unchanged.
 from __future__ import annotations
 
 from contextlib import nullcontext
+from pathlib import Path
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
 
 import pytest
 from fixtures.v2_cache_us_inputs import (
@@ -57,9 +61,6 @@ from policyengine_simulation_executor.run_execution.partition import US_REGION_G
 from policyengine_simulation_executor.run_execution.worker_inputs import (
     simulation_runtime_params,
 )
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 BUCKET = "bucket-pins"
 FIXED_SPM_SELECTION = {
@@ -397,22 +398,50 @@ class TestDatasetFolders:
             str(california),
         )
 
-    def test_a_state_or_year_without_a_usable_baked_file_loads_on_demand(
-        self, recorded_load
+    def test_a_state_or_year_without_a_usable_baked_file_prepares_its_own(
+        self, recorded_load, monkeypatch, tmp_path
     ):
+        prepared = self._record_prepared_states(monkeypatch, tmp_path)
         _bake_state_file(recorded_load.data_folder, "CA", 2026)
         _bake_state_file(recorded_load.data_folder, "UT", 2026, stamp=False)
 
+        folders = tmp_path / "alternate" / "prebuilt" / "us" / STATE_LEVEL_DATASET
         assert recorded_load.load(_baseline_for("state/wy")) == (
             STATE_LEVEL_DATASET,
-            None,
+            str(folders / "WY"),
         )
         assert recorded_load.load(_baseline_for("state/ca", year=2030)) == (
             STATE_LEVEL_DATASET,
-            None,
+            str(folders / "CA"),
         )
         # .py would rebuild an unstamped year file, so it is not read.
         assert recorded_load.load(_baseline_for("state/ut")) == (
             STATE_LEVEL_DATASET,
-            None,
+            str(folders / "UT"),
         )
+        assert prepared == [("WY", 2026), ("CA", 2030), ("UT", 2026)]
+
+    def _record_prepared_states(self, monkeypatch, tmp_path):
+        """Record each state and year a run prepares; prepare nothing."""
+        from policyengine_simulation_executor.prebuilt_cache import state_sources
+
+        prepared = []
+        monkeypatch.setenv("US_STATE_SOURCE_BUCKET", "bucket-x")
+        monkeypatch.setattr(
+            simulation_runtime,
+            "_nondefault_data_folder",
+            lambda _country, _name, _uri: str(tmp_path / "alternate"),
+        )
+        monkeypatch.setattr(
+            state_sources,
+            "download_state_source",
+            lambda _bucket, target, _work_folder: Path(target.subset.code),
+        )
+        monkeypatch.setattr(
+            state_sources,
+            "prepare_state_year_file",
+            lambda _source_file, target, _year_file: prepared.append(
+                (target.subset.code, target.year)
+            ),
+        )
+        return prepared

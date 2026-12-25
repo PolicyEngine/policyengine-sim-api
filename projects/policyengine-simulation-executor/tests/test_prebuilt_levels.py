@@ -781,6 +781,129 @@ class TestPrebuiltDatasetFolder:
             is None
         )
 
+    def _run_folder(self, region, dataset, data_folder, *, country=US, year=2026):
+        return levels.run_dataset_folder(
+            _run(country, region, dataset, year=year), data_folder
+        )
+
+    def test_a_run_reads_its_prebuilt_folder_when_there_is_one(
+        self, prebuilt_data_folder, state_level_dataset
+    ):
+        utah = RegionResolution(
+            code="state/ut", scoping_strategy=_state_filter(49), state_code="UT"
+        )
+
+        found = self._run_folder(utah, state_level_dataset, prebuilt_data_folder.root)
+
+        assert found == levels.PrebuiltFolder(
+            folder=str(prebuilt_data_folder.utah), dataset_source="baked_state"
+        )
+
+    def test_a_default_dataset_or_uk_run_without_a_prebuilt_file_gets_no_folder(
+        self, prebuilt_data_folder, default_dataset
+    ):
+        assert (
+            self._run_folder(
+                RegionResolution(code="us"),
+                default_dataset,
+                prebuilt_data_folder.root,
+                year=2030,
+            )
+            is None
+        )
+        for is_default in (True, False):
+            assert (
+                self._run_folder(
+                    RegionResolution(code="uk"),
+                    DatasetSelection("a_uk_dataset", "hf://uk", is_default=is_default),
+                    prebuilt_data_folder.root,
+                    country=UK,
+                )
+                is None
+            )
+
+    @pytest.mark.parametrize(
+        "region",
+        [
+            pytest.param(RegionResolution(code="us"), id="national"),
+            pytest.param(_group_region(["state/ca"]), id="group-of-states"),
+            pytest.param(RegionResolution(code="place/CA-44000"), id="place"),
+            pytest.param(
+                RegionResolution(code="state/ut", state_code="UT"),
+                id="state-without-a-row-filter",
+            ),
+        ],
+    )
+    def test_a_us_run_on_the_local_area_dataset_without_a_state_is_refused(
+        self, prebuilt_data_folder, state_level_dataset, region
+    ):
+        with pytest.raises(RuntimeError) as failure:
+            self._run_folder(region, state_level_dataset, prebuilt_data_folder.root)
+
+        assert region.code in str(failure.value)
+        assert state_level_dataset.name in str(failure.value)
+
+    def test_a_state_run_without_a_prebuilt_year_reads_its_own_prepared_folder(
+        self, prebuilt_data_folder, state_level_dataset, monkeypatch, tmp_path
+    ):
+        from policyengine_simulation_executor import simulation_runtime
+        from policyengine_simulation_executor.prebuilt_cache import state_sources
+
+        prepared = []
+
+        def prepare_state_year_file(source_file, target, year_file):
+            prepared.append((source_file, target.subset.code, target.year))
+            year_file.parent.mkdir(parents=True, exist_ok=True)
+            year_file.write_bytes(f"{target.subset.code} {target.year}".encode())
+
+        monkeypatch.setenv("US_STATE_SOURCE_BUCKET", "bucket-x")
+        monkeypatch.setattr(
+            simulation_runtime,
+            "_nondefault_data_folder",
+            lambda _country, name, _uri: str(tmp_path / "alternate" / name),
+        )
+        monkeypatch.setattr(
+            state_sources,
+            "download_state_source",
+            lambda _bucket, target, _work_folder: Path(target.subset.code),
+        )
+        monkeypatch.setattr(
+            state_sources, "prepare_state_year_file", prepare_state_year_file
+        )
+        utah, utah_district, wyoming = (
+            self._run_folder(
+                region, state_level_dataset, prebuilt_data_folder.root, year=2030
+            )
+            for region in (
+                RegionResolution(
+                    code="state/ut", scoping_strategy=_state_filter(49), state_code="UT"
+                ),
+                RegionResolution(
+                    code="congressional_district/UT-01",
+                    scoping_strategy=RowFilterStrategy(
+                        variable_name="congressional_district_geoid",
+                        variable_value=4901,
+                    ),
+                    state_code="UT",
+                ),
+                RegionResolution(
+                    code="state/wy", scoping_strategy=_state_filter(56), state_code="WY"
+                ),
+            )
+        )
+
+        assert utah == utah_district
+        assert utah.folder != wyoming.folder
+        assert {found.dataset_source for found in (utah, wyoming)} == {"on_demand"}
+        for found, code in ((utah, "UT"), (wyoming, "WY")):
+            year_file = Path(found.folder) / "populace_cps_local_year_2030.h5"
+            assert year_file.read_text() == f"{code} 2030"
+        # The district's run reuses the file its state's run prepared.
+        assert [(code, year) for _source, code, year in prepared] == [
+            ("UT", 2030),
+            ("WY", 2030),
+        ]
+
 
 @pytest.mark.usefixtures("inputs")
 class TestWritingWholeDatasetYearFiles:
@@ -827,7 +950,9 @@ def test_year_file_name(inputs):
 
 
 def test_handler_modules_import_no_run_simulation_feature_module():
-    for module in (levels, levels_us, levels_uk, partition):
+    from policyengine_simulation_executor.prebuilt_cache import state_sources
+
+    for module in (levels, levels_us, levels_uk, partition, state_sources):
         tree = ast.parse(Path(module.__file__).read_text())
         imported = set()
         for node in ast.walk(tree):

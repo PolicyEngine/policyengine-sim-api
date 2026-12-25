@@ -26,7 +26,6 @@ from policyengine_simulation_executor.run_execution.simulation import (
 )
 from pydantic import ValidationError
 from test_prebuilt_cache_precompute import (
-    PLANNED_YEARS,
     _FakeClient,
     _frames,
     _plan,
@@ -67,7 +66,7 @@ def test_precompute_starts_state_baselines_once_the_state_files_are_built() -> N
     ]
     assert baseline_spawns[59] < state_gets[0]
     assert state_gets[-1] < baseline_spawns[60]
-    assert len(state_gets) == len(PLANNED_YEARS)
+    assert len(state_gets) == len(plan.state_datasets)
 
 
 def test_precompute_checks_the_first_computed_baseline_of_each_level() -> None:
@@ -174,6 +173,7 @@ def test_the_first_deploy_computes_only_the_state_baselines_on_stored_files() ->
     state_baselines = [entry for entry in plan.baselines if entry.level == "state"]
     assert handles["build_dataset"].spawn_calls == []
     assert handles["build_state_datasets"].spawn_calls == []
+    assert handles["split_state_sources"].spawn_calls == [("cache-bucket",)]
     assert [
         call[1]["region_codes"] for call in handles["compute_baseline"].spawn_calls
     ] == [entry.region_codes for entry in state_baselines]

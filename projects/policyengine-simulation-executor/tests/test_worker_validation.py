@@ -23,6 +23,7 @@ def _environment() -> dict[str, str]:
         "GOOGLE_APPLICATION_CREDENTIALS_JSON": "{}",
         "V2_RUN_INPUT_BUCKET": "policyengine-v2-staging-run-inputs",
         "V2_SIMULATION_OUTPUT_BUCKET": "policyengine-v2-staging-simulation-outputs",
+        "US_STATE_SOURCE_BUCKET": "state-source-bucket",
     }
 
 
@@ -38,6 +39,7 @@ def test_validation_checks_dataset_and_non_serving_calculation() -> None:
             environment=_environment(),
             dataset_path_resolver=lambda _: "/installed/populace_us_2024.h5",
             dataset_check=lambda path, digest: datasets.append((path, digest)),
+            state_source_check=lambda _bucket: None,
             calculation_check=countries.append,
             cache_check=lambda digest, _country: {"manifest_sha256": digest},
         ),
@@ -172,6 +174,7 @@ def test_us_validation_reports_the_verified_cache_release() -> None:
             dataset_path_resolver=lambda _: "/installed/populace_us_2024.h5",
             dataset_check=lambda *_: None,
             calculation_check=lambda _: None,
+            state_source_check=lambda _bucket: None,
             cache_check=lambda digest, country: seen.append((digest, country)) or cache,
         ),
     )
@@ -307,6 +310,7 @@ def _validate(country="us", expected_digest=None, **seams):
     seams.setdefault("dataset_path_resolver", lambda _: f"/installed/{country}.h5")
     seams.setdefault("dataset_check", lambda *_: None)
     seams.setdefault("calculation_check", lambda _: None)
+    seams.setdefault("state_source_check", lambda _bucket: None)
     return validate_country_worker(
         country=country,
         expected_bundle_manifest_sha256=(
@@ -409,9 +413,59 @@ def test_validation_requires_the_simulation_output_bucket(monkeypatch) -> None:
         _validate(environment=None)
 
 
+def test_us_validation_checks_the_state_source_files_in_the_images_bucket() -> None:
+    checked = []
+
+    assert _validate(state_source_check=checked.append)["validated"] is True
+
+    assert checked == ["state-source-bucket"]
+
+
+def test_us_validation_requires_the_state_source_bucket() -> None:
+    environment = _environment()
+    del environment["US_STATE_SOURCE_BUCKET"]
+
+    with pytest.raises(RuntimeError, match="US_STATE_SOURCE_BUCKET"):
+        _validate(
+            environment=environment,
+            state_source_check=lambda _: pytest.fail("checked without a bucket"),
+        )
+
+
+def test_uk_validation_asks_for_no_state_source_files() -> None:
+    environment = _environment()
+    del environment["US_STATE_SOURCE_BUCKET"]
+
+    result = _validate(
+        "uk",
+        environment=environment,
+        local_authority_resource_check=lambda _: None,
+        state_source_check=lambda _: pytest.fail("checked for the UK"),
+    )
+
+    assert result["validated"] is True
+
+
+def test_the_state_source_check_names_the_states_without_a_file(monkeypatch) -> None:
+    from policyengine_simulation_executor.prebuilt_cache import state_sources
+
+    missing = ["UT", "WY"]
+    monkeypatch.setattr(
+        state_sources, "missing_state_sources", lambda _bucket: list(missing)
+    )
+    check = WorkerValidationSeams().state_source_check
+
+    with pytest.raises(RuntimeError, match="UT, WY"):
+        check("state-source-bucket")
+    missing.clear()
+    check("state-source-bucket")
+
+
 def test_validation_does_not_ask_for_the_prebuilt_cache_bucket(monkeypatch) -> None:
-    # The worker image holds the prepared files, so no worker reads that
-    # bucket while it runs, and the workers' Modal secret doesn't name it.
+    # The worker image holds the prepared files, and a US worker reads the
+    # bucket's state source files under another variable
+    # (``US_STATE_SOURCE_BUCKET``), which its image sets. No worker reads this
+    # one, and the workers' Modal secret doesn't name it.
     for name, value in _environment().items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("V2_PREBUILT_CACHE_BUCKET", raising=False)
