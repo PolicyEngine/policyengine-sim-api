@@ -1,9 +1,9 @@
 """The year-file reuse checks .py runs, which the level handlers apply.
 
-The US level handlers (``levels_us``) write each state's year file and decide
-whether an image's prebuilt year file is usable; both ask
-``year_file_reuse_problem`` whether .py's ``ensure_datasets`` would reuse a
-file or rebuild it. The UK level handlers (``levels_uk``) ask
+Preparing a state's year file (``state_sources``) and deciding whether an
+image's prebuilt year file is usable (the US level handlers, ``levels_us``)
+both ask ``year_file_reuse_problem`` whether .py's ``ensure_datasets`` would
+reuse a file or rebuild it. The UK level handlers (``levels_uk``) ask
 ``uk_year_file_reuse_problem`` the same question of a UK year file.
 """
 

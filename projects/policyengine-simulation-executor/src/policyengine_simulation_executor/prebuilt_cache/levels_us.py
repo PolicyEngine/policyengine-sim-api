@@ -1,11 +1,14 @@
 """The US level handlers: national, group-of-states, state and district runs.
 
 The US precompute builds the default dataset's year file and each state's
-rows of the state-level dataset (ACS-local) for 2026, 2027, 2025, 2028 and
-2029, the current-law baseline of each of the 20 groups of states a segmented
-nationwide run splits into, and the current-law baseline of each state on its
-own state year file. A national, group or state run reads its year file from
-its prebuilt folder; a district reads its state's file. The current-law
+year file of the state-level dataset (ACS-local) for 2026, 2027, 2025, 2028
+and 2029, the current-law baseline of each of the 20 groups of states a
+segmented nationwide run splits into, and the current-law baseline of each
+state on its own state year file. A national, group or state run reads its
+year file from its prebuilt folder; a district reads its state's file. A
+state's year file is always prepared from that state's own source file
+(``state_sources``): by the precompute, or by the first worker that needs a
+year the image lacks (``prepare_run_state_folder``). The current-law
 baselines of national and group runs on the default dataset, and of
 single-state runs on the state-level dataset, get fixed IDs; district runs
 keep random ones.
@@ -13,7 +16,7 @@ keep random ones.
 
 from __future__ import annotations
 
-import gc
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from policyengine.core.scoping_strategy import RegionGroupStrategy, RowFilterStrategy
@@ -42,10 +45,8 @@ from policyengine_simulation_executor.prebuilt_cache.state_datasets import (
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
     from types import ModuleType
 
-    from microdf import MicroDataFrame
     from policyengine.core import Simulation
 
 
@@ -316,22 +317,15 @@ class UsStateHandler(_UsLevel):
     def write_year_files(
         self, year: int, targets: Sequence[YearFileTarget], work_folder: Path
     ) -> Mapping[YearFileTarget, Path]:
-        """Write each state's rows of one dataset's year file, checked as .py reuses it.
+        """Prepare each state's year file from that state's own source file.
 
-        Prepares the dataset's full-country year file once, then for each
-        target keeps the rows its region's own scoping strategy keeps, writes
-        them with .py's ``save()``, copies the year-file stamp and confirms
-        that .py's reuse checks accept the file.
+        The source files are the ones ``state_sources.download_state_source``
+        put in ``work_folder``; no other state's households are read
+        (``state_sources.prepare_state_year_file``).
         """
-        from policyengine.tax_benefit_models.us.datasets import (
-            PolicyEngineUSDataset,
-            USYearData,
+        from policyengine_simulation_executor.prebuilt_cache import (  # noqa: PLC0415  # the store imports simulation_runtime, which imports the handlers' settings; loaded per call
+            state_sources,
         )
-        from policyengine.tax_benefit_models.us.legacy_inputs import (
-            read_year_file_stamp,
-            write_year_file_stamp,
-        )
-        from policyengine.tax_benefit_models.us.model import US_GROUP_ENTITIES
 
         if not targets:
             return {}
@@ -343,54 +337,15 @@ class UsStateHandler(_UsLevel):
             if target.year != year or target.level != self.level or not target.subset:
                 msg = f"Not a {year} state year file: {target}"
                 raise ValueError(msg)
-        (dataset,) = datasets
-        source_folder = str(work_folder / "source")
-        country_module = _us_country_module()
-
-        # Preparing the year file runs a Microsimulation over every state,
-        # whose objects hold reference cycles; release them before filtering
-        # 51 copies.
-        country_module.ensure_datasets(
-            datasets=[dataset], years=[year], data_folder=source_folder
-        )
-        gc.collect()
-        (source,) = country_module.load_datasets(
-            datasets=[dataset], years=[year], data_folder=source_folder
-        ).values()
-        stamp = read_year_file_stamp(source.filepath)
-        if stamp is None:
-            msg = f"The prepared year file {source.filepath} has no year-file stamp"
-            raise RuntimeError(msg)
-        _require_districts_within_their_states(
-            source.data.household, _registered_district_geoids(country_module)
-        )
 
         written: dict[YearFileTarget, Path] = {}
         for target in targets:
-            subset = target.subset
-            if subset is None:  # checked above; narrows the type
-                continue
-            rows = subset.scoping_strategy.apply(
-                entity_data=source.data.entity_data,
-                group_entities=US_GROUP_ENTITIES,
-                year=year,
-            )
             year_file = work_folder / target.folder / year_file_name(target)
-            PolicyEngineUSDataset(
-                name=f"{dataset}-{subset.code.lower()}-year-{year}",
-                description=f"{subset.region} rows of {dataset} for {year}",
-                filepath=str(year_file),
-                year=year,
-                metadata=dict(source.metadata),
-                data=USYearData(**rows),
-            ).save()
-            # save() rewrites the file without the stamp, so stamp it
-            # afterwards, as create_datasets does.
-            write_year_file_stamp(year_file, stamp)
-            problem = year_file_reuse_problem(year_file, dataset)
-            if problem is not None:
-                msg = f"ensure_datasets would not reuse {year_file}: {problem}"
-                raise RuntimeError(msg)
+            state_sources.prepare_state_year_file(
+                state_sources.downloaded_state_source(target, work_folder),
+                target,
+                year_file,
+            )
             written[target] = year_file
         return written
 
@@ -448,42 +403,42 @@ class UsDistrictHandler(_UsLevel):
         return _state_year_file(run.year, run.dataset.name, subset)
 
 
-def _registered_district_geoids(country_module: ModuleType) -> set[int]:
-    """Return the district codes the US congressional-district regions filter on."""
-    return {
-        int(region.scoping_strategy.variable_value)
-        for region in country_module.model.region_registry.get_by_type(
-            "congressional_district"
-        )
-    }
+def prepare_run_state_folder(run: RunScope) -> str:
+    """Return the folder of ``run``'s state's year file, preparing it if need be.
 
-
-def _require_districts_within_their_states(
-    household: MicroDataFrame, district_geoids: set[int]
-) -> None:
-    """Refuse a dataset in which a household sits in another state's district.
-
-    District requests read their state's file and filter it by
-    ``congressional_district_geoid`` (state FIPS times 100 plus the district
-    number). A household whose code names a district of another state would
-    be missing from that district's results, so the build stops instead. A
-    code that names no district, such as an unassigned 0, matches no district
-    request on either path and changes no result. Both columns are labels;
-    nothing here is weighted.
+    For a state or district run whose image has no usable year file. The file
+    sits under the run's temporary dataset folder, in the folder it would have
+    in the image, and is kept there while .py would reuse it. Raises
+    ``RuntimeError`` for a run that isn't one state's.
     """
-    if "congressional_district_geoid" not in household.columns:
-        return
-    district = household["congressional_district_geoid"]
-    in_another_state = district.isin(sorted(district_geoids)) & (
-        (district // 100) != household["state_fips"]
+    from policyengine_simulation_executor.prebuilt_cache import (  # noqa: PLC0415  # the store imports simulation_runtime, which imports the handlers' settings; loaded per call
+        state_sources,
     )
-    if in_another_state.any():
+    from policyengine_simulation_executor.simulation_runtime import (  # noqa: PLC0415  # resolved per call so tests can patch simulation_runtime._nondefault_data_folder
+        _nondefault_data_folder,
+    )
+
+    handler = us_prebuilt().handler_for_run(run)
+    target = None if handler is None else handler.year_file_for(run)
+    if handler is None or target is None or target.subset is None:
         msg = (
-            "Some households have a congressional district code that names "
-            "another state's district; their state's file would not match "
-            "that district's results"
+            f"US region {run.region.code} loads {run.dataset.name}, whose year "
+            "files are prepared for one state at a time, but it isn't a state "
+            "or a district of one"
         )
         raise RuntimeError(msg)
+    work_folder = _nondefault_data_folder(
+        run.country, run.dataset.name, run.dataset.uri
+    )
+    prepared = handler.baked_data_folder(run, work_folder)
+    if prepared is not None:
+        return prepared
+    state_sources.download_state_source(
+        state_sources.resolve_state_source_bucket(), target, Path(work_folder)
+    )
+    state_handler = us_prebuilt().handlers[DatasetLevel.STATE]
+    written = state_handler.write_year_files(run.year, [target], Path(work_folder))
+    return str(written[target].parent)
 
 
 def us_level_of(run: RunScope) -> DatasetLevel | None:

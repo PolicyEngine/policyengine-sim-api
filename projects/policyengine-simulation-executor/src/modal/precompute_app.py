@@ -10,9 +10,11 @@ thin decorated wrappers, library implementations). Run as a `modal run`
     uv run modal run --env=staging src/modal/precompute_app.py --country uk
 
 ``--country`` (default ``us``) picks the country whose level handlers plan
-the run. Each whole dataset's year file is built in one container, and each
-year's subset year files of one dataset (for the US, the 51 state files) in
-another; each current-law baseline is computed in its own container,
+the run. Each whole dataset's year file is built in one container. For the
+US, one container splits the state-level dataset into a source file per state
+the first time a release uses that dataset, and each state's year file is then
+prepared from its own source file in a container of its own, requesting 32 GiB
+as a worker does. Each current-law baseline is computed in its own container,
 requesting 8 CPUs and 32 GiB. See the library module for the idempotency,
 ``--force``, and determinism-check semantics.
 """
@@ -71,6 +73,24 @@ def plan_artifacts(bucket: str, country: str) -> dict:
 @app.function(
     image=precompute_image,
     cpu=8.0,
+    # The split holds one of the state-level dataset's tables in memory at a
+    # time; the whole file is 9.8 GB.
+    memory=65536,
+    timeout=2 * 60 * 60,
+    secrets=_worker_secrets,
+)
+def split_state_sources(bucket: str) -> list[str]:
+    """Store the source file of each state that has none; return those states' codes."""
+    from policyengine_simulation_executor.prebuilt_cache import (  # noqa: PLC0415  # Modal function body: loaded in the precompute worker, not at deploy time
+        state_sources,
+    )
+
+    return state_sources.split_state_sources(bucket)
+
+
+@app.function(
+    image=precompute_image,
+    cpu=8.0,
     memory=65536,
     timeout=2 * 60 * 60,
     secrets=_worker_secrets,
@@ -96,14 +116,14 @@ def build_dataset(bucket: str, expected: dict) -> dict:
 @app.function(
     image=precompute_image,
     cpu=8.0,
-    # Preparing the regional dataset's full-country year file has used about
-    # 51 GB; the 51 filtered copies need room on top of that.
-    memory=98304,
+    # The simulation workers' memory: they prepare a state's year file the
+    # same way, from that state's own source file.
+    memory=32768,
     timeout=2 * 60 * 60,
     secrets=_worker_secrets,
 )
 def build_state_datasets(bucket: str, year: int, expected: list[dict]) -> list[dict]:
-    """Build and upload a year's subset year files of one dataset, such as the states'.
+    """Build and upload a year's subset year files of one dataset, such as one state's.
 
     Raises if a file's key resolved in this container differs from the
     planned one, so planner/worker drift cannot upload under the wrong key.
@@ -203,6 +223,7 @@ def main(*, force: bool = False, country: str = "us") -> None:
         # a Modal function, called with its own arguments.
         functions=PrecomputeFunctions(
             plan_artifacts=cast("RemoteFunction", plan_artifacts),
+            split_state_sources=cast("RemoteFunction", split_state_sources),
             build_dataset=cast("RemoteFunction", build_dataset),
             build_state_datasets=cast("RemoteFunction", build_state_datasets),
             compute_baseline=cast("RemoteFunction", compute_baseline),

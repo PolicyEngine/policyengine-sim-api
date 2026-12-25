@@ -1,9 +1,10 @@
 """Build the prebuilt cache's year files through the level handlers, then upload them.
 
 The handlers write the files: the national handler has .py prepare the
-default dataset's year file, and the state handler filters each state's rows
-of the state-level dataset's year file and checks .py would reuse the result.
-This module checks each planned entry's key in the container, has the handler
+default dataset's year file, and the state handler has it prepare each
+state's from that state's own source file (``state_sources``) and checks .py
+would reuse the result. This module checks each planned entry's key in the
+container, downloads the source files of planned states, has the handler
 write the files and uploads them under their keys.
 """
 
@@ -16,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from policyengine_simulation_executor.installed_bundle import load_installed_bundle
 
+from . import state_sources
 from .keys import collect_state_dataset_identity
 from .levels import DatasetLevel
 from .models import (
@@ -139,9 +141,10 @@ def build_state_datasets_impl(
 ) -> tuple[StateDatasetBuildResult, ...]:
     """Build, check and upload one year's API v2 state datasets.
 
-    The state handler prepares the state-level dataset's full year file once,
-    writes each planned state's rows as its own year file and confirms .py
-    would reuse it; each file is then uploaded under its planned key.
+    Each planned state's own source file is downloaded, and the state handler
+    prepares the state's year file from it and confirms .py would reuse it;
+    each file is then uploaded under its planned key. Raises ``RuntimeError``,
+    before uploading anything, when a state's source file can't be used.
     """
     if not expected:
         return ()
@@ -150,6 +153,8 @@ def build_state_datasets_impl(
     work_folder = work_folder or Path(
         tempfile.mkdtemp(prefix="policyengine-prebuilt-state-datasets-")
     )
+    for target in targets:
+        state_sources.download_state_source(bucket, target, work_folder)
     handler = country_prebuilt(expected[0].country).handlers[DatasetLevel.STATE]
     written = handler.write_year_files(year, targets, work_folder)
     store = PrebuiltCacheStore(bucket)

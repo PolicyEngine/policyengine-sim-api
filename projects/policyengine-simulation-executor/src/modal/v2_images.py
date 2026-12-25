@@ -5,8 +5,10 @@ Every v2 image starts from the same packages and the refreshed CA store
 certified data for their countries; each worker image also holds its
 country's published cache, read from the cache manifest whose digest the
 deploy names in that country's variable (``_deploy_time_cache_inputs``,
-``cache_manifest_digest_env_name``). The household image holds packages and
-source only. The package versions the deploy expects
+``cache_manifest_digest_env_name``). The US worker image also names the cache
+bucket, in ``US_STATE_SOURCE_BUCKET``: the worker downloads a state's source
+file from it to prepare a year the image has no file for. The household image
+holds packages and source only. The package versions the deploy expects
 (``EXPECTED_POLICYENGINE_VERSION``, ``EXPECTED_US_VERSION`` and
 ``EXPECTED_UK_VERSION``) are checked here too, before any image is declared.
 ``src/modal/v2_app.py`` attaches the images to its functions and re-exports
@@ -29,6 +31,9 @@ from policyengine_simulation_executor.installed_bundle import (
     load_installed_bundle,
 )
 from policyengine_simulation_executor.prebuilt_cache.models import CacheManifest
+from policyengine_simulation_executor.prebuilt_cache.state_sources import (
+    STATE_SOURCE_BUCKET_ENV,
+)
 from policyengine_simulation_executor.prebuilt_cache.store import (
     PrebuiltCacheStore,
     cache_manifest_digest_env_name,
@@ -229,7 +234,10 @@ def build_household_image() -> modal.Image:
     return _add_v2_sources(_v2_package_image().env(modal_image_environment()))
 
 
-us_worker_image = build_v2_image(("us",), cache_country="us")
+# The bucket's name is the last layer, so another name rebuilds no layer above.
+us_worker_image = build_v2_image(("us",), cache_country="us").env(
+    {STATE_SOURCE_BUCKET_ENV: US_CACHE_BUCKET}
+)
 uk_worker_image = build_v2_image(("uk",), cache_country="uk")
 coordinator_image = build_v2_image(("us", "uk"))
 household_image = build_household_image()

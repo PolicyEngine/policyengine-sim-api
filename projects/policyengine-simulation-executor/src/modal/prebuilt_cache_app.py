@@ -10,6 +10,7 @@ from policyengine_simulation_executor.hf_access_validation import (
     HF_RUNTIME_ENV_NAME,
 )
 from policyengine_simulation_executor.installed_bundle import load_installed_bundle
+from policyengine_simulation_executor.prebuilt_cache import state_sources
 from policyengine_simulation_executor.prebuilt_cache.models import (
     BaselinePlanEntry,
     DatasetPlanEntry,
@@ -106,6 +107,20 @@ def plan_artifacts(bucket: str, country: str = "us") -> dict:
 @app.function(
     image=precompute_image,
     cpu=8.0,
+    # The split holds one of the state-level dataset's tables in memory at a
+    # time; the whole file is 9.8 GB.
+    memory=65536,
+    timeout=7200,
+    secrets=worker_secrets,
+)
+def split_state_sources(bucket: str) -> list[str]:
+    """Store the source file of each state that has none; return those states' codes."""
+    return state_sources.split_state_sources(bucket)
+
+
+@app.function(
+    image=precompute_image,
+    cpu=8.0,
     memory=65536,
     timeout=7200,
     secrets=worker_secrets,
@@ -120,9 +135,9 @@ def build_dataset(bucket: str, expected: dict) -> dict:
 @app.function(
     image=precompute_image,
     cpu=8.0,
-    # Preparing the regional dataset's full-country year file has used about
-    # 51 GB; the 51 filtered copies need room on top of that.
-    memory=98304,
+    # The US worker's memory: it prepares a state's year file the same way,
+    # from that state's own source file.
+    memory=32768,
     timeout=7200,
     secrets=worker_secrets,
 )
@@ -194,6 +209,7 @@ def main(country: str = "us") -> None:
         country=country,
         functions=CachePrecomputeFunctions(
             plan_artifacts=plan_artifacts,
+            split_state_sources=split_state_sources,
             build_dataset=build_dataset,
             build_state_datasets=build_state_datasets,
             compute_baseline=compute_baseline,

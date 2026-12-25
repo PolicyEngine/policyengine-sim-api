@@ -270,14 +270,25 @@ def test_state_and_district_runs_read_their_states_baked_folder(
     ]
 
 
-def test_state_run_without_a_baked_file_loads_on_demand(monkeypatch) -> None:
-    from policyengine_simulation_executor.simulation_runtime import RegionResolution
+def test_a_national_run_without_a_prebuilt_file_loads_the_default_folder(
+    monkeypatch,
+) -> None:
+    from policyengine_simulation_executor.simulation_runtime import (
+        DatasetSelection,
+        RegionResolution,
+    )
+
+    planned = planned_simulation(SimulationRole.BASELINE)
+    default_dataset = planned.bundle.dataset
 
     loaded = run_until_dataset_loaded(
         monkeypatch,
-        region=RegionResolution(code="state/ut", state_code="UT"),
-        selection=_regional_selection(),
+        region=RegionResolution(code="us"),
+        selection=DatasetSelection(
+            name=default_dataset.identity, uri=default_dataset.uri, is_default=True
+        ),
         baked_folder=None,
+        planned=planned,
     )
 
     assert loaded.loads[0]["data_folder"] is None

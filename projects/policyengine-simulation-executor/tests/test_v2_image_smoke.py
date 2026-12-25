@@ -31,7 +31,9 @@ def test_the_smoke_builds_every_v2_image(v2_modules) -> None:
     assert functions["smoke_v2_household_image"]["image"] is v2_app.household_image
     # Each worker image without its last data layer, its country's API v2
     # cache, which only a deployment can fetch: the deployment's precompute
-    # writes it with the deployment's Cloud Storage credential.
+    # writes it with the deployment's Cloud Storage credential. The US image
+    # names the bucket of the states' source files after that layer.
+    layers_after_cache = {"us": ["env"], "uk": []}
     for country, other_country in (("us", "uk"), ("uk", "us")):
         image = functions[f"smoke_v2_{country}_worker_image"]["image"]
         deployed = getattr(v2_app, f"{country}_worker_image")
@@ -39,7 +41,7 @@ def test_the_smoke_builds_every_v2_image(v2_modules) -> None:
         assert f"--country {country}" in data_install[1][0]
         assert f"--country {other_country}" not in data_install[1][0]
         assert not any(call[0] == "run_function" for call in image.calls)
-        assert [call[0] for call in image.calls] == [
+        assert [call[0] for call in image.calls] + layers_after_cache[country] == [
             call[0] for call in deployed.calls if call[0] != "run_function"
         ]
     assert all(

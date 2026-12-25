@@ -436,6 +436,9 @@ def test_modal_image_fetches_artifacts_between_env_and_local_source(monkeypatch)
         < static_files_index
         < snapshot_index
     )
+    # The workers' own bucket for state source files. It comes last, so a
+    # change to it rebuilds no layer that holds prebuilt files.
+    assert calls[-1] == ("env", {"US_STATE_SOURCE_BUCKET": "test-bucket"})
     static_files = calls[static_files_index]
     assert Path(static_files[1]) == (
         Path(__file__).resolve().parents[1]

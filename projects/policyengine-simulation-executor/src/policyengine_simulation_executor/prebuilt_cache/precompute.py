@@ -37,7 +37,7 @@ from .precompute_planning import (
 from .store import PrebuiltCacheStore
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     import modal
 
@@ -182,9 +182,10 @@ def publish_manifest_impl(bucket: str, plan: PrecomputePlan) -> str:
 
 @dataclass(frozen=True)
 class CachePrecomputeFunctions:
-    """The six Modal function handles the cache precompute orchestration calls."""
+    """The seven Modal function handles the cache precompute orchestration calls."""
 
     plan_artifacts: modal.Function
+    split_state_sources: modal.Function
     build_dataset: modal.Function
     build_state_datasets: modal.Function
     compute_baseline: modal.Function
@@ -203,7 +204,11 @@ def run_precompute(
 
     Missing datasets are built first, then missing baselines, in parallel
     Modal calls. Missing state datasets are built alongside, one call per
-    year and dataset. A region group's baseline never waits for them; a
+    state and year, each from its state's own source file; for the US, the
+    split that stores those files finishes before the first of these builds
+    starts, and runs even when none is missing, since a worker reads the
+    source files for the years the plan doesn't cover. A region group's
+    baseline never waits for the state builds; a
     state's baseline is computed on its state year file, so state baselines
     start only once every state dataset build has finished. Without state
     baselines to compute, the state builds are waited for only before the
@@ -218,17 +223,18 @@ def run_precompute(
         functions.build_dataset.spawn(bucket, entry.model_dump())
         for entry in work.datasets
     ]
-    # One build prepares one dataset's year file, so builds are per year and
+    if country.lower() == "us":
+        states = functions.split_state_sources.spawn(bucket).get()
+        echo(f"State source files: {len(states)} written")
+    # Each state's file is its own build; they are reported per year and
     # dataset.
-    state_builds: dict[tuple[int, str], list[dict[str, Any]]] = {}
+    state_calls: dict[tuple[int, str], list[Any]] = {}
     for entry in work.state_datasets:
-        state_builds.setdefault((entry.year, entry.dataset), []).append(
-            entry.model_dump()
+        state_calls.setdefault((entry.year, entry.dataset), []).append(
+            functions.build_state_datasets.spawn(
+                bucket, entry.year, [entry.model_dump()]
+            )
         )
-    state_calls = [
-        (year, dataset, functions.build_state_datasets.spawn(bucket, year, entries))
-        for (year, dataset), entries in state_builds.items()
-    ]
     for call in dataset_calls:
         DatasetBuildResult.model_validate(call.get())
     group_work = [
@@ -299,12 +305,14 @@ def _determinism_probes(
 
 
 def _report_state_builds(
-    state_calls: list[tuple[int, str, Any]], echo: Callable[[str], None]
+    state_calls: Mapping[tuple[int, str], Sequence[Any]], echo: Callable[[str], None]
 ) -> None:
-    """Wait for every state dataset build and print what each uploaded."""
-    for year, dataset, call in state_calls:
+    """Wait for every state dataset build; print what each year and dataset uploaded."""
+    for (year, dataset), calls in state_calls.items():
         results = [
-            StateDatasetBuildResult.model_validate(result) for result in call.get()
+            StateDatasetBuildResult.model_validate(result)
+            for call in calls
+            for result in call.get()
         ]
         uploaded = [result for result in results if result.uploaded]
         echo(

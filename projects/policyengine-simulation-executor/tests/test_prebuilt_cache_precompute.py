@@ -11,6 +11,7 @@ from fixtures.v2_cache_uk_inputs import outcome_of
 from google.api_core.exceptions import NotFound, PreconditionFailed
 from policyengine_simulation_executor import simulation_runtime
 from policyengine_simulation_executor.prebuilt_cache import (
+    levels_us,
     precompute,
     precompute_baselines,
     precompute_datasets,
@@ -200,6 +201,9 @@ class _FakeBlob:
             payload = source.read()
         self.objects[self.path] = {"payload": payload, "metadata": self.metadata}
 
+    def download_to_filename(self, filename) -> None:
+        Path(filename).write_bytes(self.download_as_bytes())
+
     def download_as_bytes(self) -> bytes:
         if self.path not in self.objects:
             raise NotFound(self.path)
@@ -361,6 +365,7 @@ def test_precompute_finishes_dataset_wave_before_baseline_wave() -> None:
         "cache-bucket",
         functions=precompute.CachePrecomputeFunctions(
             plan_artifacts=planner,
+            split_state_sources=_Function(lambda _bucket: [], events, "split"),
             build_dataset=dataset,
             build_state_datasets=_Function(lambda *_: [], events, "state"),
             compute_baseline=baseline,
@@ -427,6 +432,7 @@ def _state_run_handles(events, plan):
         "plan_artifacts": _Function(
             lambda _bucket, _country: plan.model_dump(), events, "plan"
         ),
+        "split_state_sources": _Function(lambda _bucket: ["UT", "WY"], events, "split"),
         "build_dataset": _Function(dataset_result, events, "dataset"),
         "build_state_datasets": _Function(state_results, events, "state"),
         "compute_baseline": _Function(baseline_result, events, "baseline"),
@@ -437,7 +443,7 @@ def _state_run_handles(events, plan):
     }
 
 
-def test_precompute_builds_each_year_of_state_datasets_in_one_call() -> None:
+def test_precompute_builds_each_state_dataset_in_its_own_call() -> None:
     events = []
     plan = _plan_with_state_datasets()
     handles = _state_run_handles(events, plan)
@@ -449,13 +455,27 @@ def test_precompute_builds_each_year_of_state_datasets_in_one_call() -> None:
     )
 
     assert handles["build_state_datasets"].spawn_calls == [
-        (
-            "cache-bucket",
-            year,
-            [entry.model_dump() for entry in plan.state_datasets if entry.year == year],
-        )
-        for year in PLANNED_YEARS
+        ("cache-bucket", entry.year, [entry.model_dump()])
+        for entry in plan.state_datasets
     ]
+
+
+def test_precompute_splits_the_state_sources_before_any_state_build() -> None:
+    events = []
+    lines = []
+    handles = _state_run_handles(events, _plan_with_state_datasets())
+
+    precompute.run_precompute(
+        "cache-bucket",
+        functions=precompute.CachePrecomputeFunctions(**handles),
+        echo=lines.append,
+    )
+
+    assert handles["split_state_sources"].spawn_calls == [("cache-bucket",)]
+    # The whole-dataset year files need no split, so they build meanwhile.
+    assert events.index("spawn:dataset") < events.index("get:split")
+    assert events.index("get:split") < events.index("spawn:state")
+    assert "State source files: 2 written" in lines
 
 
 def test_precompute_waits_for_state_datasets_only_before_publishing() -> None:
@@ -508,13 +528,16 @@ def test_run_precompute_plans_the_given_country() -> None:
     )
 
     assert handles["plan_artifacts"].remote_calls == [("cache-bucket", "uk")], outcome
+    # Only the US has a dataset to split by state.
+    assert handles["split_state_sources"].spawn_calls == []
     # Both countries' runs print the digest on the same kind of line; the
     # deploy job's step for each country reads its own run's output.
     assert lines[-1] == "PREBUILT_CACHE_MANIFEST_DIGEST=manifest-digest"
 
 
-def test_precompute_builds_each_year_and_dataset_in_its_own_call() -> None:
+def test_precompute_reports_each_datasets_state_builds_apart() -> None:
     events = []
+    lines = []
     plan = _plan_with_state_datasets()
     other = _state_entry(2026, "ID", exists=False).model_copy(
         update={"dataset": "populace_other", "folder": "prebuilt/us/populace_other/ID"}
@@ -525,24 +548,23 @@ def test_precompute_builds_each_year_and_dataset_in_its_own_call() -> None:
     precompute.run_precompute(
         "cache-bucket",
         functions=precompute.CachePrecomputeFunctions(**handles),
-        echo=lambda _line: None,
+        echo=lines.append,
     )
 
-    assert [
-        (call[1], {entry["dataset"] for entry in call[2]})
-        for call in handles["build_state_datasets"].spawn_calls
-    ] == [
-        (2026, {REGIONAL_DATASET}),
-        (2027, {REGIONAL_DATASET}),
-        (2025, {REGIONAL_DATASET}),
-        (2026, {"populace_other"}),
-    ]
+    assert (
+        "State datasets 2026 populace_other: 1 built, 1 uploaded (100 bytes) in 6.0 s"
+    ) in lines
+    assert (
+        f"State datasets 2026 {REGIONAL_DATASET}: 2 built, 1 uploaded "
+        "(100 bytes) in 12.5 s"
+    ) in lines
 
 
 def test_warm_verified_precompute_skips_builds_and_determinism_check() -> None:
     events = []
     plan = _plan(exists=True)
     planner = _Function(lambda _bucket, _country: plan.model_dump(), events, "plan")
+    split = _Function(lambda _bucket: [], events, "split")
     unused = _Function(lambda *_: pytest.fail("unexpected build"), events, "build")
     verify = _Function(
         lambda *_: pytest.fail("unexpected validation"), events, "verify"
@@ -553,6 +575,7 @@ def test_warm_verified_precompute_skips_builds_and_determinism_check() -> None:
         "cache-bucket",
         functions=precompute.CachePrecomputeFunctions(
             plan_artifacts=planner,
+            split_state_sources=split,
             build_dataset=unused,
             build_state_datasets=unused,
             compute_baseline=unused,
@@ -561,6 +584,10 @@ def test_warm_verified_precompute_skips_builds_and_determinism_check() -> None:
         ),
     )
 
+    # The split still looks for its files: a worker needs them for a year the
+    # plan has no file for. The manifest waits for it.
+    assert split.spawn_calls == [("cache-bucket",)]
+    assert events.index("get:split") < events.index("remote:publish")
     assert unused.spawn_calls == []
     assert verify.remote_calls == []
 
@@ -608,6 +635,7 @@ def test_failed_determinism_validation_prevents_manifest_publication() -> None:
             "cache-bucket",
             functions=precompute.CachePrecomputeFunctions(
                 plan_artifacts=planner,
+                split_state_sources=_Function(lambda _bucket: [], events, "split"),
                 build_dataset=dataset,
                 build_state_datasets=dataset,
                 compute_baseline=baseline,
@@ -724,6 +752,7 @@ def test_a_run_with_no_new_baselines_still_checks_unverified_ones(
             "cache-bucket",
             functions=precompute.CachePrecomputeFunctions(
                 plan_artifacts=planner,
+                split_state_sources=_Function(lambda _bucket: [], events, "split"),
                 build_dataset=unused,
                 build_state_datasets=unused,
                 compute_baseline=unused,
@@ -996,51 +1025,14 @@ class TestBuildStateDatasetsImpl:
     @pytest.fixture
     def state_build(self, monkeypatch, tmp_path):
         from fixtures import state_dataset_sources as sources
-        from policyengine.core.scoping_strategy import RowFilterStrategy
-        from policyengine.tax_benefit_models import us as us_module
-        from policyengine_simulation_executor.prebuilt_cache import levels_us
-        from policyengine_simulation_executor.prebuilt_cache.levels import (
-            DatasetLevel,
-            SubsetFilter,
-            YearFileTarget,
-            prebuilt_folder,
-        )
+        from policyengine_simulation_executor.prebuilt_cache import state_sources
 
         client = _FakeClient()
         _use_store(monkeypatch, client)
+        sources.install_state_sources(monkeypatch, client)
+        state_sources.split_state_sources("cache-bucket")
         state = SimpleNamespace(
-            client=client,
-            ensure_calls=[],
-            entity_frames=sources.source_entity_frames(),
-            work_folder=tmp_path / "work",
-            sources=sources,
-        )
-
-        def target(year, state_code, fips):
-            return YearFileTarget(
-                country="us",
-                level=DatasetLevel.STATE,
-                dataset=sources.REGIONAL_DATASET,
-                year=year,
-                subset=SubsetFilter(
-                    region=f"state/{state_code.lower()}",
-                    code=state_code,
-                    variable="state_fips",
-                    value=fips,
-                    scoping_strategy=RowFilterStrategy(
-                        variable_name="state_fips", variable_value=fips
-                    ),
-                ),
-                folder=prebuilt_folder("us", sources.REGIONAL_DATASET, state_code),
-            )
-
-        state.targets = [("UT", sources.UTAH_FIPS), ("WY", sources.WYOMING_FIPS)]
-        monkeypatch.setattr(
-            levels_us.UsStateHandler,
-            "year_file_targets",
-            lambda _handler, year: [
-                target(year, state_code, fips) for state_code, fips in state.targets
-            ],
+            client=client, work_folder=tmp_path / "work", sources=sources
         )
         monkeypatch.setattr(
             precompute_datasets, "load_installed_bundle", lambda: "resolved"
@@ -1058,42 +1050,6 @@ class TestBuildStateDatasetsImpl:
             precompute_datasets, "collect_state_dataset_identity", fake_state_identity
         )
 
-        def fake_ensure_datasets(*, datasets, years, data_folder):
-            state.ensure_calls.append((datasets, years, data_folder))
-            folder = Path(data_folder)
-            folder.mkdir(parents=True, exist_ok=True)
-            for year in years:
-                sources.write_year_file(
-                    folder, year=year, entity_frames=state.entity_frames
-                )
-            return us_module.load_datasets(
-                datasets=datasets, years=years, data_folder=data_folder
-            )
-
-        districts = [
-            SimpleNamespace(
-                scoping_strategy=RowFilterStrategy(
-                    variable_name="congressional_district_geoid",
-                    variable_value=geoid,
-                )
-            )
-            for geoid in (4901, 4902, 4903, 4904, 5600)
-        ]
-        monkeypatch.setattr(
-            simulation_runtime,
-            "_country_module",
-            lambda _country: SimpleNamespace(
-                ensure_datasets=fake_ensure_datasets,
-                load_datasets=us_module.load_datasets,
-                model=SimpleNamespace(
-                    region_registry=SimpleNamespace(
-                        get_by_type=lambda kind: (
-                            districts if kind == "congressional_district" else []
-                        )
-                    )
-                ),
-            ),
-        )
         state.identity_for = fake_state_identity
         return state
 
@@ -1132,10 +1088,17 @@ class TestBuildStateDatasetsImpl:
         sources = state_build.sources
         utah = state_build.work_folder / entries[0].folder / entries[0].filename
         wyoming = state_build.work_folder / entries[1].folder / entries[1].filename
-        assert sources.stored_ids(utah, "household") == [1, 2]
-        assert sources.stored_ids(utah, "person") == [1, 2, 3]
-        assert sources.stored_weights(utah, "person") == [10.0, 11.0, 20.0]
-        assert sources.stored_ids(wyoming, "household") == [3]
+        assert sources.stored_ids(utah, "household") == [11, 12, 7]
+        assert sources.stored_ids(utah, "person") == [101, 102, 121, 71, 72]
+        first, second, third = sources.stored_weights(utah, "household")
+        assert sources.stored_weights(utah, "person") == [
+            first,
+            first,
+            second,
+            third,
+            third,
+        ]
+        assert sources.stored_ids(wyoming, "household") == [5, 3]
         assert [result.path for result in results] == [entry.path for entry in entries]
         assert all(result.uploaded for result in results)
         assert all(result.size_bytes > 0 for result in results)
@@ -1162,41 +1125,20 @@ class TestBuildStateDatasetsImpl:
             data_folder=str(state_build.work_folder / entry.folder),
         ).values()
 
-        assert sorted(dataset.data.household["household_id"]) == [1, 2]
+        assert list(dataset.data.household["household_id"]) == [11, 12, 7]
 
-    def test_prepares_the_full_country_year_file_once(self, state_build):
-        self._build(
-            state_build,
-            [self._entry(state_build, "UT"), self._entry(state_build, "WY")],
+    def test_a_state_is_built_from_its_own_source_file_alone(self, state_build):
+        (wyoming_source,) = (
+            path for path in state_build.client.objects if path.endswith("/WY.h5")
         )
+        del state_build.client.objects[wyoming_source]
 
-        assert len(state_build.ensure_calls) == 1
-        datasets, years, _folder = state_build.ensure_calls[0]
-        assert datasets == [state_build.sources.REGIONAL_DATASET]
-        assert years == [self.YEAR]
+        (utah,) = self._build(state_build, [self._entry(state_build, "UT")])
+        with pytest.raises(RuntimeError, match="WY"):
+            self._build(state_build, [self._entry(state_build, "WY")])
 
-    def test_refuses_a_district_that_lies_outside_its_state(self, state_build):
-        state_build.entity_frames = state_build.sources.source_entity_frames(
-            wyoming_district_geoid=4903
-        )
-
-        with pytest.raises(RuntimeError, match="congressional district"):
-            self._build(state_build, [self._entry(state_build, "UT")])
-        assert state_build.client.objects == {}
-
-    def test_a_household_without_a_district_code_does_not_stop_the_build(
-        self, state_build
-    ):
-        state_build.entity_frames = state_build.sources.source_entity_frames(
-            wyoming_district_geoid=0
-        )
-
-        results = self._build(
-            state_build,
-            [self._entry(state_build, "UT"), self._entry(state_build, "WY")],
-        )
-
-        assert [result.state_code for result in results] == ["UT", "WY"]
+        assert utah.uploaded
+        assert self._entry(state_build, "WY").path not in state_build.client.objects
 
     def test_reports_how_long_the_years_build_had_run(self, state_build):
         results = self._build(
@@ -1213,14 +1155,25 @@ class TestBuildStateDatasetsImpl:
 
         with pytest.raises(RuntimeError, match="identities differ"):
             self._build(state_build, [entry])
-        assert state_build.ensure_calls == []
+        assert not state_build.work_folder.exists()
 
-    def test_refuses_a_state_the_container_does_not_target(self, state_build):
-        state_build.targets = state_build.targets[:1]
+    def test_refuses_a_state_the_container_does_not_target(
+        self, state_build, monkeypatch
+    ):
+        all_targets = levels_us.UsStateHandler.year_file_targets
+        monkeypatch.setattr(
+            levels_us.UsStateHandler,
+            "year_file_targets",
+            lambda handler, year: [
+                target
+                for target in all_targets(handler, year)
+                if target.subset.region != "state/wy"
+            ],
+        )
 
         with pytest.raises(RuntimeError, match="state/wy"):
             self._build(state_build, [self._entry(state_build, "WY")])
-        assert state_build.ensure_calls == []
+        assert not state_build.work_folder.exists()
 
     def test_refuses_entries_for_another_year(self, state_build):
         with pytest.raises(ValueError, match="2027"):

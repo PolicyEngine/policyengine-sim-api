@@ -291,9 +291,7 @@ def _run_until_built(
     monkeypatch.setattr(
         simulation_runtime, "_load_dataset", lambda *_args, **_kwargs: dataset
     )
-    monkeypatch.setattr(
-        levels, "prebuilt_dataset_folder", lambda _run, _data_folder: None
-    )
+    monkeypatch.setattr(levels, "run_dataset_folder", lambda _run, _data_folder: None)
     monkeypatch.setattr(
         worker, "detect_uk_run_dataset_metadata", detect_on_the_national_dataset
     )

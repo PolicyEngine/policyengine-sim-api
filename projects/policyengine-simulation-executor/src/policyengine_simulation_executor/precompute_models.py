@@ -178,10 +178,12 @@ class DeployedMarker(_StrictModel):
     Written after a healthy deploy (last-writer-wins) by
     ``src.modal.utils.record_deployment`` and read by artifact GC as its
     liveness signal — the ``manifest_digest`` here is what keeps a live
-    artifact set from being collected. This is a persisted wire shape:
-    keep the keys stable. ``manifest_digest`` names the US manifest and
-    ``uk_manifest_digest`` the UK one; a marker written before the UK
-    precompute existed has no UK digest and reads it as empty.
+    artifact set from being collected. No manifest names the US states'
+    source files (``prebuilt_cache.state_sources``), which workers also need:
+    they are live while the marker's release uses their dataset. This is a
+    persisted wire shape: keep the keys stable. ``manifest_digest`` names the
+    US manifest and ``uk_manifest_digest`` the UK one; a marker written before
+    the UK precompute existed has no UK digest and reads it as empty.
     """
 
     environment: str

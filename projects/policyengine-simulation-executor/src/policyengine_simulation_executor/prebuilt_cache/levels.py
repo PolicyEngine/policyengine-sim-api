@@ -44,7 +44,8 @@ WHOLE_DATASET_FOLDER = "all"
 # Values of the run's ``dataset_source`` attribute when its region loads a
 # non-default dataset: read from the image's prebuilt file (a US state's rows
 # of the state-level dataset, or the UK dense dataset's whole year), or
-# prepared from the full dataset during the request.
+# prepared by the run (a US state's from its own source file, a UK year file
+# from the whole dataset).
 BAKED_STATE_DATASET_SOURCE = "baked_state"
 BAKED_LOCAL_AREA_DATASET_SOURCE = "baked_local_area"
 ON_DEMAND_DATASET_SOURCE = "on_demand"
@@ -283,17 +284,21 @@ def handler_for(country: str, level: DatasetLevel) -> LevelHandler:
     return prebuilt.handlers[level]
 
 
-def year_file_name(target: YearFileTarget) -> str:
-    """Return the basename .py's ``ensure_datasets`` resolves for a year file."""
+def dataset_stem(target: YearFileTarget) -> str:
+    """Return the certified dataset's file name without its suffix."""
     from policyengine.provenance.manifest import (
         dataset_logical_name,
         resolve_dataset_reference,
     )
 
-    stem = dataset_logical_name(
+    return dataset_logical_name(
         resolve_dataset_reference(target.country, target.dataset)
     )
-    return f"{stem}_year_{target.year}.h5"
+
+
+def year_file_name(target: YearFileTarget) -> str:
+    """Return the basename .py's ``ensure_datasets`` resolves for a year file."""
+    return f"{dataset_stem(target)}_year_{target.year}.h5"
 
 
 def write_whole_dataset_year_files(
@@ -349,7 +354,7 @@ def prebuilt_year_file_folder(
     ``ensure_datasets`` runs before reusing a year file: it returns why the
     file would be rebuilt, or None. A file that fails them would make
     ``ensure_datasets`` rebuild the whole dataset inside the prebuilt folder,
-    so the run reads today's folders instead.
+    so the run prepares its year file elsewhere (``run_dataset_folder``).
     """
     if target is None:
         return None
@@ -361,7 +366,9 @@ def prebuilt_year_file_folder(
         problem = reuse_problem(year_file, target.dataset)
     except ImportError:
         # The reuse checks read private .py helpers. If an upgrade moves one,
-        # the request prepares its dataset instead of failing.
+        # the run prepares its dataset. A US state's preparation needs the
+        # same helpers, so there the precompute fails first, and with it the
+        # deployment.
         logger.warning(
             "Not reading the prebuilt year file %s: .py's year-file reuse "
             "checks could not be imported",
@@ -378,9 +385,9 @@ def prebuilt_dataset_folder(run: RunScope, data_folder: str) -> PrebuiltFolder |
     """Return the prebuilt folder ``run`` reads its year file from, or None.
 
     None, for a run no handler covers, a year file the image lacks or one .py
-    would not reuse, keeps today's folders: the data folder's root for the
-    default dataset and a temporary folder for any other. Never raises, so a
-    lookup failure costs a dataset build, never a request.
+    would not reuse, means the run prepares its year file
+    (``run_dataset_folder``). Never raises, so a lookup failure costs a
+    dataset build, never a request.
     """
     try:
         prebuilt = prebuilt_for(run.country)
@@ -404,4 +411,33 @@ def prebuilt_dataset_folder(run: RunScope, data_folder: str) -> PrebuiltFolder |
     return PrebuiltFolder(
         folder=folder,
         dataset_source=None if run.dataset.is_default else handler.baked_dataset_source,
+    )
+
+
+def run_dataset_folder(run: RunScope, data_folder: str) -> PrebuiltFolder | None:
+    """Return the folder ``run`` reads its year file from, or None.
+
+    The image's prebuilt folder comes first (``prebuilt_dataset_folder``). A
+    US run of another dataset than the default that has none, a state's or a
+    district's, gets the folder its state's year file is prepared in here,
+    from the state's own source file; it reports ``on_demand``. The folder is
+    the same for every run of the state, so a later one in the same container
+    reuses the file. Raises ``RuntimeError`` when the state's source file
+    can't be used, and for a US run of such a dataset that isn't one state's:
+    .py would prepare the whole dataset for it, which takes more memory than a
+    worker reserves.
+
+    None keeps the folders .py prepares the dataset in: the data folder's root
+    for the default dataset, and a temporary folder for any other UK one.
+    """
+    prebuilt = prebuilt_dataset_folder(run, data_folder)
+    if prebuilt is not None or run.dataset.is_default or run.country.lower() != "us":
+        return prebuilt
+    from policyengine_simulation_executor.prebuilt_cache import (  # noqa: PLC0415  # the US handlers load the US registry helpers; loaded per call
+        levels_us,
+    )
+
+    return PrebuiltFolder(
+        folder=levels_us.prepare_run_state_folder(run),
+        dataset_source=ON_DEMAND_DATASET_SOURCE,
     )

@@ -553,7 +553,7 @@ def _run_routed_uk_with_image_lookup(monkeypatch, *, params, prebuilt):
     lookups = []
     load_folders = []
 
-    def look_up_prebuilt_folder(scope, _data_folder):
+    def look_up_run_folder(scope, _data_folder):
         lookups.append(scope)
         return prebuilt
 
@@ -563,7 +563,7 @@ def _run_routed_uk_with_image_lookup(monkeypatch, *, params, prebuilt):
         load_folders.append(data_folder)
         return fake_load_dataset(params, data_folder=data_folder, **arguments)
 
-    monkeypatch.setattr(levels, "prebuilt_dataset_folder", look_up_prebuilt_folder)
+    monkeypatch.setattr(levels, "run_dataset_folder", look_up_run_folder)
     monkeypatch.setattr(
         simulation_runtime, "_load_dataset", load_dataset_recording_its_folder
     )

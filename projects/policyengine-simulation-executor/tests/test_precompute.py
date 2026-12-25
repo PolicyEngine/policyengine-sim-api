@@ -150,6 +150,7 @@ def test_a_malformed_worker_result_fails_loudly():
             force=False,
             functions=precompute.PrecomputeFunctions(
                 plan_artifacts=function,
+                split_state_sources=function,
                 build_dataset=function,
                 build_state_datasets=function,
                 compute_baseline=function,

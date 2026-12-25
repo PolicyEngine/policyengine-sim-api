@@ -46,6 +46,24 @@ def test_each_worker_image_fetches_its_own_prebuilt_cache(
     assert digest_names == {digest_variable}
 
 
+def test_only_the_us_worker_image_names_the_state_source_bucket(monkeypatch) -> None:
+    monkeypatch.setenv("V2_PREBUILT_CACHE_BUCKET", "cache-bucket")
+    module = _load(monkeypatch)
+
+    # The last layer, so a change to it rebuilds no layer that holds
+    # prebuilt files.
+    assert module.us_worker_image.calls[-1] == (
+        "env",
+        {"US_STATE_SOURCE_BUCKET": "cache-bucket"},
+    )
+    for image in (module.uk_worker_image, module.coordinator_image):
+        assert not any(
+            "US_STATE_SOURCE_BUCKET" in call[1]
+            for call in image.calls
+            if call[0] == "env"
+        )
+
+
 def test_the_coordinator_image_fetches_no_cache(monkeypatch) -> None:
     module = _load(monkeypatch)
 
