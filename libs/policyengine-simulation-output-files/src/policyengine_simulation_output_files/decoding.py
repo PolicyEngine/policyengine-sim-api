@@ -94,8 +94,9 @@ def deserialize_simulation_frames(
     stay integers, where the other entities' rows would make them floats.
 
     Raises ``ValueError`` for an unsupported schema version, missing dtype
-    metadata, an entity the file doesn't hold, or a column that no decoded
-    entity has.
+    metadata, an entity the file doesn't hold, or a column that the asked
+    entity lacks. Without ``entity``, a column is refused only if every entity
+    in the file's metadata lacks it, including those with no rows.
     """
     parquet_file = pq.ParquetFile(BytesIO(payload))
     dtypes = _asked_dtypes(

@@ -1,8 +1,9 @@
 # PolicyEngine simulation output files
 
 The layout and the decoder of the Parquet files in which PolicyEngine's API v2
-workers save a simulation's results. The workers and API v1 both read the files
-with this library, so there is one copy of the layout.
+workers save a simulation's results. The workers read the files with this
+library. It is published so that API v1 can read them with it too, and the
+layout needs no second copy.
 
 ```python
 from policyengine_simulation_output_files import deserialize_simulation_frames

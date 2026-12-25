@@ -1048,7 +1048,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.contracts.clients-publish-deployed-commit"
 category = "contracts"
-statement = "Client publication checks out the commit that was actually deployed."
+statement = "Publishing the API client and the output file library checks out the commit that was actually deployed."
 rationale = "docs/operations"
 scope = [".github/workflows/*.yml"]
 tier = "mechanical"

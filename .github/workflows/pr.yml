@@ -81,7 +81,7 @@ jobs:
 
   output-files-api-v1-python:
     name: Output file library on API v1's Python
-    # API v1 (policyengine-api) installs this library from PyPI. It runs on
+    # This library is published for API v1 (policyengine-api), which runs on
     # Python 3.12 and supports 3.11, while every other package here needs
     # 3.13, on which the Test job runs these tests too. Full CI runs only on
     # the lowest unmerged pull request in a stack.

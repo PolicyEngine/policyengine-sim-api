@@ -1,7 +1,7 @@
 """How the output file library is tested on API v1's Python and published to PyPI.
 
-``policyengine-simulation-output-files`` installs on Python 3.11 and later,
-because API v1 reads the workers' output files with it. pr.yml tests it on the
+``policyengine-simulation-output-files`` installs on Python 3.11 and later, so
+that API v1 can read the workers' output files with it. pr.yml tests it on the
 Python versions API v1 supports as well as the workers' 3.13, and
 publish-clients.yml publishes it after the generated client.
 """
