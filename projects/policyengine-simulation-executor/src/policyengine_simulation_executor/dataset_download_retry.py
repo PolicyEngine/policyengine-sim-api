@@ -1,11 +1,14 @@
 """Retry a run-time dataset load after a transient download failure.
 
-A run that selects a dataset other than the image's default (for example the
-UK local-area dataset) loads it into a temporary folder, so each new
-container downloads it from Hugging Face. One read timeout from Hugging
+A UK run on a dataset other than the image's default (the UK local-area
+dataset) without a prebuilt file loads it into a temporary folder, so each
+new container downloads it from Hugging Face. One read timeout from Hugging
 Face's CDN failed a whole release check (release run 42040665530), because
 policyengine.py makes a single request for each file. This retries the load
-a bounded number of times, with a jittered wait that doubles each time.
+a bounded number of times, with a jittered wait that doubles each time. A US
+state or district run downloads nothing here: its state's source file comes
+from Google Cloud Storage, whose client retries by itself
+(``prebuilt_cache.state_sources``).
 
 policyengine.py writes each download to a temporary file, checks its SHA-256
 and only then moves it into place, removing the temporary file on any

@@ -449,23 +449,23 @@ def _load_run_dataset(
     single-region run and the local-area breakdown, load through here; API
     v2's worker loads its datasets separately.
     """
-    prebuilt = levels.run_dataset_folder(
-        levels.RunScope(
-            country=params.get("country", "us").lower(),
-            year=parse_year(params),
-            region=region,
-            dataset=selection,
-        ),
-        resolve_data_folder(),
-    )
-    if not selection.is_default:
-        runtime.set_context(
-            dataset_source=(
-                prebuilt.dataset_source
-                if prebuilt is not None and prebuilt.dataset_source
-                else levels.ON_DEMAND_DATASET_SOURCE
-            )
+    dataset_source = levels.ON_DEMAND_DATASET_SOURCE
+    try:
+        prebuilt = levels.run_dataset_folder(
+            levels.RunScope(
+                country=params.get("country", "us").lower(),
+                year=parse_year(params),
+                region=region,
+                dataset=selection,
+            ),
+            resolve_data_folder(),
         )
+        if prebuilt is not None and prebuilt.dataset_source:
+            dataset_source = prebuilt.dataset_source
+    finally:
+        # Also recorded when preparing a state's year file fails.
+        if not selection.is_default:
+            runtime.set_context(dataset_source=dataset_source)
     return _load_dataset_retrying_downloads(
         params,
         selection=selection,

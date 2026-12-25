@@ -71,6 +71,10 @@ def _default_client() -> storage.Client:
         return storage.Client()
 
 
+class OtherDataStoredError(RuntimeError):
+    """The bucket already holds other data at the path to upload to."""
+
+
 class PrebuiltCacheStore:
     """Write-once access to the prebuilt cache bucket.
 
@@ -105,7 +109,7 @@ class PrebuiltCacheStore:
         """Upload a local file to ``path`` unless an object already exists there.
 
         Returns whether this call uploaded it and the stored object. Raises
-        ``RuntimeError`` when the stored object's digest or size differs from
+        ``OtherDataStoredError`` when the stored object's digest or size differs from
         the file's.
         """
         source = Path(local_path)
@@ -124,7 +128,7 @@ class PrebuiltCacheStore:
         stored = self.describe(path)
         if stored.content_sha256 != payload_digest or stored.size_bytes != size_bytes:
             msg = "immutable prebuilt cache path contains other data"
-            raise RuntimeError(msg)
+            raise OtherDataStoredError(msg)
         return uploaded, stored
 
     def upload_bytes(
@@ -137,7 +141,7 @@ class PrebuiltCacheStore:
         """Upload ``payload`` to ``path`` unless an object already exists there.
 
         Returns whether this call uploaded it and the stored object. Raises
-        ``RuntimeError`` when the stored object's digest or size differs from
+        ``OtherDataStoredError`` when the stored object's digest or size differs from
         the payload's.
         """
         digest = sha256(payload).hexdigest()
@@ -155,7 +159,7 @@ class PrebuiltCacheStore:
         stored = self.describe(path)
         if stored.content_sha256 != digest or stored.size_bytes != len(payload):
             msg = "immutable prebuilt cache path contains other data"
-            raise RuntimeError(msg)
+            raise OtherDataStoredError(msg)
         return uploaded, stored
 
     def describe(self, path: str) -> CacheObject:

@@ -36,7 +36,7 @@ from policyengine_simulation_executor.installed_bundle import load_installed_bun
 
 from . import levels
 from .state_datasets import year_file_reuse_problem
-from .store import PrebuiltCacheStore
+from .store import OtherDataStoredError, PrebuiltCacheStore
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -129,9 +129,10 @@ def split_state_sources(bucket: str) -> list[str]:
 
     Returns at once when the bucket has every state's file. Otherwise .py
     downloads the certified dataset and checks its SHA-256, and only the
-    states without a file are written: the store refuses a second file with
-    other bytes, and writing the same table twice gives other bytes. Raises
-    ``RuntimeError``, before writing anything, for a dataset in which a
+    states without a file are written. Writing the same table twice gives
+    other bytes, and the store keeps the first file, so a state that another
+    split of the dataset stores in the meantime keeps that split's file.
+    Raises ``RuntimeError``, before writing anything, for a dataset in which a
     household sits in another state's district.
     """
     from policyengine.provenance.dataset_materialization import materialize_dataset
@@ -152,9 +153,17 @@ def split_state_sources(bucket: str) -> list[str]:
             for target in targets
         }
         _write_state_files(Path(source.path), state_files)
+        written = []
         for target, state_file in state_files.items():
-            store.upload_file(_certified_path(target), state_file)
-    return [_subset(target).code for target in targets]
+            try:
+                uploaded, _stored = store.upload_file(
+                    _certified_path(target), state_file
+                )
+            except OtherDataStoredError:
+                uploaded = False
+            if uploaded:
+                written.append(_subset(target).code)
+    return written
 
 
 def _write_state_files(
@@ -310,8 +319,10 @@ def download_state_source(
 
     A file already there is kept: it was moved into place only after its
     SHA-256 matched the one stored with it. Raises ``RuntimeError``, naming
-    the state, the dataset and the path, when the bucket has no such file or
-    its bytes don't match.
+    the state, the dataset and the path, when the bucket has no such file, its
+    bytes don't match or it can't be read. A storage error's own message names
+    the bucket, and API v2 stores a failed run's message, so only the error's
+    class is repeated.
     """
     state_file = downloaded_state_source(target, work_folder)
     if state_file.is_file():
@@ -325,6 +336,9 @@ def download_state_source(
         raise RuntimeError(msg) from error
     except RuntimeError as error:
         msg = f"Could not use the {source_file}: {error}"
+        raise RuntimeError(msg) from error
+    except Exception as error:
+        msg = f"Could not read the {source_file} ({type(error).__name__})"
         raise RuntimeError(msg) from error
     return state_file
 
@@ -399,7 +413,9 @@ def _add_spm_declarations(
     .py derives them, from the stored tables, only for a file whose SHA-256
     its registry lists. A state's file has another SHA-256, so the certified
     dataset's is looked up here and .py's own functions do the rest. A
-    dataset the registry doesn't list needs neither.
+    dataset the registry doesn't list needs neither. One that the registry
+    gives an independence list can't be prepared by state: .py refuses a list
+    that names people the tables don't hold. The certified dataset has none.
     """
     from policyengine.tax_benefit_models.us.legacy_spm import (
         RECORD_KEY,
