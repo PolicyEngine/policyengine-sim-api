@@ -11,6 +11,7 @@ from fixtures.v2_cache_uk_inputs import outcome_of
 from google.api_core.exceptions import NotFound, PreconditionFailed
 from policyengine_simulation_executor import simulation_runtime
 from policyengine_simulation_executor.prebuilt_cache import (
+    levels_us,
     precompute,
     precompute_baselines,
     precompute_datasets,
@@ -1154,14 +1155,25 @@ class TestBuildStateDatasetsImpl:
 
         with pytest.raises(RuntimeError, match="identities differ"):
             self._build(state_build, [entry])
-        assert state_build.ensure_calls == []
+        assert not state_build.work_folder.exists()
 
-    def test_refuses_a_state_the_container_does_not_target(self, state_build):
-        state_build.targets = state_build.targets[:1]
+    def test_refuses_a_state_the_container_does_not_target(
+        self, state_build, monkeypatch
+    ):
+        all_targets = levels_us.UsStateHandler.year_file_targets
+        monkeypatch.setattr(
+            levels_us.UsStateHandler,
+            "year_file_targets",
+            lambda handler, year: [
+                target
+                for target in all_targets(handler, year)
+                if target.subset.region != "state/wy"
+            ],
+        )
 
         with pytest.raises(RuntimeError, match="state/wy"):
             self._build(state_build, [self._entry(state_build, "WY")])
-        assert state_build.ensure_calls == []
+        assert not state_build.work_folder.exists()
 
     def test_refuses_entries_for_another_year(self, state_build):
         with pytest.raises(ValueError, match="2027"):

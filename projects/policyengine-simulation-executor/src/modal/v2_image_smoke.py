@@ -6,7 +6,8 @@ deploys. The US and UK worker images are built without their last layer,
 their country's prebuilt cache: only a deployment can add that layer, because
 the deployment's precompute writes the cache and the image build reads it
 with the deployment's Cloud Storage credential. The layer adds data files,
-not Python packages.
+not Python packages. The smoke's US image also lacks the environment variable
+set after that layer, which names the bucket of the states' source files.
 
 In each image the smoke imports the v2 application module, as Modal does
 before it runs any of the application's functions, and the modules those
