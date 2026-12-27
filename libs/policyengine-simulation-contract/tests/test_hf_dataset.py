@@ -166,3 +166,35 @@ def test_with_hf_revision_validates_and_preserves_requested_revision(monkeypatch
         == "hf://policyengine/populace-us/populace_us_2024.h5@custom-v1"
     )
     assert calls == ["hf://policyengine/populace-us/populace_us_2024.h5@custom-v1"]
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "hf://org/repo/file.h5@",
+        "hf://org/repo//file.h5",
+        "hf://org/repo/dir//file.h5",
+        "hf://org/repo/file.h5/",
+        "hf://org/ repo/file.h5",
+        "hf://org/repo/ /file.h5",
+        " hf://org/repo/file.h5",
+        "hf://org/repo/file.h5@release ",
+    ],
+)
+def test_parse_hf_dataset_uri_rejects_malformed_components(uri):
+    with pytest.raises(HuggingFaceDatasetReferenceError, match="Invalid Hugging Face"):
+        parse_hf_dataset_uri(uri)
+
+
+def test_parse_hf_dataset_uri_accepts_spaces_in_filenames_and_slashes_in_refs():
+    parsed = parse_hf_dataset_uri("hf://org/repo/sub/file name.h5@refs/pr/42")
+
+    assert parsed == hf_dataset.HFDatasetReference(
+        repo_id="org/repo", path="sub/file name.h5", revision="refs/pr/42"
+    )
+
+
+def test_with_hf_revision_rejects_an_empty_input_pin(monkeypatch):
+    monkeypatch.setattr(hf_dataset, "validate_hf_dataset_uri", lambda uri: uri)
+    with pytest.raises(HuggingFaceDatasetReferenceError, match="Invalid Hugging Face"):
+        with_hf_revision("hf://org/repo/file.h5@", "replacement")
