@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.47.6] - 2026-12-27
+
+### Changed
+
+- Updated policyengine.py from 6.25.2 to 6.25.3 in the simulation runtime.
+
+
 ## [0.47.5] - 2026-12-25
 
 ### Changed
