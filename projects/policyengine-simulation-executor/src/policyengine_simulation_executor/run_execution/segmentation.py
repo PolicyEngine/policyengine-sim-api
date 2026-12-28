@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 from policyengine_simulation_observability.stages import V2_SEGMENT_STAGES
+from policyengine_simulation_output_files import deserialize_simulation_frames
 
 from policyengine_simulation_executor.run_files import (
     deserialize_calculation_provenance,
-    deserialize_simulation_frames,
     deserialize_uk_local_authority_metadata,
     serialize_simulation_frames,
 )

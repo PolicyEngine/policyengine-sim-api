@@ -324,6 +324,7 @@ class TestModalImageSmoke:
         for library in (
             "policyengine-simulation-contract",
             "policyengine-simulation-observability",
+            "policyengine-simulation-output-files",
             "policyengine-simulation-persistence",
         ):
             assert f"- 'libs/{library}/**'" in workflow, library

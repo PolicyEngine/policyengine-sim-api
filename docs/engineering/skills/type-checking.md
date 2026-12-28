@@ -11,7 +11,7 @@ Every uv package is type-checked with Pyright on every pull request, by the
 
 - `sim.quality.pyright-libraries-and-entry`, `sim.quality.pyright-gateway`,
   `sim.quality.pyright-executor` and `sim.quality.pyright-apis-integ`: the
-  contract, observability, simulation persistence and
+  contract, observability, simulation output file, simulation persistence and
   fastapi libraries, the simulation entry, the gateway, the executor and the
   generated-client integration tests have no Pyright errors.
 - `sim.quality.every-package-type-checked`: a Pyright rule lists every uv

@@ -17,6 +17,7 @@ on:
       - 'projects/policyengine-simulation-executor/src/policyengine_simulation_executor/**'
       - 'libs/policyengine-simulation-contract/**'
       - 'libs/policyengine-simulation-observability/**'
+      - 'libs/policyengine-simulation-output-files/**'
       - 'libs/policyengine-fastapi/**'
       - 'libs/policyengine-simulation-persistence/**'
       - '.github/workflows/pr-image-smoke.yml'
