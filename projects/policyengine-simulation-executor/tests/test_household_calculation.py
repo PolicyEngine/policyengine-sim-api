@@ -96,7 +96,7 @@ class StandInSystem:
     def __init__(self, value_types: dict[str, type]) -> None:
         self.value_types = value_types.copy()
         self.variables = {
-            name: SimpleNamespace(value_type=value_type)
+            name: SimpleNamespace(value_type=value_type, is_input_variable=lambda: True)
             for name, value_type in value_types.items()
         }
         self.entities = [
@@ -316,7 +316,9 @@ def test_full_answers_show_blank_inputs_and_pay_carried_forward(points) -> None:
         )
         system.value_types[name] = value_type
         system.variables[name] = SimpleNamespace(
-            value_type=value_type, definition_period=period
+            value_type=value_type,
+            definition_period=period,
+            is_input_variable=lambda: True,
         )
 
     outcome = calculate_household(

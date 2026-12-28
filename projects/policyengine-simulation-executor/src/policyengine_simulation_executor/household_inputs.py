@@ -21,6 +21,7 @@ from policyengine_simulation_contract.household_execution import HouseholdInputE
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
+    from policyengine_core.simulations import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
     from policyengine_simulation_contract.household_execution import InputErrorType
@@ -196,6 +197,26 @@ def add_missing_variables(
             else:
                 entity[variable.name] = {year: None}
     return defaults
+
+
+def list_moved_inputs(simulation: Simulation) -> None:
+    """Add the inputs that the simulation holds but doesn't list.
+
+    The US model moves pay to another input after core has listed the inputs.
+    Marginal tax rates keep only listed inputs, so they would lose that pay.
+    """
+    listed: list[str] | None = getattr(simulation, "input_variables", None)
+    if listed is None:
+        return
+    known = set(listed)
+    moved = [
+        name
+        for name in simulation.get_input_variables(include_computed_variables=False)
+        if name not in known
+    ]
+    if moved:
+        # A branch or a baseline can share the old list, so make a new one.
+        simulation.input_variables = [*listed, *moved]
 
 
 def add_listed_variables(

@@ -86,6 +86,7 @@ from policyengine_simulation_executor.household_inputs import (
     find_unrecognized_household_inputs,
     find_unrecognized_listed_variables,
     find_unrecognized_policy_inputs,
+    list_moved_inputs,
     requested_computations,
     unrecognized_inputs_message,
 )
@@ -429,7 +430,9 @@ def _create_simulation(
         options["reform"] = _normalized_reform(
             policy.parameters, model.tax_benefit_system
         )
-    return model.simulation_type(**options)
+    simulation = model.simulation_type(**options)
+    list_moved_inputs(simulation)
+    return simulation
 
 
 def _model_period(text: str) -> Period:
@@ -517,9 +520,8 @@ class _HouseholdSimulation:
         """Show blank inputs only after all requested results have been calculated.
 
         Core records each input that was set, by the household, by axes or by
-        the country model, which moves US pay to another input. The simulation's
-        own ``input_variables`` list is made before that move and lacks those
-        inputs. Values that a calculation stored aren't in the record.
+        the country model, which moves US pay to another input. A reform can
+        give an input a formula, and its calculated value isn't in the record.
         """
         if not defaults:
             return
@@ -545,7 +547,9 @@ class _HouseholdSimulation:
                 population = self.simulation.get_population(plural)
                 value = [value] * (population.count // len(entities))
 
-            if name in stored and variable is not None:
+            if variable is not None and (
+                name in stored or not variable.is_input_variable()
+            ):
                 monthly = default if variable.definition_period == "month" else None
                 value = self._input_value(cell, value, monthly)
             entity[name] = {period: value}
