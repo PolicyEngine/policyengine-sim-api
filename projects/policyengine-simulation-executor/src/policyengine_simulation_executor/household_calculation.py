@@ -311,6 +311,15 @@ def _serialize_scalar(value: object) -> object:
     return value
 
 
+def _is_default(used: object, default: object) -> bool:
+    """Compare a stored value with the default, up to the model's 32-bit rounding."""
+    if isinstance(used, list) and isinstance(default, list):
+        return all(map(_is_default, used, default))
+    if isinstance(used, (int, float)) and isinstance(default, (int, float)):
+        return math.isclose(used, default, rel_tol=1e-6)
+    return used == default
+
+
 def _serialize_axis_values(
     result: Any,  # noqa: ANN401  # a NumPy array from the country model
     value_type: type,
@@ -507,13 +516,16 @@ class _HouseholdSimulation:
     def restore_inputs(self, defaults: InputDefaults) -> None:
         """Show blank inputs only after all requested results have been calculated.
 
-        Reading an input can itself store a value. Core's input list names
-        the variables already set at construction, including axes and values
-        the country model prepared for another period.
+        Core records each input that was set, by the household, by axes or by
+        the country model, which moves US pay to another input. The simulation's
+        own ``input_variables`` list is made before that move and lacks those
+        inputs. Values that a calculation stored aren't in the record.
         """
         if not defaults:
             return
-        stored = set(getattr(self.simulation, "input_variables", ()))
+        stored = set(
+            self.simulation.get_input_variables(include_computed_variables=False)
+        )
         for cell, default in defaults.items():
             plural, entity_id, name, period = cell
             entities = self.household[plural]
@@ -564,7 +576,7 @@ class _HouseholdSimulation:
                 not isinstance(used, list) or len(used) != len(default) or None in used
             ):
                 return default
-            if used is not None and used != default:
+            if used is not None and not _is_default(used, default):
                 return used
         return default
 

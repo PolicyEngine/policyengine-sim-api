@@ -277,9 +277,12 @@ def test_full_answers_show_blank_inputs_and_pay_carried_forward(points) -> None:
         def __init__(self, **options: object) -> None:
             super().__init__(**options)
             situations.append(self.situation)
-            self.input_variables = ["pay", "pay_before_change", "rent", "months", "fee"]
+            self.set_inputs = ["pay", "pay_before_change", "rent", "months", "fee"]
             if self.situation.get("axes"):
-                self.input_variables.extend(["age", "hours"])
+                self.set_inputs.extend(["age", "hours"])
+
+        def get_input_variables(self, *, include_computed_variables):
+            return [] if include_computed_variables else self.set_inputs
 
         def calculate(self, variable_name, period, *, decode_enums=False):
             reads.append(variable_name)
@@ -1031,6 +1034,14 @@ def test_us_full_results_match_the_households_own_entries(pay) -> None:
     assert situation["households"]["your household"]["household_net_income"] == (
         expected["households"]["your household"]["household_net_income"]
     )
+    # The US model moves pay to this input after the simulation is built.
+    moved_pay = you["employment_income_before_lsr"]["2026"]
+    if pay is None:
+        assert moved_pay == 0
+    elif "2026" in pay:
+        assert moved_pay == 30_000
+    else:
+        assert moved_pay >= 30_000
     model = load_country_household_model("us")
     person_variables = {
         variable.name
