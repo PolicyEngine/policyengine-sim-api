@@ -1036,12 +1036,8 @@ def test_us_full_results_match_the_households_own_entries(pay) -> None:
     )
     # The US model moves pay to this input after the simulation is built.
     moved_pay = you["employment_income_before_lsr"]["2026"]
-    if pay is None:
-        assert moved_pay == 0
-    elif "2026" in pay:
-        assert moved_pay == 30_000
-    else:
-        assert moved_pay >= 30_000
+    assert moved_pay >= 30_000 if pay else moved_pay == 0
+    assert moved_pay == 30_000 or pay != {"2026": 30_000}
     model = load_country_household_model("us")
     person_variables = {
         variable.name
