@@ -28,6 +28,10 @@ def _metadata() -> HouseholdModelMetadata:
         HouseholdVariable(
             "is_blind", "person", "eternity", is_input=True, default_value=False
         ),
+        HouseholdVariable("name", "person", "year", is_input=True, default_value=None),
+        HouseholdVariable(
+            "birth_date", "person", "eternity", is_input=True, default_value=None
+        ),
         HouseholdVariable(
             "monthly_rent", "household", "month", is_input=True, default_value=0
         ),
@@ -65,33 +69,35 @@ def _situation() -> dict:
     }
 
 
-def test_add_missing_variables_adds_them_for_the_request_year() -> None:
+def test_full_calculations_save_blank_inputs_for_the_answer() -> None:
     situation = _situation()
 
-    add_missing_variables(situation, _metadata(), year="2025")
+    defaults = add_missing_variables(situation, _metadata(), year="2025")
 
     assert situation == {
         "people": {
             "person-1": {
                 "age": {"2025": 30},
-                "employment_income": {"2025": 0},
-                "is_blind": {"2025": False},
+                "name": {"2025": None},
+                "birth_date": {"2025": None},
             },
-            "person-2": {
-                "age": {"2025": 40},
-                "employment_income": {"2025": 0},
-                "is_blind": {"2025": False},
-            },
+            "person-2": {"name": {"2025": None}, "birth_date": {"2025": None}},
         },
         "households": {
             "household-1": {
                 "members": ["person-1", "person-2"],
-                "monthly_rent": {"2025": 0},
-                "state_name": {"2025": "CA"},
-                # Calculated variables are requested, never defaulted.
                 "household_net_income": {"2025": None},
             }
         },
+    }
+    assert defaults == {
+        ("people", "person-2", "age", "2025"): 40,
+        ("people", "person-1", "employment_income", "2025"): 0,
+        ("people", "person-2", "employment_income", "2025"): 0,
+        ("people", "person-1", "is_blind", "2025"): False,
+        ("people", "person-2", "is_blind", "2025"): False,
+        ("households", "household-1", "monthly_rent", "2025"): 0,
+        ("households", "household-1", "state_name", "2025"): "CA",
     }
 
 
@@ -99,13 +105,14 @@ def test_the_year_never_comes_from_a_person_named_you() -> None:
     # The Public API takes the first period of the age of a person named
     # "you"; a v2 request names its year instead.
     situation = {
-        "people": {"you": {"age": {"2030": 30}}},
+        "people": {"you": {"age": {"2027": 30}}},
         "households": {"home": {"members": ["you"]}},
     }
 
-    add_missing_variables(situation, _metadata(), year="2025")
+    defaults = add_missing_variables(situation, _metadata(), year="2025")
 
-    assert situation["people"]["you"]["employment_income"] == {"2025": 0}
+    assert "employment_income" not in situation["people"]["you"]
+    assert defaults["people", "you", "employment_income", "2025"] == 0
     assert situation["households"]["home"]["household_net_income"] == {"2025": None}
 
 

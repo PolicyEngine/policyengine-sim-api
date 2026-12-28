@@ -18,10 +18,8 @@ Every known difference from the Public API is listed here:
   numbers and JSON scalars, and the Public API writes a bare ``NaN``, which
   is not JSON. A date is the HTTP date text the Public API's Flask encoder
   writes.
-- Missing variables are added for the request's ``year``. The Public API
-  adds them for the first period of the age of a person named ``you``, or
-  else its host's current year (and fails with an internal error when that
-  age is one value, not by period); v2 households name people by record ID.
+- Full results include blank inputs for the request's ``year``. The Public API
+  infers a year from the household or uses the current year.
 - A request may list the variables to calculate (``variables``), which
   API v1's routes cannot: each is added as null for ``year`` to every
   member of its entity without a value for that year, and a name the country
@@ -51,7 +49,7 @@ import importlib
 import json
 import logging
 import math
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from email.utils import format_datetime
@@ -79,6 +77,7 @@ from policyengine_simulation_observability.stages import V2_HOUSEHOLD_STAGES, St
 
 from policyengine_simulation_executor.household_inputs import (
     HouseholdModelMetadata,
+    InputDefaults,
     RequestedValue,
     add_listed_variables,
     add_missing_variables,
@@ -345,14 +344,15 @@ class _PreparedHousehold:
     """A household ready to calculate under its policy.
 
     ``situation`` has its values and axes without a period put in the
-    request's year, its missing variables added for that year and its
-    deprecated inputs removed; ``input_warnings`` say which inputs were
-    removed.
+    request's year and its deprecated inputs removed. ``input_warnings``
+    say which inputs were removed. ``input_defaults`` holds blank inputs
+    to put in the answer after calculation.
     ``spm_selection`` is the resolved SPM selection (None when no SPM
     applies) and ``spm_requested`` whether the caller chose it.
     """
 
     situation: dict[str, Any]
+    input_defaults: InputDefaults
     input_warnings: tuple[str, ...]
     spm_selection: dict[str, Any] | None
     spm_requested: bool
@@ -465,7 +465,9 @@ class _HouseholdSimulation:
         )
         for requested in computations:
             try:
-                self._calculate_value(requested)
+                plural, entity_id, name, period = requested
+                value = self._calculate_value(requested)
+                self.household[plural][entity_id][name][period] = value
             except Exception as error:
                 detail = household_spm_error_detail(error)
                 # A chosen measurement reports its missing inputs. An
@@ -479,7 +481,7 @@ class _HouseholdSimulation:
                     raise
                 self._record_failure(requested, error)
 
-    def _calculate_value(self, requested: RequestedValue) -> None:
+    def _calculate_value(self, requested: RequestedValue) -> object:
         entity_plural, entity_id, variable_name, period = requested
         population = self.simulation.get_population(entity_plural)
         variable = self.simulation.tax_benefit_system.get_variable(variable_name)
@@ -495,14 +497,74 @@ class _HouseholdSimulation:
         )
         entities = self.household[entity_plural]
         if self.has_axes:
-            value: object = _serialize_axis_values(
+            return _serialize_axis_values(
                 result, value_type, list(entities).index(entity_id), len(entities)
             )
-        else:
-            value = _serialize_entity_value(
-                result, value_type, population.get_index(entity_id)
+        return _serialize_entity_value(
+            result, value_type, population.get_index(entity_id)
+        )
+
+    def restore_inputs(self, defaults: InputDefaults) -> None:
+        """Show blank inputs only after all requested results have been calculated.
+
+        Reading an input can itself store a value. Core's input list names
+        the variables already set at construction, including axes and values
+        the country model prepared for another period.
+        """
+        if not defaults:
+            return
+        stored = set(getattr(self.simulation, "input_variables", ()))
+        for cell, default in defaults.items():
+            plural, entity_id, name, period = cell
+            entities = self.household[plural]
+            entity = entities[entity_id]
+            if name in entity:
+                continue  # The caller explicitly requested this variable.
+            variable = self.simulation.tax_benefit_system.variables.get(name)
+            value: object = (
+                _serialize_float(default) if isinstance(default, float) else default
             )
-        entities[entity_id][variable_name][period] = value
+            if self.has_axes:
+                if variable is not None:
+                    if variable.value_type is float:
+                        value = _serialize_float(default)
+                    elif variable.value_type in (int, bool):
+                        value = variable.value_type(default)
+                population = self.simulation.get_population(plural)
+                value = [value] * (population.count // len(entities))
+
+            if name in stored and variable is not None:
+                monthly = default if variable.definition_period == "month" else None
+                value = self._input_value(cell, value, monthly)
+            entity[name] = {period: value}
+
+    def _input_value(
+        self, cell: RequestedValue, default: object, monthly: object
+    ) -> object:
+        """Keep the default and its type unless the model used a different value."""
+        with suppress(Exception):
+            if monthly:
+                # Another member's entry creates a whole array. Don't add up
+                # twelve untouched defaults for this member in a yearly read.
+                plural, entity_id, name, _ = cell
+                entities = self.household[plural]
+                index = list(entities).index(entity_id)
+                if not any(
+                    value != monthly
+                    for known in self.simulation.get_known_periods(name)
+                    for value in self.simulation.get_array(name, known)[
+                        index :: len(entities)
+                    ]
+                ):
+                    return default
+            used = self._calculate_value(cell)
+            if isinstance(default, list) and (
+                not isinstance(used, list) or len(used) != len(default) or None in used
+            ):
+                return default
+            if used is not None and used != default:
+                return used
+        return default
 
     def _record_failure(self, requested: RequestedValue, error: Exception) -> None:
         entity_plural, entity_id, variable_name, period = requested
@@ -566,6 +628,7 @@ def _calculate_under_policy(
         simulation = _build_household_simulation(model, prepared, request.policy)
         try:
             simulation.calculate_all()
+            simulation.restore_inputs(prepared.input_defaults)
             household = CalculatedHousehold.model_validate(simulation.household)
             spm_provenance = household_spm_provenance(
                 simulation.simulation, prepared.spm_selection
@@ -617,17 +680,16 @@ def _prepared_household(
 ) -> _PreparedHousehold:
     """Prepare the household as the Public API does; raise for unknown names.
 
-    Missing variables are added for the request's year: every variable with
-    ``add_missing_variables``, or only those ``variables`` lists. Unknown
-    household names are listed first, then listed variables the model lacks,
-    then the policy's unknown parameters, as API v1 lists the first and
-    last.
+    Full calculations save blank inputs for the answer. Listed variables
+    are requested for the request's year. Unknown household names come
+    first, then unknown listed variables, then unknown policy parameters.
     """
     situation = request.household.to_situation()
     assign_request_year(situation, year=request.year)
     listed = request.variables or ()
+    defaults: InputDefaults = {}
     if request.add_missing_variables:
-        add_missing_variables(situation, model.metadata, year=request.year)
+        defaults = add_missing_variables(situation, model.metadata, year=request.year)
     add_listed_variables(situation, model.metadata, listed, year=request.year)
     deprecated = drop_deprecated_inputs(situation)
     household_errors = find_unrecognized_household_inputs(
@@ -648,6 +710,7 @@ def _prepared_household(
         )
     return _PreparedHousehold(
         situation=deprecated.household,
+        input_defaults=defaults,
         input_warnings=tuple(warning.message for warning in deprecated.warnings),
         spm_selection=spm_selection,
         spm_requested=request.spm_requested,
