@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.48.0] - 2026-12-28
+
+### Added
+
+- Added `policyengine-simulation-output-files`, a small library that holds the layout and the decoder of the simulation output files API v2's workers write. Each release publishes it to PyPI, at the version of the generated client, so that API v1 can read the files on its own Python. The files don't change.
+
+
 ## [0.47.6] - 2026-12-27
 
 ### Changed
