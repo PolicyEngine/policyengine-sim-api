@@ -549,12 +549,14 @@ class _HouseholdSimulation:
                 plural, entity_id, name, _ = cell
                 entities = self.household[plural]
                 index = list(entities).index(entity_id)
+                stored: list[Any] = [
+                    self.simulation.get_array(name, known)
+                    for known in self.simulation.get_known_periods(name)
+                ]
                 if not any(
                     value != monthly
-                    for known in self.simulation.get_known_periods(name)
-                    for value in self.simulation.get_array(name, known)[
-                        index :: len(entities)
-                    ]
+                    for values in stored
+                    for value in values[index :: len(entities)]
                 ):
                     return default
             used = self._calculate_value(cell)
