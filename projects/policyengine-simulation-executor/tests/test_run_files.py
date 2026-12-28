@@ -24,10 +24,10 @@ from policyengine_simulation_contract.spm import (
 from policyengine_simulation_executor.run_files import (
     RunFileStore,
     deserialize_calculation_provenance,
-    deserialize_simulation_frames,
     deserialize_uk_local_authority_metadata,
     serialize_simulation_frames,
 )
+from policyengine_simulation_output_files import deserialize_simulation_frames
 from pydantic import ValidationError
 
 
@@ -163,9 +163,10 @@ def test_metadata_reads_do_not_materialize_simulation_rows() -> None:
         uk_local_authority_metadata=metadata,
     )
 
-    with patch(
-        "policyengine_simulation_executor.run_files.pq.read_table",
-        side_effect=AssertionError("metadata reads must not materialize Parquet rows"),
+    rows_read = AssertionError("metadata reads must not materialize Parquet rows")
+    with (
+        patch.object(pq, "read_table", side_effect=rows_read),
+        patch.object(pq.ParquetFile, "read", side_effect=rows_read),
     ):
         assert deserialize_calculation_provenance(payload) == provenance
         assert deserialize_uk_local_authority_metadata(payload) == metadata

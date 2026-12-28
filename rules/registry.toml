@@ -1048,7 +1048,7 @@ invocation = "uv run --frozen pytest tests/"
 [[rule]]
 id = "sim.contracts.clients-publish-deployed-commit"
 category = "contracts"
-statement = "Client publication checks out the commit that was actually deployed."
+statement = "Publishing the API client and the output file library checks out the commit that was actually deployed."
 rationale = "docs/operations"
 scope = [".github/workflows/*.yml"]
 tier = "mechanical"
@@ -1437,6 +1437,11 @@ kind = "workflow-job"
 workflow = ".github/workflows/pr.yml"
 job = "test"
 invocation = "uv run --frozen pytest tests/"
+# The output file library again, on the Python versions API v1 supports.
+[[rule.ci]]
+workflow = ".github/workflows/pr.yml"
+job = "output-files-api-v1-python"
+invocation = "uv run --frozen --python ${{ matrix.python-version }} pytest tests/"
 
 [[rule]]
 id = "sim.quality.every-project-tested"
@@ -1508,11 +1513,12 @@ invocation = "unittest discover -s scripts/rules/tests"
 [[rule]]
 id = "sim.quality.pyright-libraries-and-entry"
 category = "quality"
-statement = "The contract, observability, simulation persistence and fastapi libraries and the simulation entry have no Pyright errors, checked with the pinned Pyright version in each package's own locked environment."
+statement = "The contract, observability, simulation output file, simulation persistence and fastapi libraries and the simulation entry have no Pyright errors, checked with the pinned Pyright version in each package's own locked environment."
 rationale = "docs/engineering/skills/type-checking.md#rules"
 scope = [
   "libs/policyengine-simulation-contract/src/**/*.py",
   "libs/policyengine-simulation-observability/src/**/*.py",
+  "libs/policyengine-simulation-output-files/src/**/*.py",
   "libs/policyengine-simulation-persistence/src/**/*.py",
   "libs/policyengine-fastapi/src/**/*.py",
   "projects/policyengine-simulation-entry/src/**/*.py",
@@ -1525,6 +1531,7 @@ kind = "pyright"
 projects = [
   "libs/policyengine-simulation-contract",
   "libs/policyengine-simulation-observability",
+  "libs/policyengine-simulation-output-files",
   "libs/policyengine-simulation-persistence",
   "libs/policyengine-fastapi",
   "projects/policyengine-simulation-entry",

@@ -5,8 +5,9 @@
 # requires-python, so a file not listed here is linted with ruff's default
 # target version, whatever its project requires. scripts/rules supports
 # Python 3.11+ (and is shared byte-for-byte with policyengine-api, which
-# targets 3.11). The executor requires Python 3.13.
-per-file-target-version = { "scripts/**" = "py311", "projects/policyengine-simulation-executor/**" = "py313" }
+# targets 3.11). The output file library supports Python 3.11+ too, because it
+# is published for API v1. The executor requires Python 3.13.
+per-file-target-version = { "scripts/**" = "py311", "libs/policyengine-simulation-output-files/**" = "py311", "projects/policyengine-simulation-executor/**" = "py313" }
 # Directories that are not regular packages on purpose, so they have no
 # __init__.py: standalone scripts, the implicit namespace package that holds
 # scripts.rules, and proof fixtures. Ruff resolves modules as if each listed

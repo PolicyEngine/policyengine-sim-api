@@ -91,6 +91,7 @@ test:
 		projects/policyengine-simulation-gateway \
 		libs/policyengine-simulation-contract \
 		libs/policyengine-simulation-observability \
+		libs/policyengine-simulation-output-files \
 		libs/policyengine-simulation-persistence \
 		libs/policyengine-fastapi; do \
 		echo "Testing $$proj..."; \
