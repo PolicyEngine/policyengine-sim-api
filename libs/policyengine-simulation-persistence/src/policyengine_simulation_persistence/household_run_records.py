@@ -48,8 +48,11 @@ if TYPE_CHECKING:
 
     from sqlalchemy.orm import Session
 
-# The format of ``household_calculation_key``; a new format gets a new number.
-HOUSEHOLD_CALCULATION_KEY_VERSION: Final = 1
+# A request finds only calculations stored with this number. Raise it for a new
+# format of ``household_calculation_key``, and for a release that changes results
+# on the same model version, so that stored ones are calculated again. 2 has the
+# format of 1; US marginal tax rates began to count the pay that the model moves.
+HOUSEHOLD_CALCULATION_KEY_VERSION: Final = 2
 
 
 def recorded_variables(variables: Sequence[str]) -> list[str]:

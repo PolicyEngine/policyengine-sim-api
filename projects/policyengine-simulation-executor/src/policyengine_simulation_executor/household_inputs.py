@@ -1,19 +1,13 @@
 """Household input preparation, matching the Public API's in-process calculation.
 
-These functions reproduce, for the v2 household functions, how the Public API
-prepares a household before calculating it: which missing variables are added,
-which deprecated inputs are dropped (and the warning that says so), which
-names are reported as unrecognized, and which values are requested. Keeping
-the wording and order identical lets a v2 result be compared with the Public
-API's result field by field.
+Full calculations request the same values as the Public API. Missing inputs
+with a metadata default are saved for the answer. Only the entries the
+household made and requests for values to calculate go to the model.
 
-Two steps differ, because a v2 request names its year: missing variables are
-added for that year, where the Public API infers one, and
-``assign_request_year`` puts values and axes the household gives without a
-period in that year, where the Public API leaves them to the country model's
-own default year. A v2 request may also list the variables to calculate,
-which API v1's routes cannot: ``add_listed_variables`` adds only those, and
-``find_unrecognized_listed_variables`` reports the names the model lacks.
+The v2 request's year applies to missing variables and to entries and axes
+without a period. The Public API infers a year for missing variables and
+leaves entries and axes without a period to the country model. A v2 request
+can also name just the variables to calculate.
 """
 
 from __future__ import annotations
@@ -27,6 +21,7 @@ from policyengine_simulation_contract.household_execution import HouseholdInputE
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
+    from policyengine_core.simulations import Simulation
     from policyengine_core.taxbenefitsystems import TaxBenefitSystem
     from policyengine_core.variables import Variable
     from policyengine_simulation_contract.household_execution import InputErrorType
@@ -50,6 +45,7 @@ _AXES_KEY = "axes"
 
 # One value to calculate: entity plural, entity name, variable and period.
 RequestedValue = tuple[str, str, str, str]
+InputDefaults = dict[RequestedValue, bool | int | float | str]
 
 
 @dataclass(frozen=True)
@@ -177,23 +173,50 @@ def add_missing_variables(
     metadata: HouseholdModelMetadata,
     *,
     year: str,
-) -> None:
-    """Add every yearly, monthly and eternal variable each entity lacks, in place.
+) -> InputDefaults:
+    """Request missing results in place and return input defaults for the answer.
 
-    Input variables get their default value and calculated variables get
-    None, which requests them, for ``year``, the request's calculation year.
-    The Public API's ``/calculate-full`` route adds the same variables, for
-    the first age period of a person named ``you`` or else the current year.
+    As in the Public API, formulas and inputs without a metadata default
+    (including text and dates) get None. Existing periods stay as entered.
     """
+    defaults: InputDefaults = {}
     for variable in metadata.variables.values():
         if variable.definition_period not in _ADDED_DEFINITION_PERIODS:
             continue
         entity_plural = metadata.entities[variable.entity].plural
-        for entity in situation.get(entity_plural, {}).values():
-            if variable.name not in entity:
-                entity[variable.name] = {
-                    year: variable.default_value if variable.is_input else None
-                }
+        for entity_id, entity in situation.get(entity_plural, {}).items():
+            if variable.name in entity:
+                continue
+            if (
+                isinstance(entity, dict)
+                and variable.is_input
+                and variable.default_value is not None
+            ):
+                key = (entity_plural, entity_id, variable.name, year)
+                defaults[key] = variable.default_value
+            else:
+                entity[variable.name] = {year: None}
+    return defaults
+
+
+def list_moved_inputs(simulation: Simulation) -> None:
+    """Add the inputs that the simulation holds but doesn't list.
+
+    The US model moves pay to another input after core has listed the inputs.
+    Marginal tax rates keep only listed inputs, so they would lose that pay.
+    """
+    listed: list[str] | None = getattr(simulation, "input_variables", None)
+    if listed is None:
+        return
+    known = set(listed)
+    moved = [
+        name
+        for name in simulation.get_input_variables(include_computed_variables=False)
+        if name not in known
+    ]
+    if moved:
+        # A branch or a baseline can share the old list, so make a new one.
+        simulation.input_variables = [*listed, *moved]
 
 
 def add_listed_variables(

@@ -231,10 +231,10 @@ HOUSEHOLDS_AND_REFORMED_PARAMETERS = {
 }
 
 
-def _household_net_income(
+def _calculated_situation(
     country: str, household: dict, parameters: dict[str, dict[str, object]]
-) -> float:
-    """Calculate ``household`` under ``parameters`` and return its net income."""
+) -> dict:
+    """Calculate ``household`` under ``parameters`` and return it."""
     request = HouseholdExecutionRequest.model_validate(
         {
             "calculation_id": UUID("00000000-0000-4000-8000-0000000000d7"),
@@ -254,7 +254,14 @@ def _household_net_income(
         dependencies=HouseholdCalculationDependencies(),
     )
     assert isinstance(outcome, HouseholdExecutionResult), outcome
-    situation = outcome.output.household.to_situation()
+    return outcome.output.household.to_situation()
+
+
+def _household_net_income(
+    country: str, household: dict, parameters: dict[str, dict[str, object]]
+) -> float:
+    """Calculate ``household`` under ``parameters`` and return its net income."""
+    situation = _calculated_situation(country, household, parameters)
     net_income = situation["households"]["your household"]["household_net_income"]
     assert isinstance(net_income["2026"], float)
     return net_income["2026"]
@@ -315,3 +322,22 @@ def test_calculations_leave_the_shared_system_as_a_fresh_build(country: str) -> 
     assert _parameter_values(
         model.tax_benefit_system, reformed_parameter
     ) == _parameter_values(fresh_system, reformed_parameter)
+
+
+def test_an_iowa_parents_marginal_tax_rate_counts_the_pay_the_model_moved() -> None:
+    """The model works out this rate from a copy of the home's listed inputs."""
+    you = {**US_FAMILY["people"]["you"], "marginal_tax_rate": {"2026": None}}
+    home = {
+        "members": ["you", "your first dependent"],
+        "state_name": {"2026": "IA"},
+    }
+    household = {
+        **US_FAMILY,
+        "people": {**US_FAMILY["people"], "you": you},
+        "households": {"your household": home},
+    }
+
+    situation = _calculated_situation("us", household, {})
+
+    rate = situation["people"]["you"]["marginal_tax_rate"]["2026"]
+    assert 0 < rate < 1

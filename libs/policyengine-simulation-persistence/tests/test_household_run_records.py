@@ -385,7 +385,7 @@ def test_a_calculation_key_names_the_sorted_variables_and_the_axes() -> None:
     assert household_calculation_key(LISTED, None) != household_calculation_key(
         LISTED, EARNINGS_AXES
     )
-    assert HOUSEHOLD_CALCULATION_KEY_VERSION == 1
+    assert HOUSEHOLD_CALCULATION_KEY_VERSION == 2
 
 
 def _calculation(

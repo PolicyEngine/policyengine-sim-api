@@ -14,6 +14,7 @@ from uuid import UUID
 
 import numpy as np
 import pytest
+from policyengine_core.enums import Enum
 from policyengine_core.errors import SituationParsingError
 from policyengine_simulation_contract.household_execution import (
     HouseholdBundleProvenance,
@@ -36,6 +37,7 @@ from policyengine_simulation_executor.household_inputs import (
     HouseholdModelMetadata,
     HouseholdVariable,
 )
+from pydantic import ValidationError
 
 CALCULATION_ID = UUID("00000000-0000-4000-8000-0000000000c1")
 
@@ -92,9 +94,9 @@ class StandInPopulation:
 
 class StandInSystem:
     def __init__(self, value_types: dict[str, type]) -> None:
-        self.value_types = value_types
+        self.value_types = value_types.copy()
         self.variables = {
-            name: SimpleNamespace(value_type=value_type)
+            name: SimpleNamespace(value_type=value_type, is_input_variable=lambda: True)
             for name, value_type in value_types.items()
         }
         self.entities = [
@@ -233,6 +235,124 @@ def test_number_text_reaches_the_model_as_a_number() -> None:
     assert [situation["people"] for situation in situations] == [
         {"you": {"age": {"2026": 30}}}
     ]
+
+
+def test_full_calculations_reject_a_person_without_an_object() -> None:
+    household = {**STAND_IN_HOUSEHOLD, "people": {"you": []}}
+
+    with pytest.raises(ValidationError):
+        _request("uk", household, add_missing_variables=True)
+
+
+@pytest.mark.parametrize("points", [1, 3])
+def test_full_answers_show_blank_inputs_and_pay_carried_forward(points) -> None:
+    household = {
+        "people": {"you": {"pay": {"2024": 30_000}}},
+        "households": {"home": {"members": ["you"]}},
+    }
+    if points > 1:
+        household["axes"] = [
+            [
+                {"name": "age", "min": 35, "max": 37, "count": 3},
+                {"name": "hours", "min": 80, "max": 120, "count": 3},
+            ]
+        ]
+    situations = []
+    reads = []
+    outcomes = {
+        "age": np.array([35, 36, 37]),
+        "hours": np.array([80, 100, 120]),
+        "fee": np.full(points, -1),
+        "pay": np.full(points, 30_000.0),
+        "pay_before_change": np.full(points, 32_000.25),
+        "town": np.full(points, "Austin"),
+        "net_income": np.full(points, 28_000.0),
+        "spm_resources": np.full(points, 25_000.0),
+        "registration_date": np.full(points, date(2025, 1, 1)),
+        "rent": KeyError("rent"),
+        "months": np.full(points, None),
+    }
+
+    class RecordingSimulation(_stand_in_simulation(outcomes, axis_points=points)):
+        def __init__(self, **options: object) -> None:
+            super().__init__(**options)
+            situations.append(self.situation)
+            self.set_inputs = ["pay", "pay_before_change", "rent", "months", "fee"]
+            if self.situation.get("axes"):
+                self.set_inputs.extend(["age", "hours"])
+
+        def get_input_variables(self, *, include_computed_variables):
+            return [] if include_computed_variables else self.set_inputs
+
+        def calculate(self, variable_name, period, *, decode_enums=False):
+            reads.append(variable_name)
+            return super().calculate(variable_name, period, decode_enums=decode_enums)
+
+        def get_known_periods(self, name):
+            return ["2026-01"]
+
+        def get_array(self, name, period):
+            return outcomes[name]
+
+    model = _stand_in_model(RecordingSimulation)
+    system = model.tax_benefit_system
+    system.variables["age"].definition_period = "year"
+    for name, value_type, default in (
+        ("pay", float, 0),
+        ("hours", int, 999),
+        ("pay_before_change", float, 0),
+        ("town", str, None),
+        ("rent", float, 0),
+        ("months", int, 0),
+        ("fee", int, -1),
+        ("state_name", Enum, "TX"),
+        ("is_blind", bool, False),
+        ("rate", float, 1.5),
+        ("limit", float, float("inf")),
+    ):
+        period = "month" if name in {"fee", "hours"} else "year"
+        model.metadata.variables[name] = HouseholdVariable(
+            name, "person", period, is_input=True, default_value=default
+        )
+        system.value_types[name] = value_type
+        system.variables[name] = SimpleNamespace(
+            value_type=value_type,
+            definition_period=period,
+            is_input_variable=lambda: True,
+        )
+
+    outcome = calculate_household(
+        _request("uk", household, add_missing_variables=True),
+        worker=_worker("uk"),
+        dependencies=HouseholdCalculationDependencies(model_loader=lambda _: model),
+    )
+
+    assert isinstance(outcome, HouseholdExecutionResult), outcome
+    assert outcome.output.warnings == ()
+    assert situations[0]["people"]["you"] == {
+        "pay": {"2024": 30_000},
+        "town": {"2026": None},
+    }
+    assert reads[-3:] == ["pay_before_change", "rent", "months"]
+    assert "fee" not in reads
+    assert "state_name" not in reads
+    you = outcome.output.household.to_situation()["people"]["you"]
+    assert you["age"]["2026"] == ([35, 36, 37] if points > 1 else 40)
+    assert you["hours"]["2026"] == ([80, 100, 120] if points > 1 else 999)
+    for name, expected in (
+        ("pay_before_change", 32_000.25),
+        ("town", "Austin"),
+        ("state_name", "TX"),
+        ("is_blind", False),
+        ("fee", -1),
+        ("rate", 1.5),
+        ("limit", "Infinity"),
+        ("rent", 0.0 if points > 1 else 0),
+        ("months", 0),
+    ):
+        value = you[name]["2026"]
+        assert value == ([expected] * points if points > 1 else expected)
+        assert type(value[0] if points > 1 else value) is type(expected)
 
 
 def test_other_text_for_a_number_is_an_invalid_household() -> None:
@@ -893,17 +1013,33 @@ def test_us_axes_calculate_one_value_per_point() -> None:
     assert situation["axes"] == household["axes"]
 
 
-def test_us_calculate_full_adds_and_calculates_every_missing_variable() -> None:
+@pytest.mark.parametrize("pay", [{"2026": 30_000}, {"2024": 30_000}, None])
+def test_us_full_results_match_the_households_own_entries(pay) -> None:
+    adult = {"age": {"2026": 35}}
+    if pay is not None:
+        adult["employment_income"] = pay
+    household = {**US_FAMILY, "people": {**US_FAMILY["people"], "you": adult}}
+    direct = calculate_household(_request("us", household), worker=_worker("us"))
     outcome = calculate_household(
-        _request("us", US_FAMILY, add_missing_variables=True),
+        _request("us", household, add_missing_variables=True),
         worker=_worker("us"),
         dependencies=HouseholdCalculationDependencies(),
     )
 
+    assert isinstance(direct, HouseholdExecutionResult), direct
     assert isinstance(outcome, HouseholdExecutionResult), outcome
+    expected = direct.output.household.to_situation()
     situation = outcome.output.household.to_situation()
     you = situation["people"]["you"]
     tax_unit = situation["tax_units"]["your tax unit"]
+    assert tax_unit["ctc"] == expected["tax_units"]["your tax unit"]["ctc"]
+    assert situation["households"]["your household"]["household_net_income"] == (
+        expected["households"]["your household"]["household_net_income"]
+    )
+    # The US model moves pay to this input after the simulation is built.
+    moved_pay = you["employment_income_before_lsr"]["2026"]
+    assert moved_pay >= 30_000 if pay else moved_pay == 0
+    assert moved_pay == 30_000 or pay != {"2026": 30_000}
     model = load_country_household_model("us")
     person_variables = {
         variable.name
