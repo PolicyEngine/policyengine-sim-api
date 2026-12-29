@@ -10,6 +10,13 @@ request instead of editing this file: see
 
 <!-- towncrier release notes start -->
 
+## [0.48.1] - 2026-12-29
+
+### Fixed
+
+- Full household calculations and reports now leave blank inputs out of the calculation. The answer still shows those inputs, including amounts the model carries forward from earlier years. US marginal tax rates now also count a household's pay, self-employment income and long-term capital gains when a request lists only some variables. Charts of household reports are calculated again the next time somebody opens them.
+
+
 ## [0.48.0] - 2026-12-28
 
 ### Added
